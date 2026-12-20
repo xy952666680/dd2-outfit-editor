@@ -793,6 +793,7 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 实现：`.bp-acc` 左让 12（右让 12 由 `.bp-list` 的 `margin-right` 给）、里面的 `.lp-row` / `.pf-gitem` 让 6、组行内边 6、`gap 12`。
 （编辑页那套 `pf-gitem` 是紧凑 6 间距，批量展开区在 `.bp-groups .pf-gitem` 里覆写，不搬动编辑页。）
 **组列表最多 5 行**（`max-height: calc(5 * 30px - 6px)` = 144），多了在框内滚。
+最后一行 `margin-bottom: 0`（`.bp-groups .pf-gitem:last-child`）——行距 6 只在行与行之间；不归零那条 margin 会进 scrollHeight：5 行也会多 6px 可滚、滚到底时行盒到展开区底边是 12（margin 6 + `.bp-detail` 底 6）而不是 6。
 滚动条规则跟 `.lp-list` 同一条：**不预留**，超屏时内容向左挤压，让出 6（间隙）+ 滚动条（全局 12）；
 `.bp-list` 也吃滚动槽 18（左 6 透明 + 条 12），所以「框边→6→条→12→栏边」与无滚动条时「框边→12→栏边」同时成立。
 

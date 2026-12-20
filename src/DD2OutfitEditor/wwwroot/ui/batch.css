@@ -195,6 +195,9 @@
        滚动时：.bp-groups 右让 6（滚动条离高亮框 6），行不带右边距 → 行边→6（全局槽透明段）→条12→6→高亮框；
        不滚动（≤5 组）：.bp-groups 右侧不让，行自己留右边 6 → 行边→6→高亮框。 */
     .bp-groups .pf-gitem { margin: 0 0 var(--sp-2) var(--sp-2); padding: 0 var(--sp-2); gap: var(--sp-3); }
+    /* 最后一行不带底边距：行距 6 只管「行与行之间」。不归零的话那条 margin 会计进 scrollHeight
+       —— 5 行（144）也会多出 6px 可滚、滚到底时行盒到展开区底边变 12（margin 6 + .bp-detail 底 6）。 */
+    .bp-groups .pf-gitem:last-child { margin-bottom: 0; }
     .bp-groups {
         max-height: calc(5 * 30px - 6px);
         overflow-y: auto;
