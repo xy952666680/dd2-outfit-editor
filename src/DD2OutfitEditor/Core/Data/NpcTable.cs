@@ -55,7 +55,7 @@ public sealed class NpcTable
         get { lock (_gate) return _entries; }
     }
 
-    /// <summary>读完通知一次（面板据此刷新下拉）。只发一次。</summary>
+    /// <summary>读完通知（面板据此刷新下拉）。首次读完发一次；重载（数据换了）会再发。</summary>
     public event Action? Loaded;
 
     public bool Load(GameFiles files)
@@ -70,6 +70,16 @@ public sealed class NpcTable
         lock (_gate) _entries = entries;
         Loaded?.Invoke();
         return entries.Count > 0;
+    }
+
+    /// <summary>
+    /// 数据重载（重新检测 / 重建 / 换了游戏目录）时按当前文件重读：清掉「只读一次」的闸。
+    /// 不这样做的话探针补抓了 NPC 名字后，界面还拿着老表（null 名字 → 全是 ch 枚举名），要重启程序才变。
+    /// </summary>
+    public bool Reload(GameFiles files)
+    {
+        lock (_gate) _tried = false;
+        return Load(files);
     }
 
     private static IReadOnlyList<NpcEntry> Read(GameFiles files)
