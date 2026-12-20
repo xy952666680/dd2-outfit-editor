@@ -221,6 +221,34 @@ re.on_application_entry("UpdateBehavior", function()
 		--   顺带记 appearance / costume（同一份记录里就有）
 		local npc = { names = {} }
 		res.npc = npc
+		-- entry:get_Normal() 是集合：Transmogify 实测是先 GetEnumerator → MoveNext → get_Current；
+		-- 光调 normal:get_elements() 拿不到（b1f1be5 清理探索代码时踩过：pcall 吞掉错 → records 全空）。
+		local function npc_records(v)
+			local out = {}
+			if v == nil then return out end
+			pcall(function()
+				local it = v:GetEnumerator()
+				while it:call("MoveNext") do
+					local cur = it:call("get_Current")
+					if cur ~= nil then out[#out + 1] = cur end
+				end
+			end)
+			if #out > 0 then return out end
+			pcall(function()
+				local arr = v:get_elements()
+				if type(arr) == "table" then for _, item in ipairs(arr) do out[#out + 1] = item end end
+			end)
+			if #out > 0 then return out end
+			local okc, n = pcall(function() return v:call("get_Count") end)
+			if okc and type(n) == "number" then
+				for i = 0, math.min(n, 64) - 1 do
+					local ok1, item = pcall(function() return v:call("get_Item(System.Int32)", i) end)
+					if not ok1 or item == nil then ok1, item = pcall(function() return v:call("get_Item", i) end) end
+					if ok1 and item ~= nil then out[#out + 1] = item end
+				end
+			end
+			return out
+		end
 		local ok_npc, err_npc = pcall(function()
 			local mgr = sdk.get_managed_singleton("app.NPCManager")
 			if mgr == nil then npc.error = "no NPCManager"; return end
@@ -239,9 +267,9 @@ re.on_application_entry("UpdateBehavior", function()
 					local row = { id = id, records = {} }
 					local okn, normal = pcall(function() return val:call("get_Normal") end)
 					if okn and normal ~= nil then
-						local recs = {}
-						pcall(function() recs = normal:get_elements() end)
-						for _, rec in ipairs(recs or {}) do
+						local recs = npc_records(normal)
+						if #recs == 0 then npc.empty_normal = (npc.empty_normal or 0) + 1 end
+						for _, rec in ipairs(recs) do
 							local okr, name = pcall(function() return rec:call("get_Name") end)
 							local oka, app = pcall(function() return rec:call("get_AppearanceID") end)
 							local okk, cos = pcall(function() return rec:call("get_CostumeID") end)

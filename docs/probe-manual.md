@@ -14,6 +14,8 @@ res/probe/
 │       产出 dd2_npc_probe.json（NPC 那份单独落盘，不碰样式表文件）
 
 **NPC 名字的坑**：名字来自 `app.NPCManager.get_CharacterDataDict()` → `entry:get_Normal()` → `record:get_Name()`。
+`entry:get_Normal()` 是集合（不是能用 `get_elements()` 一把取的数组）：照 Transmogify 用 `GetEnumerator()` → `MoveNext` → `get_Current`，
+拿不到再退 `get_elements()` / `get_Count` + `get_Item(System.Int32)`；只用 `get_elements()` 会被 pcall 吞错、`records` 全变 `null`（b1f1be5 踩过）。
 探针在捏人界面里跑时 `get_Normal()` 可能是空的 → `npc.names[].records` 全为 `null`（编辑器只能退回枚举名 `ch3xxxx`）。
 探针现在会记 `npc.named`；**本次一个名字都没抓到**（`named==0`）时读旧的 `dd2_outfit_probe.json` 保留上一份 `npc` 段（`npc.kept_old=true`），不再一跑空就把好名字覆盖掉；
 编辑器侧 `ProbeNames` 也会在主 dump 为空时退读 `dd2_npc_probe.json`，还空就写日志说明。
