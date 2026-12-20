@@ -705,17 +705,6 @@
     /// <summary>物理默认开：岛初始化晚于本组件首次渲染，带重试把开着的状态推过去。</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // NPC 表按需读：界面已经能用了才在后台解（49 MB 类型库 + 7.6 万实例 ≈ 2 s），
-        // 不放到启动流程里——那样每次开软件都要等它。
-        if (firstRender && !_disposed && !Host.Npcs.Ready)
-        {
-            _ = Task.Run(() =>
-            {
-                try { Host.Npcs.Load(Host.Files); }
-                catch (Exception e) { AppPaths.Log("npc table failed: " + e.Message); }
-            });
-        }
-
         // 展开 NPC 列表后把光标放进搜索框（不然还得再点一下才能打字）
         if (_focusSearch)
         {
