@@ -851,7 +851,8 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 ### 启动流程（串行）
 
 ```
-1/3 probe      没数据就补装探针 lua（判据只在 AppHost.PrepareProbe；有数据什么都不做）
+1/3 probe      探针 = 一个脚本两个数据（lua + dd2_outfit_probe.json + dd2_npc_probe.json）：两个 json 都在 = 数据就位；
+               缺一个 → ClearProbeData 清掉旧数据（两个 json + state）再保证 lua 在；都没有且没 lua → 装 lua（判据只在 AppHost.PrepareProbe）
 2/3 data       等游戏数据（GameFiles + StylesBuilder + Materials.Build）→ host.Styles / Snapshot
 3/3 compat     motlist 兼容表
     → Ready     UI 解禁（GateOverlay 收起）
@@ -875,12 +876,16 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 | 5 | `Ok` | **`Host.Usable`** = `Phase == Ready` 且样式表非空（`LoadGame` 定稿，含材质索引）。**不是** `Styles != null`——那个值在材质索引还在扫时就非空了 | — |
 | 6 | `Importing` | `Phase` 还是 `Idle` / `Loading` | 退出（读完自动收起，不用点） |
 | 7 | `Bad` | `Files.Error != null`（目录选错 / 没有 pak） | 选择 DD2.exe / 退出 |
-| 8 | `Waiting` | `probe.json` 不在（探针已由 `1/3 probe` 补装） | 重新检测 / 重建数据库 / 退出 |
+| 8 | `Waiting` | 两个数据缺一个（`probe.json` 或 `npcJson` 不在；缺了就被 `1/3 probe` 清空并补装 lua） | 重新检测 / 重建数据库 / 退出 |
 | 9 | `FetchFail` | 数据在但 `LastLoadError` 非空（损坏 / 旧格式 / 空表） | 重新检测 / 重建数据库 / 退出 |
 
 `Importing` / `Waiting` 是同一个面板的两种文案：前者「正在导入数据表，请稍后」盖住界面、数据到位自动消失；
 后者「进游戏跑一次，30 秒后回来点重新检测」。探针的装 / 删各只有一处：装 = `AppHost.PrepareProbe`，
 删 = `AppHost.FreezeProbe`（导入**成功**之后才删，导入失败要留着探针以便重新导出）。
+**一个脚本两个数据（用户口径）**：`ProbeState` 查三样（lua / `dd2_outfit_probe.json` / `dd2_npc_probe.json`）；
+两个数据都在才算就位 → `FreezeProbe` 才删 lua（且要求 json 比 lua 新）；缺任何一个 → `PrepareProbe` 走 `stale_cleared`：
+`ClearProbeData` 删两个 json + state，保证 lua 在，等进游戏重抓。`RebuildProbeData` 同样用 `ClearProbeData`。
+闸门 `Waiting` 条件 = `!probe.json || !probe.npcJson`；`/api/status` 多回一个 `probeNpcJson`。
 **闸门等到「列表真的能用了」才解禁**：判据是 `AppHost.Usable`（`Phase == Ready` 且样式表非空），
 即 `LoadGame` 跑完（pak 索引 + `StylesBuilder` + `Materials.Build`），不是 `Styles != null`、也不是 `FileCount > 0`。
 两个错的判据各有实测读数：`Styles` 是在 `Materials.Build` **之前**赋值的，按它解锁会早 **3.68 秒**
@@ -1156,7 +1161,7 @@ src/DD2OutfitEditor/
 │  ├─ three.min.js                （r160 本地，不走 CDN）
 │  └─ data/        body-sliders.json pose-sliders.json
 
-src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；434 条断言按领域分 8 个 partial：核心/Masks/Preview/Editing/Export/Storage/Assets/Runtime）
+src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；438 条断言按领域分 8 个 partial：核心/Masks/Preview/Editing/Export/Storage/Assets/Runtime）
 tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + doc-lint + ui-audit（可选）一条命令
 tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
 ```

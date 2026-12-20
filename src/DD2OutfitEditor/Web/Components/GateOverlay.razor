@@ -210,8 +210,8 @@
             _mode = GateMode.Importing;          // 正在导入：「正在导入数据表，请稍后」——读完自动收起
         else if (Host.Files.Error != null)
             _mode = GateMode.Bad;                // 目录选错 / 没有 pak：让用户重选，别叫他进游戏
-        else if (!probe.json)
-            _mode = GateMode.Waiting;            // 没数据：探针已由启动流水线补装，等它跑一次游戏导出
+        else if (!probe.json || !probe.npcJson)
+            _mode = GateMode.Waiting;            // 两个数据缺一个都算没就绪（缺就被 PrepareProbe 清掉重装脚本了），等它跑一次游戏导出
         else if (!string.IsNullOrWhiteSpace(Host.LastLoadError))
             _mode = GateMode.FetchFail;          // 数据在、但读不出来（损坏 / 旧格式 / 空表）
         else

@@ -13,6 +13,9 @@ res/probe/
 │  └─ dd2_outfit_probe.lua   装备样式表（编辑器唯一数据源）+ NPC 名字/in-scene 清单，自动跑一次
 │       产出 dd2_npc_probe.json（NPC 那份单独落盘，不碰样式表文件）
 
+**一个脚本两个数据**：`dd2_outfit_probe.lua` 一次落两份 —— `dd2_outfit_probe.json`（样式表 + 顶层 `npc`）和 `dd2_npc_probe.json`（NPC 那份）。
+编辑器把「两个 json 都在」当数据就位的判据：缺一个 → 清掉两个 json（+ state）并保证脚本在，进游戏重抓；两个都在才删脚本冻结、才加载。
+
 **NPC 名字的坑**：名字来自 `app.NPCManager.get_CharacterDataDict()` → `entry:get_Normal()` → `record:get_Name()`。
 `entry:get_Normal()` 是集合（不是能用 `get_elements()` 一把取的数组）：照 Transmogify 用 `GetEnumerator()` → `MoveNext` → `get_Current`，
 拿不到再退 `get_elements()` / `get_Count` + `get_Item(System.Int32)`；只用 `get_elements()` 会被 pcall 吞错、`records` 全变 `null`（b1f1be5 踩过）。

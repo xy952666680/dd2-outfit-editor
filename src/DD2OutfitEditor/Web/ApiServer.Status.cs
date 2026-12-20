@@ -33,6 +33,7 @@ public sealed partial class ApiServer
                 probeRef = AppHost.ProbeState(_host.Settings.GameDir).refDir,
                 probeLua = AppHost.ProbeState(_host.Settings.GameDir).lua,
                 probeJson = AppHost.ProbeState(_host.Settings.GameDir).json,
+                probeNpcJson = AppHost.ProbeState(_host.Settings.GameDir).npcJson,
                 /* 游戏里已装的 MME JSON —— 有的话探针数据就已经是改后的值 */
                 mmeMods = MmeDb.Scan(_host.Settings.GameDir).Select(m => new { m.style, m.gender, m.category, m.relPath }).ToArray(),
                 version = typeof(ApiServer).Assembly.GetName().Version?.ToString(),

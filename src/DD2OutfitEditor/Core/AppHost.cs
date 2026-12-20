@@ -186,8 +186,11 @@ public sealed class AppHost
         }
     }
 
-    /// <summary>探针状态：脚本是否就位 / 数据表是否已生成。</summary>
-    public static (bool refDir, bool lua, bool json, bool installed) ProbeState(string? gameDir)
+    /// <summary>
+    /// 探针状态：**一个脚本（lua）+ 两个数据（json + npc json）**。
+    /// 「数据就位」= <c>json &amp;&amp; npcJson</c>（用户口径：三个都查、两个数据都在才算数，缺一个都不行）。
+    /// </summary>
+    public static (bool refDir, bool lua, bool json, bool npcJson) ProbeState(string? gameDir)
     {
         if (string.IsNullOrWhiteSpace(gameDir)) return (false, false, false, false);
         var refDir = Path.Combine(gameDir, "reframework");
@@ -195,7 +198,39 @@ public sealed class AppHost
         var data = Path.Combine(refDir, "data");
         var lua = File.Exists(Path.Combine(auto, "dd2_outfit_probe.lua"));
         var json = File.Exists(Path.Combine(data, "dd2_outfit_probe.json"));
-        return (Directory.Exists(refDir), lua, json, false);
+        var npcJson = File.Exists(Path.Combine(data, "dd2_npc_probe.json"));
+        return (Directory.Exists(refDir), lua, json, npcJson);
+    }
+
+    /// <summary>探针两个数据都在吗（缺一个都不算「数据就位」）。</summary>
+    public static bool ProbeDataComplete(string? gameDir)
+    {
+        var st = ProbeState(gameDir);
+        return st.json && st.npcJson;
+    }
+
+    /// <summary>
+    /// 清空探针数据：两个 json（样式表 + NPC）+ 运行状态文件。
+    /// 用在「数据不完整（缺一个）/ 过期」和「重建数据库」这两种情况——缺一个就把旧的都清掉，然后重装脚本重抓。
+    /// </summary>
+    public static bool ClearProbeData(string? gameDir, Action<string>? log = null)
+    {
+        if (string.IsNullOrWhiteSpace(gameDir)) return false;
+        var data = Path.Combine(gameDir, "reframework", "data");
+        var changed = false;
+        foreach (var name in new[] { "dd2_outfit_probe.json", "dd2_npc_probe.json", "dd2_outfit_probe_state.json" })
+        {
+            try
+            {
+                var path = Path.Combine(data, name);
+                if (!File.Exists(path)) continue;
+                File.Delete(path);
+                changed = true;
+                log?.Invoke("Probe data cleared: " + name);
+            }
+            catch (Exception e) { log?.Invoke($"Clearing {name} failed: {e.Message}"); }
+        }
+        return changed;
     }
 
     public sealed record ProbeReport(bool Ok, string Stage, string[] Missing);
@@ -295,7 +330,8 @@ public sealed class AppHost
     public static bool FreezeProbe(string? gameDir, Action<string>? log = null)
     {
         var st = ProbeState(gameDir);
-        if (!st.lua || !st.json) return false;
+        // 一个脚本两个数据：两个 json 都在才删脚本（缺一个不冻，留给 PrepareProbe 清数据重装）
+        if (!st.lua || !st.json || !st.npcJson) return false;
         // 只有「数据比探针新」才算这次跑完了：刚装的探针还没跑过，却因为有旧数据被当场删掉，
         // 用户在 REF 里点 Reset Scripts 就什么都加载不到（实测就是这么死的循环）。
         try
@@ -328,8 +364,15 @@ public sealed class AppHost
     {
         var st = ProbeState(gameDir);
         if (string.IsNullOrWhiteSpace(gameDir) || !st.refDir) return (false, "no_ref");
-        // 数据在盘上：装不装由 FreezeProbe 决定（它会在导入成功后删掉），这里什么都不做
-        if (st.json) return (false, "data_present");
+        // 两个数据都在：数据就位（装不装/删不删由 FreezeProbe 决定），这里什么都不做
+        if (st.json && st.npcJson) return (false, "data_present");
+        // 只有一个、缺另一个：旧数据不完整 —— 清空（两个 json + state），保证脚本在，让用户进游戏重抓
+        if (st.json || st.npcJson)
+        {
+            ClearProbeData(gameDir, log);
+            if (st.lua) return (false, "stale_cleared");
+            return (EnsureProbe(gameDir, log), "stale_cleared");
+        }
         if (st.lua) return (false, "already_installed");
         return (EnsureProbe(gameDir, log), "installed");
     }
@@ -366,15 +409,8 @@ public sealed class AppHost
     {
         var dir = Settings.GameDir;
         if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return false;
-        var data = Path.Combine(dir, "reframework", "data");
-        var path = Path.Combine(data, "dd2_outfit_probe.json");
-        if (File.Exists(path))
-        {
-            try { File.Delete(path); log?.Invoke("Deleted old data dd2_outfit_probe.json"); }
-            catch (Exception e) { log?.Invoke($"Deleting dd2_outfit_probe.json failed: {e.Message}"); }
-        }
+        ClearProbeData(dir, log);   // 两个 json + state 一起清
         EnsureProbe(dir, log);
-        ClearProbeReport(dir);
         // 内存里的样式表也得清掉：/api/data 直接读 Styles，
         // 不清的话前端刷新后还能拿到旧数据，要等下一次 LoadGame 才会空。
         Phase = LoadPhase.Loading;

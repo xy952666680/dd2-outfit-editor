@@ -217,17 +217,34 @@ internal static partial class Program
         {
             var refDir = Path.Combine(game, "reframework");
             var json = Path.Combine(refDir, "data", "dd2_outfit_probe.json");
+            var npc = Path.Combine(refDir, "data", "dd2_npc_probe.json");
             var lua = Path.Combine(refDir, "autorun", "dd2_outfit_probe.lua");
 
             Eq("probe.noDir", "no_ref", AppHost.PrepareProbe(null).Reason);
             Eq("probe.noRef", "no_ref", AppHost.PrepareProbe(game).Reason);   // 目录都不存在
 
+            // 一个脚本两个数据：只有样式表、缺 npc → 不算就位，旧数据被清掉
             Directory.CreateDirectory(Path.GetDirectoryName(json)!);
             File.WriteAllBytes(json, [1]);
+            Eq("probe.partialCleared", "stale_cleared", AppHost.PrepareProbe(game).Reason);
+            Check("probe.partialDeleted", !File.Exists(json), "缺 npc 时应把不完整的 json 清掉");
+
+            // 两个数据都在 → 数据就位
+            File.WriteAllBytes(json, [1]);
+            File.WriteAllBytes(npc, [1]);
             Eq("probe.dataPresent", "data_present", AppHost.PrepareProbe(game).Reason);
 
-            File.Delete(json);
+            // 冻结（删脚本）：缺 npc 不冻；两个都在、且数据比脚本新才删 lua
             Directory.CreateDirectory(Path.GetDirectoryName(lua)!);
+            File.WriteAllBytes(lua, [1]);
+            File.SetLastWriteTimeUtc(json, DateTime.UtcNow.AddSeconds(5));
+            File.Delete(npc);
+            Check("probe.freezeNeedsBoth", !AppHost.FreezeProbe(game, null) && File.Exists(lua), "缺 npc 不该冻结");
+            File.WriteAllBytes(npc, [1]);
+            Check("probe.freezeOk", AppHost.FreezeProbe(game, null) && !File.Exists(lua), "两个数据都在才删 lua");
+
+            File.Delete(json);
+            File.Delete(npc);
             File.WriteAllBytes(lua, [1]);
             Eq("probe.alreadyInstalled", "already_installed", AppHost.PrepareProbe(game).Reason);
         }
