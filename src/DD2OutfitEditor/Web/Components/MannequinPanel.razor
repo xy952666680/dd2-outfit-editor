@@ -244,33 +244,16 @@
     @* 性别 / 种族：NPC 列表的筛选（首项 = 不筛选）· 套装：这个 NPC 的第几套（候选套数） *@
     <div class="mqrow mq-npcflt">
         <UiSelect Class="mq-npcf" Tip="@L.T("mq.genderAny")"
-                  Value="@(_npcGender ?? "")" ValueChanged="OnNpcGenderFilter">
-            <option value="">@L.T("mq.genderAny")</option>
-            <option value="Male">@L.T("npc.gender.Male")</option>
-            <option value="Female">@L.T("npc.gender.Female")</option>
-        </UiSelect>
+                  Value="@(_npcGender ?? "")" Options="@NpcGenderOptions()"
+                  ValueChanged="OnNpcGenderFilter" />
         <UiSelect Class="mq-npcf" Tip="@L.T("mq.speciesAny")"
-                  Value="@(_npcSpecies ?? "")" ValueChanged="OnNpcSpeciesFilter">
-            <option value="">@L.T("mq.speciesAny")</option>
-            <option value="Human">@L.T("npc.species.Human")</option>
-            <option value="Beastman">@L.T("npc.species.Beastman")</option>
-        </UiSelect>
+                  Value="@(_npcSpecies ?? "")" Options="@NpcSpeciesOptions()"
+                  ValueChanged="OnNpcSpeciesFilter" />
         <UiSelect @key="@("mq-set:" + _npcName + ":" + (CurrentNpc?.Costumes.Count ?? 0))"
                   Class="mq-npcset" Tip="@L.T("mq.costume")" Value="@(_costumeIndex.ToString())"
+                  Options="@CostumeOptions()"
                   ValueChanged="OnCostumeChanged"
-                  Disabled="@(CurrentNpc?.Costumes.Count is null or 0)">
-            @if (CurrentNpc == null || CurrentNpc.Costumes.Count == 0)
-            {
-                <option value="0">@L.T("mq.none")</option>
-            }
-            else
-            {
-                @foreach (var costume in CurrentNpc.Costumes)
-                {
-                    <option value="@costume.Index">@costume.Index</option>
-                }
-            }
-        </UiSelect>
+                  Disabled="@(CurrentNpc?.Costumes.Count is null or 0)" />
     </div>
 
     @* NPC 列表：点开后**向下撑开**（占位下推，不盖住下面的页签/装备列表）。
@@ -396,13 +379,8 @@
             <div class="mq-f" @key="category">
                 <span class="mqlab">@L.T("cat." + category)</span>
                 <div class="mq-frow">
-                    <UiSelect Value="@current" ValueChanged="value => OnSlotChanged(category, value)">
-                        <option value="">@L.T("mq.none")</option>
-                        @foreach (var style in Mannequin.SlotStyles(category))
-                        {
-                            <option value="@style.Style">@StyleText(style)</option>
-                        }
-                    </UiSelect>
+                    <UiSelect Value="@current" Options="@SlotOptions(category)"
+                              ValueChanged="value => OnSlotChanged(category, value)" />
                     @* 立即把这一格当「当前装备」来编辑；批量页没有单件上下文，锁住 *@
                     <button type="button" class="ui-btn mq-edit @(editing ? "on" : "")"
                             data-tip="@(Batch.Active ? L.T("mq.editLocked") : L.T("mq.editTip"))"
@@ -414,13 +392,7 @@
 
         <div class="mq-f">
             <span class="mqlab">@L.T("mq.hair")</span>
-            <UiSelect Value="@Mannequin.Hair" ValueChanged="OnHairChanged">
-                <option value="">@L.T("mq.none")</option>
-                @foreach (var hair in Mannequin.HairOptions)
-                {
-                    <option value="@hair">@hair</option>
-                }
-            </UiSelect>
+            <UiSelect Value="@Mannequin.Hair" Options="@HairOptions()" ValueChanged="OnHairChanged" />
         </div>
         </div>
         <button type="button" class="mq-cam mq-body-reset" @onclick="Mannequin.ResetSlots">@L.T("mq.gearReset")</button>
@@ -577,6 +549,49 @@
     private void OnNpcGenderFilter(string? value) => _npcGender = string.IsNullOrEmpty(value) ? null : value;
 
     private void OnNpcSpeciesFilter(string? value) => _npcSpecies = string.IsNullOrEmpty(value) ? null : value;
+
+    private IReadOnlyList<SelectOption> NpcGenderOptions() =>
+    [
+        new("", L.T("mq.genderAny")),
+        new("Male", L.T("npc.gender.Male")),
+        new("Female", L.T("npc.gender.Female")),
+    ];
+
+    private IReadOnlyList<SelectOption> NpcSpeciesOptions() =>
+    [
+        new("", L.T("mq.speciesAny")),
+        new("Human", L.T("npc.species.Human")),
+        new("Beastman", L.T("npc.species.Beastman")),
+    ];
+
+    private IReadOnlyList<SelectOption> CostumeOptions()
+    {
+        if (CurrentNpc == null || CurrentNpc.Costumes.Count == 0)
+            return [new SelectOption("0", L.T("mq.none"))];
+        var list = new List<SelectOption>();
+        foreach (var costume in CurrentNpc.Costumes)
+        {
+            var text = costume.Index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            list.Add(new SelectOption(text, text));
+        }
+        return list;
+    }
+
+    private IReadOnlyList<SelectOption> SlotOptions(string category)
+    {
+        var list = new List<SelectOption> { new("", L.T("mq.none")) };
+        foreach (var style in Mannequin.SlotStyles(category))
+            list.Add(new SelectOption(style.Style, StyleText(style)));
+        return list;
+    }
+
+    private IReadOnlyList<SelectOption> HairOptions()
+    {
+        var list = new List<SelectOption> { new("", L.T("mq.none")) };
+        foreach (var hair in Mannequin.HairOptions)
+            list.Add(new SelectOption(hair, hair));
+        return list;
+    }
 
     /// <summary>点排序按钮：默认 ⇄ 首字母。</summary>
     private void ToggleNpcSort() =>

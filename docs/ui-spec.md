@@ -67,8 +67,8 @@
 
 | 控件 | 高 | 左右内边 | 圆角 | 字号 | 备注 |
 |---|---|---|---|---|---|
-| `.ui-select` / `.ui-input` | 24 | 6 | 5 | 12 | 边框 1px `--line`，底 `--bg-2`；下拉 `padding-right: 18`（12+6）给自绘箭头 |
-| `.ui-select[data-size=sm]` | 20 | 6 | 5 | 12 | — |
+| `.ui-select-btn` / `.ui-input` | 24 | 6 | 5 | 12 | 边框 1px `--line`，底 `--bg-2`；下拉 `padding-right: 18`（12+6）给自绘箭头；框宽按最宽候选撑住（`.ui-select-size`） |
+| `.ui-select-pop`（下拉弹层） | 行盒 24、行距 6 | 上下左右 6 | 5 | 12 | 固定定位贴触发框下方 6（放不下翻上方 6）、与触发框等宽、左边对齐（靠边向内收）；列表 `max-height: calc(24×10 + 6×9)` = 294 → 弹层 **306**；>10 条候选首行固定搜索框（24+6 → **336**）；悬停 `--bg-hover`、当前项 `--accent-bg` + `--accent` 内描边；滚动条走全局 18 槽挤内容；`select.search` / `select.noMatch` 两条文案 |
 | `.ui-btn` | 24 | 6 | 5 | 12 | 框用 `inset box-shadow` 1px，不占布局 |
 | `.ui-btn[data-size=sm]` | 20 | 6 | 5 | 12 | — |
 | `.ui-seg > button` | 24 | 6 | — | 12 | 外框圆角 5，段间 1px 用 `inset` 阴影分隔 |
@@ -236,7 +236,7 @@
 
 | 判据 | 守什么 | 门槛 |
 |---|---|---|
-| `Core/UiLint.cs`（9 条）+ `UiLint.allow` | 面板 `<style>` 里的裸 `<select>`/`range`/`checkbox`（只看 Razor 标记区）、`#RRGGBB`、px 间距 / 字号 / 尺寸、死样式、未定义类 | ✅ `check.sh` 第 4 步，**`over baseline` 必须 0**，基线只减不增；当前 0 条（`UiLint.allow` 只剩注释头），新增任何一条即红 |
+| `Core/UiLint.cs`（10 条）+ `UiLint.allow` | 面板 `<style>` 里的裸 `<select>`/`<option>`/`range`/`checkbox`（只看 Razor 标记区）、`#RRGGBB`、px 间距 / 字号 / 尺寸、死样式、未定义类 | ✅ `check.sh` 第 4 步，**`over baseline` 必须 0**，基线只减不增；当前 0 条（`UiLint.allow` 只剩注释头），新增任何一条即红 |
 | `tools/ui-audit.js` + `--ui-audit` | 文字按钮规格（§2 按 `.ui-btn` / `.ui-seg` / `.ui-seg--fill` / `.gatebox` 分类量），只在真程序里读 `getComputedStyle`；先等闸门关掉再审 | ✅ `check.sh` 第 7 步（可选步：没 WebView2 / 已有 GUI 实例在跑 / 超时 → SKIP 不判红；跑了就 `textBad:0`）；只覆盖 `button` |
 | `Core/ArchLint.cs`（A1–A17） | 样式与判定的**归属**（不越层、不复制出口） | ✅ `check.sh` 第 5 步，必须 0 |
 | `MainWindow.cs` 的视口日志 + `ui-audit` 的离屏窗口 | 版式基准真成立（不靠截图） | 人工看 `logs/app.log` |

@@ -223,20 +223,8 @@
                         <div class="xf-line">
                             <span class="xf-label">@L.T("other.value")</span>
                             <UiSelect Class="xf-select" Value="@current"
-                                      ValueChanged="args => OnEnumChanged(field, args)">
-                                @if (!hasCurrent)
-                                {
-                                    <option value="@current">@current (@L.T("field.current"))</option>
-                                }
-                                @foreach (var option in options)
-                                {
-                                    var labelKey = ExtraFields.OptionLabelKey(field, option);
-                                    var text = L.T(labelKey);
-                                    <option value="@option">
-                                        @OptionText(option, text, labelKey)
-                                    </option>
-                                }
-                            </UiSelect>
+                                      Options="@EnumOptions(field, current, hasCurrent)"
+                                      ValueChanged="args => OnEnumChanged(field, args)" />
                         </div>
                     }
                     else
@@ -369,6 +357,20 @@
     {
         var number = option.ToString(CultureInfo.InvariantCulture);
         return string.Equals(text, key, StringComparison.Ordinal) ? number : number + " · " + text;
+    }
+
+    /// <summary>枚举字段的候选：当前值不在候选里时先列一条「（当前）」，再逐个列候选（文案 = 数字 · 语言包名）。</summary>
+    private IReadOnlyList<SelectOption> EnumOptions(ExtraField field, string current, bool hasCurrent)
+    {
+        var list = new List<SelectOption>();
+        if (!hasCurrent) list.Add(new SelectOption(current, $"{current} ({L.T("field.current")})"));
+        foreach (var option in field.Options ?? [])
+        {
+            var labelKey = ExtraFields.OptionLabelKey(field, option);
+            var text = L.T(labelKey);
+            list.Add(new SelectOption(option.ToString(CultureInfo.InvariantCulture), OptionText(option, text, labelKey)));
+        }
+        return list;
     }
 
     public void Dispose()

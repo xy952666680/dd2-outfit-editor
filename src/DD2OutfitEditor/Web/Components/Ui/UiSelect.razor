@@ -1,23 +1,301 @@
-@* 统一的下拉：外观全在 controls.css 的 .ui-select，面板里不要再写 select 样式 *@
-<select class="ui-select @Class"
-        value="@Value"
-        disabled="@Disabled"
-        data-tip="@Tip"
-        @onchange="OnChange"
-        @attributes="Additional">
-    @ChildContent
-</select>
+@* 统一的下拉：自绘触发器 + 悬浮候选层。原生 select 的 option 弹层由系统画（行高/间距/圆角/滚动条都改不了），
+   所以整只换掉：触发器是 <button>，候选层固定定位在触发框下方 6（放不下翻到上方、与触发框等宽），
+   位置/开关只在 App.razor 的 __dd2Drop 一处；外观全在 wwwroot/ui/controls.css 的 .ui-select*（面板里不要再写下拉样式）。
+   调用方只传 Options（SelectOption：值 / 文案 / 禁用）；超过 10 条候选时层内第一行是固定搜索框。 *@
+@implements IDisposable
+@inject IJSRuntime JS
+@inject Localizer L
+
+<div class="ui-select @Class @(_open ? "open" : "")"
+     data-tip="@Tip"
+     @ref="_rootRef"
+     @onkeydown="OnKeyDown">
+    <button type="button" class="ui-select-btn" @ref="_btnRef"
+            disabled="@Disabled"
+            aria-haspopup="listbox"
+            aria-expanded="@(_open ? "true" : "false")"
+            @onclick="ToggleAsync">
+        <span class="ui-select-label">@LabelOf(Value)</span>
+        @* 看不见的「最宽一项」：框宽按最宽候选撑住，换选项时框不会跟着字变宽变窄 *@
+        <span class="ui-select-size" aria-hidden="true">@_widest</span>
+    </button>
+    @if (_open)
+    {
+        <div class="ui-select-pop" @ref="_popRef">
+            @if (ShowSearch)
+            {
+                <input class="ui-select-srch" type="text" @ref="_searchRef"
+                       value="@_search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
+                       placeholder="@L.T("select.search")"
+                       spellcheck="false" autocomplete="off" />
+            }
+            <div class="ui-select-list" role="listbox">
+                @for (var i = 0; i < _visible.Count; i++)
+                {
+                    var index = i;
+                    var option = _visible[i];
+                    <button type="button" class="ui-select-row @(index == _hi ? "hi" : "")"
+                            role="option"
+                            aria-selected="@(string.Equals(option.Value, Value, StringComparison.Ordinal) ? "true" : "false")"
+                            disabled="@option.Disabled"
+                            @onclick="() => PickAsync(option)">
+                        <span class="ui-select-rowlabel">@option.Label</span>
+                    </button>
+                }
+                @if (_visible.Count == 0)
+                {
+                    <div class="ui-select-empty">@L.T("select.noMatch")</div>
+                }
+            </div>
+        </div>
+    }
+</div>
 
 @code {
-    /// <summary>当前值。与 ValueChanged 配对，等价于 @bind-Value。</summary>
+    /// <summary>当前值（与 ValueChanged 配对）。</summary>
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>候选列表（值 / 文案 / 是否禁用）。候选随父组件变就地重算，组件不读子节点。</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<SelectOption> Options { get; set; } = Array.Empty<SelectOption>();
 
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public string? Tip { get; set; }
     [Parameter] public string? Class { get; set; }
-    [Parameter] public RenderFragment? ChildContent { get; set; }
-    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Additional { get; set; }
 
-    private Task OnChange(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString());
+    /// <summary>同时只开一个：打开时通知同类把自己关掉（每个实例 Dispose 里退订）。</summary>
+    private static event Action<UiSelect>? Opening;
+
+    /// <summary>超过这么多条候选才在弹层第一行显示搜索框。</summary>
+    private const int SearchThreshold = 10;
+
+    private static int s_token;
+
+    private ElementReference _rootRef, _btnRef, _popRef, _searchRef;
+    private DotNetObjectReference<UiSelect>? _selfRef;
+    private bool _open, _jsOpen;
+    private string _search = "";
+    private string _widest = "";
+    private int _hi;
+    private int _token;              // 本次打开的令牌：JS 的 close(token) 只关自己那一层
+    private string? _focusTarget;    // "search" | "row"：渲染后把焦点放哪
+    private IReadOnlyList<SelectOption> _visible = Array.Empty<SelectOption>();
+
+    private bool ShowSearch => (Options?.Count ?? 0) > SearchThreshold;
+
+    private DotNetObjectReference<UiSelect> SelfRef => _selfRef ??= DotNetObjectReference.Create(this);
+
+    protected override void OnInitialized() => Opening += OnOtherOpening;
+
+    protected override void OnParametersSet()
+    {
+        RebuildVisible();
+        var best = "";
+        if (Options != null)
+        {
+            foreach (var option in Options)
+                if (option.Label.Length > best.Length) best = option.Label;
+        }
+        _widest = best;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_open) return;
+        try
+        {
+            if (!_jsOpen)
+            {
+                _jsOpen = true;
+                await JS.InvokeVoidAsync("__dd2Drop.open", _rootRef, _btnRef, _popRef, SelfRef, _token);
+            }
+            else
+            {
+                await JS.InvokeVoidAsync("__dd2Drop.reposition");
+            }
+
+            var target = _focusTarget;
+            _focusTarget = null;
+            if (target == "search") await _searchRef.FocusAsync();
+            else if (target == "row") await JS.InvokeVoidAsync("__dd2Drop.focusHi");
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
+    public void Dispose()
+    {
+        Opening -= OnOtherOpening;
+        if (_jsOpen)
+        {
+            try { _ = JS.InvokeVoidAsync("__dd2Drop.close", _token); } catch { }
+        }
+        _selfRef?.Dispose();
+    }
+
+    private void OnOtherOpening(UiSelect other)
+    {
+        if (ReferenceEquals(other, this) || !_open) return;
+        _open = false;
+        _jsOpen = false;
+        _search = "";
+        _focusTarget = null;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void RebuildVisible()
+    {
+        var options = Options ?? Array.Empty<SelectOption>();
+        if (string.IsNullOrEmpty(_search))
+        {
+            _visible = options;
+        }
+        else
+        {
+            var needle = _search.Trim();
+            var list = new List<SelectOption>();
+            foreach (var option in options)
+            {
+                if (option.Label.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                    option.Value.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                {
+                    list.Add(option);
+                }
+            }
+            _visible = list;
+        }
+        if (_hi >= _visible.Count) _hi = Math.Max(0, _visible.Count - 1);
+    }
+
+    private string LabelOf(string? value)
+    {
+        // null 当作 ""：与原生的行为一致（空槽第一项 value="" 是「-」，不该变空白框）
+        var key = value ?? "";
+        var options = Options ?? Array.Empty<SelectOption>();
+        foreach (var option in options)
+            if (string.Equals(option.Value, key, StringComparison.Ordinal)) return option.Label;
+        return "";
+    }
+
+    private int InitialHi()
+    {
+        for (var i = 0; i < _visible.Count; i++)
+        {
+            if (!_visible[i].Disabled &&
+                string.Equals(_visible[i].Value, Value, StringComparison.Ordinal)) return i;
+        }
+        for (var i = 0; i < _visible.Count; i++)
+            if (!_visible[i].Disabled) return i;
+        return 0;
+    }
+
+    private async Task ToggleAsync()
+    {
+        if (Disabled) return;
+        if (_open)
+        {
+            await CloseAsync();
+            return;
+        }
+        Open();
+    }
+
+    /// <summary>打开候选层（调用方：点触发框 / 关着的时候按 ↑↓）。</summary>
+    private void Open(int delta = 0)
+    {
+        if (Disabled || _open) return;
+        Opening?.Invoke(this);
+        _search = "";
+        _hi = 0;
+        RebuildVisible();
+        _hi = InitialHi();
+        if (delta != 0) MoveHi(delta);
+        _token = System.Threading.Interlocked.Increment(ref s_token);
+        _open = true;
+        _jsOpen = false;
+        _focusTarget = ShowSearch ? "search" : "row";
+    }
+
+    private async Task CloseAsync()
+    {
+        if (!_open) return;
+        _open = false;
+        _jsOpen = false;
+        _search = "";
+        _focusTarget = null;
+        try { await JS.InvokeVoidAsync("__dd2Drop.close", _token); } catch (JSDisconnectedException) { } catch (JSException) { }
+        try { await _btnRef.FocusAsync(); } catch (JSDisconnectedException) { } catch (JSException) { }
+    }
+
+    /// <summary>外部点击（App.razor 的 __dd2Drop 判定「不在这个下拉里」）→ 关掉，不抢焦点。</summary>
+    [JSInvokable]
+    public Task CloseFromJs()
+    {
+        if (!_open) return Task.CompletedTask;
+        _open = false;
+        _jsOpen = false;
+        _search = "";
+        _focusTarget = null;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task PickAsync(SelectOption option)
+    {
+        if (option.Disabled) return;
+        var changed = !string.Equals(option.Value, Value, StringComparison.Ordinal);
+        await CloseAsync();
+        if (changed) await ValueChanged.InvokeAsync(option.Value);
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (!_open)
+        {
+            // 焦点在触发框（关着）上按 ↑/↓：开层并先落到相邻候选（同原生下拉的键盘手感）
+            if (e.Key == "ArrowDown" || e.Key == "ArrowUp")
+                Open(e.Key == "ArrowUp" ? -1 : 1);
+            return;
+        }
+        switch (e.Key)
+        {
+            case "Escape":
+                await CloseAsync();
+                break;
+            case "ArrowDown":
+                MoveHi(1);
+                break;
+            case "ArrowUp":
+                MoveHi(-1);
+                break;
+        }
+    }
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && _hi >= 0 && _hi < _visible.Count && !_visible[_hi].Disabled)
+            await PickAsync(_visible[_hi]);
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        _search = e.Value?.ToString() ?? "";
+        RebuildVisible();
+        _hi = InitialHi();
+    }
+
+    /// <summary>↑/↓ 只走能选的项；高亮走到哪，渲染后就把焦点和滚动放过去（Enter 由那一行的原生点击接）。</summary>
+    private void MoveHi(int delta)
+    {
+        if (_visible.Count == 0) return;
+        var i = _hi < 0 ? (delta > 0 ? -1 : _visible.Count) : _hi;
+        while (true)
+        {
+            i += delta;
+            if (i < 0 || i >= _visible.Count) return;
+            if (_visible[i].Disabled) continue;
+            _hi = i;
+            _focusTarget = "row";
+            return;
+        }
+    }
 }

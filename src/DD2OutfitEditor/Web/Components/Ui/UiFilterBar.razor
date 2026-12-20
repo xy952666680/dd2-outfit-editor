@@ -21,52 +21,28 @@
     {
         <UiSelect @key="@("fcat:" + value.Category + "|" + optionsKey)"
                   Value="@value.Category"
+                  Options="@CategoryOptions(value.Category, categoryKnown)"
                   ValueChanged="@(v => Emit(FilterField.Category, v))"
                   Disabled="@Scope.IsLocked(FilterField.Category)"
-                  Tip="@LockTitle(FilterField.Category)">
-            <option value="" selected="@(string.IsNullOrEmpty(value.Category))">@L.T("cat.all")</option>
-            @foreach (var category in Scope.Categories)
-            {
-                <option value="@category" selected="@(category == value.Category)">@CategoryText(category)</option>
-            }
-            @if (!categoryKnown)
-            {
-                <option value="@value.Category" selected>@CategoryText(value.Category)</option>
-            }
-        </UiSelect>
+                  Tip="@LockTitle(FilterField.Category)" />
     }
     @if (ShowPart && Scope.ShowPart)
     {
         <UiSelect @key="@("fpart:" + value.Part + "|" + optionsKey)"
                   Value="@value.Part"
+                  Options="@PartOptions(value.Part, partKnown)"
                   ValueChanged="@(v => Emit(FilterField.Part, v))"
                   Disabled="@Scope.IsLocked(FilterField.Part)"
-                  Tip="@LockTitle(FilterField.Part)">
-            @if (Scope.ShowAllParts)
-            {
-                <option value="" selected="@(string.IsNullOrEmpty(value.Part))">@L.T("batch.allParts")</option>
-            }
-            @foreach (var part in Scope.Parts)
-            {
-                <option value="@part" selected="@(part == value.Part)">@PartText(part)</option>
-            }
-            @if (!partKnown)
-            {
-                <option value="@value.Part" selected>@PartText(value.Part)</option>
-            }
-        </UiSelect>
+                  Tip="@LockTitle(FilterField.Part)" />
     }
     @if (ShowGender)
     {
         <UiSelect @key="@("fgen:" + value.Gender + "|" + optionsKey)"
                   Value="@value.Gender"
+                  Options="@GenderOptions()"
                   ValueChanged="@(v => Emit(FilterField.Gender, v))"
                   Disabled="@Scope.IsLocked(FilterField.Gender)"
-                  Tip="@LockTitle(FilterField.Gender)">
-            <option value="" selected="@(string.IsNullOrEmpty(value.Gender))">@L.T("gender.all")</option>
-            <option value="F" selected="@(value.Gender == "F")">@L.T("gender.F")</option>
-            <option value="M" selected="@(value.Gender == "M")">@L.T("gender.M")</option>
-        </UiSelect>
+                  Tip="@LockTitle(FilterField.Gender)" />
     }
 </div>
 
@@ -103,6 +79,32 @@
 
     private Task Emit(FilterField field, string? value) =>
         FieldChanged.InvokeAsync((field, value ?? ""));
+
+    private IReadOnlyList<SelectOption> CategoryOptions(string current, bool known)
+    {
+        var list = new List<SelectOption> { new("", L.T("cat.all")) };
+        foreach (var category in Scope.Categories)
+            list.Add(new SelectOption(category, CategoryText(category)));
+        if (!known) list.Add(new SelectOption(current, CategoryText(current)));
+        return list;
+    }
+
+    private IReadOnlyList<SelectOption> PartOptions(string current, bool known)
+    {
+        var list = new List<SelectOption>();
+        if (Scope.ShowAllParts) list.Add(new SelectOption("", L.T("batch.allParts")));
+        foreach (var part in Scope.Parts)
+            list.Add(new SelectOption(part, PartText(part)));
+        if (!known) list.Add(new SelectOption(current, PartText(current)));
+        return list;
+    }
+
+    private IReadOnlyList<SelectOption> GenderOptions() =>
+    [
+        new("", L.T("gender.all")),
+        new("F", L.T("gender.F")),
+        new("M", L.T("gender.M")),
+    ];
 
     private string CategoryText(string category) =>
         L.Has("cat." + category) ? L.T("cat." + category) : category;

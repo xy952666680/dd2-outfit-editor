@@ -229,6 +229,78 @@
         })();
     </script>
     <script>
+        /* 自绘下拉（UiSelect）的悬浮层：固定定位贴在触发框正下方 6（下方放不下翻到上方 6）、与触发框等宽；
+           页面滚动 / 窗口变化时重算位置；在「这个下拉的根节点之外」按下指针 → 通知组件关掉（弹层里点搜索框不算外面）。
+           只此一处，不新建模块（同 __dd2Keys / __dd2List）。 */
+        window.__dd2Drop = (function () {
+            var cur = null, GAP = 6, M = 4;   // cur = { token, root, anchor, pop, dotNet, onScroll, onResize, onDown }
+
+            function place() {
+                if (!cur) return;
+                var r = cur.anchor.getBoundingClientRect();
+                var p = cur.pop;
+                var w = r.width;
+                p.style.width = w + 'px';
+                var h = p.offsetHeight;
+                var top = r.bottom + GAP;
+                if (top + h > window.innerHeight - M && r.top - GAP - h >= M) top = r.top - GAP - h;
+                if (top < M) top = M;
+                var left = r.left;
+                if (left + w > window.innerWidth - M) left = window.innerWidth - M - w;
+                if (left < M) left = M;
+                p.style.left = Math.round(left) + 'px';
+                p.style.top = Math.round(top) + 'px';
+            }
+
+            function detach() {
+                if (!cur) return;
+                window.removeEventListener('scroll', cur.onScroll, true);
+                window.removeEventListener('resize', cur.onResize);
+                document.removeEventListener('pointerdown', cur.onDown, true);
+                cur = null;
+            }
+
+            return {
+                open: function (root, anchor, pop, dotNet, token) {
+                    detach();
+                    var onDown = function (e) {
+                        if (!cur || cur.onDown !== onDown) return;
+                        if (cur.root.contains(e.target)) return;   // 触发框 / 弹层 / 搜索框都算「里面」
+                        var ref = cur.dotNet;
+                        detach();
+                        try { ref.invokeMethodAsync('CloseFromJs'); } catch (err) { }
+                    };
+                    cur = {
+                        token: token, root: root, anchor: anchor, pop: pop, dotNet: dotNet, onDown: onDown,
+                        onScroll: function (e) {
+                            // 弹层自己的列表在滚不算（重算位置会把高亮行顶走）
+                            if (cur && e.target && e.target.nodeType === 1 && cur.pop.contains(e.target)) return;
+                            place();
+                        },
+                        onResize: function () { place(); }
+                    };
+                    place();
+                    window.addEventListener('scroll', cur.onScroll, true);
+                    window.addEventListener('resize', cur.onResize);
+                    document.addEventListener('pointerdown', onDown, true);
+                },
+                reposition: function () { place(); },
+                focusHi: function () {
+                    if (!cur) return;
+                    var row = cur.pop.querySelector('.ui-select-row.hi');
+                    if (!row) return;
+                    try { row.focus({ preventScroll: true }); } catch (err) { row.focus(); }
+                    if (row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
+                },
+                close: function (token) {
+                    if (!cur) return;
+                    if (token !== undefined && cur.token !== token) return;   // 只关自己那一层
+                    detach();
+                }
+            };
+        })();
+    </script>
+    <script>
         (function () {
             var wv = window.chrome && window.chrome.webview;
 
@@ -373,10 +445,10 @@
             };
             // 键盘 ↑/↓ 只表达一个意图：「列表当前行往上 / 往下走一格」。谁该被选中由 C# 算，
             // 这里只管键有没有落在「该归列表」的地方。编辑页左栏与批量两栏共用这一个委托，用 owner 记谁在听。
-            // 焦点在输入类控件上时一律装死：原生下拉的上下键由浏览器自己处理（实测能切选项），抢过来等于把下拉框弄坏。
+            // 焦点在输入类控件上时一律装死；自绘下拉（UiSelect）的弹层开着时不接管（↑/↓ 归下拉自己走候选）；弹窗开着也不接管。
             window.__dd2Keys = (function () {
                 var owner = null, dotNet = null, bound = false;
-                var EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
+                var EDITABLE = 'input, textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
 
                 function onKeyDown(e) {
                     if (!dotNet) return;
@@ -384,6 +456,10 @@
                     if (e.ctrlKey || e.altKey || e.metaKey) return;
                     var t = e.target;
                     if (t && t.closest && t.closest(EDITABLE)) return;
+                    // 焦点在自绘下拉（UiSelect 触发框 / 弹层）里：↑/↓ 归下拉自己（关着按 ↑↓ 开层走候选）
+                    if (t && t.closest && t.closest('.ui-select')) return;
+                    // 自绘下拉的弹层开着：↑/↓ 属于下拉
+                    if (document.querySelector('.ui-select.open')) return;
                     // 弹窗开着（导出 / 设置 / 新增网格 / 关窗确认）时不接管
                     if (document.querySelector('[role=dialog], .ex-mask, .ui-mask, .cask, .e-lockmask')) return;
                     e.preventDefault();          // 别让列表 / 页面再跟着滚一屏

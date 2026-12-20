@@ -4,8 +4,7 @@
    需要不同尺寸就用 data-size / 变体类，不要复制粘贴改像素。
    ───────────────────────────────────────────────────────────── */
 
-/* 下拉 / 输入 */
-.ui-select,
+/* 输入 */
 .ui-input {
     box-sizing: border-box;
     height: var(--h-md);
@@ -20,33 +19,136 @@
     font-size: var(--fs-body);
     outline: none;
 }
+.ui-input:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line-hi); }
+.ui-input:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.ui-input:disabled { color: var(--fg-off); background-color: var(--bg-0); cursor: default; }
+.ui-input[data-size="sm"] { height: var(--h-sm); font-size: var(--fs-sm); }
+
+/* 下拉（自绘，UiSelect）：根节点包着「触发按钮 + 悬浮弹层」，面板里的 .xxx > .ui-select 宽度/flex 规则仍挂在根上。
+   弹层由 App.razor 的 __dd2Drop 固定定位：贴触发框下方 6（放不下翻上方 6）、与触发框等宽。 */
 .ui-select {
-    cursor: default;
-    appearance: none;
-    /* 让系统绘制的下拉弹层跟随深色（不改这个，弹出来是浅色的） */
-    color-scheme: dark;
-    /* appearance:none 必须自己画箭头，否则就是个光框 */
-    padding-right: calc(var(--sp-3) + var(--sp-2));
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    min-width: 0;
+    max-width: 100%;
+}
+.ui-select-btn {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    width: 100%;
+    height: var(--h-md);
+    min-width: 0;
+    padding: 0 calc(var(--sp-3) + var(--sp-2)) 0 var(--sp-2);
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--line);
+    border-radius: var(--r-2);
+    background-color: var(--bg-2);       /* 用 background-color：background 简写会把自绘箭头一起清掉 */
     background-image: url("chevron-down.svg");
     background-repeat: no-repeat;
     background-position: right var(--sp-2) center;
-}
-.ui-select:hover:not(:disabled),
-.ui-input:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line-hi); }
-.ui-select:focus,
-.ui-input:focus { box-shadow: inset 0 0 0 1px var(--accent); }
-/* 用 background-color，不要用 background 简写：简写会把 .ui-select 的箭头 background-image 一起清掉 */
-.ui-select:disabled,
-.ui-input:disabled { color: var(--fg-off); background-color: var(--bg-0); cursor: default; }
-
-/* 弹层（option 列表）由浏览器/系统绘制：这里只能改底色和字色，
-   行高、间距、圆角、边框、滚动条都改不了 —— 要完全可控只能自绘 */
-.ui-select option {
-    background: var(--bg-1);
     color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    line-height: 1;
+    text-align: left;
+    cursor: default;
+    outline: none;
 }
-.ui-select[data-size="sm"],
-.ui-input[data-size="sm"] { height: var(--h-sm); font-size: var(--fs-sm); }
+.ui-select-btn:disabled { color: var(--fg-off); background-color: var(--bg-0); cursor: default; }
+.ui-select:not(.open) .ui-select-btn:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line-hi); }
+.ui-select.open .ui-select-btn,
+.ui-select-btn:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.ui-select-label,
+.ui-select-size {
+    grid-area: 1 / 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* 看不见的「最宽候选」：把框宽撑住，换选项时框不跟着字变宽变窄 */
+.ui-select-size { visibility: hidden; }
+
+/* 弹层：边界|6|行盒|…|行盒|6|边界，左右各 6；行盒 24、行距 6、最多 10 行
+   （列表 max-height = 10×24 + 9×6 = 294；弹层 294+6+6 = 306；带搜索行 306+24+6 = 336）。
+   滚动条用全局那套 18（左 6 透明 + 条 12）：槽在内容盒最右，挤内容不压内容。 */
+.ui-select-pop {
+    position: fixed;
+    z-index: 50;                         /* 盖过面板（.bp-detail 40）、低于弹窗（900+）；弹窗里的下拉在弹窗自己的层里 */
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-2);
+    border-radius: var(--r-2);
+    background: var(--bg-raise);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+.ui-select-srch {
+    box-sizing: border-box;
+    flex: none;
+    width: 100%;
+    height: var(--h-md);
+    padding: 0 var(--sp-2);
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--line);
+    border-radius: var(--r-2);
+    background-color: var(--bg-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    outline: none;
+}
+.ui-select-srch::placeholder { color: var(--fg-off); }
+.ui-select-srch:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.ui-select-list {
+    box-sizing: border-box;
+    max-height: calc(var(--h-md) * 10 + var(--sp-2) * 9);
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+.ui-select-row {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: var(--h-md);
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: var(--r-2);
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    line-height: 1;
+    text-align: left;
+    cursor: default;
+    outline: none;
+}
+.ui-select-row + .ui-select-row { margin-top: var(--sp-2); }
+.ui-select-row:hover,
+.ui-select-row.hi { background: var(--bg-hover); }
+.ui-select-row:disabled { color: var(--fg-off); }
+.ui-select-row[aria-selected="true"],
+.ui-select-row[aria-selected="true"]:hover { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+.ui-select-rowlabel {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ui-select-empty {
+    display: flex;
+    align-items: center;
+    height: var(--h-md);
+    padding: 0 var(--sp-2);
+    color: var(--fg-off);
+    font-size: var(--fs-body);
+    line-height: 1;
+}
 
 /* 滑块：只给基础外观（强调色、光标、box-sizing）；
    外边距 / 宽高 / flex 由面板按自己的行布局写（.po-range / .mq-light / .mq-body .ui-range）——

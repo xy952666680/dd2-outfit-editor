@@ -57,12 +57,8 @@
 <div class="an-wrap">
 <div class="an-fixed">
 <div class="an-row">
-        <UiSelect Class="an-set" Value="@_name" Disabled="@_loading" ValueChanged="OnSetPicked">
-            @foreach (var e in _sets)
-            {
-                <option value="@e.Name" selected="@(e.Name.Equals(_name, StringComparison.OrdinalIgnoreCase))">@SetLabel(e)</option>
-            }
-        </UiSelect>
+        <UiSelect Class="an-set" Value="@_name" Disabled="@_loading"
+                  Options="@SetOptions()" ValueChanged="OnSetPicked" />
         <button type="button" class="ui-btn" @onclick="StopAsync">@L.T("mq.animStop")</button>
     </div>
 @if (MotlistCompat.Scanning)
@@ -172,6 +168,13 @@ else if (!_loading && string.IsNullOrEmpty(_error))
     }
 
     private static string SetLabel(MotlistCompatEntry e) => e.Pct >= 0 ? $"{e.Name} · {e.Pct}%" : e.Name;
+
+    private IReadOnlyList<SelectOption> SetOptions()
+    {
+        var list = new List<SelectOption>();
+        foreach (var e in _sets) list.Add(new SelectOption(e.Name, SetLabel(e)));
+        return list;
+    }
 
     /// <summary>列表里只显示动作自己的名字：把前面的动作集名（ch00_000_com_）截掉。</summary>
     private string MotionLabel(string name)

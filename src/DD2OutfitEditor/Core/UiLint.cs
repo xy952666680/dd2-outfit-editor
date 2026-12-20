@@ -9,6 +9,7 @@ public sealed record UiViolation(string File, int Line, string Rule, string Text
 ///
 /// 规则只查**会产生技术债**的写法，不查风格偏好：
 ///   bare-select      面板里直接写 &lt;select&gt;  → 应该用 &lt;UiSelect&gt;
+///   bare-option      &lt;option&gt; 子节点写进 UiSelect → 下拉已自绘，候选走 Options（SelectOption 列表）
 ///   bare-range       &lt;input type="range"&gt;     → 应该用 &lt;UiSlider&gt;
 ///   bare-checkbox    &lt;input type="checkbox"&gt;  → 应该用 &lt;UiCheck&gt;
 ///                    （bare-* 只看 Razor 标记：&lt;style&gt; 里的 CSS 选择器与 &lt;script&gt; 里 JS 拼的
@@ -106,6 +107,8 @@ public static partial class UiLint
                 {
                     if (line.Contains("<select", StringComparison.Ordinal))
                         list.Add(new UiViolation(rel, lineNo, "bare-select", line.Trim()));
+                    if (line.Contains("<option", StringComparison.Ordinal))
+                        list.Add(new UiViolation(rel, lineNo, "bare-option", line.Trim()));
                     if (line.Contains("type=\"range\"", StringComparison.Ordinal))
                         list.Add(new UiViolation(rel, lineNo, "bare-range", line.Trim()));
                     if (line.Contains("type=\"checkbox\"", StringComparison.Ordinal))

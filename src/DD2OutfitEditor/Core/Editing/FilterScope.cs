@@ -49,7 +49,7 @@ public sealed record FilterScope(
 {
     public static readonly FilterScope Empty = new(StyleFilterState.Empty, [], [], [], ShowPart: false);
 
-    /// <summary>候选集的指纹：下拉的 <c>@key</c> 要带上它，否则候选变了 DOM 不重建（值会落到第一项）。</summary>
+    /// <summary>候选集的指纹：下拉的 <c>@key</c> 带上它（候选一变就重建组件 = 重置打开态/搜索词）。</summary>
     public string OptionsKey { get; } =
         string.Join('\u001f', Categories) + '\u001e' + string.Join('\u001f', Parts);
 

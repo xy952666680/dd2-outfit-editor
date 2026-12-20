@@ -72,12 +72,9 @@
         <section class="st-sec">
             <h4>@L.T("settings.save")</h4>
             <UiFieldRow Label="@L.T("settings.autosave")">
-                <UiSelect Value="@Host.Settings.SaveInterval.ToString()" ValueChanged="OnIntervalChanged">
-                    <option value="0">@L.T("settings.autoOff")</option>
-                    <option value="5">@L.T("settings.minutes", 5)</option>
-                    <option value="15">@L.T("settings.minutes", 15)</option>
-                    <option value="30">@L.T("settings.minutes30")</option>
-                </UiSelect>
+                <UiSelect Value="@Host.Settings.SaveInterval.ToString()"
+                          Options="@IntervalOptions()"
+                          ValueChanged="OnIntervalChanged" />
             </UiFieldRow>
             <UiFieldRow Label="@L.T("settings.saveOnClose")">
                 <button type="button" class="ui-btn @(Host.Settings.SaveOnClose ? "on" : "")"
@@ -88,13 +85,10 @@
         <section class="st-sec">
             <h4>@L.T("settings.data")</h4>
             <UiFieldRow Label="@L.T("win.lang")">
-                <UiSelect Value="@L.CurrentLanguage" ValueChanged="OnLanguageChangedAsync">
-                    @* 14 种全列出来；没有语言包文件的那几个灰掉、选不了（可用性只看 Language/<code>.json 在不在） *@
-                    @foreach (var langCode in Localizer.AllLanguages)
-                    {
-                        <option value="@langCode" disabled="@(!Localizer.IsAvailable(langCode))">@Localizer.LangName(langCode)</option>
-                    }
-                </UiSelect>
+                @* 14 种全列出来；没有语言包文件的那几个灰掉、选不了（可用性只看 Language/<code>.json 在不在） *@
+                <UiSelect Value="@L.CurrentLanguage"
+                          Options="@LanguageOptions()"
+                          ValueChanged="OnLanguageChangedAsync" />
             </UiFieldRow>
             <UiFieldRow Label="@L.T("settings.tray")">
                 <button type="button" class="ui-btn @(Host.Settings.MinimizeToTray ? "on" : "")"
@@ -179,6 +173,22 @@
     private void CloseDoc() => _doc = null;
     private Task ShowLicenseAsync() => ShowDocAsync("license", "settings.license");
     private Task ShowThirdPartyAsync() => ShowDocAsync("thirdparty", "settings.thirdParty");
+
+    private IReadOnlyList<SelectOption> IntervalOptions() =>
+    [
+        new("0", L.T("settings.autoOff")),
+        new("5", L.T("settings.minutes", 5)),
+        new("15", L.T("settings.minutes", 15)),
+        new("30", L.T("settings.minutes30")),
+    ];
+
+    private IReadOnlyList<SelectOption> LanguageOptions()
+    {
+        var list = new List<SelectOption>();
+        foreach (var langCode in Localizer.AllLanguages)
+            list.Add(new SelectOption(langCode, Localizer.LangName(langCode), !Localizer.IsAvailable(langCode)));
+        return list;
+    }
 
     protected override async Task OnInitializedAsync()
     {

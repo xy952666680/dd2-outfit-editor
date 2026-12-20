@@ -612,5 +612,9 @@
     "sortName": "首字母",
     "sortTip": "按当前语言的名字排序，没名字的排最后",
     "noMatch": "没有匹配的名字"
+  },
+  "select": {
+    "search": "搜索…",
+    "noMatch": "没有匹配项"
   }
 }

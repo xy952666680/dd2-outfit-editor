@@ -167,34 +167,18 @@
             <div class="pf-ctl">
                 @FilterSelects(fscope, false)
                 <UiSelect @key="@("pfmesh:" + OptionsFingerprint(meshOptions))"
-                          Value="@mainMesh" ValueChanged="v => OnMeshPicked(0, v)">
-                <option value="">@L.T("field.none")</option>
-                @foreach (var name in meshOptions)
-                {
-                    <option value="@name" selected="@(name == mainMesh)">@name</option>
-                }
-                @if (!string.IsNullOrEmpty(mainMesh) && !meshOptions.Contains(mainMesh))
-                {
-                    <option value="@mainMesh" selected>@(mainMesh) (@L.T("field.current"))</option>
-                }
-                </UiSelect>
+                          Value="@mainMesh"
+                          Options="@MeshOptionsOf(meshOptions, mainMesh)"
+                          ValueChanged="v => OnMeshPicked(0, v)" />
             </div>
         </div>
 
         <div class="pf-field">
             <span class="pf-name">@L.T("field.material")</span>
             <div class="pf-ctl">
-            <UiSelect Value="@mainMaterial" ValueChanged="v => OnSlotPicked(1, v)">
-                <option value="">@L.T("field.none")</option>
-                @foreach (var candidate in mainMaterials)
-                {
-                    <option value="@candidate.Mdf2" selected="@(candidate.Mdf2 == mainMaterial)">@candidate.Mdf2@(candidate.Hit < candidate.Total ? $"  ({candidate.Hit}/{candidate.Total})" : "")</option>
-                }
-                @if (!string.IsNullOrEmpty(mainMaterial) && !HasMaterial(mainMaterials, mainMaterial))
-                {
-                    <option value="@mainMaterial" selected>@(mainMaterial) (@L.T("field.current"))</option>
-                }
-            </UiSelect>
+            <UiSelect Value="@mainMaterial"
+                      Options="@MaterialOptionsOf(mainMaterials, mainMaterial)"
+                      ValueChanged="v => OnSlotPicked(1, v)" />
             </div>
         </div>
 
@@ -203,34 +187,18 @@
             <div class="pf-ctl">
                 @FilterSelects(subScope, true)
                 <UiSelect @key="@("pfsubmesh:" + OptionsFingerprint(subMeshOptions))"
-                          Value="@subMesh" ValueChanged="v => OnMeshPicked(2, v)">
-                <option value="">@L.T("field.none")</option>
-                @foreach (var name in subMeshOptions)
-                {
-                    <option value="@name" selected="@(name == subMesh)">@name</option>
-                }
-                @if (!string.IsNullOrEmpty(subMesh) && !subMeshOptions.Contains(subMesh))
-                {
-                    <option value="@subMesh" selected>@(subMesh) (@L.T("field.current"))</option>
-                }
-                </UiSelect>
+                          Value="@subMesh"
+                          Options="@MeshOptionsOf(subMeshOptions, subMesh)"
+                          ValueChanged="v => OnMeshPicked(2, v)" />
             </div>
         </div>
 
         <div class="pf-field">
             <span class="pf-name">@L.T("field.subMaterial")</span>
             <div class="pf-ctl">
-            <UiSelect Value="@subMaterial" ValueChanged="v => OnSlotPicked(3, v)">
-                <option value="">@L.T("field.none")</option>
-                @foreach (var candidate in subMaterials)
-                {
-                    <option value="@candidate.Mdf2" selected="@(candidate.Mdf2 == subMaterial)">@candidate.Mdf2@(candidate.Hit < candidate.Total ? $"  ({candidate.Hit}/{candidate.Total})" : "")</option>
-                }
-                @if (!string.IsNullOrEmpty(subMaterial) && !HasMaterial(subMaterials, subMaterial))
-                {
-                    <option value="@subMaterial" selected>@(subMaterial) (@L.T("field.current"))</option>
-                }
-            </UiSelect>
+            <UiSelect Value="@subMaterial"
+                      Options="@MaterialOptionsOf(subMaterials, subMaterial)"
+                      ValueChanged="v => OnSlotPicked(3, v)" />
             </div>
         </div>
 
@@ -431,26 +399,59 @@
         <UiSelect @key="@((sub ? "pfsubcat:" : "pfcat:") + scope.Value.Category + "|" + scope.OptionsKey)"
                   Class="pf-flt"
                   Value="@scope.Value.Category"
+                  Options="@FilterCategoryOptions(scope)"
                   Disabled="@scope.IsLocked(FilterField.Category)"
                   Tip="@LockTitle(scope, FilterField.Category)"
-                  ValueChanged="v => OnFilterField(sub, FilterField.Category, v)">
-            @foreach (var category in scope.Categories)
-            {
-                <option value="@category" selected="@(category == scope.Value.Category)">@CategoryText(category)</option>
-            }
-        </UiSelect>
+                  ValueChanged="v => OnFilterField(sub, FilterField.Category, v)" />
         <UiSelect @key="@((sub ? "pfsubpart:" : "pfpart:") + scope.Value.Part + "|" + scope.OptionsKey)"
                   Class="pf-flt pf-flt-part"
                   Value="@scope.Value.Part"
+                  Options="@FilterPartOptions(scope)"
                   Disabled="@scope.IsLocked(FilterField.Part)"
                   Tip="@LockTitle(scope, FilterField.Part)"
-                  ValueChanged="v => OnFilterField(sub, FilterField.Part, v)">
-            @foreach (var key in scope.Parts)
-            {
-                <option value="@key" selected="@(key == scope.Value.Part)">@L.T("part." + key)</option>
-            }
-        </UiSelect>
+                  ValueChanged="v => OnFilterField(sub, FilterField.Part, v)" />
     </text>;
+
+    private IReadOnlyList<SelectOption> FilterCategoryOptions(FilterScope scope)
+    {
+        var list = new List<SelectOption>();
+        foreach (var category in scope.Categories)
+            list.Add(new SelectOption(category, CategoryText(category)));
+        return list;
+    }
+
+    private IReadOnlyList<SelectOption> FilterPartOptions(FilterScope scope)
+    {
+        var list = new List<SelectOption>();
+        foreach (var key in scope.Parts)
+            list.Add(new SelectOption(key, L.T("part." + key)));
+        return list;
+    }
+
+    /// <summary>网格下拉的候选：「不穿」+ 全部候选 + 「（当前）」兜底（当前值不在候选里时显式列出来）。</summary>
+    private IReadOnlyList<SelectOption> MeshOptionsOf(IReadOnlyList<string> options, string? current)
+    {
+        var list = new List<SelectOption> { new("", L.T("field.none")) };
+        foreach (var name in options)
+            list.Add(new SelectOption(name, name));
+        if (!string.IsNullOrEmpty(current) && !options.Contains(current))
+            list.Add(new SelectOption(current, $"{current} ({L.T("field.current")})"));
+        return list;
+    }
+
+    /// <summary>材质下拉的候选：「不穿」+ 候选（覆盖不全时带 (命中/总数)）+ 「（当前）」兜底。</summary>
+    private IReadOnlyList<SelectOption> MaterialOptionsOf(IReadOnlyList<MaterialCandidate> candidates, string? current)
+    {
+        var list = new List<SelectOption> { new("", L.T("field.none")) };
+        foreach (var candidate in candidates)
+        {
+            var label = candidate.Mdf2 + (candidate.Hit < candidate.Total ? $"  ({candidate.Hit}/{candidate.Total})" : "");
+            list.Add(new SelectOption(candidate.Mdf2, label));
+        }
+        if (!string.IsNullOrEmpty(current) && !HasMaterial(candidates, current))
+            list.Add(new SelectOption(current, $"{current} ({L.T("field.current")})"));
+        return list;
+    }
 
     /// <summary>筛选框的单字段意图。锁着的字段不认；只写这一行自己的那份值。</summary>
     private void OnFilterField(bool sub, FilterField field, string? value)

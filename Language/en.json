@@ -612,5 +612,9 @@
     "sortName": "A-Z",
     "sortTip": "Sort by name (current language), unnamed last",
     "noMatch": "No name matches"
+  },
+  "select": {
+    "search": "Search…",
+    "noMatch": "No matches"
   }
 }
