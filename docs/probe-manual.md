@@ -12,6 +12,12 @@ res/probe/
 │  ├─ dd2_probe.lua          捏人侧全量抓取（体型 / 脸部 / 姿势 / 骨架 / 对象），F 键手动
 │  └─ dd2_outfit_probe.lua   装备样式表（编辑器唯一数据源）+ NPC 名字/in-scene 清单，自动跑一次
 │       产出 dd2_npc_probe.json（NPC 那份单独落盘，不碰样式表文件）
+
+**NPC 名字的坑**：名字来自 `app.NPCManager.get_CharacterDataDict()` → `entry:get_Normal()` → `record:get_Name()`。
+探针在捏人界面里跑时 `get_Normal()` 可能是空的 → `npc.names[].records` 全为 `null`（编辑器只能退回枚举名 `ch3xxxx`）。
+探针现在会记 `npc.named`；**本次一个名字都没抓到**（`named==0`）时读旧的 `dd2_outfit_probe.json` 保留上一份 `npc` 段（`npc.kept_old=true`），不再一跑空就把好名字覆盖掉；
+编辑器侧 `ProbeNames` 也会在主 dump 为空时退读 `dd2_npc_probe.json`，还空就写日志说明。
+已经空跑覆盖过（`records` 全 null）就只能重抓：程序里「重建 DB」→ 进游戏（进到世界里再开捏人/角色编辑界面）→ 回程序「Recheck」。
 ├─ manual/      交互式实测工具，会改游戏内存；**要跑才单独装进 autorun/**（4 个）
 │  ├─ dd2_body_measure.lua   逐滑块三点采样 + 中位数压噪（推荐）
 │  ├─ dd2_body_trace.lua     不设值，只录手拖滑块时骨怎么动（setEditValue 推不动的滑块用它）

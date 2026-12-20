@@ -257,6 +257,29 @@ re.on_application_entry("UpdateBehavior", function()
 			npc.name_count = #npc.names
 		end)
 		if not ok_npc then npc.error = tostring(err_npc) end
+		-- 名字一条都没抓到（例：探针在捏人界面里跑，CharacterData 在、但 get_Normal() 是空的 → records 全是 null）：
+		-- 不能把上一份好名字覆盖掉，读旧 dd2_outfit_probe.json 的 npc 段保留。
+		local npc_named = 0
+		for _, row in ipairs(npc.names) do
+			if row.records ~= nil then npc_named = npc_named + 1 end
+		end
+		npc.named = npc_named
+		if npc_named == 0 then
+			pcall(function()
+				local old = json.load_file("dd2_outfit_probe.json")
+				if old ~= nil and old.npc ~= nil and old.npc.names ~= nil then
+					local old_named = 0
+					for _, row in ipairs(old.npc.names) do
+						if row.records ~= nil and #row.records > 0 then old_named = old_named + 1 end
+					end
+					if old_named > 0 then
+						res.npc = old.npc
+						res.npc.kept_old = true
+						print("[dd2_outfit_probe] npc names empty this run, kept previous (" .. old_named .. ")")
+					end
+				end
+			end)
+		end
 		pcall(function() json.dump_file("dd2_npc_probe.json", npc) end)
 		print("[dd2_outfit_probe] npc names=" .. tostring(npc.name_count or 0) ..
 			(npc.error and (" error=" .. npc.error) or ""))

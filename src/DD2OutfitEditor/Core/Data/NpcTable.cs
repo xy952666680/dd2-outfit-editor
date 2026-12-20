@@ -283,7 +283,19 @@ public sealed class NpcTable
     {
         var map = new Dictionary<uint, string>();
         if (string.IsNullOrEmpty(gameDir)) return map;
-        var path = Path.Combine(gameDir, "reframework", "data", "dd2_outfit_probe.json");
+        var data = Path.Combine(gameDir, "reframework", "data");
+        map = ReadProbeNames(Path.Combine(data, "dd2_outfit_probe.json"));
+        // 主 dump 的 npc.names 抓空时（探针在捏人界面跑：get_Normal() 是空的 → records 全 null）退到独立那份
+        if (map.Count == 0) map = ReadProbeNames(Path.Combine(data, "dd2_npc_probe.json"));
+        if (map.Count == 0)
+            AppPaths.Log("npc: 探针 npc.names 没有名字（records 为空）→ 显示名退回枚举名/数字（进游戏重跑探针可恢复）");
+        return map;
+    }
+
+    /// <summary>读一份探针 json 的 <c>npc.names[]</c>（<c>id</c> + <c>records[].name</c>）；读不了/为空都返回空表。</summary>
+    private static Dictionary<uint, string> ReadProbeNames(string path)
+    {
+        var map = new Dictionary<uint, string>();
         if (!File.Exists(path)) return map;
         try
         {
