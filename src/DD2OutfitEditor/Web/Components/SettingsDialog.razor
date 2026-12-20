@@ -1,0 +1,313 @@
+@inject AppHost Host
+@inject WorkspaceState Workspace
+@inject Localizer L
+@inject IJSRuntime JS
+
+<style>
+    /* 只剩本节特有的：小节标题 + 缺失态文字。行/控件/弹窗外壳都在 controls.css。 */
+    /* 竖链：分割线|18|分类字盒12|18|行盒24|6|行盒24|…|18|下一分类字盒12|18|…|12|底边 */
+    .st-sec { margin-bottom: var(--sp-4); }    /* 分类之间 18 */
+    .st-sec:last-child { margin-bottom: 0; }
+    .st-sec > h4 {
+        margin: 0 0 var(--sp-4);               /* 分类标题 → 第一项 18 */
+        color: var(--fg);
+        font-size: var(--fs-body);
+        line-height: 1;                        /* 字盒 12（竖链里「字盒12（分类）」） */
+        font-weight: 700;
+    }
+    .st-soon { color: var(--fg-off); }
+    .st-doc {
+        margin: 0;
+        padding: var(--sp-2);
+        max-height: 52vh;
+        overflow: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+        background: var(--bg-2);
+        border-radius: var(--r-2);
+        color: var(--fg-soft);
+        font-family: var(--font-mono);
+        font-size: var(--fs-sm);
+        line-height: 1.5;
+        user-select: text;
+        -webkit-user-select: text;
+    }
+    .st-doc-back { margin-bottom: var(--sp-3); }
+</style>
+
+<UiModal Title="@L.T("settings.title")" CloseTip="@L.T("common.close")" CloseText="@L.T("common.close")" Size="sm" OnClose="Close">
+    <Body>
+    @if (_doc != null)
+    {
+        <section class="st-sec">
+            <h4>@_docTitle</h4>
+            <div class="st-doc-back">
+                <button type="button" class="ui-btn" @onclick="CloseDoc">@L.T("common.back")</button>
+            </div>
+            <pre class="st-doc">@_doc</pre>
+        </section>
+    }
+    else
+    {
+        <section class="st-sec">
+            <h4>@L.T("settings.edit")</h4>
+            <UiFieldRow Label="@L.T("action.crossGender")">
+                <button type="button" class="ui-btn @(Workspace.CrossGender ? "on" : "")"
+                        @onclick="ToggleCrossGender">@L.T(Workspace.CrossGender ? "common.on" : "common.off")</button>
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("action.crossEquipLock")">
+                <button type="button" class="ui-btn @(Host.Settings.CrossEquipLock ? "on" : "")"
+                        @onclick="ToggleCrossEquipLock">@L.T(Host.Settings.CrossEquipLock ? "common.on" : "common.off")</button>
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("mask.showSub")">
+                <button type="button" class="ui-btn @(Workspace.ShowSubMesh ? "on" : "")"
+                        @onclick="ToggleShowSubMesh">@L.T(Workspace.ShowSubMesh ? "common.on" : "common.off")</button>
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("settings.bodyPose")">
+                <button type="button" class="ui-btn @(Host.Settings.BodyPose ? "on" : "")"
+                        @onclick="ToggleBodyPoseAsync">@L.T(Host.Settings.BodyPose ? "common.on" : "common.off")</button>
+            </UiFieldRow>
+        </section>
+
+        <section class="st-sec">
+            <h4>@L.T("settings.save")</h4>
+            <UiFieldRow Label="@L.T("settings.autosave")">
+                <UiSelect Value="@Host.Settings.SaveInterval.ToString()" ValueChanged="OnIntervalChanged">
+                    <option value="0">@L.T("settings.autoOff")</option>
+                    <option value="5">@L.T("settings.minutes", 5)</option>
+                    <option value="15">@L.T("settings.minutes", 15)</option>
+                    <option value="30">@L.T("settings.minutes30")</option>
+                </UiSelect>
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("settings.saveOnClose")">
+                <button type="button" class="ui-btn @(Host.Settings.SaveOnClose ? "on" : "")"
+                        @onclick="ToggleSaveOnClose">@L.T(Host.Settings.SaveOnClose ? "common.on" : "common.off")</button>
+            </UiFieldRow>
+        </section>
+
+        <section class="st-sec">
+            <h4>@L.T("settings.data")</h4>
+            <UiFieldRow Label="@L.T("win.lang")">
+                <UiSelect Value="@L.CurrentLanguage" ValueChanged="OnLanguageChangedAsync">
+                    @* 14 种全列出来；没有语言包文件的那几个灰掉、选不了（可用性只看 Language/<code>.json 在不在） *@
+                    @foreach (var langCode in Localizer.AllLanguages)
+                    {
+                        <option value="@langCode" disabled="@(!Localizer.IsAvailable(langCode))">@Localizer.LangName(langCode)</option>
+                    }
+                </UiSelect>
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("settings.tray")">
+                <button type="button" class="ui-btn @(Host.Settings.MinimizeToTray ? "on" : "")"
+                        @onclick="ToggleTrayAsync">@L.T(Host.Settings.MinimizeToTray ? "common.on" : "common.off")</button>
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("settings.fullOnly")" Hint="@L.T("settings.fullOnlyTip")">
+                <button type="button" class="ui-btn @(Host.Settings.FullOnly ? "on" : "")"
+                        @onclick="ToggleFullOnly">@L.T(Host.Settings.FullOnly ? "common.on" : "common.off")</button>
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("cache.rebuild")">
+                <button type="button" class="ui-btn" @onclick="() => OnRebuild.InvokeAsync()">@L.T("settings.rebuildRun")</button>
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("settings.pathList")">
+                <button type="button" class="ui-btn" @onclick="OpenPathsAsync">@L.T("settings.open")</button>
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("settings.exportLogs")">
+                @if (_logStatus.Length > 0)
+                {
+                    <span class="ui-value">@_logStatus</span>
+                }
+                <button type="button" class="ui-btn" disabled="@_logBusy" @onclick="ExportLogsAsync">
+                    @L.T(_logBusy ? "settings.exporting" : "settings.exportLogsRun")
+                </button>
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("settings.version")">
+                <span class="ui-value">@_version · @L.T("settings.gameVersion") @(_gameVersion ?? "—")</span>
+            </UiFieldRow>
+        </section>
+
+        <section class="st-sec">
+            <h4>@L.T("settings.about")</h4>
+            <UiFieldRow Label="@L.T("settings.license")">
+                @if (_license)
+                {
+                    <button type="button" class="ui-btn" @onclick="ShowLicenseAsync">@L.T("settings.view")</button>
+                }
+                else
+                {
+                    <span class="ui-value st-soon">@L.T("settings.missing")</span>
+                }
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("settings.thirdParty")">
+                @if (_thirdParty)
+                {
+                    <button type="button" class="ui-btn" @onclick="ShowThirdPartyAsync">@L.T("settings.view")</button>
+                }
+                else
+                {
+                    <span class="ui-value st-soon">@L.T("settings.missing")</span>
+                }
+            </UiFieldRow>
+        </section>
+    }
+    </Body>
+</UiModal>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnRebuild { get; set; }
+
+    private string _version = "";
+    private string? _gameVersion;
+    private bool _license, _thirdParty;
+    private string? _doc;
+    private string _docTitle = "";
+
+    private async Task ShowDocAsync(string name, string titleKey)
+    {
+        try
+        {
+            var r = await JS.InvokeAsync<DocResult>("__dd2Settings.doc", name);
+            if (r?.ok == true && r.text != null)
+            {
+                _doc = r.text;
+                _docTitle = L.T(titleKey);
+            }
+        }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private void CloseDoc() => _doc = null;
+    private Task ShowLicenseAsync() => ShowDocAsync("license", "settings.license");
+    private Task ShowThirdPartyAsync() => ShowDocAsync("thirdparty", "settings.thirdParty");
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadInfoAsync();
+    }
+
+    private async Task LoadInfoAsync()
+    {
+        try
+        {
+            var info = await JS.InvokeAsync<AppInfo?>("__dd2Settings.info");
+            if (info != null)
+            {
+                _version = info.version ?? "";
+                _gameVersion = info.gameVersion;
+                _license = info.license;
+                _thirdParty = info.thirdParty;
+            }
+        }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private void ToggleCrossGender()
+    {
+        Workspace.CrossGender = !Workspace.CrossGender;
+        Host.UpdateSettings(s => s.CrossGender = Workspace.CrossGender);
+        if (Workspace.CrossGender) Workspace.SyncCrossGender();
+    }
+
+    private void ToggleCrossEquipLock()
+    {
+        Host.UpdateSettings(s => s.CrossEquipLock = !s.CrossEquipLock);
+        Host.NotifySettingsChanged();
+    }
+
+    private void ToggleShowSubMesh() => Workspace.ShowSubMesh = !Workspace.ShowSubMesh;
+
+    /// <summary>体型 / 姿势功能开关（默认关）：落盘 + 通知面板刷新 + 把开关推给岛（关掉时岛会复位这两项）。</summary>
+    private void ToggleBodyPoseAsync()
+    {
+        Host.UpdateSettings(s => s.BodyPose = !s.BodyPose);
+        Host.NotifySettingsChanged();
+        // 岛的闸门 / 复位 / 恢复由 MannequinPanel 在 SettingsChanged 里统一做（值唯一真值在 C#），
+        // 这里不再直接调 JS —— 两处各调一次会抢顺序。
+    }
+
+    private async Task OnLanguageChangedAsync(string? value)
+    {
+        L.SetLanguage(value);
+        try { await JS.InvokeVoidAsync("__dd2SetLanguage", L.CurrentLanguage); }
+        catch (JSException) { }
+    }
+
+    private string _logStatus = "";
+    private bool _logBusy;
+
+    private async Task ExportLogsAsync()
+    {
+        if (_logBusy) return;
+        _logBusy = true;
+        _logStatus = "";
+        StateHasChanged();
+        try
+        {
+            var path = LogExporter.Export(Host.Settings.GameDir, Host.Settings);
+            _logStatus = L.T("settings.exportLogsOk", Path.GetFileName(path));
+            AppPaths.Log("Diagnostics exported: " + path);
+        }
+        catch (Exception e)
+        {
+            _logStatus = L.T("settings.exportLogsFail", e.Message);
+            AppPaths.Log("Export diagnostics failed: " + e.Message);
+        }
+        finally
+        {
+            _logBusy = false;
+            StateHasChanged();
+        }
+        await Task.CompletedTask;
+    }
+
+    private async Task ToggleTrayAsync()
+    {
+        Host.UpdateSettings(s => s.MinimizeToTray = !s.MinimizeToTray);
+        try { await JS.InvokeVoidAsync("__dd2Post", new { type = "tray", on = Host.Settings.MinimizeToTray }); }
+        catch (JSException) { }
+    }
+
+    private void ToggleFullOnly()
+    {
+        Host.UpdateSettings(s => s.FullOnly = !s.FullOnly);
+        Host.NotifySettingsChanged();
+    }
+
+    private void ToggleSaveOnClose()
+    {
+        Host.UpdateSettings(s => s.SaveOnClose = !s.SaveOnClose);
+    }
+
+    private async Task OnIntervalChanged(string? value)
+    {
+        var minutes = int.TryParse(value, out var v) ? v : 0;
+        if (minutes is not (0 or 5 or 15 or 30)) minutes = 0;
+        Host.UpdateSettings(s => s.SaveInterval = minutes);
+        Workspace.OnSaveIntervalChanged();
+        try { await JS.InvokeVoidAsync("__dd2Prefs.setInterval", minutes); }
+        catch (JSException) { }
+    }
+
+    private async Task OpenPathsAsync()
+    {
+        try { await JS.InvokeVoidAsync("__dd2Settings.open", "paths"); }
+        catch (JSException) { }
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private sealed class DocResult
+    {
+        public bool ok { get; set; }
+        public string? text { get; set; }
+    }
+
+    private sealed class AppInfo
+    {
+        public string? version { get; set; }
+        public string? gameVersion { get; set; }
+        public bool license { get; set; }
+        public bool thirdParty { get; set; }
+    }
+}

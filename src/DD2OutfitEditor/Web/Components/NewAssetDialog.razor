@@ -1,0 +1,336 @@
+@inject AppHost Host
+@inject NewAssetState State
+@inject Localizer L
+@using Microsoft.AspNetCore.Components.Forms
+
+<div class="na-mask">
+    <div class="na-dlg">
+        <div class="na-head">
+            <span>@L.T("newAsset.title")</span>
+        </div>
+
+        <div class="na-body">
+            <div class="na-row">
+                <span class="na-label">@L.T("newAsset.package")</span>
+                <div class="na-pickrow">
+                    <button type="button" class="ui-btn" data-pick="na-pick-pkg">@L.T("newAsset.pick")</button>
+                    <InputFile id="na-pick-pkg" class="na-hidden" OnChange="OnPackageAsync" />
+                </div>
+            </div>
+
+            @if (_package != null)
+            {
+                <div class="na-tree">
+                    <div class="na-tree-root">@_package.Name</div>
+                    @foreach (var part in _package.Parts)
+                    {
+                        <div class="na-tree-part">@ModPackageReader.CategoryLabel(part.Category) · @ModPackageReader.PartLabel(part.Part)</div>
+                        @foreach (var item in part.Items)
+                        {
+                            var key = Key(item);
+                            var on = _checked.Contains(key);
+                            <button type="button" class="na-tree-item @(on ? "on" : "")" @onclick="() => Toggle(key)">
+                                <span class="na-tree-line">
+                                    <span class="ui-tick na-tick @(on ? "on" : "")">@(on ? "☑" : "☐")</span>
+                                    <span class="na-tree-source">@item.Source</span>
+                                </span>
+                                <span class="na-tree-file">
+                                    @L.T("newAsset.meshLine", item.MeshName, PreviewName(item))
+                                    · @L.T(item.MdfEntry == null ? "newAsset.borrowMaterial" : "newAsset.hasMaterial")
+                                </span>
+                            </button>
+                        }
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="na-sep"></div>
+            }
+
+            <div class="na-files">
+                <div class="na-row">
+                    <span class="na-label">@L.T("newAsset.mesh")</span>
+                    <div class="na-pickrow">
+                        <button type="button" class="ui-btn" data-pick="na-pick-mesh">@L.T("newAsset.pick")</button>
+                        <InputFile id="na-pick-mesh" class="na-hidden" OnChange="OnMeshAsync" />
+                    </div>
+                </div>
+                @if (_meshPath != null)
+                {
+                    <div class="na-fileline">@FileName(_meshPath)</div>
+                }
+                <div class="na-row">
+                    <span class="na-label">@L.T("newAsset.mdf")</span>
+                    <div class="na-pickrow">
+                        <button type="button" class="ui-btn" data-pick="na-pick-mdf">@L.T("newAsset.pick")</button>
+                        <InputFile id="na-pick-mdf" class="na-hidden" OnChange="OnMdfAsync" />
+                    </div>
+                </div>
+                @if (_mdfPath != null)
+                {
+                    <div class="na-fileline">@FileName(_mdfPath)</div>
+                }
+                <div class="na-row">
+                    <span class="na-label">@L.T("newAsset.chain")</span>
+                    <div class="na-pickrow">
+                        <button type="button" class="ui-btn" data-pick="na-pick-chain">@L.T("newAsset.pick")</button>
+                        <InputFile id="na-pick-chain" class="na-hidden" OnChange="OnChainAsync" />
+                    </div>
+                </div>
+                @if (_chainPath != null)
+                {
+                    <div class="na-fileline">@FileName(_chainPath)</div>
+                }
+                <div class="na-row">
+                    <span class="na-label">@L.T("newAsset.clsp")</span>
+                    <div class="na-pickrow">
+                        <button type="button" class="ui-btn" data-pick="na-pick-clsp">@L.T("newAsset.pick")</button>
+                        <InputFile id="na-pick-clsp" class="na-hidden" OnChange="OnClspAsync" />
+                    </div>
+                </div>
+                @if (_clspPath != null)
+                {
+                    <div class="na-fileline">@FileName(_clspPath)</div>
+                }
+            </div>
+
+            @if (_error != null)
+            {
+                <div class="na-error">@L.T("newAsset.error", _error)</div>
+            }
+
+            @{
+                // 手动导入的在上、导出时跨槽自动生成的在下（两段各自只在自己有内容时显示）
+                var assets = State.Assets;
+                var sections = new (string Key, List<NewAssetManifest> Items)[]
+                {
+                    ("newAsset.secManual", assets.Where(a => !a.Auto).ToList()),
+                    ("newAsset.secAuto", assets.Where(a => a.Auto).ToList()),
+                };
+            }
+            @if (assets.Count == 0)
+            {
+                <div class="na-empty">@L.T("newAsset.empty")</div>
+            }
+            else
+            {
+                @foreach (var sec in sections)
+                {
+                    if (sec.Items.Count > 0)
+                    {
+                        <div class="na-sec">@L.T(sec.Key, sec.Items.Count)</div>
+                        <div class="na-assets">
+                            @foreach (var asset in sec.Items)
+                            {
+                                var pick = "na-restore-" + asset.Name;
+                                var refs = State.Referrers(asset.Id);
+                                <div class="na-item @(asset.Missing ? "missing" : "")">
+                                    <div class="na-item-name">
+                                        @asset.Name
+                                        @if (asset.Missing)
+                                        {
+                                            <span class="na-item-missing">· @L.T("newAsset.missing")</span>
+                                        }
+                                    </div>
+                                    @if (asset.Auto && !string.IsNullOrEmpty(asset.From))
+                                    {
+                                        <div class="na-item-from">@L.T("newAsset.autoFrom", asset.From)</div>
+                                    }
+                                    <div class="na-item-meta">@L.T("newAsset.itemMeta", asset.Id, asset.Files.Count, asset.Material ?? "-")</div>
+                                    <div class="na-item-refs">@L.T("newAsset.refCount", refs.Count)</div>
+                                    <div class="na-item-actions">
+                                        <button type="button" class="ui-btn sm" @onclick="() => ToggleRefs(asset.Name)"
+                                                disabled="@(refs.Count == 0)">@L.T("newAsset.viewRefs")</button>
+                                        <button type="button" class="ui-btn sm" @onclick="() => Remove(asset.Name)"
+                                                disabled="@(refs.Count > 0)"
+                                                data-tip="@(refs.Count > 0 ? L.T("newAsset.inUse", refs.Count) : "")">@L.T("common.delete")</button>
+                                        @if (asset.Missing)
+                                        {
+                                            <button type="button" class="ui-btn sm" data-pick="@pick">@L.T("newAsset.restore")</button>
+                                            <InputFile id="@pick" class="na-hidden" accept=".mesh*" OnChange="e => RestoreAsync(asset.Name, e)" />
+                                        }
+                                    </div>
+                                    @if (_refsFor == asset.Name && refs.Count > 0)
+                                    {
+                                        <div class="na-refs">
+                                            @foreach (var r in refs)
+                                            {
+                                                <span class="na-ref">@r.Style · @r.Gender · @r.Part · @r.SlotName</span>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            }
+        </div>
+
+        <div class="na-foot">
+            <span class="na-status">@_status</span>
+            <div class="na-actions">
+                <button type="button" class="ui-btn" @onclick="ImportAllAsync"
+                        disabled="@(_checked.Count == 0 && _meshPath == null)">@L.T("newAsset.import")</button>
+                <button type="button" class="ui-btn" @onclick="Close">@L.T("common.close")</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string? _meshPath;
+    private string? _mdfPath;
+    private string? _chainPath;
+    private string? _clspPath;
+    private string? _error;
+    private string _status = "";
+    private string? _refsFor;
+
+    private ModPackage? _package;
+    private readonly HashSet<string> _checked = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _preview = new(StringComparer.Ordinal);
+
+    private void Close() => OnClose.InvokeAsync();
+
+    private static string Key(ModPackageItem item) => item.Source + "|" + item.MeshName;
+
+    private static string FileName(string? path) => path == null ? "" : Path.GetFileName(path);
+
+    private void Toggle(string key)
+    {
+        if (!_checked.Remove(key)) _checked.Add(key);
+        // 读数：点一次写一行，app.log 里能判「事件到没到服务端」（到不了就是前端没派发，到了就是渲染问题）
+        AppPaths.Log($"newAsset toggle {key} -> {( _checked.Contains(key) ? "on" : "off")} ({_checked.Count})");
+    }
+
+    /// <summary>预览新名字：按树的顺序依次占号，撞名就往上找（与真正导入用同一套判据）。</summary>
+    private string PreviewName(ModPackageItem item)
+    {
+        if (_preview.TryGetValue(Key(item), out var cached)) return cached;
+        var taken = new List<string>(Host.Meshes.Names);
+        taken.AddRange(_preview.Values);
+        var parsed = NewAssetService.TryParse(item.MeshName, out var category, out var current, out var part, out var gender, out var beast);
+        var number = parsed ? NewAssetService.NextFreeNumber(category, part, gender, taken, Math.Max(current, 9000)) : current;
+        var name = parsed ? NewAssetService.Compose(category, number, part, gender, beast) : item.MeshName;
+        _preview[Key(item)] = name;
+        return name;
+    }
+
+    private async Task<string?> SaveAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file == null) return null;
+        await using var src = file.OpenReadStream(512L * 1024 * 1024);
+        return await State.SaveUploadAsync(file.Name, src);
+    }
+
+    private async Task OnPackageAsync(InputFileChangeEventArgs e)
+    {
+        var path = await SaveAsync(e);
+        if (path == null) return;
+        _package = ModPackageReader.Read(path);
+        _checked.Clear();
+        _preview.Clear();
+        _error = _package.Error;
+        _status = _package.Error == null ? L.T("newAsset.packageLoaded", _package.Name, _package.ItemCount) : "";
+    }
+
+    private async Task OnMeshAsync(InputFileChangeEventArgs e)
+    {
+        _meshPath = await SaveAsync(e);
+        _error = null;
+    }
+
+    private async Task OnMdfAsync(InputFileChangeEventArgs e) => _mdfPath = await SaveAsync(e);
+    private async Task OnChainAsync(InputFileChangeEventArgs e) => _chainPath = await SaveAsync(e);
+    private async Task OnClspAsync(InputFileChangeEventArgs e) => _clspPath = await SaveAsync(e);
+
+    /// <summary>一个入口：先导入包里勾选的，再导入单件选中的网格（两样都空时按钮是禁用的）。</summary>
+    private async Task ImportAllAsync()
+    {
+        // 读数：点了就得有一行，否则就是事件没到服务端
+        AppPaths.Log($"newAsset import click pkg={_package != null} checked={_checked.Count} mesh={_meshPath != null}");
+        try
+        {
+            await ImportAllCoreAsync();
+        }
+        catch (Exception e)
+        {
+            _error = e.Message;
+            AppPaths.Log("newAsset import crashed: " + e);
+        }
+    }
+
+    private async Task ImportAllCoreAsync()
+    {
+        var done = 0;
+        // 什么都没选就点导入 = 静默无动作，是最容易让人以为「导入坏了」的情况，必须明说
+        if (_checked.Count == 0 && _meshPath == null)
+        {
+            _error = L.T("newAsset.nothingPicked");
+            _status = "";
+            return;
+        }
+        if (_package != null && _checked.Count > 0) done += await ImportCheckedAsync();
+        if (_meshPath != null)
+        {
+            // 名字一律自动占号（界面不再提供改名）
+            var result = State.Import(_meshPath, _mdfPath, _chainPath, _clspPath, null);
+            _error = result.Error;
+            if (result.Error == null) done++;
+        }
+        _status = L.T("newAsset.importedCount", done);
+        _checked.Clear();
+    }
+
+    private async Task<int> ImportCheckedAsync()
+    {
+        if (_package == null) return 0;
+        var dir = Path.Combine(Path.GetDirectoryName(_package.ZipPath)!, "extract");
+        var done = 0;
+        foreach (var part in _package.Parts)
+        {
+            foreach (var item in part.Items)
+            {
+                if (!_checked.Contains(Key(item))) continue;
+                var mesh = ModPackageReader.Extract(_package.ZipPath, item.MeshEntry, dir);
+                if (mesh == null) { _error = "package_extract_failed"; continue; }
+                var mdf = item.MdfEntry == null ? null : ModPackageReader.Extract(_package.ZipPath, item.MdfEntry, dir);
+                var chain = item.ChainEntry == null ? null : ModPackageReader.Extract(_package.ZipPath, item.ChainEntry, dir);
+                var clsp = item.ClspEntry == null ? null : ModPackageReader.Extract(_package.ZipPath, item.ClspEntry, dir);
+                var result = State.Import(mesh, mdf, chain, clsp, PreviewName(item));
+                if (result.Error != null) _error = result.Error; else done++;
+            }
+        }
+        await Task.CompletedTask;
+        return done;
+    }
+
+    private void Remove(string name)
+    {
+        var result = State.Remove(name);
+        _error = result.Error;
+        _status = result.Ok ? "" : L.T("newAsset.inUse", result.Referrers);
+        _refsFor = null;
+        AppPaths.Log($"newAsset remove {name} -> {result.Error ?? "ok"} ({result.Referrers} refs)");
+    }
+
+    /// <summary>恢复：用户自己选文件，软件只校验特征对不对（对不上一个字节都不落盘）。</summary>
+    private async Task RestoreAsync(string name, InputFileChangeEventArgs e)
+    {
+        var path = await SaveAsync(e);
+        if (path == null) return;
+        var result = State.Restore(name, path);
+        _error = result.Error;
+        _status = result.Error == null ? L.T("newAsset.restored", name) : "";
+        _refsFor = null;
+        AppPaths.Log($"newAsset restore {name} -> {result.Error ?? "ok"}");
+        StateHasChanged();
+    }
+
+    private void ToggleRefs(string name) => _refsFor = _refsFor == name ? null : name;
+}

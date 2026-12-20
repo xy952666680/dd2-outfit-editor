@@ -1,0 +1,400 @@
+@inject AppHost Host
+@inject WorkspaceState Workspace
+@inject NewAssetState NewAssets
+@inject MeshLookup MeshLookup
+@inject Localizer L
+@inject IJSRuntime JS
+@implements IDisposable
+
+<style>
+    .tb {
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;        /* 1280 基准下放得下，不再换行 */
+        gap: var(--sp-3);
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+    .mme-badge {
+        display: inline-flex;
+        align-items: center;
+        height: var(--h-badge);
+        box-sizing: border-box;
+        padding: 0 var(--sp-2);
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--warn);   /* 描边用亮金（原来 --warn-line 太暗，看着像没描边） */
+        border-radius: 4px;
+        background: var(--warn-bg);
+        color: var(--warn);
+        font-size: var(--fs-body);
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    .tb-btn {
+        height: var(--h-md);
+        padding: 0 var(--sp-2);
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--line);
+        border-radius: var(--r-2);
+        background: var(--bg-1);
+        color: var(--fg);
+        font: inherit;
+        font-size: var(--fs-body);
+        white-space: nowrap;
+        cursor: pointer;
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 1;
+    }
+    .tb-btn:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-fg); }
+    /* 取消键（弹窗统一口径）：红框红字，悬停也保持红框 */
+    .tb-btn[data-kind="cancel"] { color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+    .tb-btn[data-kind="cancel"]:hover:not(:disabled) { color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); background: var(--bg-hover); }
+    .tb-btn.saving { color: var(--fg-off); }
+    .tb-btn.saved { box-shadow: inset 0 0 0 1px var(--ok-line); background: var(--ok-bg); color: var(--ok); }
+    .tb-btn.failed { box-shadow: inset 0 0 0 1px var(--danger); background: var(--danger-bg); color: var(--danger); }
+    .tb-btn:disabled { opacity: var(--op-off); cursor: default; }
+    .tb-hint {
+        max-width: var(--w-tb-hint);
+        overflow: hidden;
+        color: var(--fg-off);
+        font-size: var(--fs-body);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .tb-modal-mask {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--scrim);
+        user-select: none;
+    }
+    .tb-modal {
+        width: min(var(--w-tb-modal), calc(100vw - var(--w-vp-gap)));
+        box-sizing: border-box;
+        padding: var(--sp-4);
+        border: 0;
+        box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+        border-radius: var(--r-3);
+        background: var(--bg-1);
+        color: var(--fg);
+    }
+    .tb-modal-text { line-height: 1.65; }
+    .tb-modal-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--sp-3);
+        margin-top: var(--sp-3);
+    }
+</style>
+
+@{
+    // 「MOD N 件」= MME JSON 与散文件影响到的样式，按「样式|性别」去重
+    var modCount = Host.Settings.LoadMods ? ModIndex.Count(Host.Settings.GameDir) : 0;
+}
+
+<div class="tb">
+    <button type="button" class="ui-btn @(Host.Settings.LoadMods ? "on" : "")" disabled="@_busy"
+            data-tip="@L.T("action.loadModsTip")" @onclick="OnLoadModsToggleAsync">@L.T("action.loadMods")</button>
+    @if (Host.Settings.LoadMods && modCount > 0)
+    {
+        var detail = ModIndex.Breakdown(Host.Settings.GameDir);
+        <span class="mme-badge" data-tip="@L.T("status.mmeBadgeTip", detail.Tex, detail.Struct)"
+              @onclick="OpenMmeDirAsync">@L.T("status.mmeBadge", modCount)</span>
+    }
+    <ModeSwitch />
+    <button type="button" class="tb-btn @(_saveState == 1 ? "saving" : _saveState == 2 ? "saved" : HasSaveError ? "failed" : "")"
+            disabled="@(_busy || _saveState == 1)"
+            data-tip="@(HasSaveError ? L.T("action.saveFailed", Workspace.SaveError) : L.T("action.saveNowTip"))"
+            @onclick="SaveNowAsync">@L.T(HasSaveError ? "action.retrySave" : _saveState == 1 ? "action.saving" : _saveState == 2 ? "action.savedOk" : "action.saveNow")</button>
+    <button type="button" class="tb-btn" disabled="@_busy" data-tip="@L.T("settings.title")"
+            @onclick="() => _settingsOpen = true">@L.T("settings.short")</button>
+    <button type="button" class="tb-btn" disabled="@_busy" data-tip="@L.T("newAsset.hint")"
+            @onclick="() => _newAssetOpen = true">@L.T("action.newAsset")</button>
+    @if (Hint.Length > 0)
+    {
+        <span class="tb-hint" data-tip="@Hint">@Hint</span>
+    }
+</div>
+
+@if (_settingsOpen)
+{
+    <SettingsDialog OnClose="() => _settingsOpen = false" OnRebuild="StartRebuildFromSettings" />
+}
+
+@if (_newAssetOpen)
+{
+    <NewAssetDialog OnClose="() => _newAssetOpen = false" />
+}
+
+@if (_dialogOpen)
+{
+    <div class="tb-modal-mask">
+        <div class="tb-modal">
+            <div class="tb-modal-text">
+                @if (_mmeDialog)
+                {
+                    <span>@L.T("cache.mmeStop", _mmeCount)</span>
+                }
+                else
+                {
+                    <span>@L.T("cache.rebuildAsk")</span>
+                }
+            </div>
+            <div class="tb-modal-actions">
+                @if (_mmeDialog)
+                {
+                    <button type="button" class="tb-btn" disabled="@_busy" @onclick="OpenMmeDirAsync">@L.T("cache.openDir")</button>
+                    <button type="button" class="tb-btn" disabled="@_busy" @onclick="RunRebuildAsync">@L.T("cache.retry")</button>
+                    <button type="button" class="tb-btn" data-kind="cancel" disabled="@_busy" @onclick="CancelDialog">@L.T("common.cancel")</button>
+                }
+                else
+                {
+                    <button type="button" class="tb-btn" disabled="@_busy" @onclick="ConfirmRebuildAsync">@L.T("common.continue")</button>
+                    <button type="button" class="tb-btn" data-kind="cancel" disabled="@_busy" @onclick="CancelDialog">@L.T("common.cancel")</button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _busy;
+    private bool _disposed;
+    private string _hintKey = "";
+    private object?[] _hintArgs = [];
+    private bool _dialogOpen;
+    private bool _settingsOpen;
+    private bool _newAssetOpen;
+    private bool _mmeDialog;
+    private int _mmeCount;
+
+    private string Hint => _hintKey.Length == 0 ? "" : L.T(_hintKey, _hintArgs);
+
+    private void SetHint(string key, params object?[] args)
+    {
+        _hintKey = key;
+        _hintArgs = args;
+    }
+
+    private void ClearHint()
+    {
+        _hintKey = "";
+        _hintArgs = [];
+    }
+
+    protected override void OnInitialized()
+    {
+        Host.StylesChanged += OnStylesChanged;
+        Workspace.SaveStateChanged += OnSaveStateChanged;
+        L.Changed += OnLanguageChanged;
+
+        // 落盘的新增资产在启动时登记进候选目录（与「加载MOD」无关）
+        NewAssets.RegisterImported();
+
+        // edits.json 来自更新版本：已备份、本次没载入，得让用户看见
+        if (Workspace.EditsWarning == "newer_version")
+            SetHint("action.editsNewer", Workspace.EditsBackupPath ?? "");
+    }
+
+    /// <summary>dirty 落盘失败/恢复：按钮变红或复原（可能在后台线程触发）。</summary>
+    private void OnSaveStateChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnStylesChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnLanguageChangedAsync(ChangeEventArgs args)
+    {
+        L.SetLanguage(args.Value?.ToString());
+        try { await JS.InvokeVoidAsync("__dd2SetLanguage", L.CurrentLanguage); }
+        catch (JSException) { }
+    }
+
+    private async Task OnLoadModsToggleAsync()
+    {
+        if (_busy) return;
+        var on = !Host.Settings.LoadMods;
+
+        _busy = true;
+        ClearHint();
+        ModIndex.Invalidate();   // 计数缓存作废，切换后立刻重算
+        try
+        {
+            Host.UpdateSettings(s => s.LoadMods = on);
+            Workspace.ReloadLocks();
+
+            var dir = Host.Settings.GameDir;
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+            {
+                SetHint("status.reloading");
+                StateHasChanged();
+                await Host.RequestLoad(dir!);
+                ClearHint();
+            }
+        }
+        catch (Exception e)
+        {
+            SetHint("action.toggleModsFailed", e.Message);
+        }
+        finally
+        {
+            _busy = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OnCrossGenderToggle()
+    {
+        var on = !Workspace.CrossGender;
+        Workspace.CrossGender = on;
+        Host.UpdateSettings(s => s.CrossGender = on);
+        if (on) Workspace.SyncCrossGender();
+    }
+
+    private int _saveState;   // 0 空闲 / 1 保存中 / 2 已保存
+
+    /// <summary>最近一次落盘失败（Workspace.SaveError 非空）→ 按钮停在红色重试态。</summary>
+    private bool HasSaveError => Workspace.SaveError != null;
+
+    private async Task SaveNowAsync()
+    {
+        _saveState = 1;
+        StateHasChanged();
+
+        var ok = Workspace.FlushEdits();
+        try { await JS.InvokeVoidAsync("__dd2Prefs.flush"); }
+        catch (Exception e) { AppPaths.Log("prefs flush failed: " + e.Message); }
+
+        if (!ok)
+        {
+            // 失败就停在 failed 态（按钮变红、title 带原因），不假装「已保存」
+            _saveState = 0;
+            SetHint("action.saveFailed", Workspace.SaveError ?? L.T("common.unknownError"));
+            StateHasChanged();
+            return;
+        }
+
+        _saveState = 2;
+        SetHint("action.savedAt", DateTime.Now.ToString("HH:mm:ss"));
+        StateHasChanged();
+        await Task.Delay(1600);
+        _saveState = 0;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void StartRebuildFromSettings()
+    {
+        _settingsOpen = false;
+        Rebuild();
+    }
+
+    private void Rebuild()
+    {
+        if (_busy) return;
+
+        var dir = Host.Settings.GameDir;
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+        {
+            SetHint("status.noGame");
+            return;
+        }
+
+        var mods = MmeDb.Scan(dir);
+        ClearHint();
+        if (mods.Length > 0)
+        {
+            ShowMmeDialog(mods.Length);
+            return;
+        }
+
+        _mmeDialog = false;
+        _dialogOpen = true;
+    }
+
+    private async Task ConfirmRebuildAsync()
+    {
+        _dialogOpen = false;
+        await RunRebuildAsync();
+    }
+
+    private async Task RunRebuildAsync()
+    {
+        if (_busy) return;
+
+        _busy = true;
+        ClearHint();
+        try
+        {
+            var result = await Host.RebuildDatabaseAsync();
+            if (result.status == "mme_present")
+            {
+                ShowMmeDialog(result.count);
+            }
+            else if (result.status == "needRun")
+            {
+                _dialogOpen = false;
+                SetHint("cache.rebuildDone");
+            }
+            else
+            {
+                _dialogOpen = false;
+                SetHint("cache.rebuildFail");
+            }
+        }
+        catch (Exception e)
+        {
+            _dialogOpen = false;
+            SetHint("cache.rebuildFailedDetail", e.Message);
+        }
+        finally
+        {
+            _busy = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ShowMmeDialog(int count)
+    {
+        _mmeCount = count;
+        _mmeDialog = true;
+        _dialogOpen = true;
+    }
+
+    private void CancelDialog()
+    {
+        if (_busy) return;
+        _dialogOpen = false;
+    }
+
+    private async Task OpenMmeDirAsync()
+    {
+        if (!await MeshLookup.OpenMmeDirAsync())
+            SetHint("json.openMmeDirMissing");
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Host.StylesChanged -= OnStylesChanged;
+        Workspace.SaveStateChanged -= OnSaveStateChanged;
+        L.Changed -= OnLanguageChanged;
+    }
+}

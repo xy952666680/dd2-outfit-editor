@@ -1,0 +1,600 @@
+@using System.Globalization
+@using DD2OutfitEditor.Core
+@inject BatchSession Batch
+@inject WorkspaceState Workspace
+@inject MannequinState Mannequin
+@inject Localizer L
+@inject AppHost Host
+@inject IJSRuntime JS
+@implements IDisposable
+
+
+@if (Batch.Active && IsSource)
+{
+    <section class="bp">
+        <div class="bp-title">@L.T("batch.srcBadge")</div>
+
+        <UiFilterBar Class="bp-row"
+                     ShowCategory ShowPart ShowGender Equal
+                     Scope="@Batch.SourceScope"
+                     FieldChanged="OnSourceField"
+                     PartLabel="PartOptionText" />
+
+        <div class="bp-pickwrap">
+            <div class="bp-pick @(Batch.Focus == BatchFocus.Source ? "hl" : "")"
+                 @onclick="() => Batch.HighlightComponent(false)"
+                 @ondblclick="Batch.ToggleSourceCands">
+                <button type="button" class="arrow" data-tip="@L.T("batch.expand")"
+                        @onclick:stopPropagation="true"
+                        @onclick="Batch.ToggleSourceCands">@(Batch.SrcCandsOpen ? "▼" : "▶")</button>
+                <span class="pick-name @(SrcLabel == null ? "none" : "")" data-tip="@SrcLabel">
+                    @(SrcLabel ?? L.T(Batch.SourceComponents.Count == 0 ? "batch.noComponents" : "batch.pickSource"))
+                </span>
+            </div>
+
+        @if (Batch.SrcCandsOpen)
+        {
+            <div class="bp-cands">
+                @if (Batch.SourceComponents.Count == 0)
+                {
+                    <div class="bp-empty">@L.T("batch.noComponents")</div>
+                }
+                else
+                {
+                    @foreach (var option in Batch.SourceComponents)
+                    {
+                        <div class="bp-cand @(Batch.SrcId == option.Id ? "sel" : "")"
+                             @onclick="() => PickSource(option.Id)">
+                            <span class="cname">@(option.Name ?? ("#" + option.Id.ToString(CultureInfo.InvariantCulture)))</span>
+                            @if (option.Role.Length > 0)
+                            {
+                                <span class="crole">@option.Role</span>
+                            }
+                            <span class="chits">@option.Hits</span>
+                        </div>
+                    }
+                }
+            </div>
+        }
+        </div>
+
+        <div class="bp-idrow">
+            <span class="bp-id">@IdText(Batch.SrcId)</span>
+            <span class="bp-selall">
+                <button type="button" class="ui-btn" @onclick="() => Batch.SetAll(true)">@L.T("batch.allSel")</button>
+                <button type="button" class="ui-btn" @onclick="() => Batch.SetAll(false)">@L.T("batch.noneSel")</button>
+            </span>
+        </div>
+        <div class="bp-div"></div>
+
+        @if (Batch.SrcCandsOpen || Batch.DstCandsOpen)
+        {
+            <div class="bp-backdrop" @onclick="Batch.CloseCands"></div>
+        }
+
+        <div class="bp-list">
+            @if (Batch.Items.Count == 0)
+            {
+                <div class="bp-empty">@L.T("batch.noUnlocked")</div>
+            }
+            else
+            {
+                @for (var index = 0; index < Batch.Items.Count; index++)
+                {
+                    var item = Batch.Items[index];
+                    var itemIndex = index;
+                    <div class="lp-row has-ctl bp-li @(Batch.SrcHl == itemIndex ? "hl" : "")"
+                         @key="item"
+                         @onclick="() => Batch.HighlightItem(itemIndex)"
+                         @ondblclick="() => ToggleOpenAsync(itemIndex)">
+                        <span class="ui-tick lp-tick @(item.On ? "on" : "")"
+                              role="checkbox" aria-checked="@(item.On ? "true" : "false")"
+                              @onclick="() => Batch.ToggleItem(itemIndex)"
+                              @onclick:stopPropagation="true">@(item.On ? "☑" : "☐")</span>
+                        <span class="lp-num">[@item.Row.Number.ToString("D3")]</span>
+                        <span class="lp-name @(item.HasName ? "" : "noitem")">@ItemLabel(item)</span>
+                        <span class="lp-badges"></span>
+                        <span class="lp-gender @(item.Row.Gender == "F" ? "f" : "m")">@GenderText(item.Row.Gender)</span>
+                    </div>
+                }
+            }
+        </div>
+
+        <div class="bp-foot">
+            <div class="bp-foot-title">@L.T("batch.diffTitle")</div>
+            <pre class="bp-json">@DiffText</pre>
+        </div>
+    </section>
+}
+else if (Batch.Active)
+{
+    <section class="bp">
+        <div class="bp-title">@L.T("batch.dstBadge")</div>
+
+        <UiFilterBar Class="bp-row"
+                     ShowCategory ShowPart ShowGender Equal
+                     Scope="@Batch.TargetScope"
+                     FieldChanged="OnTargetField"
+                     PartLabel="PartOptionText" />
+
+        <div class="bp-pickwrap">
+            <div class="bp-pick @(Batch.Focus == BatchFocus.Target ? "hl" : "")"
+                 @onclick="() => Batch.HighlightComponent(true)"
+                 @ondblclick="Batch.ToggleTargetCands">
+                <button type="button" class="arrow" data-tip="@L.T("batch.expand")"
+                        @onclick:stopPropagation="true"
+                        @onclick="Batch.ToggleTargetCands">@(Batch.DstCandsOpen ? "▼" : "▶")</button>
+                <span class="pick-name @(DstLabel == null ? "none" : "")" data-tip="@DstLabel">
+                    @(DstLabel ?? L.T(Batch.TargetComponents.Count == 0 ? "common.none" : "batch.pickTarget"))
+                </span>
+            </div>
+
+        @if (Batch.DstCandsOpen)
+        {
+            <div class="bp-cands">
+                @if (Batch.TargetComponents.Count == 0)
+                {
+                    <div class="bp-empty">@L.T("common.none")</div>
+                }
+                else
+                {
+                    @foreach (var option in Batch.TargetComponents)
+                    {
+                        <div class="bp-cand @(Batch.DstId == option.Id ? "sel" : "")"
+                             @onclick="() => PickTarget(option.Id)">
+                            <span class="cname">@(option.Name ?? ("#" + option.Id.ToString(CultureInfo.InvariantCulture)))</span>
+                            @if (option.Role.Length > 0)
+                            {
+                                <span class="crole">@option.Role</span>
+                            }
+                            <span class="chits">@option.Hits</span>
+                        </div>
+                    }
+                }
+            </div>
+        }
+        </div>
+
+        <div class="bp-idrow">
+            <span class="bp-id">@IdText(Batch.DstId)</span>
+            <span class="bp-selall">
+                <button type="button" class="bp-btn danger" @onclick="() => _confirmingReset = true">@L.T("action.reset")</button>
+                <button type="button" class="bp-btn primary"
+                        disabled="@(Batch.DstId == null || !Batch.HasSelection)"
+                        @onclick="OpenConfirm">@L.T("batch.run")</button>
+            </span>
+        </div>
+        <div class="bp-div"></div>
+
+        @if (Batch.SrcCandsOpen || Batch.DstCandsOpen)
+        {
+            <div class="bp-backdrop" @onclick="Batch.CloseCands"></div>
+        }
+
+        <div class="bp-list">
+            @if (!Batch.Items.Any(x => x.On))
+            {
+                <div class="bp-empty">@L.T("batch.pickFirst")</div>
+            }
+            else
+            {
+                @for (var index = 0; index < Batch.Items.Count; index++)
+                {
+                    var item = Batch.Items[index];
+                    var itemIndex = index;
+                    if (!item.On) continue;
+                    var open = Batch.OpenIndex == itemIndex;
+                    <div class="bp-acc @(Batch.DstHl == itemIndex ? "hl" : "")" @key="item">
+                        <div class="lp-row has-ctl bp-li"
+                             @onclick="() => ToggleItemOpenAsync(itemIndex)">
+                            <button type="button" class="lp-ctl arrow" data-tip="@L.T("batch.expand")">@(open ? "▼" : "▶")</button>
+                            <span class="lp-num">[@item.Row.Number.ToString("D3")]</span>
+                            <span class="lp-name @(item.HasName ? "" : "noitem")">@ItemLabel(item)</span>
+                            <span class="lp-badges"></span>
+                        <span class="lp-gender @(item.Row.Gender == "F" ? "f" : "m")">@GenderText(item.Row.Gender)</span>
+                        </div>
+                        @if (open)
+                        {
+                            <div class="bp-detail">
+                                <UiSelect Value="@item.MatId.ToString(CultureInfo.InvariantCulture)"
+                                          ValueChanged="args => OnMaterialChanged(itemIndex, args)">
+                                    @foreach (var material in Batch.TargetMaterials)
+                                    {
+                                        <option value="@material.Id">@MaterialText(material)</option>
+                                    }
+                                    @if (!string.IsNullOrEmpty(item.MatOrigName))
+                                    {
+                                        <option value="@item.MatOrigId">
+                                            @(item.MatOrigName) ← @L.T("batch.keep")
+                                        </option>
+                                    }
+                                </UiSelect>
+                                @if (item.GroupsLoading || item.Groups == null)
+                                {
+                                    <div class="bp-empty">@L.T("common.loading")</div>
+                                }
+                                else if (item.Groups.Count == 0)
+                                {
+                                    <div class="bp-empty">@L.T("batch.noGroups")</div>
+                                }
+                                else
+                                {
+                                    <div class="bp-groups">
+                                    @foreach (var group in item.Groups)
+                                    {
+                                        <div class="pf-gitem @(group.On ? "on" : "off")" role="button"
+                                             data-gid="@group.Gid"
+                                             @onmouseenter='() => HoverGid(group.Gid, true)'
+                                             @onmouseleave='() => HoverGid(group.Gid, false)'
+                                             @onclick="() => ToggleGroup(itemIndex, group.Gid)">
+                                            <span class="bp-gid">@("G" + group.Gid)</span>
+                                            <span class="bp-gname">@(string.IsNullOrEmpty(group.Name) ? L.T("batch.groupName", group.Gid) : group.Name)</span>
+                                            <span class="bp-ghex">@WorkspaceState.MaskHex(WorkspaceState.MaskBit(group.Gid))</span>
+                                        </div>
+                                    }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+
+        <div class="bp-foot">
+            <div class="bp-info">
+                @if (TargetInfos.Count == 0)
+                {
+                    <div class="bp-info-line"><span class="left">@L.T("batch.pickFirst")</span></div>
+                }
+                else
+                {
+                    @foreach (var info in TargetInfos)
+                    {
+                        <div class="bp-info-line" data-tip="@info.Left">
+                            <span class="left">@info.Left</span>
+                            <span class="mask">@info.Mask</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </section>
+
+    @if (_confirmingReset)
+    {
+        <div class="bpm-mask">
+            <div class="bpm">
+                <div class="bpm-title">@L.T("action.reset")</div>
+                <div class="bpm-target">@L.T("action.clearAllAsk", Workspace.EditedCount)</div>
+                <div class="bpm-actions">
+                    <button type="button" class="bp-btn" @onclick="() => _confirmingReset = false">@L.T("common.back")</button>
+                    <button type="button" class="bp-btn danger" @onclick="DoResetAll">@L.T("action.reset")</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (_confirming)
+    {
+        var confirmPlan = Batch.CurrentPlan();
+        <div class="bpm-mask">
+            <div class="bpm">
+                <div class="bpm-title">@L.T("batch.confirmTitle")</div>
+                <div class="bpm-target">@(L.T("batch.dstBadge") + " · " + (Batch.TargetComponent?.Name ?? L.T("common.none")))</div>
+                <div class="bpm-list">
+                    @if (confirmPlan.Changes.Count == 0)
+                    {
+                        <div class="bp-empty">@L.T("batch.noChanges")</div>
+                    }
+                    else
+                    {
+                        @foreach (var change in confirmPlan.Changes)
+                        {
+                            <div class="bpm-line">
+                                <span class="who">@RowLabel(change.Row) · @PartName(change.Part) · @L.T("batch.slotN", change.Slot)</span>
+                                <span class="val">@DisplayValue(change.OldValue) → @DisplayValue(change.NewValue)</span>
+                            </div>
+                        }
+                    }
+                </div>
+                <div class="bpm-actions">
+                    <button type="button" class="bp-btn" @onclick="CloseConfirm">@L.T("common.back")</button>
+                    <button type="button" class="bp-btn primary" @onclick="ConfirmApply">@L.T("batch.confirmApply")</button>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public bool IsSource { get; set; }
+
+    private bool _disposed;
+    private bool _confirming;
+    private bool _confirmingReset;
+    private bool _lastCrossEquipLock;   /* 上次看到的 CrossEquipLock：设置弹窗里切别的开关（如 BodyPose）不该清批量目标 */
+
+    protected override void OnInitialized()
+    {
+        _lastCrossEquipLock = Host.Settings.CrossEquipLock;
+        Batch.Changed += OnChanged;
+        L.Changed += OnChanged;
+        Mannequin.Changed += OnChanged;
+        // 跨装备锁定只改设置，不发 Batch.Changed：这里自己接，目标栏的锁才会跟着开关走
+        Host.SettingsChanged += OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged()
+    {
+        if (Host.Settings.CrossEquipLock != _lastCrossEquipLock)
+        {
+            _lastCrossEquipLock = Host.Settings.CrossEquipLock;
+            Batch.OnCrossEquipLockChanged();
+        }
+        OnChanged();
+    }
+
+    private void OnChanged()
+    {
+        if (_disposed) return;
+        _rev++;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>筛选条的单字段意图 → 会话（合成与校验都在 ApplyFilterField 里）。</summary>
+    private void OnSourceField((FilterField Field, string Value) change) =>
+        Batch.ApplyFilterField(change.Field, change.Value);
+
+    /// <summary>目标栏的单字段意图：只有解锁（跨装备锁定关）时才会生效。</summary>
+    private void OnTargetField((FilterField Field, string Value) change) =>
+        Batch.ApplyTargetFilterField(change.Field, change.Value);
+
+    /// <summary>部位文案：本地化名 + 槽位代码（批量面板的口径）。</summary>
+    private string PartOptionText(string part) => PartName(part) + " " + part.ToUpperInvariant();
+
+    private void OnTargetChanged(ChangeEventArgs args)
+    {
+        if (uint.TryParse(args.Value?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            Batch.SelectTarget(id);
+    }
+
+    private void OnMaterialChanged(int index, string? value)
+    {
+        if (uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            Batch.SetMaterial(index, id);
+    }
+
+    private void ToggleGroup(int index, int gid) =>
+        Batch.ToggleGroup(index, gid, !Batch.Items[index].Groups.First(g => g.Gid == gid).On);
+
+    private async Task ToggleOpenAsync(int index) =>
+        await Batch.ToggleOpenAsync(index);
+
+    /// <summary>还原：把所有样式恢复为原始值（Workspace 的 ResetAll），然后退出批量。</summary>
+    private void DoResetAll()
+    {
+        _confirmingReset = false;
+        Workspace.ResetAll();
+        Batch.Exit();
+    }
+
+    private void OpenConfirm() => _confirming = true;
+
+    private void CloseConfirm() => _confirming = false;
+
+    private void ConfirmApply()
+    {
+        Batch.Apply();
+        _confirming = false;
+    }
+
+    private string DiffText => Batch.DiffJson();
+
+    private int _rev;
+
+    /// <summary>列表名字：有装备名用装备名，没有就用网格名（pants_042_wl_f）。</summary>
+    private string ItemLabel(BatchItem item)
+    {
+        if (item.HasName) return item.Row.Item;
+        if (item.Row.Parts.TryGetValue(item.Part, out var slots))
+        {
+            var mesh = Workspace.NameOf(slots[0]);
+            if (!string.IsNullOrWhiteSpace(mesh)) return mesh!;
+        }
+        return item.Row.Style;
+    }
+
+    private string? SrcLabel => OptionLabel(Batch.SourceComponents, Batch.SrcId);
+
+    private string? DstLabel => OptionLabel(Batch.TargetComponents, Batch.DstId);
+
+    /// <summary>
+    /// 组件框上那一行 = 候选行自己的 `Label`（名字 · 命中 · 用法）。
+    /// 别在这里照抄一遍拼接规则 —— 两处一漂，下拉里有「子」、框上没有。
+    /// </summary>
+    private static string? OptionLabel(IReadOnlyList<BatchComponentOption> options, uint? id) =>
+        id is { } value ? options.FirstOrDefault(option => option.Id == value)?.Label : null;
+
+    /* 目标装备行：整行（箭头或名字）点一下 = 成为焦点 + 展开/折叠，再点折叠；不再双击 */
+    private async Task ToggleItemOpenAsync(int itemIndex)
+    {
+        Batch.HighlightItem(itemIndex, target: true);
+        await ToggleOpenAsync(itemIndex);
+    }
+
+    private void PickSource(uint id)
+    {
+        Batch.SelectSource(id);
+        Batch.CloseCands();
+    }
+
+    private void PickTarget(uint id)
+    {
+        Batch.SelectTarget(id);
+        Batch.CloseCands();
+    }
+
+    private static string IdText(uint? id) =>
+        id is { } value ? "#" + value.ToString(CultureInfo.InvariantCulture) : "—";
+
+    /// <summary>信息区：跟着目标装备走 —— 勾选了几件就列几行。</summary>
+    private List<(string Left, string Mask)> TargetInfos
+    {
+        get
+        {
+            var list = new List<(string, string)>();
+            if (!Batch.Active) return list;
+            foreach (var item in Batch.Items.Where(x => x.On))
+            {
+                var name = ItemLabel(item);
+                var line = name + " · " + GenderText(item.Row.Gender) + " · " + PartName(item.Part);
+                if (item.Row.Parts.TryGetValue(item.Part, out var slots))
+                {
+                    var codes = string.Join(" ", new[] { slots[0], slots[1], slots[2], slots[3] });
+                    line += " · " + L.T("batch.slotN", codes);
+                }
+                list.Add((line, item.Mask.ToString(CultureInfo.InvariantCulture)));
+            }
+            return list;
+        }
+    }
+
+    /// <summary>信息区左边：高亮的装备 / 男女 / 部位 / 槽值；写不开就省略。</summary>
+    private string InfoLeftText
+    {
+        get
+        {
+            if (!Batch.Active) return "";
+            if (Batch.Focus == BatchFocus.Source && Batch.SourceComponent is { } src)
+                return L.T("batch.srcBadge") + " · " + (src.Name ?? "");
+            if (Batch.Focus == BatchFocus.Target && Batch.TargetComponent is { } dst)
+                return L.T("batch.dstBadge") + " · " + (dst.Name ?? "");
+            if (Batch.FocusItem < 0 || Batch.FocusItem >= Batch.Items.Count) return "";
+            var item = Batch.Items[Batch.FocusItem];
+            var name = string.IsNullOrEmpty(item.Row.Item) ? L.T("editor.noName") : item.Row.Item;
+            if (!item.Row.Parts.TryGetValue(item.Part, out var slots)) return name;
+            var codes = string.Join(" ", new[] { slots[0], slots[1], slots[2], slots[3] });
+            return name + " · " + GenderText(item.Row.Gender) + " · " + PartName(item.Part) +
+                   " · " + L.T("batch.slotN", codes);
+        }
+    }
+
+    /// <summary>信息区右边：掩码（右对齐）。</summary>
+    private string InfoMaskText
+    {
+        get
+        {
+            if (!Batch.Active) return "";
+            if (Batch.FocusItem < 0 || Batch.FocusItem >= Batch.Items.Count) return "";
+            return Batch.Items[Batch.FocusItem].Mask.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    private static readonly string[] Parts = ["one", "am", "bd", "bt", "wb", "lg", "wl"];
+
+    private List<KeyValuePair<string, string>> PartOptions
+    {
+        get
+        {
+            var list = new List<KeyValuePair<string, string>>
+            {
+                new("", L.T("batch.allParts"))
+            };
+            foreach (var part in Parts)
+                list.Add(new(part, PartName(part) + " " + part.ToUpperInvariant()));
+            return list;
+        }
+    }
+
+    private string Summary(BatchPlan plan) =>
+        Batch.StatusKey.Length > 0
+            ? L.T(Batch.StatusKey, Batch.StatusStyleCount, Batch.StatusRefCount)
+            : L.T("batch.preview", plan.StyleCount, plan.RefCount);
+
+    private string PlanLineText(BatchPlanLine line) =>
+        $"{line.Style} {GenderText(line.Gender)} · {PartName(line.Part)} · {L.T("batch.slotN", line.Slot)}";
+
+    private string RowLabel(StyleRow row) =>
+        $"{row.DisplayText} {GenderText(row.Gender)}";
+
+    private string DisplayValue(string raw)
+    {
+        var text = string.IsNullOrEmpty(raw) ? L.T("common.empty") : raw;
+        var name = Workspace.NameOf(raw);
+        return name == null ? text : text + " " + name;
+    }
+
+    private static string MaterialText(BatchMaterial material) =>
+        material.Name ?? ("#" + material.Id.ToString(CultureInfo.InvariantCulture));
+
+    private string PartName(string part) =>
+        L.Has("part." + part) ? L.T("part." + part) : part;
+
+
+    private string GenderText(string? gender) =>
+        !string.IsNullOrEmpty(gender) && L.Has("gender." + gender)
+            ? L.T("gender." + gender)
+            : gender ?? "";
+
+    private async Task HoverGid(int gid, bool on)
+    {
+        try { await JS.InvokeVoidAsync("__dd2Island.hoverGid", gid, on); }
+        catch (JSException) { }
+    }
+
+    // ---- 键盘 ↑/↓：批量两栏之间移动「当前行」（勾选状态不动）----
+    private DotNetObjectReference<BatchPanel>? _selfRef;
+    /// <summary>翻到的行要滚进可视区时用的选择器（渲染完再滚）：右栏高亮在外层 `.bp-acc`，左栏在行本体。</summary>
+    private string? _revealSel;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed) return;
+        try
+        {
+            if (firstRender)
+            {
+                _selfRef ??= DotNetObjectReference.Create(this);
+                // 委托只有一份（`__dd2Keys`）；两个面板同属批量，用同一个 owner
+                await JS.InvokeVoidAsync("__dd2Keys.attach", "batch", _selfRef);
+            }
+            if (_revealSel != null)
+            {
+                var selector = _revealSel;
+                _revealSel = null;
+                await JS.InvokeVoidAsync("__dd2List.revealSel", selector);
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
+    /// <summary>
+    /// 键盘 ↑/↓（JS 的 document 委托调进来）。规则全在 `BatchSession.StepItem`：
+    /// **候选弹层开着就只走候选**（选中即预览，弹层不关），否则走当前高亮所在那一栏、右栏只走勾选过的行，
+    /// 落点都是点行/点候选的那一条入口。
+    /// </summary>
+    [JSInvokable]
+    public void StepRow(int delta)
+    {
+        if (_disposed) return;
+        var before = (Batch.SrcHl, Batch.DstHl, Batch.SrcId, Batch.DstId);
+        Batch.StepItem(delta);
+        if (before == (Batch.SrcHl, Batch.DstHl, Batch.SrcId, Batch.DstId)) return;
+        _revealSel = Batch.SrcCandsOpen || Batch.DstCandsOpen ? ".bp-cands .bp-cand.sel"
+            : Batch.DstHl >= 0 ? ".bp-acc.hl"
+            : Batch.SrcHl >= 0 ? ".bp-li.hl" : null;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "batch"); } catch (JSDisconnectedException) { } catch (JSException) { }
+        _selfRef?.Dispose();
+        Batch.Changed -= OnChanged;
+        L.Changed -= OnChanged;
+        Mannequin.Changed -= OnChanged;
+        Host.SettingsChanged -= OnSettingsChanged;
+    }
+}

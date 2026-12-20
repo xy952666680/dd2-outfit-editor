@@ -1,0 +1,139 @@
+@page "/"
+@rendermode InteractiveServer
+@inject BatchSession Batch
+@inject Localizer L
+@inject AppHost Host
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>DD2 Outfit Editor</PageTitle>  @* 软件名不翻译 *@
+
+<style>
+    .p1shell {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        box-sizing: border-box;
+        display: grid;
+        /* 默认三栏 1:1:2 —— 1280 基准下就是 320 / 320 / 640；
+           拖过分隔条之后由 JS 写成固定 px（宽度存 settings.json） */
+        grid-template-columns: 290fr 350fr 640fr;   /* 1280 下 = 290 / 350 / 640（中栏比左栏宽 30，从左栏借） */
+        padding: 0;
+        background: var(--bg-0);
+        overflow: hidden;
+    }
+    .p1col {
+        position: relative;
+        min-width: 0;
+        min-height: 0;
+        box-sizing: border-box;
+        overflow: visible;
+    }
+    .p1col:nth-child(1),
+    .p1col:nth-child(2) {
+        border-right: 1px solid var(--line);
+    }
+    body.col-resizing,
+    body.col-resizing * {
+        user-select: none !important;
+        cursor: col-resize !important;
+    }
+    .sp {
+        position: absolute;
+        top: 0;
+        right: -3px;
+        width: var(--w-split);
+        height: 100%;
+        cursor: col-resize;
+        z-index: 8;
+    }
+    .sp:hover { background: var(--accent); }
+</style>
+
+<section class="p1shell" @ref="_shell">
+    <div class="p1col">
+        @if (Batch.Active)
+        {
+            <BatchPanel IsSource="true" />
+        }
+        else
+        {
+            <ListPanel />
+        }
+        <div class="sp" data-col-split="0"></div>
+    </div>
+    <div class="p1col">
+        @if (Batch.Active)
+        {
+            <BatchPanel IsSource="false" />
+        }
+        else
+        {
+            <EditorPanel />
+        }
+        <div class="sp" data-col-split="1"></div>
+    </div>
+    <div class="p1col">
+        <ViewerPanel />
+    </div>
+</section>
+
+<GateOverlay />
+
+@code {
+    private bool _disposed;
+    private ElementReference _shell;
+    private DotNetObjectReference<Home>? _colRef;
+
+    protected override void OnInitialized()
+    {
+        Batch.Changed += OnBatchChanged;
+        L.Changed += OnLanguageChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed) return;
+        try
+        {
+            _colRef ??= DotNetObjectReference.Create(this);
+            var widths = Host.Settings.ColWidths;
+            var a = widths is { Length: 2 } ? widths[0] : 0;
+            var b = widths is { Length: 2 } ? widths[1] : 0;
+            await JS.InvokeVoidAsync("__dd2Cols.init", _shell, _colRef, a, b);
+        }
+        catch (JSException) { }
+        catch (Exception e)
+        {
+            AppPaths.Log("初始化三栏宽度失败: " + e.Message);
+        }
+    }
+
+    [JSInvokable]
+    public Task SaveColWidths(int a, int b)
+    {
+        Host.UpdateSettings(s => s.ColWidths = a > 0 && b > 0 ? [a, b] : null);
+        return Task.CompletedTask;
+    }
+
+    private void OnBatchChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Batch.Changed -= OnBatchChanged;
+        L.Changed -= OnLanguageChanged;
+        _colRef?.Dispose();
+        _colRef = null;
+    }
+}

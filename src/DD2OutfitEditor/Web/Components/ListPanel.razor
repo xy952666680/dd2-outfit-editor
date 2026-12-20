@@ -1,0 +1,381 @@
+@using DD2OutfitEditor.Core
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@inject StyleFeed Feed
+@inject WorkspaceState Workspace
+@inject MannequinState Mannequin
+@inject ListState View
+@inject Localizer L
+@inject IJSRuntime JS
+@implements IDisposable
+
+
+
+<section class="lp">
+    <header class="lp-head">
+        <div class="lp-title">@L.T("list.title")</div>
+        <UiFilterBar Class="lp-filters"
+                     ShowCategory ShowGender Equal="false"
+                     Scope="@ListScope"
+                     FieldChanged="OnFilterField" />
+        <input class="ui-input lp-search" type="search" placeholder="@L.T("list.search")"
+               value="@View.Search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
+               @onchange="OnSearchCommitted" @onblur="OnSearchBlur" />
+    </header>
+
+    <div class="lp-list" @ref="_listRef">
+        <Virtualize Items="_filtered" Context="row" ItemSize="31" OverscanCount="8">
+            <ItemContent>
+                @{ var locked = Workspace.IsLocked(row); }
+                <div class="lp-row @(ReferenceEquals(_selected, row) ? "sel" : "") @(locked ? "locked" : "")"
+                     @key="row" @onclick="() => Select(row)">
+                    <span class="lp-num">[@row.Number.ToString("D3")]</span>
+                    <span class="lp-name @(row.HasItem ? "" : "noitem")" data-tip="@row.DisplayTip"
+                          >@row.DisplayName</span>
+                    <div class="lp-badges">
+                        @if (Workspace.IsEdited(row))
+                        {
+                            <span class="lp-edited">@L.T("list.editedBadge")</span>
+                        }
+                        @if (locked)
+                        {
+                            <span class="lp-lock" data-tip="@L.T("list.lockTip")">MOD</span>
+                        }
+                    </div>
+                    <span class="lp-gender @(row.Gender == "F" ? "f" : "m")">@GenderText(row.Gender)</span>
+                </div>
+            </ItemContent>
+        </Virtualize>
+    </div>
+
+    <div class="lp-count">
+        @if (!IsReady)
+        {
+            <span>@L.T("list.notReady")</span>
+        }
+        else
+        {
+            <span>@L.T("list.summary", _snapshot.Rows.Length, _filtered.Count)</span>
+            @if (_editedCount > 0)
+            {
+                <span class="lp-edited-count">@L.T("list.editedCount", _editedCount)</span>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    private static readonly string[] CategoryOrder =
+    [
+        "Tops", "Pants", "Helm", "Mantle", "Facewear", "Underwear",
+    ];
+
+    private readonly List<string> _categories = [];
+    private StyleSnapshot _snapshot = StyleSnapshot.Empty;
+    private List<StyleRow> _filtered = [];
+    private StyleRow? _selected;
+    /// <summary>键盘 ↑/↓ 之后要滚进可视区的行下标（渲染完再滚；-1 = 没有）。</summary>
+    private int _revealIndex = -1;
+    private CancellationTokenSource? _searchDebounceCts;
+    private ElementReference _listRef;
+    private DotNetObjectReference<ListPanel>? _selfRef;
+    private bool _scrollRestored;
+    private int _editedCount;
+    private int _locksVersion;
+    private bool _disposed;
+
+    private bool IsReady => _snapshot.Rows.Length > 0;
+
+    /// <summary>筛选条的全套事实（值 / 锁 / 候选）由 Core 算；组件只渲染。</summary>
+    private FilterScope ListScope =>
+        FilterScope.ForRows(View.Category, View.Gender, Mannequin.FilterGender, _categories);
+
+    protected override void OnInitialized()
+    {
+        Mannequin.Changed += OnMannequinChanged;
+        Feed.Changed += OnFeedChanged;
+        Workspace.Changed += OnWorkspaceChanged;
+        L.Changed += OnLanguageChanged;
+        _snapshot = Feed.Current;
+        _editedCount = Workspace.EditedCount;
+        _locksVersion = Workspace.LocksVersion;
+        SyncSelectedFromWorkspace();
+        RebuildFilter();
+    }
+
+    private void OnWorkspaceChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            var count = Workspace.EditedCount;
+            var selectedChanged = SyncSelectedFromWorkspace();
+            var locksChanged = Workspace.LocksVersion != _locksVersion;
+            if (count == _editedCount && !selectedChanged && !locksChanged) return;
+
+            _editedCount = count;
+            _locksVersion = Workspace.LocksVersion;
+            StateHasChanged();
+        });
+    }
+
+    private void OnMannequinChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            RebuildFilter();
+            if (_selected != null && Mannequin.FilterGender is { } locked && _selected.Gender != locked)
+                _selected = null;
+            StateHasChanged();
+        });
+    }
+
+    private void OnFeedChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            // StylesChanged 只在数据定稿时发（Ready / Failed），不会出现「中间的空快照」
+            _snapshot = Feed.Current;
+            // 行是重建出来的新实例：按 Style+Gender 重新对上，别用引用比较把选中清掉
+            SyncSelectedFromWorkspace();
+            RebuildFilter();
+            StateHasChanged();
+        });
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private bool SyncSelectedFromWorkspace()
+    {
+        var current = Workspace.Selected;
+        StyleRow? match = null;
+        if (current != null)
+        {
+            match = _snapshot.Rows.FirstOrDefault(row =>
+                string.Equals(row.Style, current.Style, StringComparison.Ordinal) &&
+                string.Equals(row.Gender, current.Gender, StringComparison.Ordinal));
+        }
+        if (ReferenceEquals(_selected, match)) return false;
+        _selected = match;
+        return true;
+    }
+
+    private void RebuildFilter()
+    {
+        // 空快照（载入中/失败）不动筛选：否则分类会被当成「不存在」而重置成「全部」
+        if (_snapshot.Rows.Length > 0)
+        {
+            var available = _snapshot.Rows.Select(row => row.Category).ToHashSet(StringComparer.Ordinal);
+            _categories.Clear();
+            _categories.AddRange(CategoryOrder.Where(available.Contains));
+            if (View.Category.Length > 0 && !available.Contains(View.Category))
+                View.Category = "";
+        }
+
+        // 谓词只有一份：Core/StyleFilter（与批量扫描同一套语义）；
+        // 生效值（假人锁性别之后）也只从 FilterScope 取，组件里不再写 Mannequin.Gender ?? …
+        var filter = ListScope.Value;
+        var rows = _snapshot.Rows.Where(row => StyleFilter.MatchRow(row, filter));
+
+        var search = View.Search.Trim();
+        if (search.Length > 0)
+        {
+            rows = rows.Where(row =>
+                row.Style.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                row.Item.Contains(search, StringComparison.OrdinalIgnoreCase));
+        }
+
+        _filtered = rows.ToList();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Virtualize 只在滚动时重新量视口：数据先到、容器后有时，会只剩占位 div。
+        // 每次渲染后补一次 scroll 事件，让它按真实高度重算可见区间。
+        try { await JS.InvokeVoidAsync("__dd2PokeList"); }
+        catch (JSException) { }
+
+        if (_disposed) return;
+        try
+        {
+            if (!_scrollRestored && _filtered.Count > 0)
+            {
+                // 组件被重建（批量进出）后把滚动位置放回去；恢复一次就够
+                _scrollRestored = true;
+                await JS.InvokeVoidAsync("__dd2List.restore", View.ScrollTop);
+            }
+            if (firstRender)
+            {
+                _selfRef ??= DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("__dd2List.attach", _listRef, _selfRef);
+                // 键盘 ↑/↓：委托只有一份（`__dd2Keys`），这里登记「现在是我在听」
+                await JS.InvokeVoidAsync("__dd2Keys.attach", "list", _selfRef);
+            }
+            if (_revealIndex >= 0)
+            {
+                // 键盘选中之后把那一行滚进可视区：Virtualize 下滚出屏的行会被卸载，
+                // 只改状态不动滚动条，选中的行可能根本不在 DOM 里。
+                var index = _revealIndex;
+                _revealIndex = -1;
+                await JS.InvokeVoidAsync("__dd2List.reveal", index, 31);   // 31 = Virtualize 的 ItemSize
+            }
+        }
+        catch (JSException) { }
+    }
+
+    /// <summary>JS 滚动监听回写（节流在 JS 侧）：状态归 ListState，组件只管转交。</summary>
+    [JSInvokable]
+    public Task SaveListScroll(double top)
+    {
+        View.ScrollTop = top;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>筛选条回抛的单字段意图；锁住的字段不认（防止 UI 绕过锁改值）。</summary>
+    private void OnFilterField((FilterField Field, string Value) change)
+    {
+        switch (change.Field)
+        {
+            case FilterField.Category:
+                View.Category = change.Value;
+                break;
+            case FilterField.Gender:
+                if (Mannequin.FilterGender != null) return;
+                View.Gender = change.Value;
+                break;
+            default:
+                return;
+        }
+        RebuildFilter();
+    }
+
+    private void OnCategoryChanged(string? value)
+    {
+        View.Category = value ?? "";
+        RebuildFilter();
+    }
+
+    private void OnGenderChanged(string? value)
+    {
+        View.Gender = value ?? "";
+        RebuildFilter();
+    }
+
+    private void OnSearchInput(ChangeEventArgs args)
+    {
+        View.Search = args.Value?.ToString() ?? "";
+        RestartSearchDebounce();
+    }
+
+    private void OnSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter") CommitSearch();
+    }
+
+    private void OnSearchCommitted(ChangeEventArgs args) => CommitSearch();
+
+    private void OnSearchBlur(FocusEventArgs args) => CommitSearch();
+
+    private void CommitSearch()
+    {
+        CancelSearchDebounce();
+        RebuildFilter();
+    }
+
+    private void RestartSearchDebounce()
+    {
+        var previous = _searchDebounceCts;
+        var cts = new CancellationTokenSource();
+        _searchDebounceCts = cts;
+        if (previous != null)
+        {
+            previous.Cancel();
+            previous.Dispose();
+        }
+        _ = DebounceSearchAsync(cts);
+    }
+
+    private async Task DebounceSearchAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(250, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await InvokeAsync(() =>
+        {
+            if (_disposed || !ReferenceEquals(_searchDebounceCts, cts)) return;
+            _searchDebounceCts = null;
+            cts.Dispose();
+            RebuildFilter();
+            StateHasChanged();
+        });
+    }
+
+    private void CancelSearchDebounce()
+    {
+        var cts = _searchDebounceCts;
+        _searchDebounceCts = null;
+        if (cts == null) return;
+        cts.Cancel();
+        cts.Dispose();
+    }
+
+    private void Select(StyleRow row)
+    {
+        _selected = row;
+        Workspace.Select(row);
+        // 假人模式：点左边列表 = 把这件穿到对应槽位（统一入口，和批量一致）
+        Mannequin.Wear(row);
+    }
+
+    /// <summary>
+    /// 键盘 ↑/↓（JS 的 document 委托调进来，焦点在输入类控件上时 JS 不会转发）。
+    /// 移动范围 = **当前筛选后的列表**，落点走与点行同一个入口 <see cref="Select"/>；
+    /// 「下一个是谁」只由 <see cref="ListNav.Step"/> 算，这里不自己数下标。
+    /// </summary>
+    [JSInvokable]
+    public void StepRow(int delta)
+    {
+        if (_disposed) return;
+        var rows = _filtered;
+        if (rows.Count == 0) return;
+
+        var current = _selected == null ? ListNav.None : rows.FindIndex(row => ReferenceEquals(row, _selected));
+        var next = ListNav.Step(current, rows.Count, delta);
+        if (next < 0) return;
+
+        _revealIndex = next;
+        Select(rows[next]);
+    }
+
+    private string CategoryText(string category) =>
+        L.Has("cat." + category) ? L.T("cat." + category) : category;
+
+    private string GenderText(string gender) =>
+        L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
+
+    public void Dispose()
+    {
+        _disposed = true;
+        CancelSearchDebounce();
+        try { _ = JS.InvokeVoidAsync("__dd2List.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
+        try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "list"); } catch (JSDisconnectedException) { } catch (JSException) { }
+        _selfRef?.Dispose();
+        Mannequin.Changed -= OnMannequinChanged;
+        Feed.Changed -= OnFeedChanged;
+        Workspace.Changed -= OnWorkspaceChanged;
+        L.Changed -= OnLanguageChanged;
+    }
+}

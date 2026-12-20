@@ -1,0 +1,45 @@
+@inject EditorModeState Modes
+@inject BatchSession Batch
+@inject Localizer L
+@implements IDisposable
+
+@* 两段互斥：文件修改（未开放）| MME 编辑。批量是 MME 内部的状态，界面段仍显示 MME 编辑。 *@
+<div class="ui-seg">
+    <button type="button" disabled data-tip="@L.T("mode.fileTip")">@L.T("mode.file")</button>
+    <button type="button" class="@(Modes.Mode != EditorMode.FileEdit ? "on" : "")"
+            data-tip="@L.T("mode.mmeTip")" @onclick="ToMme">@L.T("mode.mme")</button>
+</div>
+
+<!-- 外观走 controls.css 的 .ui-seg，与中栏页签同一套 -->
+
+@code {
+    private bool _disposed;
+
+    /// <summary>回 MME 编辑：批量开着就先退批量（Exit 会把状态切回 Mme）。</summary>
+    private void ToMme()
+    {
+        if (Batch.Active) Batch.Exit();
+        else Modes.Switch(EditorMode.Mme);
+    }
+
+    protected override void OnInitialized()
+    {
+        Modes.Changed += OnChanged;
+        Batch.Changed += OnChanged;
+        L.Changed += OnChanged;
+    }
+
+    private void OnChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Modes.Changed -= OnChanged;
+        Batch.Changed -= OnChanged;
+        L.Changed -= OnChanged;
+    }
+}

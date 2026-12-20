@@ -1,0 +1,44 @@
+/* 部位件行（共享样式）
+   编辑页的字段面板（PartFields）与批量页的部件组（BatchPanel）用的是**同一行**，
+   所以样式只在这里写一份，两边都用 class="pf-gitem"。 */
+
+.pf-gitem {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    box-sizing: border-box;
+    height: var(--h-md);
+    margin: 0 0 var(--sp-2);        /* 块间 6 → 字到字 18 */
+    padding: 0 var(--sp-2);
+    border-radius: var(--r-2);
+    font-size: var(--fs-body);
+    color: var(--fg-dim);        /* 未选中组 = 灰字 */
+    line-height: 1;
+    user-select: none;
+}
+.pf-gitem:last-child { margin-bottom: 0; }
+.pf-gitem:hover { background: var(--bg-hover); }
+.pf-gitem.on { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+/* 选中的组：整行字（编号 / 组名 / 掩码）都绿（各列自己有灰字色，要按 .on 盖回来） */
+.pf-gitem.on .pf-gno,
+.pf-gitem.on .pf-gname,
+.pf-gitem.on .pf-ghex,
+.pf-gitem.on .bp-gid,
+.pf-gitem.on .bp-gname,
+.pf-gitem.on .bp-ghex { color: var(--accent-fg); }
+.pf-gitem.off { opacity: .45; }
+
+/* 悬停 = 描边（选中是 .on 的底色）：
+   :hover = 鼠标停在行上；.ho = 点亮（行悬停或 3D 悬停，JS 按 data-gid 直接加）。
+   两种来源，同一个视觉。描边走全项目通用规则：inset box-shadow 1px（不占位、不换手段）。 */
+.pf-gitem:hover,
+.pf-gitem.ho { box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* 子件分组（只读）：主件模式下跟在主件列表后面，列出子网格自己的组。
+   只看不改 —— 去掉 hover 描边与点击手势（子件网格不参与拾取与高亮）。 */
+.pf-gthead { margin-top: var(--sp-2); }
+/* .pf-subtick（子件分组的只读小方块）已删：子件分组行现在只有 编号 / 组名 / hex */
+.pf-gitem.sub { cursor: default; opacity: .55; }
+.pf-gitem.sub:hover,
+.pf-gitem.sub.ho { background: transparent; box-shadow: none; }

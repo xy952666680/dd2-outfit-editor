@@ -1,0 +1,331 @@
+@inject AppHost Host
+@inject IJSRuntime JS
+@inject Localizer L
+@implements IDisposable
+
+<style>
+    .gate {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--scrim-strong);
+    }
+    .gatebox {
+        width: var(--w-gate);   /* 四个按钮（GitHub / 打开目录 / 重新检测 / 退出）能排一行 */
+        max-width: calc(100vw - var(--w-vp-gap-gate));
+        box-sizing: border-box;
+        padding: var(--sp-5);
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--line);
+        border-radius: 10px;
+        background: var(--bg-1);
+        text-align: center;
+    }
+    .gatebox h2 {
+        margin: 0 0 var(--sp-3);
+        color: var(--fg);
+        font-size: var(--fs-md);
+        font-weight: 700;
+    }
+    .gatebox p {
+        white-space: pre-line;   /* 诊断那行另起一行 */
+        margin: 0 0 var(--sp-4);
+        color: var(--fg-dim);
+        font-size: var(--fs-body);
+        line-height: 1.6;
+    }
+    .gaterow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--sp-3);
+        align-items: center;
+        justify-content: center;
+    }
+    .gatebox .gatepath {
+        margin: calc(-1 * var(--sp-2)) 0 var(--sp-4);
+        color: var(--fg-mute);
+        font-size: var(--fs-body);
+        line-height: 1.5;
+    }
+    .gatebox .gatepath code {
+        display: inline-block;
+        max-width: 100%;
+        margin-top: var(--sp-1);
+        padding: var(--sp-1) var(--sp-2);
+        border-radius: 5px;
+        background: var(--bg-raise);
+        box-shadow: inset 0 0 0 1px var(--line);
+        color: var(--link);
+        font-family: var(--font-mono);
+        word-break: break-all;
+        text-align: left;
+    }
+    .gatebox button,
+    .gatebox a.gatebtn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: var(--h-gate-btn);
+        min-width: var(--w-gate-btn-min);
+        box-sizing: border-box;
+        padding: 0 var(--sp-2);
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--line);
+        border-radius: 6px;
+        background: var(--bg-hover);
+        color: var(--fg);
+        font: inherit;
+        font-size: var(--fs-body);
+        white-space: nowrap;
+        text-decoration: none;
+        cursor: pointer;
+    }
+    /* 主按钮不再单独配色：跟闸门里其它按钮一样（.gatebox button 基础样式） */
+    .gatebox button.secondary:hover { background: var(--bg-hover); }
+    .gatebox a.gatebtn { color: var(--link); }
+    .gatebox a.gatebtn:hover { box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-bg); }
+</style>
+
+@if (_mode != GateMode.Ok)
+{
+    var text = TextFor(_mode);
+    <div class="gate">
+        <div class="gatebox">
+            <h2>@text.Title</h2>
+            <p>@text.Message</p>
+            @if (_missing.Count > 0)
+            {
+                <p class="gatepath">
+                    @for (var i = 0; i < _missing.Count; i++)
+                    {
+                        if (i > 0)
+                        {
+                            <br />
+                        }
+                        <code>@_missing[i].Key · @System.IO.Path.GetFileName(_missing[i].Path)</code>
+                    }
+                </p>
+            }
+            @if (!string.IsNullOrWhiteSpace(text.PathHint))
+            {
+                <p class="gatepath">
+                    @text.PathLabel<code>@text.PathHint</code>
+                </p>
+            }
+            <div class="gaterow">
+                @if (_mode == GateMode.NoRef)
+                {
+                    <a class="gatebtn" href="https://github.com/praydog/REFramework-nightly/releases"
+                       target="_blank" rel="noopener">GitHub</a>
+                    <button type="button" class="secondary" @onclick="OpenGameDirAsync">@L.T("gate.openDir")</button>
+                }
+                @if (!string.IsNullOrWhiteSpace(text.Primary))
+                {
+                    <button type="button" class="primary" @onclick="OnPrimaryClick">@text.Primary</button>
+                }
+                @if (_rebuildVisible)
+                {
+                    <button type="button" class="secondary" @onclick="RebuildAsync">@L.T("cache.rebuild")</button>
+                }
+                <button type="button" class="secondary" @onclick="OnQuitClick">@L.T("gate.quit")</button>
+            </div>
+            @if (_noticeText is { } notice)
+            {
+                <p class="gatepath">@notice</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private System.Threading.Timer? _timer;
+    private GateMode _mode = GateMode.Ok;
+    private IReadOnlyList<InstallItem> _missing = [];
+    private string? _noticeKey;
+    private DateTime _noticeUntil;
+    private bool _disposed;
+
+    /// <summary>「重建数据库」只在这两种面板上给：没数据等游戏跑 / 导入失败。</summary>
+    private bool _rebuildVisible => _mode is GateMode.Waiting or GateMode.FetchFail;
+
+    /// <summary>刚点过按钮的回执（例：检测到 MME 数据库、按设计跳过且没动游戏目录）——没有回执就是 null。</summary>
+    private string? _noticeText =>
+        _noticeKey is { } key && DateTime.UtcNow < _noticeUntil ? L.T(key) : null;
+
+    protected override void OnInitialized()
+    {
+        L.Changed += OnLanguageChanged;
+        RefreshMode();
+        _timer = new System.Threading.Timer(_ =>
+        {
+            if (_disposed) return;
+            try
+            {
+                _ = InvokeAsync(() =>
+                {
+                    if (_disposed) return;
+                    RefreshMode();
+                    StateHasChanged();
+                });
+            }
+            catch
+            {
+            }
+        }, null, 1000, 1000);
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void RefreshMode()
+    {
+        var gameDir = Host.Settings.GameDir;
+        var probe = AppHost.ProbeState(gameDir);
+
+        // 0) 程序自己的文件缺了 —— 后面每一条判据都不可信，所以排最前。
+        //    判据只有一处 InstallCheck（8 个随包文件「在 + 非 0 字节」），全在就完全静默（不闪面板）。
+        _missing = InstallCheck.Check();
+        if (_missing.Count > 0)
+        {
+            _mode = GateMode.Install;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir))
+            _mode = GateMode.Pick;
+        else if (!probe.refDir)
+            _mode = GateMode.NoRef;
+        else if (AppHost.ReadProbeReport(gameDir) is { Ok: false })
+            _mode = GateMode.FetchFail;
+        else if (Host.Usable)
+            _mode = GateMode.Ok;                 // 载入定稿（含材质索引）+ 样式表有内容 = 真能用；
+                                                 // 只判 Styles != null 会在材质索引还在扫的时候就解锁，列表空着几秒
+        else if (Host.Phase is AppHost.LoadPhase.Idle or AppHost.LoadPhase.Loading)
+            _mode = GateMode.Importing;          // 正在导入：「正在导入数据表，请稍后」——读完自动收起
+        else if (Host.Files.Error != null)
+            _mode = GateMode.Bad;                // 目录选错 / 没有 pak：让用户重选，别叫他进游戏
+        else if (!probe.json)
+            _mode = GateMode.Waiting;            // 没数据：探针已由启动流水线补装，等它跑一次游戏导出
+        else if (!string.IsNullOrWhiteSpace(Host.LastLoadError))
+            _mode = GateMode.FetchFail;          // 数据在、但读不出来（损坏 / 旧格式 / 空表）
+        else
+            _mode = GateMode.Waiting;
+    }
+
+    private Task OnPrimaryClick() => _mode switch
+    {
+        GateMode.Install => PostAsync("open-app-dir"),
+        GateMode.Pick or GateMode.Bad => PostAsync("pick"),
+        GateMode.NoRef or GateMode.Waiting or GateMode.FetchFail => RecheckAsync(),
+        _ => Task.CompletedTask,
+    };
+
+    private async Task RecheckAsync()
+    {
+        var dir = Host.Settings.GameDir;
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+        {
+            await PostAsync("pick");
+            return;
+        }
+
+        // 顺序：先补探针（没数据才有动作，判据在 AppHost.PrepareProbe）→ 冻结已完成的那份（删 lua）
+        // → 重新读一遍数据。两条都在 Core，这里只负责按顺序调。
+        AppHost.PrepareProbe(dir, AppPaths.Log);
+        AppHost.FreezeProbe(dir, AppPaths.Log);
+        _ = Host.RequestLoad(dir);
+        RefreshMode();
+        StateHasChanged();
+    }
+
+    /// <summary>失败态直接给一个「重建数据库」：删旧数据 + 重装探针 + 清样式表。</summary>
+    private async Task RebuildAsync()
+    {
+        try
+        {
+            var result = await Host.RebuildDatabaseAsync();
+            if (result.status == "mme_present")
+            {
+                // 有 MME JSON 时按设计不动游戏目录：但必须留一条看得见的回执，
+                // 否则这个按钮按下去屏幕上什么都没有（用户以为坏了）。
+                _noticeKey = "gate.mmePresent";
+                _noticeUntil = DateTime.UtcNow.AddSeconds(8);
+            }
+            else
+            {
+                var dir = Host.Settings.GameDir;
+                if (!string.IsNullOrWhiteSpace(dir)) _ = Host.RequestLoad(dir);
+            }
+        }
+        catch (Exception e)
+        {
+            AppPaths.Log("Gate rebuild failed: " + e.Message);
+        }
+
+        RefreshMode();
+        StateHasChanged();
+        await Task.CompletedTask;
+    }
+
+    private Task OpenGameDirAsync() => PostAsync("open-game-dir");
+
+    private Task OnQuitClick() => PostAsync("close");
+
+    private async Task PostAsync(string action)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("__dd2Gate.post", action);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private (string Title, string Message, string Primary, string PathLabel, string PathHint) TextFor(GateMode mode) => mode switch
+    {
+        GateMode.Install => (L.T("gate.brokenTitle"), L.T("gate.brokenTip"), L.T("gate.openDir"), "", ""),
+        GateMode.Pick => (L.T("gate.title"), L.T("gate.tip"), L.T("gate.pick"), "", ""),
+        GateMode.NoRef => (L.T("gate.noRefTitle"), L.T("gate.noRefTip"), L.T("gate.recheck"),
+                           L.T("gate.putHere"), GameRoot()),
+        GateMode.Importing => (L.T("gate.importingTitle"), L.T("gate.importingTip"), "", "", ""),
+        GateMode.Waiting => (L.T("gate.probeTitle"), L.T("gate.probeTip"), L.T("gate.recheck"), "", ""),
+        GateMode.FetchFail => (L.T("gate.fetchFailTitle"), L.T("gate.fetchFailText"), L.T("gate.recheck"), "", ""),
+        GateMode.Bad => (L.T("gate.errTitle"), L.T("gate.badDir"), L.T("gate.pick"), "", ""),
+        _ => ("", "", "", "", ""),
+    };
+
+    private string GameRoot() => Host.Settings.GameDir ?? "";
+
+    public void Dispose()
+    {
+        _disposed = true;
+        L.Changed -= OnLanguageChanged;
+        _timer?.Dispose();
+    }
+
+    private enum GateMode
+    {
+        Ok,
+        /// <summary>程序自己的随包文件缺了（InstallCheck）——第一道，过了这一道才谈后面的。</summary>
+        Install,
+        /// <summary>没有 / 选错游戏目录。</summary>
+        Pick,
+        /// <summary>游戏目录里没有 REFramework。</summary>
+        NoRef,
+        /// <summary>正在导入数据表：盖住界面，读完自动收起（不需要用户操作）。</summary>
+        Importing,
+        /// <summary>没数据在盘上：等进游戏跑一次探针，然后点「重新检测」。</summary>
+        Waiting,
+        /// <summary>数据在但读不出来（损坏 / 旧格式 / 空表）。</summary>
+        FetchFail,
+        /// <summary>目录选错了：有目录但读不出东西。</summary>
+        Bad,
+    }
+}

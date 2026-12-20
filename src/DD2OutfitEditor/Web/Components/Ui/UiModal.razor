@@ -1,0 +1,42 @@
+@* 弹窗外壳：遮罩 + 窗口 + 标题栏（含关闭键）+ 内容 + 底部按钮区。 *@
+<div class="ui-mask" @onclick="() => OnClose.InvokeAsync()">
+    <div class="ui-modal" data-size="@Size" @onclick:stopPropagation="true">
+        <div class="ui-modal-head">
+            <span class="ui-modal-title">@Title</span>
+            @if (!string.IsNullOrEmpty(CloseText))
+            {
+                @* 给文案 = 用普通文字按钮（ui-btn）代替 ✕ 图标键 *@
+                <button type="button" class="ui-btn" data-tip="@CloseTip" @onclick="() => OnClose.InvokeAsync()">@CloseText</button>
+            }
+            else
+            {
+                <button type="button" class="ui-x" data-tip="@CloseTip" @onclick="() => OnClose.InvokeAsync()">✕</button>
+            }
+        </div>
+
+        <div class="ui-modal-body">@Body</div>
+
+        @if (Footer != null)
+        {
+            <div class="ui-modal-foot">@Footer</div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    /// <summary>关闭键的 title（语言包文案由调用方给，组件不碰 i18n）。</summary>
+    [Parameter] public string CloseTip { get; set; } = "";
+
+    /// <summary>给了文案就渲染文字按钮（.ui-btn）代替右上角 ✕ 图标键。</summary>
+    [Parameter] public string? CloseText { get; set; }
+
+    /// <summary>尺寸档（写进 data-size）：sm = 窄版 320，空 = 默认 460。</summary>
+    [Parameter] public string? Size { get; set; }
+
+    [Parameter] public RenderFragment? Body { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+}

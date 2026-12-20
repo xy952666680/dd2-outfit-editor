@@ -1,0 +1,897 @@
+@using System.Text.Json
+@using System.Globalization
+@inject WorkspaceState Workspace
+@inject MeshLookup MeshLookup
+@inject AppHost Host
+@inject IJSRuntime JS
+@inject Localizer L
+@implements IDisposable
+
+<style>
+    .pf {
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-3);            /* 框与框之间（上下）12 */
+        min-width: 0;
+    }
+    /* 行：标签一行（18），控件第二行；这样框能占满整行，宽裕 */
+    .pf-field {
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-2);
+        min-width: 0;
+    }
+    .pf-ctl {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        min-width: 0;
+        flex-wrap: wrap;             /* 实在挤不下时主框自动换下一行 */
+    }
+    .pf-ctl > .ui-select { flex: 2 1 0; min-width: 0; }   /* 选择框 = 2 份 */
+    .pf-ctl > .pf-flt { flex: 1 1 0; min-width: 0; }      /* 装备 = 1 份（原定宽 104） */
+    .pf-ctl > .pf-flt-part { flex: 1 1 0; min-width: 0; } /* 部位 = 1 份（原定宽 76） */
+    /* 标签左对齐在 x=12，列宽按最长语言留（日文 84）；框四行齐 */
+    .pf-name {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding-left: var(--sp-2);   /* 文字落 18 = 容器 12 + 6（与下面那句口径对齐） */
+        color: var(--fg);
+        font-size: var(--fs-body);
+        line-height: 1;
+    }
+    /* 中栏统一口径：文字开头的行 18（容器 12 + 6）；高亮块 / 按钮 / 框 留在 12 */
+    .pf-name,
+    .pf-gno,
+    .pf-empty,
+    .pf-jsonhead { padding-left: var(--sp-2); }
+
+    .pf-gtable {
+        margin: 0;                   /* 上方的 12 由 .pf 的行距提供 */
+        border-top: 1px solid var(--line);
+        padding: var(--sp-3) 0 0;    /* 只留上 12；底边交给 .pf 的 gap，避免叠加 */
+    }
+    .pf-gtrow {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);            /* 标签→控件/值 12（B5.2） */
+        min-height: var(--h-md);
+        padding: 0;                          /* 上下不设，靠 min-height */
+        font-size: var(--fs-body);
+        line-height: 1;                      /* 字盒 = 12，行内不留 6+6 的虚位 */
+    }
+    /* 标题 → 分段 → 掩码 → 开关：行距 12（B5.2 竖链改） */
+    .pf-gtrow + .pf-gtrow { margin-top: var(--sp-3); }
+
+    /* 分组行样式在 ui/parts.css（与批量页的部件组共用一份） */
+    /* 组按钮 → 分组列表：字到按钮 12（块边 6 + 行内 6） */
+    .pf-gtrow + .pf-gitem { margin-top: var(--sp-2); }
+    .pf-maskv {
+        color: var(--fg);
+        font-family: var(--font-mono);
+        font-size: var(--fs-body);
+    }
+    .pf-maskdec { color: var(--fg-dim); }   /* 第二个掩码 = 十进制纯读数 */
+    .pf-gno {
+        width: var(--w-col-num);
+        flex: none;
+        color: var(--fg-dim);
+        font-family: var(--font-mono);
+        font-size: var(--fs-body);
+    }
+    .pf-gname {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--fg-dim);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .pf-ghex {
+        flex: none;
+        color: var(--fg-off);
+        font-family: var(--font-mono);
+        font-size: var(--fs-body);
+    }
+    .pf-empty {
+        padding: var(--sp-1) 0 var(--sp-1) var(--w-indent);
+        color: var(--fg-off);
+        font-size: var(--fs-body);
+    }
+    /* 小标题行 / 纯文字行：高 = 字盒 12，不占 24 行盒（B5.2 竖链） */
+    .pf-gtitle, .pf-maskrow { min-height: 0; }
+    /* 掩码行没有标签了，但文字仍与小标题同一条 18 线 */
+    .pf-maskrow { padding-left: var(--sp-2); }
+    /* 小标题：文字落 18；标签列（宽 52）已删——小标题 / 分段 / 掩码 / 开关 各行都不再用它 */
+    .pf-gsub {
+        padding-left: var(--sp-2);
+        color: var(--fg);
+        font-size: var(--fs-body);
+        line-height: 1;
+        white-space: nowrap;
+    }
+    /* 分组列表 → 12 → 分割线 → 12 → 布料 6 键（B5.2 竖链） */
+    .pf-switchwrap { border-top: 1px solid var(--line); padding-top: var(--sp-3); }
+    /* 布料 6 键：外观全在 controls.css 的 .ui-seg--grid3 */
+    .pf-switches { margin: 0; }
+    .pf-jsonwrap {
+        margin-top: 0;               /* 与布料块之间只靠 .pf 的 gap 12 */
+        padding-top: var(--sp-3);
+        border-top: 1px solid var(--line);
+    }
+    .pf-jsonhead {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+        margin-bottom: var(--sp-3);   /* 复制按钮 → 文本框 12 */
+        color: var(--fg);
+        font-size: var(--fs-body);
+    }
+    .pf-jsonhead .ui-btn { margin-left: auto; }
+    .pf-jsonpre {
+        max-height: var(--h-json-max);
+        margin: 0 0 var(--sp-3);
+        padding: var(--sp-2);                 /* 四边 6：框边│6│内容│6│框边（B5.3） */
+        overflow: auto;
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--line);
+        border-radius: 5px;
+        background: var(--bg-2);
+        color: var(--fg-dim);
+        font-family: var(--font-mono);
+        font-size: var(--fs-body);
+        line-height: 1.45;
+        white-space: pre;
+    }
+</style>
+
+@if (Workspace.Selected is { } row && Workspace.Part != "other" &&
+     row.Parts.TryGetValue(Workspace.Part, out _))
+{
+    var fscope = FilterScopeNow;
+    var subScope = SubFilterScopeNow;
+    // 两份候选各算各的：网格行与子网格行是两个下拉，筛选互不牵动（共用一份时改网格的筛选会把子网格的候选也换掉）
+    var meshOptions = Workspace.MeshCandidates(fscope.Value.Part, fscope.Value.Category);
+    var subMeshOptions = Workspace.MeshCandidates(subScope.Value.Part, subScope.Value.Category);
+    var mainMesh = CurrentName(0);
+    var subMesh = CurrentName(2);
+    var mainMaterial = CurrentName(1);
+    var subMaterial = CurrentName(3);
+    var mainMaterials = MaterialsFor(mainMesh);
+    var subMaterials = MaterialsFor(subMesh);
+
+    <div class="pf">
+        <div class="pf-field">
+            <span class="pf-name">@L.T("field.mesh")</span>
+            <div class="pf-ctl">
+                @FilterSelects(fscope, false)
+                <UiSelect @key="@("pfmesh:" + OptionsFingerprint(meshOptions))"
+                          Value="@mainMesh" ValueChanged="v => OnMeshPicked(0, v)">
+                <option value="">@L.T("field.none")</option>
+                @foreach (var name in meshOptions)
+                {
+                    <option value="@name" selected="@(name == mainMesh)">@name</option>
+                }
+                @if (!string.IsNullOrEmpty(mainMesh) && !meshOptions.Contains(mainMesh))
+                {
+                    <option value="@mainMesh" selected>@(mainMesh) (@L.T("field.current"))</option>
+                }
+                </UiSelect>
+            </div>
+        </div>
+
+        <div class="pf-field">
+            <span class="pf-name">@L.T("field.material")</span>
+            <div class="pf-ctl">
+            <UiSelect Value="@mainMaterial" ValueChanged="v => OnSlotPicked(1, v)">
+                <option value="">@L.T("field.none")</option>
+                @foreach (var candidate in mainMaterials)
+                {
+                    <option value="@candidate.Mdf2" selected="@(candidate.Mdf2 == mainMaterial)">@candidate.Mdf2@(candidate.Hit < candidate.Total ? $"  ({candidate.Hit}/{candidate.Total})" : "")</option>
+                }
+                @if (!string.IsNullOrEmpty(mainMaterial) && !HasMaterial(mainMaterials, mainMaterial))
+                {
+                    <option value="@mainMaterial" selected>@(mainMaterial) (@L.T("field.current"))</option>
+                }
+            </UiSelect>
+            </div>
+        </div>
+
+        <div class="pf-field">
+            <span class="pf-name">@L.T("field.subMesh")</span>
+            <div class="pf-ctl">
+                @FilterSelects(subScope, true)
+                <UiSelect @key="@("pfsubmesh:" + OptionsFingerprint(subMeshOptions))"
+                          Value="@subMesh" ValueChanged="v => OnMeshPicked(2, v)">
+                <option value="">@L.T("field.none")</option>
+                @foreach (var name in subMeshOptions)
+                {
+                    <option value="@name" selected="@(name == subMesh)">@name</option>
+                }
+                @if (!string.IsNullOrEmpty(subMesh) && !subMeshOptions.Contains(subMesh))
+                {
+                    <option value="@subMesh" selected>@(subMesh) (@L.T("field.current"))</option>
+                }
+                </UiSelect>
+            </div>
+        </div>
+
+        <div class="pf-field">
+            <span class="pf-name">@L.T("field.subMaterial")</span>
+            <div class="pf-ctl">
+            <UiSelect Value="@subMaterial" ValueChanged="v => OnSlotPicked(3, v)">
+                <option value="">@L.T("field.none")</option>
+                @foreach (var candidate in subMaterials)
+                {
+                    <option value="@candidate.Mdf2" selected="@(candidate.Mdf2 == subMaterial)">@candidate.Mdf2@(candidate.Hit < candidate.Total ? $"  ({candidate.Hit}/{candidate.Total})" : "")</option>
+                }
+                @if (!string.IsNullOrEmpty(subMaterial) && !HasMaterial(subMaterials, subMaterial))
+                {
+                    <option value="@subMaterial" selected>@(subMaterial) (@L.T("field.current"))</option>
+                }
+            </UiSelect>
+            </div>
+        </div>
+
+        <div class="pf-gtable">
+            @* 小标题：部位件分组（文字落 18，字盒 12） *@
+            <div class="pf-gtrow pf-gtitle">
+                <span class="pf-gsub">@L.T("group.part")</span>
+            </div>
+
+            <div class="pf-gtrow">
+                <div class="ui-seg">
+                    <button type="button" class="@(Workspace.MaskMode == "main" ? "on" : "")"
+                            @onclick='() => Workspace.SetMaskMode("main")'>@L.T("mask.mainShort")</button>
+                    <button type="button" class="@(Workspace.MaskMode == "sub" ? "on" : "")"
+                            @onclick='() => Workspace.SetMaskMode("sub")'>@L.T("mask.subShort")</button>
+                </div>
+                @* 隐藏整件：独立开关，距主件/子件 12 *@
+                @if (IsPartHidden)
+                {
+                    <button type="button" class="ui-btn" data-kind="danger" @onclick="() => Workspace.UnhidePart()">@L.T("btn.unhide")</button>
+                }
+                else
+                {
+                    <button type="button" class="ui-btn danger" @onclick="() => Workspace.HideWholePart()">@L.T("btn.hidePart")</button>
+                }
+
+            </div>
+
+            <div class="pf-gtrow pf-maskrow">
+                <span class="pf-maskv">@MaskPreview</span>
+                <span class="pf-maskv pf-maskdec" data-tip="@L.T("group.mask")">@MaskPreviewDec</span>
+            </div>
+
+            <div class="pf-gtrow">
+                <div class="ui-seg">
+                    <button type="button" disabled="@(_gids.Length == 0)"
+                            @onclick="() => Workspace.SetMaskBits(_gids, true)">@L.T("btn.allOn")</button>
+                    <button type="button" disabled="@(_gids.Length == 0)"
+                            @onclick="() => Workspace.SetMaskBits(_gids, false)">@L.T("btn.allOff")</button>
+                    <button type="button" @onclick="() => Workspace.ResetMask()">@L.T("btn.default")</button>
+                </div>
+            </div>
+
+            @if (_gids.Length == 0)
+            {
+                <div class="pf-empty">@L.T("mask.noGroups")</div>
+            }
+            else
+            {
+                @foreach (var gid in _gids)
+                {
+                    <div class="pf-gitem @(IsBitOn(gid) ? "on" : "")" data-gid="@gid" @key="gid"
+                         @onmouseenter='() => HoverGid(gid, true)'
+                         @onmouseleave='() => HoverGid(gid, false)'
+                         @onclick="() => ToggleBitAt(gid)">
+                        <span class="pf-gno">G@(gid)</span>
+                        <span class="pf-gname">@Workspace.GroupName(Workspace.Part, gid)</span>
+                        <span class="pf-ghex">@WorkspaceState.MaskHex(WorkspaceState.MaskBit(gid))</span>
+                    </div>
+                }
+            }
+
+            @* 子件分组（只读）：主件模式下把子网格自己的组也列出来，只显示不改 ——
+               子件网格不参与拾取/高亮，掩码要改就切到「子件」。勾选状态读子掩码（槽位 5）。 *@
+            @if (Workspace.MaskMode == "main" && Workspace.ShowSubMesh &&
+                 !string.IsNullOrEmpty(subMesh) && !string.Equals(subMesh, mainMesh, StringComparison.Ordinal) &&
+                 _subGids.Length > 0)
+            {
+                <div class="pf-gtrow pf-gthead">
+                    <span class="pf-gsub">@L.T("mask.subGroups")</span>
+                </div>
+                @foreach (var gid in _subGids)
+                {
+                    <div class="pf-gitem sub" data-gid="@gid" @key="@("sub" + gid)">
+                        <span class="pf-gno">G@(gid)</span>
+                        <span class="pf-gname">@Workspace.GroupName(Workspace.Part, gid)</span>
+                        <span class="pf-ghex">@WorkspaceState.MaskHex(WorkspaceState.MaskBit(gid))</span>
+                    </div>
+                }
+            }
+        </div>
+
+        <div class="pf-switchwrap">
+            <div class="pf-switches ui-seg ui-seg--grid3">
+                @foreach (var item in Switches)
+                {
+                    <button type="button" class="@(IsSwitchOn(item.Slot) ? "on" : "") @(IsSwitchChanged(item.Slot) ? "chg" : "")"
+                            @onclick="() => SetSwitchSlot(item.Slot)">@SwitchText(item)</button>
+                }
+            </div>
+        </div>
+
+        <div class="pf-jsonwrap">
+            <div class="pf-jsonhead">
+                <span>@L.T("json.summary", DiffCount)</span>
+                <button type="button" class="ui-btn" disabled="@(Workspace.CurrentDiff == null)"
+                        data-tip="@L.T("json.copyTip")"
+                        @onclick="CopyJsonAsync">@L.T(_copied ? "json.copied" : "json.copy")</button>
+            </div>
+            <pre class="pf-jsonpre">@DiffJsonText</pre>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly SwitchDef[] Switches =
+    [
+        new(7, "switch.cloth", "cloth"),
+        new(6, "switch.chain", "chain"),
+        new(8, "switch.fur", "fur"),
+        new(10, "switch.subCloth", "cloth"),
+        new(9, "switch.subChain", "chain"),
+        new(11, "switch.subFur", "fur"),
+    ];
+
+    private static readonly JsonSerializerOptions DiffJsonOptions = new() { WriteIndented = true };
+    private static readonly TimeSpan MaterialRetryDelay = TimeSpan.FromMilliseconds(700);
+    private const int MaterialRetryLimit = 10;
+
+    private readonly Dictionary<string, IReadOnlyList<MaterialCandidate>> _materials = new(StringComparer.Ordinal);
+    private long _materialsGeneration;
+    private int[] _gids = [];
+    /// <summary>子网格自己的组（「子件分组（只读）」那块用；主件模式下才需要）。</summary>
+    private int[] _subGids = [];
+    private DepsInfo? _deps;
+    private DepsInfo? _subDeps;          /* 子网格自己的 clsp/chain；原来六个按钮全读主件 */
+    private bool _depsLoaded;
+    private string _loadKey = "";
+    private int _loadVersion;
+    private string _maskText = "0";
+    private string _maskError = "";
+    private bool _copied;
+    private bool _disposed;
+    private CancellationTokenSource? _copyCts;
+    private CancellationTokenSource? _materialRetryCts;
+    // 行描边不由 C# 管：行/3D 悬停都由 JS 按 data-gid 直接加 .ho（viewer/highlight.js）
+    private string? _filterCategory;      // null = 跟随当前件
+    private string? _filterPart;          // null = 跟随当前部位
+    private string? _subFilterCategory;   // 子网格行自己的筛选：与网格行的两个框互不牵动
+    private string? _subFilterPart;
+    private string? _lastRowKey;          // 换件时把筛选复位
+
+    protected override void OnInitialized()
+    {
+        Host.SettingsChanged += OnSettingsChanged;
+        Workspace.Changed += OnWorkspaceChanged;
+        L.Changed += OnLanguageChanged;
+        _materialsGeneration = Host.LoadGeneration;
+        SyncMaskText();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await RefreshAsync();
+    }
+
+    private async Task HoverGid(int gid, bool on)
+    {
+        try { await JS.InvokeVoidAsync("__dd2Island.hoverGid", gid, on); }
+        catch (JSException) { }
+    }
+
+        private void OnWorkspaceChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(RefreshAsync);
+    }
+
+    /* ── 装备 / 部位筛选 ──
+       值（用户覆盖 _filterCategory/_filterPart）、锁（跨装备锁定）、候选（分类 / 分类下的部位）
+       全交给 Core 的 FilterScope 算；这里不再写 ?? 推导，也不自己判「部位属不属于分类」。
+       **网格行与子网格行各一份**：两个下拉各挑各的候选，一行的筛选不许牵动另一行。 */
+    private FilterScope FilterScopeNow => ScopeOf(_filterCategory, _filterPart);
+
+    private FilterScope SubFilterScopeNow => ScopeOf(_subFilterCategory, _subFilterPart);
+
+    private FilterScope ScopeOf(string? category, string? part)
+    {
+        var row = Workspace.Selected;
+        var categoryValue = category ?? row?.Category ?? "";
+        var parts = row == null ? Array.Empty<string>() : Workspace.PartsOf(categoryValue, row.Gender);
+        return FilterScope.ForItem(category, part, row?.Category ?? "", Workspace.Part,
+            Host.Settings.CrossEquipLock, Workspace.Categories(), parts);
+    }
+
+    private string CategoryText(string category) => L.T("cat." + category);
+
+    /// <summary>锁原因的提示（与 UiFilterBar 同一套键）。</summary>
+    private string? LockTitle(FilterScope scope, FilterField field) => scope.ReasonOf(field) switch
+    {
+        FilterLockReason.CrossEquip => L.T("filter.lock.crossEquip"),
+        FilterLockReason.Mannequin => L.T("mq.genderLocked"),
+        _ => null,
+    };
+
+    /* 网格行 / 子网格行各自的「装备 + 部位」筛选框：同一个渲染函数、两个 owner（sub = 子网格那一行） */
+    private RenderFragment FilterSelects(FilterScope scope, bool sub) => @<text>
+        <UiSelect @key="@((sub ? "pfsubcat:" : "pfcat:") + scope.Value.Category + "|" + scope.OptionsKey)"
+                  Class="pf-flt"
+                  Value="@scope.Value.Category"
+                  Disabled="@scope.IsLocked(FilterField.Category)"
+                  Tip="@LockTitle(scope, FilterField.Category)"
+                  ValueChanged="v => OnFilterField(sub, FilterField.Category, v)">
+            @foreach (var category in scope.Categories)
+            {
+                <option value="@category" selected="@(category == scope.Value.Category)">@CategoryText(category)</option>
+            }
+        </UiSelect>
+        <UiSelect @key="@((sub ? "pfsubpart:" : "pfpart:") + scope.Value.Part + "|" + scope.OptionsKey)"
+                  Class="pf-flt pf-flt-part"
+                  Value="@scope.Value.Part"
+                  Disabled="@scope.IsLocked(FilterField.Part)"
+                  Tip="@LockTitle(scope, FilterField.Part)"
+                  ValueChanged="v => OnFilterField(sub, FilterField.Part, v)">
+            @foreach (var key in scope.Parts)
+            {
+                <option value="@key" selected="@(key == scope.Value.Part)">@L.T("part." + key)</option>
+            }
+        </UiSelect>
+    </text>;
+
+    /// <summary>筛选框的单字段意图。锁着的字段不认；只写这一行自己的那份值。</summary>
+    private void OnFilterField(bool sub, FilterField field, string? value)
+    {
+        var scope = sub ? SubFilterScopeNow : FilterScopeNow;
+        if (scope.IsLocked(field)) return;
+
+        switch (field)
+        {
+            case FilterField.Category:
+                if (sub)
+                {
+                    _subFilterCategory = string.IsNullOrEmpty(value) ? null : value;
+                    _subFilterPart = null;
+                }
+                else
+                {
+                    _filterCategory = string.IsNullOrEmpty(value) ? null : value;
+                    _filterPart = null;
+                }
+                break;
+            case FilterField.Part:
+                if (sub) _subFilterPart = string.IsNullOrEmpty(value) ? null : value;
+                else _filterPart = string.IsNullOrEmpty(value) ? null : value;
+                break;
+            default:
+                return;
+        }
+        StateHasChanged();
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        if (_maskError.Length > 0) _maskError = L.T("mask.bad");
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_disposed) return;
+
+        var rowKey = Workspace.Selected is { } current ? current.Style + "|" + current.Gender : null;
+        if (!string.Equals(rowKey, _lastRowKey, StringComparison.Ordinal))
+        {
+            _lastRowKey = rowKey;
+            _filterCategory = null;
+            _filterPart = null;
+            _subFilterCategory = null;
+            _subFilterPart = null;
+        }
+
+        SyncMaskText();
+
+        var generation = Host.LoadGeneration;
+        if (generation != _materialsGeneration)
+        {
+            _materialsGeneration = generation;
+            _materials.Clear();
+        }
+
+        var key = BuildLoadKey();
+        if (!string.Equals(key, _loadKey, StringComparison.Ordinal))
+        {
+            _loadKey = key;
+            _gids = [];
+            _subGids = [];
+            _depsLoaded = false;
+            await LoadAsync(key);
+        }
+
+        if (!_disposed) StateHasChanged();
+    }
+
+    private async Task LoadAsync(string key)
+    {
+        var version = ++_loadVersion;
+        var mainMesh = CurrentName(0);
+        var subMesh = CurrentName(2);
+        var modeMesh = CurrentName(Workspace.MaskMode == "sub" ? 2 : 0);
+
+        var gidsTask = MeshLookup.GidsAsync(modeMesh);
+        // 「子件分组（只读）」用：主件模式下也要知道子网格自己的组。GidsAsync 有缓存，重复调用不痛。
+        var subGidsTask = MeshLookup.GidsAsync(subMesh);
+        var depsTask = MeshLookup.DepsAsync(mainMesh);
+        var subDepsTask = MeshLookup.DepsAsync(subMesh);
+        var mainMaterialsTask = LoadMaterialsAsync(mainMesh);
+        var subMaterialsTask = LoadMaterialsAsync(subMesh);
+        IReadOnlyList<MaterialCandidate> mainCandidates = Array.Empty<MaterialCandidate>();
+        IReadOnlyList<MaterialCandidate> subCandidates = Array.Empty<MaterialCandidate>();
+
+        try
+        {
+            await Task.WhenAll(gidsTask, subGidsTask, depsTask, subDepsTask, mainMaterialsTask, subMaterialsTask);
+            if (_disposed || version != _loadVersion ||
+                !string.Equals(key, BuildLoadKey(), StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _gids = await gidsTask;
+            _subGids = await subGidsTask;
+            _deps = await depsTask;
+            _subDeps = await subDepsTask;
+            _depsLoaded = true;
+            mainCandidates = await mainMaterialsTask;
+            subCandidates = await subMaterialsTask;
+        }
+        catch
+        {
+            if (_disposed || version != _loadVersion) return;
+            _gids = [];
+            _subGids = [];
+            _deps = new DepsInfo(0, 0, false, false);
+            _subDeps = new DepsInfo(0, 0, false, false);
+            _depsLoaded = true;
+            if (mainMaterialsTask.IsCompletedSuccessfully) mainCandidates = mainMaterialsTask.Result;
+            if (subMaterialsTask.IsCompletedSuccessfully) subCandidates = subMaterialsTask.Result;
+        }
+
+        ScheduleMaterialRetry(key, version, mainMesh, subMesh, mainCandidates, subCandidates);
+    }
+
+    private void ScheduleMaterialRetry(string key, int version, string? mainMesh, string? subMesh,
+        IReadOnlyList<MaterialCandidate> mainCandidates, IReadOnlyList<MaterialCandidate> subCandidates)
+    {
+        _materialRetryCts?.Cancel();
+        _materialRetryCts = null;
+
+        var retryMain = !string.IsNullOrWhiteSpace(mainMesh) && mainCandidates.Count == 0;
+        var retrySub = !string.IsNullOrWhiteSpace(subMesh) && subCandidates.Count == 0;
+        if (_disposed || (!retryMain && !retrySub)) return;
+
+        var cts = new CancellationTokenSource();
+        _materialRetryCts = cts;
+        _ = RetryMaterialsAsync(key, version, mainMesh, subMesh, retryMain, retrySub, cts);
+    }
+
+    private async Task RetryMaterialsAsync(string key, int version, string? mainMesh, string? subMesh,
+        bool retryMain, bool retrySub, CancellationTokenSource cts)
+    {
+        try
+        {
+            for (var attempt = 0; attempt < MaterialRetryLimit; attempt++)
+            {
+                await Task.Delay(MaterialRetryDelay, cts.Token);
+                if (_disposed || version != _loadVersion ||
+                    !string.Equals(key, BuildLoadKey(), StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                var loaded = false;
+                if (retryMain && !string.IsNullOrWhiteSpace(mainMesh))
+                {
+                    var candidates = await LoadMaterialsAsync(mainMesh);
+                    if (candidates.Count > 0)
+                    {
+                        retryMain = false;
+                        loaded = true;
+                    }
+                }
+
+                if (retrySub && !string.IsNullOrWhiteSpace(subMesh))
+                {
+                    var candidates = await LoadMaterialsAsync(subMesh);
+                    if (candidates.Count > 0)
+                    {
+                        retrySub = false;
+                        loaded = true;
+                    }
+                }
+
+                if (loaded && !_disposed && version == _loadVersion &&
+                    string.Equals(key, BuildLoadKey(), StringComparison.Ordinal))
+                {
+                    await InvokeAsync(StateHasChanged);
+                }
+                if (!retryMain && !retrySub) return;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_materialRetryCts, cts)) _materialRetryCts = null;
+            cts.Dispose();
+        }
+    }
+
+    private async Task<IReadOnlyList<MaterialCandidate>> LoadMaterialsAsync(string? mesh)
+    {
+        if (string.IsNullOrWhiteSpace(mesh)) return Array.Empty<MaterialCandidate>();
+        if (_materials.TryGetValue(mesh, out var cached)) return cached;
+
+        var candidates = await MeshLookup.MaterialsAsync(mesh);
+        if (candidates.Count > 0) _materials[mesh] = candidates;
+        return candidates;
+    }
+
+    private IReadOnlyList<MaterialCandidate> MaterialsFor(string? mesh)
+    {
+        if (mesh == null || !_materials.TryGetValue(mesh, out var candidates)) return Array.Empty<MaterialCandidate>();
+        if (!Host.Settings.FullOnly) return candidates;
+
+        // 只看完整：只留「这个 mdf2 含该网格需要的全部材质」的候选（判据在 MeshMaterials.IsFullCoverage）。
+        // 万一一个都没全命中（老数据/新解包），退回全部，别把下拉清空。
+        var full = candidates.Where(c => c.Hit > 0 && MeshMaterials.IsFullCoverage(c.Hit, c.Total)).ToArray();
+        return full.Length > 0 ? full : candidates;
+    }
+
+    private static bool HasMaterial(IReadOnlyList<MaterialCandidate> candidates, string name) =>
+        candidates.Any(candidate => string.Equals(candidate.Mdf2, name, StringComparison.Ordinal));
+
+    /// <summary>
+    /// 候选集的指纹：下拉的 <c>@key</c> 带上它，候选换了 DOM 才重建。
+    /// 不带的话选项被就地替换、<c>value</c> 又没变（Blazor 只 apply 变化的属性），浏览器会把选中值丢成第一项
+    /// —— 换一次筛选再换回来，网格下拉就显示成「不穿」而槽位里其实还有那一件。
+    /// </summary>
+    private static string OptionsFingerprint(IReadOnlyList<string> options) =>
+        options.Count + "|" + string.Join('\u001f', options);
+
+    private Task OnMeshPicked(int meshSlot, string? value)
+        => OnMeshChangedAsync(meshSlot, new ChangeEventArgs { Value = value });
+
+    private void OnSlotPicked(int slot, string? value)
+        => OnSlotChanged(slot, new ChangeEventArgs { Value = value });
+
+    private async Task OnMeshChangedAsync(int meshSlot, ChangeEventArgs args)
+    {
+        var row = Workspace.Selected;
+        if (row == null) return;
+        var part = Workspace.Part;
+        var name = args.Value?.ToString()?.Trim() ?? "";
+        var id = name.Length == 0 ? "0" : Workspace.IdOf(name) ?? "0";
+        Workspace.SetSlot(part, meshSlot, id);
+        if (name.Length == 0) return;
+
+        var candidates = await LoadMaterialsAsync(name);
+        if (_disposed || !ReferenceEquals(Workspace.Selected, row) || Workspace.Part != part) return;
+        if (!string.Equals(CurrentId(meshSlot), id, StringComparison.Ordinal)) return;
+
+        var materialSlot = meshSlot == 0 ? 1 : 3;
+        var currentMaterial = CurrentName(materialSlot);
+        if (candidates.Any(candidate =>
+                string.Equals(candidate.Mdf2, currentMaterial, StringComparison.Ordinal) &&
+                candidate.Hit == candidate.Total))
+        {
+            return;
+        }
+
+        var best = MeshLookup.PickMaterial(name, candidates);
+        if (best != null)
+            Workspace.SetSlot(part, materialSlot, Workspace.IdOf(best) ?? "0");
+    }
+
+    private void OnSlotChanged(int slot, ChangeEventArgs args)
+    {
+        var name = args.Value?.ToString()?.Trim() ?? "";
+        Workspace.SetSlot(Workspace.Part, slot, name.Length == 0 ? "0" : Workspace.IdOf(name) ?? "0");
+    }
+
+    private void CommitMask()
+    {
+        if (WorkspaceState.TryParseMask(_maskText, out var value))
+        {
+            Workspace.SetMask(value);
+            _maskText = WorkspaceState.MaskText(value);
+            _maskError = "";
+        }
+        else
+        {
+            _maskText = CurrentMaskText();
+            _maskError = L.T("mask.bad");
+        }
+    }
+
+    private void ToggleBit(int gid, ChangeEventArgs args) =>
+        Workspace.ToggleMaskBit(gid, args.Value is bool value && value);
+
+    /* 整行可点：点文字/色块/位值都切换，复选框自己 stopPropagation 避免重复 */
+    private void ToggleBitAt(int gid) => Workspace.ToggleMaskBit(gid, !IsBitOn(gid));
+
+    private void SetSwitchSlot(int slot) =>
+        Workspace.SetSlot(Workspace.Part, slot, IsSwitchOn(slot) ? "0" : "1");
+
+    private string SwitchText(SwitchDef item)
+    {
+        var label = L.T(item.Key);
+        if (item.Kind == "fur") return label + " 0";
+        if (!_depsLoaded) return label + " -";
+        // 槽 9/10/11 是子件（子骨骼链 / 子件布料 / 子件毛皮），读子网格自己的依赖
+        var deps = item.Slot is 9 or 10 or 11 ? _subDeps : _deps;
+        var count = item.Kind == "cloth" ? (deps?.Clsp ?? 0) : (deps?.Chain ?? 0);
+        return label + " " + count;
+    }
+
+    private bool IsSwitchChanged(int slot)
+    {
+        var row = Workspace.Selected;
+        if (row == null || !row.Parts.TryGetValue(Workspace.Part, out var slots)) return false;
+        var original = Workspace.OriginalOf(row);
+        if (original == null || !original.Parts.TryGetValue(Workspace.Part, out var originalSlots)) return false;
+        return !string.Equals(slots[slot] ?? "", originalSlots[slot] ?? "", StringComparison.Ordinal);
+    }
+
+    private bool IsSwitchOn(int slot)
+    {
+        var row = Workspace.Selected;
+        if (row == null || !row.Parts.TryGetValue(Workspace.Part, out var slots)) return false;
+        return double.TryParse(slots[slot], NumberStyles.Float, CultureInfo.InvariantCulture, out var number) &&
+               number != 0;
+    }
+
+    private bool IsBitOn(int gid) =>
+        Workspace.IsMaskBitOn(gid);
+
+
+    private string CurrentMaskText() =>
+        WorkspaceState.TryParseMask(Workspace.MaskRaw(), out var value) ? WorkspaceState.MaskText(value) : "0";
+
+    private void SyncMaskText()
+    {
+        _maskText = CurrentMaskText();
+        _maskError = "";
+    }
+
+    /// <summary>整个部位被隐藏：0~3 槽全为 "0"，且原始值不全是 "0"（否则是本来就没模型）。</summary>
+    private bool IsPartHidden
+    {
+        get
+        {
+            var row = Workspace.Selected;
+            if (row == null || !row.Parts.TryGetValue(Workspace.Part, out var cur)) return false;
+            if (cur[0] != "0" || cur[1] != "0" || cur[2] != "0" || cur[3] != "0") return false;
+
+            var original = Workspace.OriginalOf(row);
+            return original != null && original.Parts.TryGetValue(Workspace.Part, out var o)
+                && !(o[0] == "0" && o[1] == "0" && o[2] == "0" && o[3] == "0");
+        }
+    }
+
+    private string MaskPreview
+    {
+        get
+        {
+            if (_maskError.Length > 0) return _maskError;
+            return WorkspaceState.TryParseMask(_maskText, out var value)
+                ? WorkspaceState.MaskHex(value)
+                : L.T("mask.bad");
+        }
+    }
+
+    /// <summary>掩码的十进制读数（纯读数，不可编辑）；解析失败时留空。</summary>
+    private string MaskPreviewDec =>
+        _maskError.Length == 0 && WorkspaceState.TryParseMask(_maskText, out var value)
+            ? WorkspaceState.MaskText(value)
+            : "";
+
+    private string? CurrentName(int slot)
+    {
+        var row = Workspace.Selected;
+        return row != null && row.Parts.TryGetValue(Workspace.Part, out var slots)
+            ? Workspace.NameOf(slots[slot])
+            : null;
+    }
+
+    private string CurrentId(int slot)
+    {
+        var row = Workspace.Selected;
+        return row != null && row.Parts.TryGetValue(Workspace.Part, out var slots)
+            ? slots[slot] ?? "0"
+            : "0";
+    }
+
+    private string BuildLoadKey()
+    {
+        var row = Workspace.Selected;
+        if (row == null || Workspace.Part == "other") return "";
+        return string.Join('\u001f', row.Style, row.Gender, Workspace.Part,
+            CurrentId(0), CurrentId(2), Workspace.MaskMode);
+    }
+
+    private int DiffCount => Workspace.CurrentDiff?.Count ?? 0;
+
+    private string DiffJsonText
+    {
+        get
+        {
+            var diff = Workspace.CurrentDiff;
+            return diff == null ? "{}" : JsonSerializer.Serialize(diff, DiffJsonOptions);
+        }
+    }
+
+    private async Task CopyJsonAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", DiffJsonText);
+            _copied = true;
+            StateHasChanged();
+
+            _copyCts?.Cancel();
+            var cts = _copyCts = new CancellationTokenSource();
+            try { await Task.Delay(1200, cts.Token); }
+            catch (OperationCanceledException) { return; }
+
+            if (_disposed) return;
+            _copied = false;
+            StateHasChanged();
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private void OnSettingsChanged()
+    {
+        if (Host.Settings.CrossEquipLock)
+        {
+            _filterCategory = null;      // 重新锁上时回到"跟随当前件"
+            _filterPart = null;
+            _subFilterCategory = null;
+            _subFilterPart = null;
+        }
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Workspace.Changed -= OnWorkspaceChanged;
+        Host.SettingsChanged -= OnSettingsChanged;
+        L.Changed -= OnLanguageChanged;
+        _copyCts?.Cancel();
+        _copyCts?.Dispose();
+        _materialRetryCts?.Cancel();
+        _materialRetryCts = null;
+    }
+
+    private readonly record struct SwitchDef(int Slot, string Key, string Kind);
+}

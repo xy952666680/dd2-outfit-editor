@@ -1,0 +1,152 @@
+/* ─────────────────────────────────────────────────────────────
+   设计 token：全项目唯一的取值来源。
+   面板自己的 <style> 只允许写布局（grid/flex/定位/尺寸），
+   颜色、间距、圆角、字号一律引用这里的变量。
+   （静态检查见 Core/UiLint.cs：<style> 里出现 #RRGGBB 会报错）
+   ───────────────────────────────────────────────────────────── */
+:root {
+    /* 间距五档：3 / 6 / 12 / 18 / 24（按钮左右内边距用 --sp-2=6） */
+    --sp-1: 3px;
+    --sp-2: 6px;
+    --sp-3: 12px;
+    --sp-4: 18px;
+    --sp-5: 24px;
+
+    /* 圆角 */
+    --r-1: 3px;
+    --r-2: 5px;
+    --r-3: 8px;
+
+    /* 字号：三档定死 12 / 18 / 24（用户已拍板，不再加中间档） */
+    --fs-sm: 12px;     /* 次要文字（提示/计数）：并入正文档，只保留语义名 */
+    --fs-body: 12px;   /* 正文 */
+    --fs-md: 18px;     /* 面板标题 / 分组标题 */
+    --fs-title: 24px;  /* 软件名，全项目只有标题栏用 */
+
+    /* 字体：全局等宽。Sarasa Mono SC（更纱黑体·等宽）= 思源黑体中文 + Iosevka 英文，
+       随包嵌在 exe（wwwroot/fonts/*.woff2，400 + 700 两字重，见下方 @font-face）。
+       中文没有好用的系统等宽字体，所以整份带；缺字（如后续新增语言）回落到系统字体。
+       这两个名字是唯一来源：面板样式里不许再写死字体栈。 */
+    --font-ui: "Sarasa Mono SC", "Cascadia Mono", Consolas, "Microsoft YaHei", sans-serif;
+    --font-mono: "Sarasa Mono SC", "Cascadia Mono", Consolas, monospace;
+
+    /* 背景：非 3D 区域统一 #111513（用户拍板，不再分层——层次靠描边 / 阴影 / 文字区分）；
+       3D 岛画布单独纯黑。--bg-* 的语义名保留，别处照旧引用。 */
+    --bg-0: #111513;   /* 页面底（= 非 3D 区域统一底色） */
+    --bg-1: #111513;   /* 面板 / 卡片 */
+    --bg-2: #111513;   /* 输入控件 */
+    --bg-3d: #000000;  /* 3D 岛画布底（viewer/scene.js 读这个变量，取不到退回 #000） */
+    --bg-hover: rgba(22, 36, 27, .5);   /* 悬停反馈 = 高亮色 #16241b 的 50% 透明度（用户拍板）；交互态，不是位置底色 */
+    --bg-raise: #111513;   /* 浮层：弹窗 / 对话卡片 */
+    --bg-panel: #111513;   /* 面板底（左/中栏） */
+    --bg-panel-head: #111513;  /* 面板头 */
+    --bg-glass: rgba(17, 21, 19, .9);    /* 角色面板浮层：贴 3D 的半透底 = #111513 的 90%（用户口径 .9） */
+    --sel-bg: rgba(131, 192, 146, .35);  /* 文本选区 = 文字绿淡显 35%（原深蓝 #2f4a6b 不在色板里） */
+    --scrim: rgba(0, 0, 0, .5);            /* 弹窗 / 遮罩底（阴影统一 0 0 0 .5） */
+    --scrim-strong: rgba(0, 0, 0, .5);     /* 闸门（整窗遮挡；同值 on purpose） */
+
+    /* 线条 */
+    --line: #305c32;         /* 分割线（用户试色）= 同描边绿 */
+    --line-hi: #305c32;      /* 悬停线（同值） */
+    --line-soft: #305c32;    /* 行间发丝线（同值） */
+    --shadow-ink: rgba(0, 0, 0, .5);   /* box-shadow / text-shadow 里的黑（阴影统一 0 0 0 .5） */
+
+    /* 文字（由亮到暗：--fg → --fg-soft → --fg-dim → --fg-mute → --fg-off；--fg-icon 是标题栏图标专用） */
+    --fg: #83c092;         /* 正文色（用户拍板）= everpine teal（已改绿的保持） */
+    --fg-soft: #808080;    /* 次级亮文字（统一 rgb(128,128,128)） */
+    --fg-dim: #808080;
+    --fg-mute: #808080;    /* 弱标签（统一 rgb(128,128,128)） */
+    --fg-off: #808080;
+    --fg-icon: #808080;  /* 标题栏图标（统一 rgb(128,128,128)） */
+
+    /* 性别标记（列表行里的男女方块） */
+    --gender-f-fg: #f0a7c8;
+    --gender-m-fg: #8fc4ff;
+
+    /* 强调色 */
+    --accent: #305c32;         /* 描边（focus / 选中边 / outline / accent-color） */
+    --accent-bg: #16241b;      /* 高亮（选中底） = everpine 菜单左列深绿 */
+    --accent-fg: #83c092;      /* 选中/主按钮上的字 = 正文色 --fg（已改绿的保持） */
+    --link: #808080;           /* 链接 / 目标文字（统一 rgb(128,128,128)） */
+
+    /* 状态色（金色统一 #d8a13a：文字 / 描边 / 品牌点同值） */
+    --warn: #d8a13a;
+    --warn-bg: rgba(216, 161, 58, .2);   /* 金色淡显 20%（MOD N 件徽标底） */
+    --warn-line: #d8a13a;
+    /* 红色只留这一个 = 窗口关闭键（X）的红 #c42b1c；底为其 20% 淡显 */
+    --danger: #c42b1c;
+    --danger-bg: rgba(196, 43, 28, .2);
+    --ok: #83c092;         /* 已保存 / 成功 = 文字绿（收窄：原 #9fdcae） */
+    --ok-bg: #16241b;      /* = 焦点底色绿（原 #1b2a20） */
+    --ok-line: #305c32;    /* = 描边绿（原 #4f8f5f） */
+
+    /* 品牌点 / 窗口键 / 滚动条 */
+    --brand: #d8a13a;                   /* 标题栏品牌圆点（金色，同 --warn） */
+    --brand-glow: rgba(216, 161, 58, .6);
+    --win-close-bg: #c42b1c;            /* 关闭键悬停红（Windows 惯例）= 全项目唯一红 */
+    --win-close-fg: #ffffff;
+    --sb-thumb: #305c32;                /* 全局滚动条滑块（用户口径：描边绿 #305c32） */
+    --sb-thumb-hi: #305c32;             /* 悬停同值 */
+
+    /* 控件高度 */
+    --h-sm: 20px;
+    /* 结构宽度：不是间距，是某一列/某个小块要占多宽 */
+    --w-col-key: 52px;        /* 分组表首列（组名） */
+    --w-col-num: 40px;        /* 编号列 */
+    --w-indent: 60px;         /* 嵌套行左缩进（对齐上一级首列） */
+    --w-npc-set: 46px;        /* 角色面板 NPC 行右侧那颗「套装」下拉：够放一个数字 */
+    --w-mq-col: 320px;        /* 角色面板（假人卡片）固定宽：贴在 3D 岛左边 */
+    --h-mq-collapsed: 194px;   /* 角色面板折叠态实测：标题 + 灯光 + 贴图 + 性别/种族/套装 + NPC 列表（量出来的，别手推） */
+    --h-json-max: 240px;      /* JSON 预览最大高度 */
+    --w-dlg-wide: 400px;      /* 新增网格弹窗宽（用户拍板 400） */
+    --w-dlg: 400px;           /* 导出弹窗宽度（表格 400 放得下 [序号] 名称 男女） */
+    --w-dlg-sm: 320px;        /* 设置弹窗宽度 */
+    --h-dlg-head: 40px;       /* 弹窗标题行 */
+    --h-dlg-list: 306px;      /* 弹窗列表上限：10 行 × (24 + 6) + 6 */
+    --field-label-w: 100px;  /* 字段标签列宽：按最长语言定（日文 84），再留余量；中文只占 36 */
+    --h-md: 24px;
+
+    /* 面板级尺寸：从各面板 <style> 收上来的实测值（不是刻度档位；改版式要重量再改） */
+    --h-badge: 22px;          /* 顶栏 MOD 徽标高（TopBar .mme-badge） */
+    --h-range: 22px;          /* 滑块高（PosePanel .po-range / 体型滑条 .mq-body .ui-range） */
+    --w-split: 7px;           /* 三栏分界条热区宽（Home .sp，跨在边框上左右各 3） */
+    --w-grip: 6px;            /* 窗口缩放热区厚（App .rsz-*） */
+    --w-titlebtn: 48px;       /* 标题栏窗口键 48×48（= 12+24+12，顶天立地）（App .wbtn） */
+    --w-drag-min: 80px;       /* 标题栏中间拖动热区最小宽（App .grow） */
+    --w-cask: 380px;          /* 关闭询问卡片宽（App .cask-win） */
+    --w-tb-hint: 220px;       /* 顶栏提示最大宽（TopBar .tb-hint） */
+    --w-tip: 260px;           /* 统一悬停气泡最大宽（controls.css .ui-float-tip；宽按内容、到它就换行） */
+    --w-tb-modal: 430px;      /* 顶栏确认弹窗宽（TopBar .tb-modal） */
+    --w-gate: 520px;          /* 闸门卡片宽（GateOverlay .gatebox：四个按钮能排一行） */
+    --h-gate-btn: 32px;       /* 闸门按钮高（GateOverlay） */
+    --w-gate-btn-min: 100px;  /* 闸门按钮最小宽（GateOverlay） */
+    --w-vp-gap: 40px;         /* 弹窗离视口边的留白（TopBar .tb-modal，controls.css .ui-modal 同值） */
+    --w-vp-gap-gate: 32px;    /* 闸门卡片离视口边的留白（GateOverlay） */
+    --w-val: 34px;            /* 角色面板滑块数值列宽（MannequinPanel .mq-val） */
+    --w-mq-lab: 46px;         /* 角色面板行标签列宽（MannequinPanel .mqlab，装备页字盒对齐用） */
+    --h-xf-list: 258px;       /* 字段面板分组列表最大高（OtherFields .xf-glist，9 行起滚） */
+    --min-h-ab-hint: 16px;    /* 底栏提示行最小高（ActionBar .ab-hint，防抖动） */
+
+    /* 禁用态：不响应的控件统一半透明 + 弱文字色 */
+    --op-off: .5;
+
+    /* 浮层阴影（弹窗 / 菜单 / 拖拽中的卡片） */
+    --shadow-1: 0 12px 40px rgba(0, 0, 0, .5);
+}
+
+/* 随包字体：Sarasa Mono SC（SIL OFL 1.1，许可正文见 THIRD-PARTY-NOTICES.md）。
+   只用两个字重：400 常规（正文）+ 700 粗体（标题/强调）；没有 500 / 600 档。 */
+@font-face {
+    font-family: "Sarasa Mono SC";
+    src: url("/fonts/SarasaMonoSC-Regular.woff2") format("woff2");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Sarasa Mono SC";
+    src: url("/fonts/SarasaMonoSC-Bold.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}

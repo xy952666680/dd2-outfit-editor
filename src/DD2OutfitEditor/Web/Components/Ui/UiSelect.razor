@@ -1,0 +1,23 @@
+@* 统一的下拉：外观全在 controls.css 的 .ui-select，面板里不要再写 select 样式 *@
+<select class="ui-select @Class"
+        value="@Value"
+        disabled="@Disabled"
+        data-tip="@Tip"
+        @onchange="OnChange"
+        @attributes="Additional">
+    @ChildContent
+</select>
+
+@code {
+    /// <summary>当前值。与 ValueChanged 配对，等价于 @bind-Value。</summary>
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? Tip { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Additional { get; set; }
+
+    private Task OnChange(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString());
+}

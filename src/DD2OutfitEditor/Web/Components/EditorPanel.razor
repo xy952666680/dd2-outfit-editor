@@ -1,0 +1,200 @@
+@inject WorkspaceState Workspace
+@inject Localizer L
+@implements IDisposable
+
+<style>
+    .editor {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg-panel);
+        color: var(--fg);
+    }
+    .e-empty {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--fg-mute);
+        user-select: none;
+    }
+    /* 头部：上 18、左右 12、下 12 到分割线；标题/小字/按钮之间 18 */
+    .efixed {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-4);
+        padding: var(--sp-4) var(--sp-3) var(--sp-3);
+        border-bottom: 1px solid var(--line);
+        background: var(--bg-1);
+    }
+    /* 标题行固定 18 高：文字行盒受字体度量影响会多 1~2px，写死不靠字体算 */
+    .e-title {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+        min-width: 0;
+        height: var(--sp-4);
+        line-height: 1;
+        padding-left: var(--sp-2);   /* 文字行 18 = 容器 12 + 6 */
+    }
+    .e-no {
+        flex: none;
+        font-size: var(--fs-md);
+        color: var(--fg-off);
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+    }
+    .e-item {
+        font-size: var(--fs-md);
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-weight: 700;
+    }
+    .e-sub {
+        margin: 0;
+        line-height: 1;
+        padding-left: var(--sp-2);
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        color: var(--fg-dim);
+        font-size: var(--fs-body);
+    }
+    /* 页签：一体的分段控件，外观在 controls.css 的 .ui-seg；按内容宽度，不撑满 */
+    .e-tabs { min-width: 0; align-self: flex-start; }
+    .ebody {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+    }
+    .e-scroll {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: var(--sp-3);
+        scrollbar-width: none;          /* 中栏完全隐藏滚动条，但保留滚轮/拖动滚动 */
+    }
+    .e-scroll::-webkit-scrollbar { width: 0; height: 0; }
+    .e-scroll[inert] { pointer-events: none; }
+    .e-scroll[inert] select, .e-scroll[inert] input, .e-scroll[inert] button, .e-scroll[inert] label { pointer-events: none; }
+    .e-lockmask {
+        position: absolute;
+        inset: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--scrim);
+        cursor: default;
+    }
+    .e-locktext {
+        padding: var(--sp-2) var(--sp-3);
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--warn-line);
+        border-radius: 4px;
+        background: var(--scrim);
+        color: var(--warn);
+        font-size: var(--fs-body);
+    }
+</style>
+
+@* 中栏底栏常驻（ActionBar）：没选装备时也显示（只有「当前装备」那一行的按钮按状态禁用），
+   以前没选中时只画 .e-empty、整条底栏不渲染 —— 用户口径：「中栏底栏 常驻 不要必须选一个装备才显示」。 *@
+<section class="editor">
+    @if (Workspace.Selected is not { } row)
+    {
+        <div class="e-empty">@L.T("editor.empty")</div>
+    }
+    else
+    {
+        <div class="efixed">
+            <div class="e-title">
+                <span class="e-no">[@row.Number.ToString("D3")]</span>
+                <span class="e-item" data-tip="@row.Style">@ItemTitle(row)</span>
+            </div>
+            <div class="e-sub">@row.Style · @GenderText(row.Gender)</div>
+            <div class="e-tabs ui-seg">
+                @foreach (var part in row.Parts.Keys)
+                {
+                    <button type="button" class="@(Workspace.Part == part ? "on" : "")"
+                            @onclick="() => Workspace.SelectPart(part)">@PartText(part)</button>
+                }
+                <button type="button" class="@(IsOtherSelected ? "on" : "")"
+                        @onclick="SelectOther">@L.T("btn.other")</button>
+            </div>
+        </div>
+
+        <div class="ebody">
+            <div class="e-scroll" inert="@Workspace.IsLocked(row)">
+                @if (Workspace.Part == "other")
+                {
+                    <OtherFields />
+                }
+                else
+                {
+                    <PartFields />
+                }
+            </div>
+            @if (Workspace.IsLocked(row))
+            {
+                <div class="e-lockmask">
+                    <span class="e-locktext" data-tip="@L.T("editor.lockedTip")">@L.T("editor.locked")</span>
+                </div>
+            }
+        </div>
+    }
+    <ActionBar />
+</section>
+
+@code {
+    private bool _disposed;
+
+    private bool IsOtherSelected => Workspace.Part == "other";
+
+    protected override void OnInitialized()
+    {
+        Workspace.Changed += OnWorkspaceChanged;
+        L.Changed += OnLanguageChanged;
+    }
+
+    private void OnWorkspaceChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static string ItemTitle(StyleRow row) =>
+        string.IsNullOrWhiteSpace(row.Item) ? row.Style : row.Item;
+
+    private string GenderText(string gender) =>
+        L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
+
+    private void SelectOther() => Workspace.SelectPart("other");
+
+    private string PartText(string part)
+    {
+        var label = L.Has("part." + part) ? L.T("part." + part) : part;
+        return label + " " + part.ToUpperInvariant();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Workspace.Changed -= OnWorkspaceChanged;
+        L.Changed -= OnLanguageChanged;
+    }
+}

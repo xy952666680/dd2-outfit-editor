@@ -1,0 +1,751 @@
+﻿@inject Localizer L
+<!DOCTYPE html>
+<html lang="@L.CurrentLanguage">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base href="/" />
+    <link rel="stylesheet" href="ui/tokens.css" />
+    <link rel="stylesheet" href="ui/controls.css" />
+    <link rel="stylesheet" href="ui/parts.css" />
+    <link rel="stylesheet" href="ui/batch.css" />
+    <link rel="stylesheet" href="ui/lists.css" />
+    <link rel="stylesheet" href="ui/new-asset.css" />
+    <link rel="stylesheet" href="ui/npc.css" />
+    <script src="three.min.js"></script>
+    <HeadOutlet @rendermode="InteractiveServer" />
+    <style>
+        /* 全局字体：等宽（不动：色/字号/间距仍全部走 tokens.css 的变量）。
+           以前这里自己定义了 :root 的 --fs-title/--fs-body 副本，与 tokens.css 重复，已删。 */
+        html, body { height: 100%; }
+        body {
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-0);
+            color: var(--fg);
+            font: var(--fs-body)/1.5 var(--font-ui);
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        input, textarea { user-select: text; -webkit-user-select: text; }
+        ::selection { background: var(--sel-bg); }
+
+        /* 统一切换按钮（原复选框按钮）：选中 = 高亮 */
+            /* 关窗询问 */
+        .cask {
+            position: fixed; inset: 0; z-index: 1200;
+            display: flex; align-items: center; justify-content: center;
+            background: var(--scrim);
+        }
+        .cask-win {
+            width: var(--w-cask); box-sizing: border-box;
+            padding: var(--sp-3) var(--sp-4);
+            border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: 5px;
+            background: var(--bg-raise); color: var(--fg);
+            font-size: var(--fs-body);
+        }
+        .cask-title { font-weight: 700; margin-bottom: var(--sp-2); }
+        .cask-text { color: var(--fg-soft); line-height: 1.6; }
+        .cask-rm { margin: 0; accent-color: var(--warn); }
+        .cask-remember { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0; color: var(--fg-mute); }
+        .cask-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); }
+        .cask-btn {
+        height: var(--h-md);
+        padding: 0 var(--sp-2);
+        border: 0;
+        border-radius: var(--r-2);
+        box-shadow: inset 0 0 0 1px var(--line);
+        background: var(--bg-1);
+        color: var(--fg);
+        font: inherit;
+        font-size: var(--fs-body);
+        cursor: default;
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 1;
+    }
+        .cask-btn:hover { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-fg); }
+        .titlebar {
+            flex: none;
+            display: flex;
+            align-items: center;
+            gap: var(--sp-3);
+            padding: 0 var(--sp-3) 0 var(--sp-4);   /* 上下 0；右 12；左 18（A2 填的数） */
+            box-sizing: border-box;
+            flex-wrap: nowrap;
+            background: var(--bg-1);
+            border-bottom: 1px solid var(--line);
+            user-select: none;
+        }
+        .brand {
+            display: flex; align-items: center; gap: var(--sp-3); flex: none;
+            margin-right: var(--sp-3);        /* 12(gap) + 12 = 标题到按钮 24 */
+            white-space: nowrap; font-size: var(--fs-title); line-height: 1;
+            font-weight: 700; letter-spacing: .3px;
+        }
+        .dot { width: var(--sp-3); height: var(--sp-3); border-radius: 50%; background: var(--brand); box-shadow: 0 0 10px var(--brand-glow); }
+        .grow { flex: 1 1 var(--w-drag-min); min-width: var(--w-drag-min); height: 100%; }   /* 拖动热区，别被按钮挤没 */
+        .wbtns {                             /* 三颗键贴成一组，右侧溢出到窗口边 */
+            display: flex; flex: none;
+            margin-right: calc(var(--sp-3) * -1);
+        }
+        .wbtn {
+            width: var(--w-titlebtn); height: var(--w-titlebtn);       /* 顶天立地：正好等于 12+24+12 */
+            border: 0; border-radius: 0;
+            background: transparent; color: var(--fg-icon);
+            font: 16px/1 "Segoe MDL2 Assets";
+            cursor: default;
+        }
+        .wbtn:hover { background: var(--bg-hover); }
+        .wbtn.close:hover { background: var(--win-close-bg); color: var(--win-close-fg); }
+        .stage {
+            flex: 1;
+            overflow: hidden;
+            display: flex;
+            align-items: stretch;
+            justify-content: stretch;
+            padding: 0;
+            box-sizing: border-box;
+            min-height: 0;
+        }
+        .page { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+        .rsz { position: fixed; z-index: 2147483647; }
+        .rsz-t { top: 0; left: var(--w-grip); right: var(--w-grip); height: var(--w-grip); cursor: ns-resize; }
+        .rsz-b { bottom: 0; left: var(--w-grip); right: var(--w-grip); height: var(--w-grip); cursor: ns-resize; }
+        .rsz-l { left: 0; top: var(--w-grip); bottom: var(--w-grip); width: var(--w-grip); cursor: ew-resize; }
+        .rsz-r { right: 0; top: var(--w-grip); bottom: var(--w-grip); width: var(--w-grip); cursor: ew-resize; }
+        .rsz-tl { left: 0; top: 0; width: var(--w-grip); height: var(--w-grip); cursor: nwse-resize; }
+        .rsz-tr { right: 0; top: 0; width: var(--w-grip); height: var(--w-grip); cursor: nesw-resize; }
+        .rsz-bl { left: 0; bottom: 0; width: var(--w-grip); height: var(--w-grip); cursor: nesw-resize; }
+        .rsz-br { right: 0; bottom: 0; width: var(--w-grip); height: var(--w-grip); cursor: nwse-resize; }
+    </style>
+</head>
+<body>
+    <header class="titlebar">
+        <div class="brand drag"><span class="dot"></span>DD2 Outfit Editor</div>
+        <TopBar @rendermode="InteractiveServer" />
+        <div class="grow drag"></div>
+        <BatchToggle @rendermode="InteractiveServer" />
+        <div class="wbtns"><TitleBarButtons @rendermode="InteractiveServer" /></div>
+    </header>
+
+    <main class="stage">
+        <Routes />
+    </main>
+
+    <script>
+        window.__dd2I18n = @((MarkupString)_i18nJson);
+    </script>
+    <script>
+        /* 统一悬停气泡：任何带 data-tip 的元素，悬停 0.5s 或键盘聚焦时弹一个全局浮层（.ui-float-tip）。
+           规则：宽按内容、上限 var(--w-tip)；高自动；默认挂元素下方左对齐，底部放不下翻到上方，
+           左右超出视口夹回；文案为空不弹。挂了全套捕获阶段监听（禁用按钮也照样触发），
+           并给没 aria-label 的宿主补一条（图标按钮的无障碍名）。不新建模块，就是这里一份。 */
+        (function () {
+            var tip = null, timer = 0, cur = null, pend = null, DELAY = 500, GAP = 6, M = 4;
+
+            function node() {
+                if (tip) return tip;
+                tip = document.createElement('div');
+                tip.className = 'ui-float-tip';
+                tip.setAttribute('role', 'tooltip');
+                document.body.appendChild(tip);
+                return tip;
+            }
+            function hostOf(e) {
+                var t = e && e.target;
+                return t && t.closest ? t.closest('[data-tip]') : null;
+            }
+            function show(h) {
+                var text = h && h.getAttribute('data-tip');
+                if (!text || !h.isConnected) return;
+                pend = null;
+                cur = h;
+                var t = node();
+                t.textContent = text;
+                t.classList.add('on');
+                var r = h.getBoundingClientRect();
+                var tw = t.offsetWidth, th = t.offsetHeight;
+                var top = r.bottom + GAP;
+                if (top + th > window.innerHeight - M && r.top - GAP - th >= M) top = r.top - GAP - th;
+                var left = r.left;
+                if (left + tw > window.innerWidth - M) left = window.innerWidth - M - tw;
+                if (left < M) left = M;
+                t.style.left = Math.round(left) + 'px';
+                t.style.top = Math.round(top) + 'px';
+            }
+            function hide() {
+                cur = null;
+                pend = null;
+                clearTimeout(timer);
+                if (tip) tip.classList.remove('on');
+            }
+            document.addEventListener('mouseover', function (e) {
+                var h = hostOf(e);
+                if (!h) return;
+                // 正在计时的就是同一个宿主（鼠标在它的子元素间移动）→ 不重置那 0.5s
+                if (h === cur || h === pend) return;
+                hide();
+                pend = h;
+                timer = setTimeout(function () { show(h); }, DELAY);
+            }, true);
+            document.addEventListener('mouseout', function (e) {
+                var h = hostOf(e);
+                if (!h) return;
+                if (e.relatedTarget && h.contains(e.relatedTarget)) return;
+                if (cur === h) hide();
+                else if (pend === h) { pend = null; clearTimeout(timer); }
+            }, true);
+            document.addEventListener('focusin', function (e) {
+                var h = hostOf(e);
+                if (h) { pend = null; clearTimeout(timer); show(h); }
+            }, true);
+            document.addEventListener('focusout', function () { if (cur) hide(); }, true);
+            document.addEventListener('mousedown', hide, true);
+            window.addEventListener('scroll', hide, true);
+            window.addEventListener('resize', hide);
+            window.addEventListener('blur', hide);
+            /* 给 [data-tip] 宿主补无障碍名（Blazor 会随时插入新节点，所以用观察器） */
+            function nameAll(root) {
+                var list = root && root.querySelectorAll ? root.querySelectorAll('[data-tip]') : [];
+                for (var i = 0; i < list.length; i++) {
+                    var h = list[i], s = h.getAttribute('data-tip');
+                    if (s && !h.hasAttribute('aria-label')) h.setAttribute('aria-label', s);
+                }
+            }
+            if (document.readyState !== 'loading') nameAll(document); else document.addEventListener('DOMContentLoaded', function () { nameAll(document); });
+            new MutationObserver(function (ms) {
+                for (var i = 0; i < ms.length; i++) {
+                    nameAll(ms[i].target);
+                    // 宿主被 Blazor 整块换掉时不会来 mouseout：气泡悬着就自己收掉
+                    if (cur && !document.contains(cur)) hide();
+                }
+            })
+                .observe(document.body, { childList: true, subtree: true });
+        })();
+    </script>
+    <script>
+        (function () {
+            var wv = window.chrome && window.chrome.webview;
+
+            // 事件委托：Blazor 重渲染会替换节点，按元素绑的监听会丢，所以统一挂到 document
+            // 整条标题栏都能拖：空白处命中的是 .tb / header，不再只认 .drag
+            var DRAG_SKIP = 'button,select,input,label,a,.ui-btn,.wbtn,.tb-btn,.mme-badge';
+            // 弹窗都挂在标题栏里（TopBar 顶层），所以「点在弹窗里」绝不能被当成拖窗口：
+            // 一拖就等于 mousedown 被窗口吃掉，div 行（不在 DRAG_SKIP 里）点不动，按钮却能点。
+            var DRAG_SKIP_ANY = '.na-mask,.ex-mask,.tb-modal-mask,.ui-mask,.bpm-mask,.e-lockmask,.pf-maskv,.xf-maskv,.mq-overlay,[role=dialog],.ui-modal';
+            function dragZone(e) {
+                if (!e.target.closest) return null;
+                if (e.target.closest(DRAG_SKIP_ANY)) return null;
+                if (e.target.closest(DRAG_SKIP)) return null;
+                return e.target.closest('header.titlebar, .drag');
+            }
+            document.addEventListener('mousedown', function (e) {
+                if (e.button !== 0) return;
+                if (!dragZone(e)) return;
+                if (wv) wv.postMessage('drag');
+            });
+            document.addEventListener('dblclick', function (e) {
+                if (!dragZone(e)) return;
+                if (wv) wv.postMessage('max');
+            });
+
+            // 假人悬浮控件：进入展开、离开折叠并淡显。
+            // 不用 :hover/:focus-within —— 点过男/女后按钮保持焦点，会让卡片钉住不折叠。
+            document.addEventListener('mouseover', function (e) {
+                var c = e.target.closest && e.target.closest('.mq-overlay');
+                if (c) c.classList.add('open');
+            });
+            document.addEventListener('mouseout', function (e) {
+                var c = e.target.closest && e.target.closest('.mq-overlay');
+                if (!c) return;
+                if (c.classList.contains('mq-pinned')) return;   // 固定展开：移开也不收
+                var to = e.relatedTarget;
+                if (to && c.contains(to)) return;
+                c.classList.remove('open');
+            });
+
+            // ---- 3D/视图偏好：JS 只管 light / pin（防抖 800ms 走 /api/prefs，关闭前 keepalive 兜底） ----
+            // 体型/姿势值不在这里：它们的唯一真值在 C#（MannequinPanel / PosePanel 的内存 + ViewerPrefs.Update 落盘），
+            // 由 C# 主动推给岛；JS 不再读写 prefs 的 Body/Pose（2026-12-20 收口）。
+            window.__dd2Prefs = (function () {
+                var state = { light: 1.35, pin: false };
+                var timer = null;
+                function post(keepalive) {
+                    try {
+                        fetch('/api/prefs', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ Version: 1, Light: state.light, Pin: state.pin }),
+                            keepalive: !!keepalive
+                        }).catch(function () { });
+                    } catch (e) { }
+                }
+                var intervalMs = 0;      // 0 = 仅关闭时保存
+                var tick = null;         // 定时保存
+                var dirty = false;
+                function touch() {
+                    dirty = true;
+                    if (intervalMs === 0) return;      // 仅关闭时保存：只标记，不写
+                    clearTimeout(timer);
+                    timer = setTimeout(function () { post(false); dirty = false; }, 800);
+                }
+                function setIntervalMinutes(min) {
+                    intervalMs = Math.max(0, min | 0) * 60000;
+                    if (tick) { clearInterval(tick); tick = null; }
+                    if (intervalMs > 0) {
+                        tick = setInterval(function () {
+                            if (!dirty) return;
+                            post(false);
+                            dirty = false;
+                        }, intervalMs);
+                    }
+                }
+                // 「固定展开」：钉住 = 卡片一直开着（鼠标移开也不折叠），并让那颗按钮保持选中态。
+                // 状态只有这一份（state.pin，存 prefs.json）；C# 不另存一份，只负责把点击转过来。
+                function applyPin() {
+                    var c = document.querySelector('.mq-overlay');
+                    if (c) {
+                        c.classList.toggle('mq-pinned', !!state.pin);
+                        if (state.pin) c.classList.add('open');
+                    }
+                    var b = document.querySelector('[data-pin]');
+                    if (b) b.classList.toggle('on', !!state.pin);
+                }
+                // 把状态刷到 DOM/岛上；Blazor 晚渲染也没关系，sync() 会在几个时间点重试
+                function sync() {
+                    var sl = document.querySelector('.mq-light');
+                    if (sl) sl.value = state.light;
+                    if (window.__dd2Island && window.__dd2Island.setLight) window.__dd2Island.setLight(state.light);
+                    applyPin();
+                    return !!sl && !!document.querySelector('.vp');
+                }
+                function apply(d) {
+                    if (!d) return;
+                    var l = (typeof d.Light === 'number') ? d.Light : d.light;
+                    if (typeof l === 'number') state.light = l;
+                    var pin = d.Pin != null ? d.Pin : d.pin;
+                    if (typeof pin === 'boolean') state.pin = pin;
+                    sync();
+                }
+                fetch('/api/prefs').then(function (r) { return r.json(); }).then(apply).catch(function () { });
+                fetch('/api/appinfo').then(function (r) { return r.json(); })
+                    .then(function (d) { setIntervalMinutes(d && d.saveInterval ? d.saveInterval : 0); })
+                    .catch(function () { });
+                // 渲染/岛就绪时间不确定：几个时间点各补一次
+                [300, 1200, 2500, 5000].forEach(function (ms) { setTimeout(sync, ms); });
+                document.addEventListener('mouseover', function (e) {
+                    if (e.target.closest && e.target.closest('.mq-overlay')) sync();
+                });
+                window.addEventListener('pagehide', function () { if (dirty) post(true); });
+                return {
+                    state: state,
+                    apply: apply,
+                    set: function (k, v) { state[k] = v; touch(); },
+                    // 「固定展开」：翻一下 + 存盘 + 立刻生效；返回新状态（C# 只转发点击，不自己存一份）
+                    togglePin: function () { state.pin = !state.pin; touch(); applyPin(); return state.pin; },
+                    setInterval: setIntervalMinutes,
+                    flush: function () { post(true); dirty = false; }
+                };
+            })();
+
+            // 关窗询问：「保存改动？」是 / 否 + 以后不再提示。
+            // 用纯 DOM 画，避免 Blazor 重渲染时序问题；答案回给 C# 由它决定是否落盘。
+            // Blazor 的 Virtualize 只在滚动时重新量视口；数据在首帧就到位时
+            // 容器高度还是 0，会被判定「没有可见项」而只渲染两个占位 div。
+            // 这里补一次 scroll 事件把它叫醒（幂等，多叫几次无害）。
+            // 「选择文件」按钮 → 点隐藏的 <input type=file>。
+            // 必须在这一层同步触发：走 Blazor 的事件回调再回来已经离开用户手势，浏览器会拦掉文件对话框。
+            document.addEventListener('click', function (e) {
+                var btn = e.target && e.target.closest ? e.target.closest('[data-pick]') : null;
+                if (!btn) return;
+                var input = document.getElementById(btn.getAttribute('data-pick'));
+                if (input) input.click();
+            });
+
+            window.__dd2PokeList = function () {
+                var el = document.querySelector('.lp-list');
+                if (el) el.dispatchEvent(new Event('scroll'));
+            };
+            // 键盘 ↑/↓ 只表达一个意图：「列表当前行往上 / 往下走一格」。谁该被选中由 C# 算，
+            // 这里只管键有没有落在「该归列表」的地方。编辑页左栏与批量两栏共用这一个委托，用 owner 记谁在听。
+            // 焦点在输入类控件上时一律装死：原生下拉的上下键由浏览器自己处理（实测能切选项），抢过来等于把下拉框弄坏。
+            window.__dd2Keys = (function () {
+                var owner = null, dotNet = null, bound = false;
+                var EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
+
+                function onKeyDown(e) {
+                    if (!dotNet) return;
+                    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+                    if (e.ctrlKey || e.altKey || e.metaKey) return;
+                    var t = e.target;
+                    if (t && t.closest && t.closest(EDITABLE)) return;
+                    // 弹窗开着（导出 / 设置 / 新增网格 / 关窗确认）时不接管
+                    if (document.querySelector('[role=dialog], .ex-mask, .ui-mask, .cask, .e-lockmask')) return;
+                    e.preventDefault();          // 别让列表 / 页面再跟着滚一屏
+                    try { dotNet.invokeMethodAsync('StepRow', e.key === 'ArrowUp' ? -1 : 1); } catch (err) { }
+                }
+
+                return {
+                    attach: function (name, ref) {
+                        owner = name; dotNet = ref;
+                        if (!bound) { bound = true; document.addEventListener('keydown', onKeyDown); }
+                    },
+                    detach: function (name) {
+                        if (owner === name) { owner = null; dotNet = null; }
+                    }
+                };
+            })();
+
+            // 列表状态（筛选/搜索/滚动位置）存在 C# 单例 ListState 里：组件会被批量模式换掉，
+            // 这里只负责把滚动位置回写、重建后放回去，以及把键盘选中行弄进可视区。
+            window.__dd2List = (function () {
+                var el = null, dotNet = null, timer = null;
+
+                function onScroll() {
+                    if (!dotNet || !el) return;
+                    clearTimeout(timer);
+                    timer = setTimeout(function () {
+                        try { dotNet.invokeMethodAsync('SaveListScroll', el.scrollTop); } catch (e) { }
+                    }, 120);
+                }
+
+                return {
+                    attach: function (node, ref) {
+                        if (!node) return;
+                        if (el === node && dotNet === ref) return;
+                        this.detach();
+                        el = node; dotNet = ref;
+                        el.addEventListener('scroll', onScroll, { passive: true });
+                    },
+                    detach: function () {
+                        if (el) { try { el.removeEventListener('scroll', onScroll); } catch (e) { } }
+                        el = null; dotNet = null; clearTimeout(timer);
+                    },
+                    restore: function (top) {
+                        var box = document.querySelector('.lp-list');
+                        if (!box || !top) return;
+                        box.scrollTop = top;
+                        box.dispatchEvent(new Event('scroll'));
+                    },
+                    // 键盘选中之后把那一行弄进可视区：有 DOM 就让浏览器滚（与 3D 拾取那路同一种做法）；
+                    // 行被 Virtualize 卸载了就按行高算一次 scrollTop。
+                    reveal: function (index, size) {
+                        var box = document.querySelector('.lp-list');
+                        if (!box || index < 0) return;
+                        var row = box.querySelector('.lp-row.sel');
+                        if (row) { row.scrollIntoView({ block: 'nearest' }); return; }
+                        size = size || 31;
+                        var top = index * size, bottom = top + size;
+                        if (top < box.scrollTop) box.scrollTop = top;
+                        else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
+                    },
+                    // 批量两栏不虚拟化（行都在 DOM 里），直接按选择器找当前行滚过去。
+                    revealSel: function (selector) {
+                        var node = selector ? document.querySelector(selector) : null;
+                        if (node) node.scrollIntoView({ block: 'nearest' });
+                    }
+                };
+            })();
+
+            window.__dd2Post = function (obj) {
+                if (!wv) return;
+                wv.postMessage(typeof obj === 'string' ? obj : JSON.stringify(obj));
+            };
+
+            window.__dd2CloseAsk = function () {
+                if (document.querySelector('.cask')) return;
+                var st = window.__dd2I18n || {};
+                var mask = document.createElement('div');
+                mask.className = 'cask';
+                mask.innerHTML =
+                    '<div class="cask-win">' +
+                    '  <div class="cask-title">' + (st.closeAskTitle || '保存改动？') + '</div>' +
+                    '  <div class="cask-text">' + (st.closeAskText || '关闭前把未保存的改动写入 edits.json？') + '</div>' +
+                    '  <label class="cask-remember"><input type="checkbox" class="cask-rm"> ' +
+                    (st.closeAskRemember || '以后不再提示') + '</label>' +
+                    '  <div class="cask-actions">' +
+                    '    <button type="button" class="cask-btn" data-ans="yes">' + (st.yes || '是') + '</button>' +
+                    '    <button type="button" class="cask-btn" data-ans="no">' + (st.no || '否') + '</button>' +
+                    '  </div>' +
+                    '</div>';
+                document.body.appendChild(mask);
+
+                function finish(save) {
+                    var rm = mask.querySelector('.cask-rm');
+                    var payload = { type: 'close-answer', save: save, remember: !!(rm && rm.checked) };
+                    mask.remove();
+                    if (wv) wv.postMessage(JSON.stringify(payload));
+                }
+                mask.querySelector('[data-ans="yes"]').addEventListener('click', function () { finish(true); });
+                mask.querySelector('[data-ans="no"]').addEventListener('click', function () { finish(false); });
+            };
+
+            // 设置弹窗用的门面：只做 fetch，不含任何判定
+            window.__dd2Settings = {
+                info: function () { return fetch('/api/appinfo').then(function (r) { return r.json(); }); },
+                open: function (what) {
+                    return fetch('/api/open?what=' + encodeURIComponent(what)).then(function (r) { return r.json(); });
+                },
+                doc: function (name) {
+                    return fetch('/api/doc?name=' + encodeURIComponent(name)).then(function (r) { return r.json(); });
+                }
+            };
+
+            // 灯光滑块：拖动中零跨界改强度，松手进防抖队列
+            document.addEventListener('input', function (e) {
+                var s = e.target.closest && e.target.closest('.mq-light');
+                if (!s) return;
+                if (window.__dd2Island && window.__dd2Island.setLight) window.__dd2Island.setLight(s.value);
+                window.__dd2Prefs.set('light', Number(s.value));
+            });
+
+            document.addEventListener('click', function (e) {
+                var b = e.target.closest && e.target.closest('.wbtn');
+                if (!b) return;
+                if (wv) wv.postMessage(b.dataset.w || '');
+            });
+
+            window.__pickFolderCb = function (dir) {
+                window.__pickFolderCb = null;
+            };
+
+            window.__dd2Save = {
+                hasWebView: function () {
+                    return !!(window.chrome && window.chrome.webview);
+                },
+                saveAs: function (name, kind) {
+                    var wv = window.chrome && window.chrome.webview;
+                    if (!wv) return Promise.resolve(null);
+                    return new Promise(function (resolve) {
+                        window.__saveFileCb = function (path) {
+                            window.__saveFileCb = null;
+                            resolve(path || null);
+                        };
+                        wv.postMessage(JSON.stringify({ type: 'save-file', name: name, kind: kind }));
+                    });
+                },
+                pickFolder: function () {
+                    var wv = window.chrome && window.chrome.webview;
+                    if (!wv) return Promise.resolve(null);
+                    return new Promise(function (resolve) {
+                        window.__pickFolderCb = function (dir) {
+                            window.__pickFolderCb = null;
+                            resolve(dir || null);
+                        };
+                        wv.postMessage('pick-folder');
+                    });
+                },
+                download: function (name, text, mime) {
+                    var blob = new Blob([text], { type: mime || 'application/json;charset=utf-8' });
+                    var a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = name;
+                    a.click();
+                    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+                }
+            };
+            window.__dd2Gate = {
+                post: function (action) {
+                    if (action === 'pick') {
+                        if (wv) wv.postMessage('pick-game-dir');
+                    } else if (action === 'open-game-dir') {
+                        if (wv) wv.postMessage('open-game-dir');
+                    } else if (action === 'open-app-dir') {
+                        if (wv) wv.postMessage('open-app-dir');
+                    } else if (action === 'close') {
+                        if (wv) wv.postMessage('close');
+                        else window.close();
+                    }
+                }
+            };
+            window.__dd2SetLanguage = function (lang) {
+                document.documentElement.lang = lang;
+            };
+
+            // 三栏拖拽：宽度存 settings.json，不用 localStorage（端口随机会换 origin）
+            window.__dd2Cols = (function () {
+                var MIN_LEFT = 290;    // 与默认左栏宽度一致，拖回去不会比默认更窄
+                var MIN_MIDDLE = 350;  // 与默认 290:350:640 对齐（中栏比左栏宽 30）
+                var MIN_RIGHT = 200;
+                var shell = null;
+                var dotNet = null;
+                var drag = null;
+
+                function sizes() {
+                    if (!shell) return null;
+                    var parts = getComputedStyle(shell).gridTemplateColumns.split(/\s+/);
+                    if (parts.length < 3) return null;
+                    var a = parseFloat(parts[0]);
+                    var b = parseFloat(parts[1]);
+                    return isFinite(a) && isFinite(b) ? [a, b] : null;
+                }
+
+                function clamp(a, b) {
+                    var width = shell ? shell.clientWidth : 0;
+                    var max = width > 0 ? Math.max(MIN_LEFT + MIN_MIDDLE, width - MIN_RIGHT) : Number.MAX_VALUE;
+                    a = Math.max(MIN_LEFT, Math.min(a, max - MIN_MIDDLE));
+                    b = Math.max(MIN_MIDDLE, Math.min(b, max - a));
+                    return [a, b];
+                }
+
+                function apply(a, b) {
+                    if (!shell) return;
+                    shell.style.gridTemplateColumns = Math.round(a) + 'px ' + Math.round(b) + 'px 1fr';
+                }
+
+                function applySaved(a, b) {
+                    var c = clamp(a, b);
+                    base = [c[0], c[1]];
+                    apply(c[0], c[1]);
+                }
+
+                function move(e) {
+                    if (!drag) return;
+                    var dx = e.clientX - drag.x;
+                    var width = shell ? shell.clientWidth : 0;
+                    var a, b;
+                    if (drag.index === 0) {
+                        // 左中分界条：先在「左栏 ⇄ 中栏」之间换宽度（左+中总宽恒定，
+                        // 所以右分界条不动）。只有继续往右拉、中栏顶到 350 之后，
+                        // 才把多出来的部分吃向右栏；往左拉永远不牵动右分界条。
+                        var sum = drag.a + drag.b;
+                        a = drag.a + dx;
+                        if (a < MIN_LEFT) a = MIN_LEFT;                  // 左栏到下限就停在这个位置
+                        var maxA = sum - MIN_MIDDLE;                     // 中栏下限给出的左栏上限
+                        if (dx > 0 && width > 0) {                       // 继续往右：允许吃右栏
+                            var hardMax = width - MIN_RIGHT - MIN_MIDDLE;
+                            if (hardMax > maxA) maxA = hardMax;
+                        }
+                        if (a > maxA) a = maxA;
+                        b = sum - a;                                     // 右分界条 = a + b，恒定
+                        if (b < MIN_MIDDLE) b = MIN_MIDDLE;
+                        if (width > 0 && a + b > width - MIN_RIGHT) b = width - MIN_RIGHT - a;
+                    } else {
+                        // 右分界条：只动中栏，左栏保持不动
+                        a = drag.a;
+                        b = drag.b + dx;
+                        var maxB = width > 0 ? width - a - MIN_RIGHT : Number.MAX_VALUE;
+                        b = Math.max(MIN_MIDDLE, Math.min(b, maxB));
+                    }
+                    apply(a, b);
+                    e.preventDefault();
+                }
+
+                function stop() {
+                    if (!drag) return;
+                    window.removeEventListener('pointermove', move);
+                    window.removeEventListener('pointerup', stop);
+                    window.removeEventListener('pointercancel', stop);
+                    window.removeEventListener('blur', stop);
+                    document.body.classList.remove('col-resizing');
+                    var c = sizes();
+                    if (c) base = [c[0], c[1]];
+                    if (dotNet && c) {
+                        dotNet.invokeMethodAsync('SaveColWidths', Math.round(c[0]), Math.round(c[1])).catch(function () { });
+                    }
+                    drag = null;
+                }
+
+                function start(e, split, index) {
+                    if (e.button !== 0 || !shell) return;
+                    var c = sizes();
+                    if (!c) return;
+                    drag = { index: index, x: e.clientX, a: c[0], b: c[1] };
+                    try { split.setPointerCapture(e.pointerId); } catch (err) { }
+                    window.addEventListener('pointermove', move);
+                    window.addEventListener('pointerup', stop);
+                    window.addEventListener('pointercancel', stop);
+                    window.addEventListener('blur', stop);
+                    document.body.classList.add('col-resizing');
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+
+                function init(el, ref, a, b) {
+                    if (!el) return;
+                    shell = el;
+                    dotNet = ref;
+                    var splits = el.querySelectorAll('[data-col-split]');
+                    for (var i = 0; i < splits.length; i++) {
+                        (function (split) {
+                            var index = parseInt(split.getAttribute('data-col-split'), 10) || 0;
+                            split.onpointerdown = function (e) { start(e, split, index); };
+                        })(splits[i]);
+                    }
+                    if (a > 0 && b > 0) {
+                        if (el.clientWidth > 0) applySaved(a, b);
+                        else requestAnimationFrame(function () { applySaved(a, b); });
+                    } else {
+                        base = [290, 350];   // 与 CSS 默认（290:350:640 在 1280 下）一致，供窗口变化时复用
+                    }
+                }
+
+                // 窗口尺寸变了：左/中列保持 px 不动，只有右栏（1fr）跟着变。
+                // 只有当窗口窄到 左+中+最小右栏 都放不下时，才按比例收一点，避免溢出。
+                // 记住「用户想要的」左/中宽度；窗口变化时从它重新算，
+                // 这样窗口缩小时夹紧、放大回来能恢复，不会把宽度永久压小。
+                var base = null;
+
+                function reclamp() {
+                    if (!shell || !base) return;
+                    var width = shell.clientWidth;
+                    if (width <= 0) return;
+                    var room = Math.max(MIN_LEFT + MIN_MIDDLE, width - MIN_RIGHT);
+                    var k = Math.min(1, room / (base[0] + base[1]));
+                    apply(base[0] * k, base[1] * k);
+                }
+
+                window.addEventListener('resize', reclamp);
+
+                return { init: init, reclamp: reclamp };
+            })();
+
+            if (wv) {
+                ['t', 'b', 'l', 'r', 'tl', 'tr', 'bl', 'br'].forEach(function (edge) {
+                    var d = document.createElement('div');
+                    d.className = 'rsz rsz-' + edge;
+                    d.addEventListener('mousedown', function (e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        wv.postMessage(JSON.stringify({ type: 'resize', edge: edge }));
+                    });
+                    document.body.appendChild(d);
+                });
+            }
+            document.addEventListener('wheel', function (e) {
+                var mask = e.target && e.target.closest && e.target.closest('.e-lockmask');
+                if (!mask || !mask.parentElement) return;
+                var sc = mask.parentElement.querySelector('.e-scroll');
+                if (!sc) return;
+                sc.scrollTop += e.deltaY;
+                e.preventDefault();
+            }, { passive: false });
+        })();
+    </script>
+    <script src="_framework/blazor.web.js"></script>
+    <script type="module" src="js/island/preview-island.js"></script>
+</body>
+</html>
+
+@code {
+    private string _i18nJson = "{}";
+
+    protected override void OnInitialized() => BuildI18n();
+
+    private void BuildI18n()
+    {
+        _i18nJson = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["closeAskTitle"] = L.T("close.title"),
+            ["closeAskText"] = L.T("close.text"),
+            ["closeAskRemember"] = L.T("close.remember"),
+            ["yes"] = L.T("common.yes"),
+            ["no"] = L.T("common.no"),
+        });
+    }
+}

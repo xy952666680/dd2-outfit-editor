@@ -1,0 +1,444 @@
+@inject MotCatalog Mot
+@inject MannequinState Mannequin
+@inject AppHost Host
+@inject Localizer L
+@inject IJSRuntime JS
+@using System.Text.Json
+@implements IAsyncDisposable
+
+<style>
+    /* 行内控件（下拉/按钮）盒边贴容器 12（.mq-overlay 的 padding），不再额外缩进；停止按钮只占文字宽，下拉占满剩余 */
+    .an-row { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-3); }
+    .an-row > .ui-btn { flex: none; white-space: nowrap; }
+    /* 动作列表：全部展开 + 滚动；行样式跟程序里的列表行一套 */
+    /* 整块撑满面板：顶部固定、列表滚、信息区常驻底部 */
+    .an-wrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+    .an-fixed { flex: none; }
+    .an-scroll {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+    .an-info { flex: none; margin-top: var(--sp-2); }
+    /* 不自己做滚动：高度交给浮窗的限长（.mq-scroll） */
+    .an-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-2);
+        margin: 0 0 var(--sp-3);
+    }
+    .an-item {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        height: var(--h-md);
+        padding: 0 var(--sp-2);
+        border-radius: var(--r-2);
+        font-size: var(--fs-body);
+        color: var(--fg);
+        cursor: default;
+    }
+    .an-item:hover { background: var(--bg-hover); }
+    .an-item.on { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+    .an-mname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .an-meta { flex: none; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+    .an-item.on .an-meta { color: var(--accent-fg); }
+    /* 时间行：标签绿字、数值灰字 */
+    .an-grid {
+        display: grid; grid-template-columns: auto 1fr;
+        gap: var(--sp-1) var(--sp-2); margin: var(--sp-2) 0; padding-left: var(--sp-2); font-size: var(--fs-sm); color: var(--accent-fg); font-weight: 700;
+    }
+    .an-grid b { color: var(--fg-soft); font-weight: 400; }
+    .an-err { color: var(--danger); font-size: var(--fs-sm); }
+    .an-hint { color: var(--fg-off); font-size: var(--fs-sm); margin: var(--sp-1) 0; }
+</style>
+
+<div class="an-wrap">
+<div class="an-fixed">
+<div class="an-row">
+        <UiSelect Class="an-set" Value="@_name" Disabled="@_loading" ValueChanged="OnSetPicked">
+            @foreach (var e in _sets)
+            {
+                <option value="@e.Name" selected="@(e.Name.Equals(_name, StringComparison.OrdinalIgnoreCase))">@SetLabel(e)</option>
+            }
+        </UiSelect>
+        <button type="button" class="ui-btn" @onclick="StopAsync">@L.T("mq.animStop")</button>
+    </div>
+@if (MotlistCompat.Scanning)
+{
+    var (sd, st) = MotlistCompat.ScanProgress;
+    <div class="an-hint">@L.T("mq.animCompatScanning") @(st > 0 ? $" {sd}/{st}" : "")</div>
+}
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="an-err">@_error</div>
+}
+</div>@* /an-fixed *@
+
+@if (_motions.Count > 0)
+{
+    <div class="an-scroll">
+    <div class="an-list">
+        @foreach (var m in _motions)
+        {
+            <div class="an-item @(m.index == _motionIndex ? "on" : "")" @key="m.index"
+                 @onclick="() => PickAndPlayAsync(m.index)">
+                <span class="an-mname">@MotionLabel(m.name)</span>
+                <span class="an-meta">@($"{m.duration:0.0}s{AmpText(m.index)}")</span>
+            </div>
+        }
+    </div>
+    </div>@* /an-scroll *@
+    <div class="an-info">
+    @if (_snap != null)
+    {
+        <div class="an-grid">
+            <span>@L.T("mq.animTime")</span><b>@_snap.Time.ToString("0.00")s / @_snap.Duration.ToString("0.0")s</b>
+        </div>
+    }
+    </div>@* /an-info *@
+}
+else if (!_loading && string.IsNullOrEmpty(_error))
+{
+    <div class="an-hint">@L.T("mq.animPick")</div>
+}
+</div>@* /an-wrap *@
+
+@code {
+    private string _name = "ch00_000_com";
+    private List<MotMotionJson> _motions = new();
+    private int _motionIndex;
+    private bool _loading;
+    private string? _error;
+    private Snapshot? _snap;
+    private CancellationTokenSource? _poll;
+    private bool _disposed;
+
+    private sealed record Snapshot(
+        string Name, int Tracks, int UniqueBones, int TracksBound,
+        int MissingBones, int MissingTracks, int DroppedRoot, int Skipped,
+        string[] Missing, bool Running, double Time, double Duration)
+    {
+        public bool BalanceOk => TracksBound + MissingTracks + DroppedRoot + Skipped == Tracks;
+    }
+
+    protected override void OnInitialized()
+    {
+        try
+        {
+            var prefs = ViewerPrefs.Load();
+            _name = prefs.AnimName ?? _name;
+        }
+        catch { /* 偏好损坏不影响面板 */ }
+        LoadSets();
+        // 首次启动可能在后台扫表，扫完刷新候选
+        MotlistCompat.Changed += OnCompatChanged;
+    }
+
+    /// <summary>
+    /// 动作集下拉：只列人形那批（与玩家骨架兼容度 ≥80%），按兼容度降序。
+    /// 表由启动流水线准备（有表读，没表扫），没就绪时退回按名字猜 ch00_*_com，扫完自动补全。
+    /// </summary>
+    private void LoadSets()
+    {
+        try
+        {
+            const int humanoidMinPct = 80;   // 低于这个值的多是怪物/道具骨架，直接不列
+            var list = MotlistCompat.Entries.Where(e => e.Pct >= humanoidMinPct).ToList();
+            if (list.Count == 0)
+            {
+                list = Host.Files.MotlistNames
+                    .Where(n => n.StartsWith("ch00_", StringComparison.OrdinalIgnoreCase)
+                             && n.EndsWith("_com", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(n => n, StringComparer.Ordinal)
+                    .Select(n => new MotlistCompatEntry(n, -1, 0, 0))
+                    .ToList();
+            }
+            // 列表里没有（比如上次用的怪物动作集）就落到兼容度最高的那条，不让下拉里出现「无 %」的历史值
+            if (list.Count > 0 && !list.Any(e => e.Name.Equals(_name, StringComparison.OrdinalIgnoreCase)))
+            {
+                // 默认回到玩家主动作集，而不是兼容度最高的那条（100% 的往往是 dmgsp 这种专用集）
+                var prefer = list.FirstOrDefault(e => e.Name.Equals("ch00_000_com", StringComparison.OrdinalIgnoreCase));
+                _name = prefer?.Name ?? list[0].Name;
+            }
+            _sets = list;
+        }
+        catch (Exception e)
+        {
+            AppPaths.Log("AnimationPanel sets failed: " + e.Message);
+        }
+    }
+
+    private static string SetLabel(MotlistCompatEntry e) => e.Pct >= 0 ? $"{e.Name} · {e.Pct}%" : e.Name;
+
+    /// <summary>列表里只显示动作自己的名字：把前面的动作集名（ch00_000_com_）截掉。</summary>
+    private string MotionLabel(string name)
+    {
+        var prefix = _name + "_";
+        return name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? name[prefix.Length..]
+            : name;
+    }
+
+    /// <summary>
+    /// 选中动作的兼容度：这条 clip 的骨名有多少在 T-pose 骨架里。
+    /// 选一下就出结果（只解析这一条 motion），不用先播放再看缺骨。
+    /// </summary>
+    private void OnCompatChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() => { LoadSets(); StateHasChanged(); });
+    }
+
+    private async Task RefreshCompatAsync()
+    {
+        if (_motions.Count == 0) { _compat = ""; _ = InvokeAsync(StateHasChanged); return; }
+        var name = _name;
+        var index = _motionIndex;
+        try
+        {
+            var r = await Task.Run(() => Mot.Compat(name, index, Mannequin.Gender));
+            if (_disposed) return;
+            if (r.Total == 0) { _compat = ""; _compatOk = true; }
+            else
+            {
+                var pct = (int)Math.Round(100.0 * r.Hit / r.Total);
+                _compatOk = pct >= 90;
+                var tail = r.Missing.Length == 0 ? ""
+                    : "  " + string.Join(", ", r.Missing.Take(3)) + (r.Missing.Length > 3 ? " …" : "");
+                _compat = string.Format(L.T("mq.animCompatLine"), pct, r.Hit, r.Total) + tail;
+            }
+            _ = InvokeAsync(StateHasChanged);
+        }
+        catch { _compat = ""; }
+    }
+
+    private async Task OnSetPicked(string? value)
+    {
+        var next = (value ?? "").Trim();
+        if (next.Length == 0 || next == _name) return;
+        _name = next;
+        _amps = null;
+        await LoadAsync(play: true);
+    }
+
+    /// <summary>点列表就播：不设播放/停止按钮。</summary>
+    private async Task PickAndPlayAsync(int index)
+    {
+        _motionIndex = index;
+        _ = RefreshCompatAsync();
+        await PlayAsync();
+    }
+
+    /// <summary>面板重建时（切页签/重渲染）认领 JS 里正在播的那条，避免又从头播第一条。</summary>
+    private async Task<bool> TryResumeRunningAsync()
+    {
+        try
+        {
+            var el = await JS.InvokeAsync<System.Text.Json.JsonElement>("__dd2Island.inspectAnim");
+            if (!el.TryGetProperty("running", out var running) || running.ValueKind != JsonValueKind.True) return false;
+            if (!el.TryGetProperty("name", out var clipName)) return false;
+            var text = clipName.GetString() ?? "";
+            var head = _name + "#";
+            if (!text.StartsWith(head, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!int.TryParse(text[head.Length..], out var index)) return false;
+            if (_motions.All(m => m.index != index)) return false;
+            _motionIndex = index;
+            Apply(el);
+            StartPolling();
+            _ = RefreshCompatAsync();
+            return true;
+        }
+        catch { return false; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await LoadAsync();
+        // 切走页签会销毁本组件（Blazor 的 @if 分支），但 JS 里的动画还在跑。
+        // 重新进入时先认领现有状态，否则会出现「明明在播、状态空白、停止键不可用」。
+        await RefreshAsync();
+        if (_snap?.Running == true) StartPolling();
+        StateHasChanged();
+    }
+
+    private IReadOnlyDictionary<int, double>? _amps;
+
+    /// <summary>全部动作集，按与玩家骨架的兼容度降序（表由启动流水线准备）。</summary>
+    private IReadOnlyList<MotlistCompatEntry> _sets = [];
+
+    private string _compat = "";
+    private bool _compatOk = true;
+
+    /// <summary>
+    /// 四肢偏离 T-pose 的角度小于这个值（度）就标「静态」：四肢就停在 T-pose 位置上。
+    /// 这种姿势游戏里不会单独播，说明该动作只是手指/局部的叠加层。
+    /// </summary>
+    private const double StaticDeg = 5.0;
+
+    private async Task LoadAmpsAsync(string name)
+    {
+        try
+        {
+            var amps = await Task.Run(() => Mot.Amps(name, Mannequin.Gender));
+            if (_disposed) return;
+            _amps = amps;
+            _ = InvokeAsync(StateHasChanged);
+        }
+        catch { /* 幅度算不出来不影响播放 */ }
+    }
+
+    /// <summary>列表里的幅度标记：空 = 还没算完；四肢不动标「静态」，否则显示度数。</summary>
+    private string AmpText(int index)
+    {
+        if (_amps == null || !_amps.TryGetValue(index, out var deg)) return "";
+        return deg <= StaticDeg ? " · " + L.T("mq.animStatic") : " · " + deg.ToString("0.#") + "°";
+    }
+
+    private async Task LoadAsync(bool play = false)
+    {
+        _loading = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            // C# 只读 metadata（Motion 列表），不预取轨道；轨道在播放时由 JS 单独拉。
+            var list = await Task.Run(() => Mot.Load(_name));
+            if (list.error != null)
+            {
+                _motions = new List<MotMotionJson>();
+                _error = L.T("mq.animError") + ": " + list.error;
+            }
+            else
+            {
+                _motions = list.motions.ToList();
+                _motionIndex = _motions.Count > 0 ? _motions[0].index : 0;
+
+                // 切到动作页时不要打断正在播的动作：认领 JS 里正在跑的那条
+                var resumed = await TryResumeRunningAsync();
+                if (!resumed && play && _motions.Count > 0)
+                {
+                    _ = InvokeAsync(PlayAsync);      /* 只有主动换动作集才播第一条 */
+                }
+                if (ViewerPrefs.Load().AnimName != _name)
+                    ViewerPrefs.Update(p => p.AnimName = _name);
+                // 幅度标记要展开每条 clip 的关键帧，单独一轮算，不挡列表显示
+                _ = LoadAmpsAsync(_name);
+                _ = RefreshCompatAsync();
+            }
+        }
+        catch (Exception e)
+        {
+            _error = e.Message;
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task PlayAsync()
+    {
+        if (_motions.Count == 0) return;
+        _error = null;
+        try
+        {
+            // blend_pose_* 是一次性姿势：播完停住，别循环回 T-pose
+            var motion = _motions.FirstOrDefault(m => m.index == _motionIndex);
+            var hold = motion != null && MotionLabel(motion.name).StartsWith("blend_pose", StringComparison.OrdinalIgnoreCase);
+            var el = await JS.InvokeAsync<System.Text.Json.JsonElement>("__dd2Island.playMot", _name, _motionIndex, hold);
+            Apply(el);
+            if (_snap?.Running == true) StartPolling();
+        }
+        catch (Exception e)
+        {
+            _error = e.Message;
+        }
+        StateHasChanged();
+    }
+
+    private async Task StopAsync()
+    {
+        try { await JS.InvokeVoidAsync("__dd2Island.stopMot"); } catch { /* 场景切换时 island 可能已清空 */ }
+        await RefreshAsync();
+        StateHasChanged();
+    }
+
+    private void StartPolling()
+    {
+        _poll?.Cancel();
+        _poll = new CancellationTokenSource();
+        var token = _poll.Token;
+        _ = Task.Run(async () =>
+        {
+            while (!token.IsCancellationRequested)
+            {
+                await Task.Delay(500, token).ContinueWith(_ => { });
+                if (token.IsCancellationRequested) break;
+                try
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await RefreshAsync();
+                        StateHasChanged();
+                    });
+                }
+                catch { break; }
+                if (_snap?.Running != true) break;
+            }
+        }, token);
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            var el = await JS.InvokeAsync<System.Text.Json.JsonElement>("__dd2Island.inspectAnim");
+            Apply(el);
+        }
+        catch { /* island 未就绪 */ }
+    }
+
+    private void Apply(System.Text.Json.JsonElement el)
+    {
+        if (el.ValueKind != System.Text.Json.JsonValueKind.Object) return;
+        T Get<T>(string key, T fallback)
+        {
+            if (!el.TryGetProperty(key, out var v)) return fallback;
+            try { return v.Deserialize<T>() ?? fallback; } catch { return fallback; }
+        }
+        var missing = el.TryGetProperty("missing", out var arr) && arr.ValueKind == System.Text.Json.JsonValueKind.Array
+            ? arr.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
+            : Array.Empty<string>();
+
+        _snap = new Snapshot(
+            Get("name", ""),
+            Get("tracks", 0),
+            Get("uniqueBones", 0),
+            Get("tracksBound", 0),
+            Get("missingBones", 0),
+            Get("missingTracks", 0),
+            Get("droppedRoot", 0),
+            Get("skipped", 0),
+            missing,
+            Get("running", false),
+            Get("time", 0d),
+            Get("duration", 0d));
+
+        var err = Get<string?>("error", null);
+        if (!string.IsNullOrEmpty(err)) _error = L.T("mq.animError") + ": " + err;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        try { MotlistCompat.Changed -= OnCompatChanged; } catch { /* ignore */ }
+        try { _poll?.Cancel(); } catch { /* ignore */ }
+        _poll = null;
+        _disposed = true;
+        return ValueTask.CompletedTask;
+    }
+}

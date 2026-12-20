@@ -1,0 +1,380 @@
+@using System.Globalization
+@inject WorkspaceState Workspace
+@inject Localizer L
+@implements IDisposable
+
+<style>
+    /* 外边距由 .e-scroll 给 12；这里只补"文字 18"的差额（上 6、左右 0、下 0） */
+    .xf {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        padding: var(--sp-2) 0 0;
+    }
+    .xf-head {
+        padding-left: var(--sp-2);          /* 文字缩进 18 */
+        padding-bottom: var(--sp-3);        /* 分割线上 12 */
+        border-bottom: 1px solid var(--line);
+    }
+    .xf-title {
+        margin: 0 0 var(--sp-2);
+        font-size: var(--fs-md);        /* 遮挡关系设置：18 */
+        line-height: 1;                 /* 字盒 = 字高，字到字 = 6 + 12 */
+        font-weight: 700;
+    }
+    .xf-desc {
+        margin: 0;
+        color: var(--fg-dim);
+        font-size: var(--fs-body);
+        line-height: 1;
+    }
+    .xf-empty {
+        padding: var(--sp-3) 0 0 var(--sp-2);
+        color: var(--fg-off);
+        font-size: var(--fs-body);
+    }
+    .xf-field {
+        padding: var(--sp-3) 0;
+        border-bottom: 1px solid var(--line);
+    }
+    .xf-field:last-child { border-bottom: 0; }
+    .xf-fieldhead {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        padding-left: var(--sp-2);      /* 文字缩进 18 */
+        margin-bottom: var(--sp-2);     /* 字到字 18 */
+        color: var(--fg);
+        font-size: var(--fs-body);
+    }
+    .xf-inv {
+        color: var(--warn);
+        font-size: var(--fs-body);
+    }
+    .xf-line {
+        display: grid;
+        grid-template-columns: var(--w-col-key) minmax(0, 1fr);
+        align-items: center;
+        gap: var(--sp-2);
+        min-width: 0;
+        padding-left: var(--sp-2);      /* 文字缩进 18 */
+        margin-bottom: var(--sp-2);     /* 字到字 18 */
+    }
+    .xf-label {
+        padding-top: var(--sp-2);
+        white-space: nowrap;
+        color: var(--fg);
+        font-size: var(--fs-body);
+    }
+    /* 外观（描边 / 圆角 / 底 / 字）走 controls.css 的 .ui-select；这里只留栅格内的伸缩 */
+    .xf-select { flex: 1; min-width: 0; }
+    .xf-err {
+        margin: calc(-1 * var(--sp-1)) 0 var(--sp-2) var(--w-indent);
+        color: var(--danger);
+        font-size: var(--fs-body);
+    }
+    /* 分组折叠框：外观同模拟角色悬浮窗（外框 / 圆角 / 深底），但不拖动、不淡显 */
+    .xf-gbox {
+        box-sizing: border-box;
+        margin-top: var(--sp-2);         /* 距上面掩码行 6 */
+        padding: var(--sp-2);            /* 框内边到按钮 6；文字落在 18 */
+        border-radius: var(--r-2);
+        background: var(--bg-raise);
+        box-shadow: inset 0 0 0 1px var(--line);   /* 用阴影画边，不吃布局 */
+        overflow: hidden;
+    }
+    .xf-gtrow {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-4);               /* 文字到按钮 18 */
+        min-height: var(--h-md);
+        padding: 0;
+        font-size: var(--fs-body);
+        line-height: 1;
+    }
+    .xf-maskv {
+        color: var(--fg);
+        font-family: var(--font-mono);
+        font-size: var(--fs-body);
+    }
+    /* 掩码行（框外）的文字也缩进到 18；框内的头行由框自己的 6 负责，不再加 */
+    .xf-field > .xf-gtrow { padding-left: var(--sp-2); }
+    .xf-gbox .xf-gtrow { padding-left: 0; }
+    .xf-gbox .xf-gtrow .xf-c0 { width: auto; }   /* 头行标签按字宽，字到按钮正好 18 */
+    .xf-c0 {
+        width: var(--w-col-key);
+        flex: none;
+        color: var(--fg-dim);
+        font-size: var(--fs-body);
+    }
+    /* 折叠箭头 */
+    .xf-caretbtn {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--h-md);
+        height: var(--h-md);
+        padding: 0;
+        border: 0;
+        border-radius: var(--r-2);
+        background: transparent;
+        cursor: pointer;
+    }
+    .xf-caretbtn:hover { background: var(--bg-hover); }
+    .xf-caret {
+        width: 0;
+        height: 0;
+        border-left: 4px solid transparent;
+        border-right: 4px solid transparent;
+        border-top: 5px solid var(--line);   /* 展开箭头 = 描边绿 */
+        transition: transform .12s;
+    }
+    .xf-caret.open { transform: rotate(180deg); }
+    /* 分组行：跟中栏另一页同口径 —— 24 高、块间 6（字到字 18）、块左右各 12、行内 6 */
+    /* 列表滚动区：框总高 ≤ 300（6 + 24 头行 + 6 + 列表 + 6），列表最多 258 */
+    .xf-glist {
+        max-height: var(--h-xf-list);
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+    /* 真的出滚动条时（第 9 项起 258 装不下）：行边离条 6 由全局滚动槽透明段给，行不用再缩 */
+    .xf-glist > .xf-gitem:first-child { margin-top: var(--sp-2); }
+    .xf-glist > .xf-gitem + .xf-gitem { margin-top: var(--sp-2); }
+    .xf-glist > .xf-gitem:last-child { margin-bottom: 0; }
+    .xf-gitem {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        box-sizing: border-box;
+        height: var(--h-md);
+        margin: 0;
+        padding: 0 var(--sp-2);          /* 高亮离框 6，文字再往里 6 */
+        border-radius: var(--r-2);
+        font-size: var(--fs-body);
+        line-height: 1;
+        color: var(--fg-dim);            /* 未选中的组 = 灰字 */
+        cursor: pointer;
+    }
+    .xf-gitem:last-child { margin-bottom: 0; }
+    .xf-gitem.on { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+    /* 选中的组：编号 / 组名 / 掩码 整行字都绿（各列自己的灰字色要按 .on 盖回来） */
+    .xf-gitem.on .xf-gno,
+    .xf-gitem.on .xf-gname,
+    .xf-gitem.on .xf-ghex { color: var(--accent-fg); }
+    .xf-gitem input { margin: 0; }
+    .xf-gno {
+        width: var(--w-col-num);
+        flex: none;
+        color: var(--fg-soft);
+        font-family: var(--font-mono);
+        font-size: var(--fs-body);
+    }
+    .xf-gname {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--fg-mute);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .xf-ghex {
+        flex: none;
+        color: var(--fg-off);
+        font-family: var(--font-mono);
+        font-size: var(--fs-body);
+    }
+</style>
+
+@if (Workspace.Selected is { } row)
+{
+    var fields = VisibleFields(row);
+
+    <div class="xf">
+        <div class="xf-head">
+            <div class="xf-title">@L.T("other.title")</div>
+            <div class="xf-desc">@L.T("other.desc")</div>
+        </div>
+
+        @if (fields.Count == 0)
+        {
+            <div class="xf-empty">@L.T("other.empty")</div>
+        }
+        else
+        {
+            @foreach (var field in fields)
+            {
+                <div class="xf-field" data-key="@field.Key" @key="field.Key">
+                    <div class="xf-fieldhead">
+                        <span>@L.T(field.LabelKey)</span>
+                        @if (ExtraFields.IsKeep(field))
+                        {
+                            <span class="xf-inv">@L.T("other.inverted")</span>
+                        }
+                    </div>
+
+                    @if (field.Kind == ExtraKind.Enum)
+                    {
+                        var current = Workspace.ExtraRaw(field.Key) ?? "0";
+                        var options = field.Options ?? [];
+                        var hasCurrent = TryEnumValue(current, out var currentValue) &&
+                                         options.Contains(currentValue);
+
+                        <div class="xf-line">
+                            <span class="xf-label">@L.T("other.value")</span>
+                            <UiSelect Class="xf-select" Value="@current"
+                                      ValueChanged="args => OnEnumChanged(field, args)">
+                                @if (!hasCurrent)
+                                {
+                                    <option value="@current">@current (@L.T("field.current"))</option>
+                                }
+                                @foreach (var option in options)
+                                {
+                                    var labelKey = ExtraFields.OptionLabelKey(field, option);
+                                    var text = L.T(labelKey);
+                                    <option value="@option">
+                                        @OptionText(option, text, labelKey)
+                                    </option>
+                                }
+                            </UiSelect>
+                        </div>
+                    }
+                    else
+                    {
+                        var mask = Workspace.ExtraMaskValue(field.Key);
+
+                        <div class="xf-gtrow">
+                            <span class="xf-c0">@L.T("other.mask")</span>
+                            <span class="xf-maskv">@WorkspaceState.MaskHex(mask)</span>
+                        </div>
+                        @if (ErrorFor(field.Key) is { Length: > 0 } error)
+                        {
+                            <div class="xf-err">@error</div>
+                        }
+
+                        var groups = Workspace.ExtraGroups(field);
+                        <div class="xf-gbox @(IsFolded(field.Key) ? "" : "open")">
+                            <div class="xf-gtrow">
+                                <span class="xf-c0">@L.T("group.group")</span>
+                                <div class="ui-seg">
+                                    <button type="button" disabled="@(groups.Count == 0)"
+                                            @onclick="() => OnSetAll(field, true)">@L.T("btn.allOn")</button>
+                                    <button type="button" disabled="@(groups.Count == 0)"
+                                            @onclick="() => OnSetAll(field, false)">@L.T("btn.allOff")</button>
+                                    <button type="button"
+                                            @onclick="() => Workspace.ResetExtra(field.Key)">@L.T("btn.default")</button>
+                                </div>
+                                <button type="button" class="xf-caretbtn" data-tip="@L.T("group.group")"
+                                        @onclick="() => ToggleFold(field.Key)">
+                                    <span class="xf-caret @(IsFolded(field.Key) ? "" : "open")"></span>
+                                </button>
+                            </div>
+
+                            @if (!IsFolded(field.Key))
+                            {
+                                <div class="xf-glist">
+                                @foreach (var group in groups)
+                                {
+                                    <div class="xf-gitem @(Workspace.ExtraBitChecked(field, group.Bit) ? "on" : "")" @key="group.Bit"
+                                         @onclick="() => ToggleGroup(field, group.Bit)">
+                                        <span class="xf-gno">G@(group.Bit)</span>
+                                        <span class="xf-gname">@group.Name</span>
+                                        <span class="xf-ghex">@WorkspaceState.MaskHex(group.Mask)</span>
+                                    </div>
+                                }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    private readonly Dictionary<string, string> _errors = new(StringComparer.Ordinal);
+
+    /// <summary>被展开的字段；默认折叠，只有点开过的才留在这里。</summary>
+    private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
+
+    private bool IsFolded(string key) => !_expanded.Contains(key);
+
+    private void ToggleFold(string key)
+    {
+        if (!_expanded.Remove(key)) _expanded.Add(key);
+    }
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        Workspace.Changed += OnWorkspaceChanged;
+        L.Changed += OnLanguageChanged;
+    }
+
+    private IReadOnlyList<ExtraField> VisibleFields(StyleRow row) =>
+        ExtraFields.For(Workspace.ExtraPart)
+            .Where(field => row.Extra != null && row.Extra.ContainsKey(field.Key))
+            .ToArray();
+
+    private string? ErrorFor(string key) =>
+        _errors.TryGetValue(key, out var error) ? error : null;
+
+    private void OnWorkspaceChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        foreach (var key in _errors.Keys.ToArray())
+            _errors[key] = L.T("mask.bad");
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnMaskChanged(ExtraField field, ChangeEventArgs args)
+    {
+        var text = args.Value?.ToString() ?? "";
+        if (!WorkspaceState.TryParseMask(text, out var value))
+        {
+            _errors[field.Key] = L.T("mask.bad");
+            return;
+        }
+
+        _errors.Remove(field.Key);
+        Workspace.SetExtraMask(field.Key, value);
+    }
+
+    private void OnEnumChanged(ExtraField field, string? value)
+    {
+        if (int.TryParse(value, NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out var parsed))
+        {
+            Workspace.SetExtraEnum(field.Key, parsed);
+        }
+    }
+
+    private void ToggleGroup(ExtraField field, int gid) =>
+        Workspace.SetExtraBitHidden(field, gid, !Workspace.ExtraBitChecked(field, gid));
+
+    private void OnSetAll(ExtraField field, bool hidden) =>
+        Workspace.SetExtraMaskBits(field, Workspace.ExtraGroups(field).Select(group => group.Bit), hidden);
+
+    private static bool TryEnumValue(string raw, out int value) =>
+        int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+
+    private static string OptionText(int option, string text, string key)
+    {
+        var number = option.ToString(CultureInfo.InvariantCulture);
+        return string.Equals(text, key, StringComparison.Ordinal) ? number : number + " · " + text;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Workspace.Changed -= OnWorkspaceChanged;
+        L.Changed -= OnLanguageChanged;
+    }
+}

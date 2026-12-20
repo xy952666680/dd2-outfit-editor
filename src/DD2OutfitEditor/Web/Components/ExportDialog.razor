@@ -1,0 +1,331 @@
+@inject Localizer L
+@inject AppHost Host
+@inject IJSRuntime JS
+@implements IDisposable
+
+<style>
+    /* 弹窗：盖在三栏上的一层浮罩，卡片宽度 400（与设计稿一致） */
+    .ex-mask {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--scrim);
+    }
+    .ex-dlg {
+        position: relative;   /* ::after 整窗描边挂在这上面 */
+        width: min(var(--w-dlg), calc(100vw - 2 * var(--sp-5)));
+        display: flex;
+        flex-direction: column;
+        border: 0;
+        border-radius: var(--r-3);
+        background: var(--bg-raise);
+        box-shadow: 0 18px 48px var(--shadow-ink);
+        color: var(--fg);
+    }
+    /* 整窗描边单独一层（覆盖层，不吃布局、不占盒模型）：
+       以前写在 .ex-dlg 的 inset box-shadow 上，会被 head/foot 的不透明底（--bg-panel-head）盖住，
+       结果只剩中间透明的 list 那一段看得见线 —— 看着像「列表描边、弹窗没边」。
+       ::after 是最后一个子层，画在 head/list/foot 之上。 */
+    .ex-dlg::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 1px solid var(--line);
+        border-radius: inherit;
+        pointer-events: none;
+    }
+
+    /* 标题行：40 高、左 18（12+6） */
+    .ex-head {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sp-2);
+        height: var(--h-dlg-head);
+        padding: 0 var(--sp-3) 0 var(--sp-4);
+        border-bottom: 1px solid var(--line);
+        border-radius: var(--r-3) var(--r-3) 0 0;
+        background: var(--bg-panel-head);
+    }
+    .ex-title { font-size: var(--fs-md); line-height: 1; }
+    /* 标题行右侧：全选 + 男女筛选（分段按钮同角色面板 .ui-seg.mq-gender） */
+    .ex-headr { display: flex; align-items: center; gap: var(--sp-2); }
+    .ex-sub { margin-left: var(--sp-2); color: var(--fg-dim); font-size: var(--fs-body); }
+
+    /* 列表：固定 10 行高（行 24 + 行间 6 = 30 → 306），超出才出滚动条。 */
+    .ex-list {
+        /* 固定 10 行高：不足十条也留空，弹窗高度不跟着条目数变（用户口径：「最多显示十条 不足十条的空着」） */
+        height: var(--h-dlg-list);
+        padding: var(--sp-2) 0;
+        margin-right: var(--sp-3);   /* 滚动条右边缘（或没有滚动条时的行右边缘）到弹窗边界 12 */
+        overflow-y: auto;            /* 不超出就不出现滚动条 */
+        overflow-x: hidden;
+        color-scheme: dark;
+    }
+    /* 两条尺寸链（全局滚动槽 18 = 左 6 透明 + 条 12；行不带右边距）：
+         有滚动条  性别 ─6─ 行边 ─6─ 滚动条12 ─12─ 边界
+         没滚动条  性别 ─6─ 行边 ─12─ 边界
+       做法：列表 `margin-right: 12`（条/行边到边界），行的 6 由槽的透明段给。 */
+    /* 行照编辑页样式行：[序号] 名称 … 性别；整行可点，选中 = 只给强调底色（列表行不带描边） */
+    .ex-row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: var(--sp-3);
+        height: var(--h-md);
+        margin: 0 0 var(--sp-2) var(--sp-3);   /* 右 0：行边到滚动条 6 由全局槽给 */
+        padding: 0 var(--sp-2);
+        border-radius: var(--r-2);
+        line-height: 1;
+        cursor: default;
+        user-select: none;
+    }
+    .ex-row:hover { background: var(--bg-hover); }
+    .ex-row.sel { background: var(--accent-bg); }
+    .ex-num { color: var(--fg-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .ex-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .ex-name.noitem { color: var(--fg-off); font-style: italic; }
+    .ex-g { display: flex; gap: var(--sp-2); justify-self: end; white-space: nowrap; color: var(--fg-dim); }
+    .ex-g .f { color: var(--gender-f-fg); }
+    .ex-g .m { color: var(--gender-m-fg); }
+
+    /* 底部：上面两行（MOD 包名 / 导出目录）+ 下面一行「已选 N 项 + 三个按钮」 */
+    .ex-foot {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-3);
+        padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+        border-top: 1px solid var(--line);
+        border-radius: 0 0 var(--r-3) var(--r-3);
+        background: var(--bg-panel-head);
+    }
+    /* 两行选项：边界|18|标签|6|控件|12|边界；标签列宽随最长标签（两行左边齐），行盒间隔 12 */
+    .ex-opts {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+        column-gap: var(--sp-2);
+        row-gap: var(--sp-3);
+        align-items: center;
+    }
+    .ex-olabel { white-space: nowrap; color: var(--fg); line-height: 1; }
+    .ex-oname { min-width: 0; width: 100%; }
+    .ex-oname.bad { box-shadow: inset 0 0 0 1px var(--danger); }
+    /* 违规提示：放在包名输入框正下方（栅格第 2 列），红字、不改用户输入 */
+    .ex-err { grid-column: 2; color: var(--danger); font-size: var(--fs-sm); line-height: 1; }
+    /* 目录行：标签|6|路径|12|按钮（gap 6 + 按钮左 6） */
+    .ex-dirrow { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+    .ex-odir {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        color: var(--fg-dim);
+        font-size: var(--fs-sm);
+    }
+    .ex-pick { margin-left: var(--sp-2); flex: none; }
+    .ex-footrow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sp-2);
+    }
+    .ex-hint { color: var(--warn); white-space: nowrap; }
+    .ex-actions { display: flex; align-items: center; gap: var(--sp-2); }
+</style>
+
+<div class="ex-mask" @onclick="Cancel">
+    <div class="ex-dlg" role="dialog" aria-label="@L.T("export.title")" @onclick:stopPropagation="true">
+        <div class="ex-head">
+            <span class="ex-title">@L.T("export.title")<span class="ex-sub">@L.T("export.count", _view.Count)</span></span>
+            <span class="ex-headr">
+                <button type="button" class="ui-btn" disabled="@(_view.Count == 0 || _busy)" @onclick="ToggleAll">
+                    @L.T(AllSelected ? "batch.noneSel" : "batch.allSel")
+                </button>
+                <div class="ui-seg mq-gender">
+                    <button type="button" class="@(_gender.Length == 0 ? "on" : "")" @onclick='() => SetGender("")'>@L.T("gender.all")</button>
+                    <button type="button" class="gf @(_gender == "F" ? "on" : "")" @onclick='() => SetGender("F")'>@L.T("gender.F")</button>
+                    <button type="button" class="gm @(_gender == "M" ? "on" : "")" @onclick='() => SetGender("M")'>@L.T("gender.M")</button>
+                </div>
+            </span>
+        </div>
+
+        <div class="ex-list">
+            @foreach (var row in _view)
+            {
+                var on = _selected.Contains(row.Key);
+                <div class="ex-row @(on ? "sel" : "")" @onclick="() => Toggle(row.Key)">
+                    <span class="ex-num">[@row.Number.ToString("D3")]</span>
+                    <span class="ex-name @(row.HasItem ? "" : "noitem")">@row.Label</span>
+                    <span class="ex-g">
+                        @foreach (var g in row.Genders)
+                        {
+                            <span class="@(g == "F" ? "f" : "m")">@L.T(g == "F" ? "gender.F" : "gender.M")</span>
+                        }
+                    </span>
+                </div>
+            }
+        </div>
+
+        <div class="ex-foot">
+            <div class="ex-opts">
+                <label class="ex-olabel" for="ex-modname">@L.T("export.modName")</label>
+                <input id="ex-modname" type="text" class="ui-input ex-oname @(_nameBad ? "bad" : "")"
+                       @bind="_modName" @bind:event="oninput" spellcheck="false" />
+                @if (_nameBad)
+                {
+                    <span class="ex-err">@L.T("export.badName")</span>
+                }
+
+                <span class="ex-olabel">@L.T("export.dir")</span>
+                <div class="ex-dirrow">
+                    <span class="ex-odir" data-tip="@_dir">@_dir</span>
+                    <button type="button" class="ui-btn ex-pick" @onclick="PickDirAsync">@L.T("export.pickDir")</button>
+                </div>
+            </div>
+
+            <div class="ex-footrow">
+                <span class="ex-hint">@L.T("export.selected", _selected.Count)</span>
+                <span class="ex-actions">
+                    <button type="button" class="ui-btn" data-kind="primary"
+                            disabled="@(_selected.Count == 0 || _busy || _dirMissing || _nameBad)"
+                            data-tip="@_blockTip"
+                            @onclick="ExportSelectedAsync">@L.T("export.exportN", _selected.Count)</button>
+                    <button type="button" class="ui-btn"
+                            disabled="@(_rows.Count == 0 || _busy || _dirMissing || _nameBad)"
+                            data-tip="@_blockTip"
+                            @onclick="ExportAllAsync">@L.T("export.all")</button>
+                    <button type="button" class="ui-btn" data-kind="cancel" disabled="@_busy" @onclick="Cancel">@L.T("common.cancel")</button>
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>弹窗交回去的一份导出请求：选中的条目 + 弹窗里填的 MOD 名（= 包名 / NameAsBundle）+ 导出目录。</summary>
+    public sealed record ExportRequest(IReadOnlyList<ExportEntry> Entries, string ModName, string Dir);
+
+    /// <summary>全部有改动的样式（`WorkspaceState.ExportEntries()` 的结果）。</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<ExportEntry> Entries { get; set; } = [];
+
+    /// <summary>点导出：把选中的条目 + MOD 名 + 目录交回去（落盘逻辑在调用方）。</summary>
+    [Parameter] public EventCallback<ExportRequest> OnExport { get; set; }
+
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
+    private IReadOnlyList<ExportRow> _rows = [];
+    /// <summary>当前筛选后可见的行（男女筛选："" = 全部 / "F" / "M"）。全选只作用于这里。</summary>
+    private IReadOnlyList<ExportRow> _view = [];
+    private string _gender = "";
+    private bool _busy;
+    private string _modName = FmmBundle.DefaultName;
+    private string _dir = "";
+
+    private bool _dirMissing => string.IsNullOrWhiteSpace(_dir);
+    /// <summary>包名有违规字符（不替用户改，只提示 + 禁用导出；校验口径在 `FmmBundle.IsValidName`）。</summary>
+    private bool _nameBad => !FmmBundle.IsValidName(_modName);
+    private string _blockTip => _nameBad ? L.T("export.badName") : _dirMissing ? L.T("action.noExportDir") : "";
+
+    protected override void OnInitialized()
+    {
+        // 初值来自上次导出（settings.json）；只在组件创建时读一次，别在 OnParametersSet 里覆盖用户正在打的字
+        _modName = string.IsNullOrWhiteSpace(Host.Settings.ModName)
+            ? FmmBundle.DefaultName
+            : Host.Settings.ModName!.Trim();
+        _dir = Host.Settings.ModsDir ?? "";
+    }
+
+    protected override void OnParametersSet()
+    {
+        // 参数变了（条目更新）就重摆一遍；选中的键还在就留着
+        var previous = new HashSet<string>(_selected, StringComparer.Ordinal);
+        _rows = ExportGrouping.Build(Entries);
+        _selected.Clear();
+        foreach (var row in _rows)
+            if (previous.Contains(row.Key)) _selected.Add(row.Key);
+        RebuildView();
+    }
+
+    private void RebuildView() =>
+        _view = _gender.Length == 0 ? _rows : _rows.Where(r => r.Genders.Contains(_gender)).ToList();
+
+    /// <summary>切换男女筛选（只影响列表显示与「全选」的作用范围，不动已勾选的东西）。</summary>
+    private void SetGender(string gender)
+    {
+        if (_gender == gender) return;
+        _gender = gender;
+        RebuildView();
+    }
+
+    /// <summary>当前筛选下整列都选中了 → 按钮变成「全不选」。</summary>
+    private bool AllSelected => _view.Count > 0 && _view.All(r => _selected.Contains(r.Key));
+
+    private void Toggle(string key)
+    {
+        if (!_selected.Remove(key)) _selected.Add(key);
+    }
+
+    /// <summary>
+    /// 全选 / 全不选。全选只作用于当前筛选后的可见项（用户口径：「全选只筛选后的所有项」）；
+    /// 全不选则清掉**全部**已选（包括被筛掉、看不见的那些）——
+    /// 否则「全部下全选 16 项 → 切到男 → 全不选」后女的 8 项还勾着、又看不见、取消不掉（用户反馈的就是这个）。
+    /// </summary>
+    private void ToggleAll()
+    {
+        if (AllSelected)
+            _selected.Clear();
+        else
+            foreach (var row in _view) _selected.Add(row.Key);
+    }
+
+    /// <summary>选导出目录：走宿主的原生「选择文件夹」对话框（纯浏览器里没有 → 保持原值）。</summary>
+    private async Task PickDirAsync()
+    {
+        if (_busy) return;
+        try
+        {
+            var picked = await JS.InvokeAsync<string?>("__dd2Save.pickFolder");
+            if (!string.IsNullOrWhiteSpace(picked)) _dir = picked!;
+        }
+        catch (JSException)
+        {
+            // 没有原生对话框（浏览器调试）时不做任何事，目录保持原值
+        }
+    }
+
+    private Task ExportSelectedAsync()
+    {
+        var picked = _rows.Where(row => _selected.Contains(row.Key))
+            .SelectMany(row => row.Entries)
+            .ToArray();
+        return DispatchAsync(picked);
+    }
+
+    private Task ExportAllAsync() => DispatchAsync(Entries.ToArray());
+
+    private async Task DispatchAsync(IReadOnlyList<ExportEntry> entries)
+    {
+        if (entries.Count == 0 || _busy) return;
+        _busy = true;
+        try
+        {
+            if (_nameBad) return;   // 按钮已禁用；这里再挡一次（Enter 之类）
+            await OnExport.InvokeAsync(new ExportRequest(entries, _modName.Trim(), _dir.Trim()));
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task Cancel() => _busy ? Task.CompletedTask : OnCancel.InvokeAsync();
+
+    public void Dispose() => _selected.Clear();
+}

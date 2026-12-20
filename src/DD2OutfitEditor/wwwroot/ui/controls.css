@@ -1,0 +1,422 @@
+/* ─────────────────────────────────────────────────────────────
+   基础控件样式：只由 Web/Components/Ui/*.razor 使用。
+   面板里不要再写 .bp-sel / .an-name / .xf-select 这类控件样式，
+   需要不同尺寸就用 data-size / 变体类，不要复制粘贴改像素。
+   ───────────────────────────────────────────────────────────── */
+
+/* 下拉 / 输入 */
+.ui-select,
+.ui-input {
+    box-sizing: border-box;
+    height: var(--h-md);
+    min-width: 0;
+    padding: 0 var(--sp-2);
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--line);   /* 描边不占位（R12）：内容区 24、文字落 6 */
+    border-radius: var(--r-2);
+    background: var(--bg-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    outline: none;
+}
+.ui-select {
+    cursor: default;
+    appearance: none;
+    /* 让系统绘制的下拉弹层跟随深色（不改这个，弹出来是浅色的） */
+    color-scheme: dark;
+    /* appearance:none 必须自己画箭头，否则就是个光框 */
+    padding-right: calc(var(--sp-3) + var(--sp-2));
+    background-image: url("chevron-down.svg");
+    background-repeat: no-repeat;
+    background-position: right var(--sp-2) center;
+}
+.ui-select:hover:not(:disabled),
+.ui-input:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line-hi); }
+.ui-select:focus,
+.ui-input:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+/* 用 background-color，不要用 background 简写：简写会把 .ui-select 的箭头 background-image 一起清掉 */
+.ui-select:disabled,
+.ui-input:disabled { color: var(--fg-off); background-color: var(--bg-0); cursor: default; }
+
+/* 弹层（option 列表）由浏览器/系统绘制：这里只能改底色和字色，
+   行高、间距、圆角、边框、滚动条都改不了 —— 要完全可控只能自绘 */
+.ui-select option {
+    background: var(--bg-1);
+    color: var(--fg);
+}
+.ui-select[data-size="sm"],
+.ui-input[data-size="sm"] { height: var(--h-sm); font-size: var(--fs-sm); }
+
+/* 滑块：只给基础外观（强调色、光标、box-sizing）；
+   外边距 / 宽高 / flex 由面板按自己的行布局写（.po-range / .mq-light / .mq-body .ui-range）——
+   不在这里统一 margin: 0：灯光那条原来没有，改了就动 2px 行内位置 */
+.ui-range {
+    box-sizing: border-box;
+    min-width: 0;
+    accent-color: var(--accent);
+    cursor: default;
+}
+
+/* 分段控件：一个外框 + 若干段，看起来是一个整体按钮（模式切换 / 页签共用） */
+.ui-seg {
+    display: inline-flex;
+    flex: none;
+    max-width: 100%;
+    box-sizing: border-box;
+    border-radius: var(--r-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    background: var(--bg-1);
+    overflow: hidden;
+}
+.ui-seg > button {
+    height: var(--h-md);
+    padding: 0 var(--sp-2);
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    line-height: 1;
+    white-space: nowrap;
+    cursor: default;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 0;
+}
+/* 段与段之间一条竖线，粗细颜色同外框（inset 阴影不占布局，不会让宽度多 1px） */
+.ui-seg > button + button { box-shadow: inset 1px 0 0 var(--line); }
+.ui-seg > button:hover:not(:disabled):not(.on) { background: var(--bg-hover); color: var(--fg); }
+.ui-seg > button.on { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+.ui-seg > button:disabled { opacity: var(--op-off); }
+
+/* 连体 + 两边顶满：每段等分整行；字放不下就在段内折行，不裁不缩 */
+.ui-seg--fill {
+    display: flex;
+    width: 100%;
+    align-self: stretch;
+}
+.ui-seg--fill > button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: auto;
+    min-height: var(--h-md);
+    padding: var(--sp-1) var(--sp-2);
+    white-space: normal;
+    line-height: 1.15;
+    text-align: center;
+}
+
+/* 改过的开关用琥珀色字（布料这类"有改动"标记） */
+.ui-seg > button.chg { color: var(--warn); }
+
+/* 性别分段按钮（角色面板 + 导出弹窗筛选共用）：字色同列表里的男女标记（男蓝 / 女红），常态 / 悬停 / 选中都保持 */
+.ui-seg.mq-gender > button.gm,
+.ui-seg.mq-gender > button.gm:hover:not(:disabled),
+.ui-seg.mq-gender > button.gm.on,
+.ui-seg.mq-gender > button.gm.on:hover:not(:disabled) { color: var(--gender-m-fg); }
+.ui-seg.mq-gender > button.gf,
+.ui-seg.mq-gender > button.gf:hover:not(:disabled),
+.ui-seg.mq-gender > button.gf.on,
+.ui-seg.mq-gender > button.gf.on:hover:not(:disabled) { color: var(--gender-f-fg); }
+
+/* 三列连体（布料 6 键：3 列 x 2 行）。分格线用 inset 阴影，不占布局、不加宽 */
+.ui-seg--grid3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-self: stretch;
+}
+/* 布料等 6 键：不折行，超宽走省略号（inline-flex 上的 text-overflow 不生效，实测，所以改 block + 行高居中） */
+.ui-seg--grid3 > button {
+    display: block;
+    height: var(--h-md);
+    line-height: var(--h-md);
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ui-seg--grid3 > button + button { box-shadow: none; }
+.ui-seg--grid3 > button:nth-child(3n+2),
+.ui-seg--grid3 > button:nth-child(3n) { box-shadow: inset 1px 0 0 var(--line); }
+.ui-seg--grid3 > button:nth-child(n+4) { box-shadow: inset 0 1px 0 var(--line); }
+.ui-seg--grid3 > button:nth-child(n+4):nth-child(3n+2),
+.ui-seg--grid3 > button:nth-child(n+4):nth-child(3n) {
+    box-shadow: inset 1px 0 0 var(--line), inset 0 1px 0 var(--line);
+}
+/* 选中态描边必须排在分格线之后且特异性压过它们：grid3 的分格线用 :nth-child
+   （第 2/3 列 (0,2,1)，第二行交叉格 (0,3,1)），selector 写成 .ui-seg.ui-seg--grid3
+   再加 .on 才是 (0,3,1) 且后出现 → 选中格四边全 accent，不被分格线盖掉 */
+.ui-seg.ui-seg--grid3 > button.on { box-shadow: inset 0 0 0 1px var(--accent); }
+/* 段里的危险项：字色而不是底色，保持一体感 */
+.ui-seg > button.danger { color: var(--danger); }
+.ui-seg > button.danger:hover:not(:disabled):not(.on) { color: var(--danger); background: var(--danger-bg); }
+
+/* 按钮 */
+.ui-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-1);
+    box-sizing: border-box;
+    height: var(--h-md);
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: var(--r-2);
+    background: var(--bg-1);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    white-space: nowrap;
+    cursor: default;
+    user-select: none;
+}
+/* 悬停不能盖掉选中态：`:hover:not(:disabled)` 比 `.on` 少一层，不排除 .on 的话
+   鼠标停在选中的按钮上就变回普通底色（用户看不出哪个是选中的）。 */
+.ui-btn:hover:not(:disabled):not(.on) { background: var(--bg-hover); box-shadow: inset 0 0 0 1px var(--line-hi); }
+.ui-btn.on,
+.ui-btn.on:hover:not(:disabled) { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+.ui-btn:disabled { opacity: var(--op-off); cursor: default; }
+/* 危险动作（如「隐藏整件」未隐藏时）：红字 + 绿描边 + 焦点底色绿底；隐藏后改走 data-kind="danger"（红边红底红字） */
+.ui-btn.danger { color: var(--danger); background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--line); }
+.ui-btn.danger:hover:not(:disabled) { color: var(--danger); background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--line); }
+.ui-btn[data-kind="primary"] { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+.ui-btn[data-kind="danger"] { background: var(--danger-bg); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+/* 取消键（所有弹窗统一）：红框红字，不填底色；悬停也保持红框（别被通用 :hover 盖成绿框） */
+.ui-btn[data-kind="cancel"] { background: var(--bg-raise); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.ui-btn[data-kind="cancel"]:hover:not(:disabled) { background: var(--bg-hover); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.ui-btn[data-size="sm"] { height: var(--h-sm); padding: 0 6px; font-size: var(--fs-sm); }
+
+/* 复选标记（☑ / ☐ 字形，替代原生 checkbox）：新增网格的选择树 + 批量两列的勾选共用这一份 */
+.ui-tick {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fg-dim);
+    font-family: inherit;
+    font-size: var(--fs-body);
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+}
+.ui-tick.on { color: var(--warn); }
+
+/* 行（列表项 / 可选组件） */
+.ui-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    box-sizing: border-box;
+    min-height: var(--h-md);
+    padding: 1px var(--sp-1);
+    border-radius: var(--r-1);
+    color: var(--fg-dim);
+    cursor: default;
+}
+.ui-row:hover { background: var(--bg-hover); }
+.ui-row[aria-selected="true"] { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+.ui-row[aria-disabled="true"] { color: var(--fg-off); }
+
+/* 状态网格：标签 + 数值 */
+.ui-stat {
+    display: grid;
+    /* 4 列 = 两组「标签 值」，8 个字段正好 4 行；不要用 column flow，卡片一窄就竖着折字 */
+    grid-template-columns: auto 1fr auto 1fr;
+    gap: 1px var(--sp-2);
+    align-items: baseline;
+    font-size: var(--fs-sm);
+}
+.ui-stat > dt { color: var(--fg-dim); margin: 0; white-space: nowrap; }
+.ui-stat > dd { color: var(--fg); margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ui-stat > dd[data-alert="true"] { color: var(--warn); }
+
+/* 提示行 */
+.ui-hint {
+    color: var(--fg-dim);
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+}
+.ui-hint[data-kind="warn"] { color: var(--warn); }
+.ui-hint[data-kind="danger"] { color: var(--danger); }
+
+/* 徽标 */
+.ui-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: var(--r-1);
+    background: var(--bg-1);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--fg-dim);
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+}
+.ui-badge[data-kind="accent"] { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+.ui-badge[data-kind="warn"] { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+
+/* 容器 */
+.ui-pane {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    box-sizing: border-box;
+    padding: var(--sp-3);
+    border-radius: var(--r-3);
+    background: var(--bg-1);
+}
+.ui-pane[data-density="tight"] { padding: var(--sp-2); }
+.ui-pane[data-density="flat"] { padding: 0; background: transparent; }
+.ui-pane > .ui-pane-title {
+    color: var(--fg);
+    font-size: var(--fs-body);
+    font-weight: 700;
+    margin: 0;
+}
+
+/* 空态 */
+.ui-empty {
+    padding: var(--sp-3);
+    color: var(--fg-off);
+    font-size: var(--fs-sm);
+    text-align: center;
+}
+
+/* ── 滚动条：全项目只有这一套（原来三种状态：默认浅灰 / 藏掉 / ListPanel 自己写一套）。
+   槽 18 = 左侧 6 透明 + 条 12：内容贴到槽边时离条正好 6；没有滚动条时整条槽不占位，内容直接贴到容器边。
+   各滚动区只要 `margin-right: 12` 到边界、行不再自带右边距，就能同时满足
+   「有滚动条 内容→6→条12→12→边界」和「没有滚动条 内容→12→边界」两条链（见 architecture.md §7）。 ── */
+:root {
+    /* 这两条都别写（实测 Chromium）：
+       · scrollbar-width: thin —— 写在滚动容器自身上会把条宽压成 10，盖掉下面 ::-webkit-scrollbar 的宽度；
+       · scrollbar-color —— 哪怕写在 :root 上也会让 ::-webkit-scrollbar 整组失效，退回系统 15。
+       要藏滚动条用 scrollbar-width: none（.ui-scroll / .e-scroll 那几处）。 */
+}
+::-webkit-scrollbar { width: calc(var(--sp-3) + var(--sp-2)); height: var(--sp-3); }
+::-webkit-scrollbar-track { background: transparent; border: 0; }
+::-webkit-scrollbar-thumb {
+    background: var(--sb-thumb);
+    /* 透明 6 边在左（内容侧）；椭圆圆角：左侧横向半径 6+5=11、纵向 5，露出来的四角才和 5px 圆角一致 */
+    border: 0;
+    border-left: var(--sp-2) solid transparent;
+    background-clip: padding-box;
+    border-radius: calc(var(--r-2) + var(--sp-2)) var(--r-2) var(--r-2) calc(var(--r-2) + var(--sp-2)) / var(--r-2) var(--r-2) var(--r-2) var(--r-2);
+    min-height: 44px;          /* 很短的内容也给个能抓的块 */
+}
+::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hi); background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* 藏掉滚动条的滚动区（列表/日志这类不需要可视滚动条的地方） */
+.ui-scroll { overflow: auto; scrollbar-width: none; }
+.ui-scroll::-webkit-scrollbar { width: 0; height: 0; }
+
+/* 「标签 + 控件」一行（原各面板的 st-row / bp-row / mqrow 都是这个） */
+.ui-field {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    box-sizing: border-box;
+    min-height: var(--h-md);
+}
+.ui-field + .ui-field { margin-top: var(--sp-2); }   /* 行间 6（设置页竖链：行盒 24 → 6 → 行盒 24） */
+.ui-field > label { flex: 1; min-width: 0; position: relative; }   /* 问号提示以 label 为基准（不撑破窄弹窗的横向滚动） */
+.ui-field[data-wide="true"] > label { flex: 0 0 64px; }   /* 地址这类长文本：标签定宽，把宽度让给输入 */
+.ui-field > .ui-input { flex: 1 1 auto; }
+.ui-field > .ui-value { color: var(--fg-dim); font-family: var(--font-mono); white-space: nowrap; }
+
+/* 问号提示（悬停/聚焦展开） */
+.ui-q {
+    position: static;              /* 圆点本身不定位：气泡是全局浮层（.ui-float-tip），早就不是它的子节点 */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px; height: 14px;
+    margin-left: var(--sp-2);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px var(--line-hi);
+    color: var(--fg-dim);
+    font-size: var(--fs-sm);
+    cursor: default;
+}
+.ui-q:hover, .ui-q:focus { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-fg); outline: none; }
+
+/* 统一悬停气泡：全应用只有一个（App.razor 的 __dd2Tip 挂到 body；任何带 data-tip 的元素触发）。
+   宽按内容、上限 --w-tip；高自动；位置由 JS 按视口算（下方放不下翻上、左右夹回），所以这里只管长相。 */
+.ui-float-tip {
+    position: fixed;
+    left: 0; top: 0;
+    z-index: 1000;                 /* 盖过 .ui-mask(900)，低于 .rsz */
+    width: max-content;
+    max-width: var(--w-tip);
+    box-sizing: border-box;
+    padding: var(--sp-2) var(--sp-3);
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--line);
+    border-radius: var(--r-2);
+    background: var(--bg-2);
+    color: var(--fg-dim);
+    font-size: var(--fs-body);
+    line-height: 1.6;
+    white-space: normal;
+    text-align: left;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+}
+.ui-float-tip.on { opacity: 1; visibility: visible; }
+
+/* 弹窗外壳（设置、批量确认等共用） */
+.ui-mask {
+    position: fixed; inset: 0; z-index: 900;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--scrim);
+}
+.ui-modal {
+    width: min(460px, calc(100vw - 40px));
+    max-height: 76vh;
+    box-sizing: border-box;
+    display: flex; flex-direction: column;
+    border: 0;
+    border-radius: var(--r-2);
+    background: var(--bg-raise);
+    color: var(--fg);
+    box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+}
+.ui-modal-head {
+    flex: none;
+    display: flex; align-items: center; gap: var(--sp-3);
+    height: 40px;
+    padding: 0 var(--sp-3);
+    border-bottom: 1px solid var(--line);
+}
+.ui-modal-title { font-size: var(--fs-md); font-weight: 700; letter-spacing: .2px; line-height: 1; }   /* 同「样式列表」.lp-title */
+.ui-modal-head > .ui-btn { margin-left: auto; }   /* 文字关闭键（代替 ✕）靠右 */
+/* 窄版弹窗（设置页，data-size="sm"）：宽 320；标题行 = 12|行盒24|12|1px 分割线（高 49）；
+   正文 = 顶 18 / 底 12 / 左 12，右侧让出 12 边距 —— 滚动条离边界 12（无滚动条时组件直接离边界 12） */
+.ui-modal[data-size="sm"] { width: min(var(--w-dlg-sm), calc(100vw - 40px)); }
+.ui-modal[data-size="sm"] .ui-modal-head { height: auto; padding: var(--sp-3); }
+.ui-modal[data-size="sm"] .ui-modal-body {
+    margin-right: var(--sp-3);
+    padding: var(--sp-4) 0 var(--sp-3) var(--sp-3);
+}
+.ui-x {
+    margin-left: auto;
+    width: var(--h-md); height: var(--h-md);
+    padding: 0;                       /* 纯图标键：不吃默认 1px 6px */
+    border: 0; border-radius: var(--r-2);
+    background: transparent; color: var(--fg-dim);
+    font: inherit; font-size: var(--fs-body);
+    cursor: default;
+}
+.ui-x:hover { background: var(--bg-hover); color: var(--fg); }
+.ui-modal-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: var(--sp-3); }
+.ui-modal-foot {
+    flex: none;
+    display: flex; justify-content: flex-end; gap: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    border-top: 1px solid var(--line);
+}

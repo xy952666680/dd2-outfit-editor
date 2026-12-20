@@ -1,0 +1,267 @@
+# DD2 模型编辑器 — UI 基准规则（草稿 v0.1）
+
+本文把散在代码里的 UI 基准**汇总成一份可读的规则表**，每条都指回它的唯一出处。
+**它不是取值来源**：取值仍然只有 `wwwroot/ui/tokens.css` 与 `wwwroot/ui/*.css`，
+本文改错只是文档错，改代码不会跟着变。分工是：
+
+- `docs/architecture.md` §7：**为什么**这么排（交互语义、跟随规则、坑）。
+- 本文：**刻度是多少**（数字、档位、允许的例外、谁在守）。
+- `Core/UiLint.cs` / `tools/ui-audit.js` / `Core/ArchLint.cs`：机器判据。
+
+标注「尚未」的是写作时确认还没做的；标注「例外」的是**故意不套规则**、不算违规。
+
+---
+
+## 1. 版式基准
+
+| 项 | 基准值 | 出处 |
+|---|---|---|
+| CSS 视口基准 | **1280 × 720 CSS px**，最小与默认都是它 | `Shell/MainWindow.cs` `MinCssW/MinCssH`、`DefaultCssW/DefaultCssH` |
+| 尺寸单位 | 一律按 **DIP（96 DPI 逻辑像素）** 写死，句柄建好后 `Dip()` × DPI 换成物理像素 | 同上 `ApplyDpiLayout()` |
+| 换算恒等式 | **CSS 视口 ≡ DIP 数值**（150% 缩放下 1280 CSS = 1920 物理） | 同上注释 |
+| 三栏默认比例 | `290fr 350fr 640fr`（1280 下 = 290 / 350 / 640；中栏比左栏宽 30，从左栏借） | `Web/Components/Pages/Home.razor` `.p1shell` |
+| 三栏下限 | 左 **290** / 中 **350** / 右 **200** | `Web/Components/App.razor` `MIN_LEFT/MIN_MIDDLE/MIN_RIGHT` |
+| 分隔条行为 | 左条只换「左⇄中」，吃掉中栏下限后才吃右栏；右条位置恒为 `a+b` | 同上 + `architecture.md` §7 |
+| 分界条热区 | 宽 **7**，`right: -3`（跨在边框上，左右各 3 可抓） | `Home.razor` `.sp` |
+| 标题栏 | 内容 **48** + 底部 1px 线 = 占位 **49**；`padding: 0 12`、`gap: 12` | `App.razor` `.titlebar` |
+| 窗口键 | **48 × 48**（= 12 + 24 + 12，「顶天立地」），三颗贴成一组、右侧溢出到窗口边 | `App.razor` `.wbtn` |
+| 品牌到按钮 | 12（gap）+ 12（`.brand` 的 `margin-right`）= **24** | `App.razor` `.brand` |
+| 小屏兜底 | 工作区装不下 1280×720 → 最小尺寸降级并写 log，**基准只能让步** | `ApplyDpiLayout()` |
+| 自证方式 | 落地后打日志 `Viewport: {w,h,dpr}` + `Columns: gridTemplateColumns` | `MainWindow.cs` `NavigationCompleted` |
+
+> **1600×900 不是基准**。`MainWindow.cs` 里明确写了它永远达不到（WebView2 的 CSS px = 物理 px ÷ 缩放比），
+> 任何按 1600×900 推出来的版式都要重算。
+
+---
+
+## 2. 高度档（控件尺寸）
+
+| 档 | 值 | 用处 |
+|---|---|---|
+| `--h-sm` | **20** | 小号控件：`data-size="sm"` 的按钮 / 下拉 / 输入 |
+| `--h-md` | **24** | 默认一切：按钮 / 下拉 / 输入 / 分段 / 行 / 字段行 |
+| 无档 | 其他高度 | **不允许**。需要更高就用上下 padding 撑，不声明 `height` |
+
+**「文字按钮」统一规格**（`tools/ui-audit.js` 的判据之一，按按钮属于哪种控件分别量）：
+
+```
+.ui-btn                高 24 / 左右内边距 6 / 上下 0（字垂直居中）/ 字号 12 / 圆角 5
+.ui-btn[data-size=sm]  高 20（其余同上）
+.ui-seg > button       高 24 / 左右 6 / 上下 0 / 字号 12（圆角归外框，不查）
+.ui-seg--fill > button min-height 24 / 左右 6 / 上下 3 / 字号 12（字放不下在段内折行）
+.gatebox button        高 32 / 左右 6 / 上下 0 / 字号 12 / 圆角 6（闸门卡自己的规格）
+其它 button            按 .ui-btn 规格量（.tb-btn / .mq-npc-pick 等历史类名）；类名统一归 UiLint 管
+```
+
+例外清单（脚本 `EXCEPTIONS`，别当违规）：`wbtn`（窗口键 48×48）、`arrow`（列表展开箭头）、`ui-x`（纯图标关闭键）；
+另加两条自动豁免：**无文字的图标键**不套文字按钮规格；**不可见的按钮**（浮层关着、`getBoundingClientRect()` 宽或高 0）不量。
+
+> 已进门槛：`tools/check.sh` **第 7 步**跑 `--ui-audit`（起离屏真窗口读 `getComputedStyle`）；没装 WebView2 / 已有 GUI 实例在跑时那步标 SKIP 不判红。
+> 只覆盖 `button`，不覆盖 `select` / `input` / 行。行高与对齐在脚本注释里写明「暂不固化」（用户 2026-12-05 决定）。
+
+---
+
+## 3. 控件规格表
+
+全部条目在 `wwwroot/ui/controls.css`（唯一实体），面板 `<style>` 不许复制。
+
+| 控件 | 高 | 左右内边 | 圆角 | 字号 | 备注 |
+|---|---|---|---|---|---|
+| `.ui-select` / `.ui-input` | 24 | 6 | 5 | 12 | 边框 1px `--line`，底 `--bg-2`；下拉 `padding-right: 18`（12+6）给自绘箭头 |
+| `.ui-select[data-size=sm]` | 20 | 6 | 5 | 12 | — |
+| `.ui-btn` | 24 | 6 | 5 | 12 | 框用 `inset box-shadow` 1px，不占布局 |
+| `.ui-btn[data-size=sm]` | 20 | 6 | 5 | 12 | — |
+| `.ui-seg > button` | 24 | 6 | — | 12 | 外框圆角 5，段间 1px 用 `inset` 阴影分隔 |
+| `.ui-seg--fill > button` | `min-height: 24` | 6 / 上下 3 | — | 12 | 字放不下就在段内折行，不裁不缩 |
+| `.ui-row` | `min-height: 24` | 3（上下 1） | 3 | 12 | 列表项 / 可选组件；`gap: 6` |
+| `.ui-range`（滑块） | 面板定（`--h-range` 22） | — | — | — | 基础外观只有强调色 / 光标 / `box-sizing`；`margin` / 宽高 / `flex` 由面板按行布局写（`.po-range` / `.mq-light` / `.mq-body .ui-range`） |
+| `.ui-field` | `min-height: 24` | 0 | — | 12 | 「标签 + 控件」一行；行距 `--sp-1` = **3**（**已知漂移**：CSS 注释写「行距 4 → 28」，代码是 3 → 27） |
+| `.ui-q`（问号） | 14 × 14 | — | 50%（圆） | 12 | 提示气泡宽 260、`top: 18` |
+| `.ui-badge` | 16 | 5 | 3 | 12 | — |
+| `.ui-pane` | — | 12（四周） | 8 | 12 | `tight` = 6，`flat` = 0 |
+| `.ui-modal` | — | — | 5 | 12 | 宽 `min(460, 100vw-40)`，高 ≤ 76vh |
+| `.ui-modal-head` | 40 | 12 | — | 12 | 底部 1px 线 |
+| `.ui-modal-foot` | — | 上 6 / 左右 12 | — | 12 | 顶部 1px 线；按钮间 12 |
+| `.ui-x` | 24 × 24 | **0** | 5 | 12 | 纯图标键，不吃默认内边距 |
+| 滚动条 | 宽 **10** | — | 5 | — | thumb 最小高 44、`rgba(140,152,170,.55)`，hover `.8` |
+
+---
+
+## 4. 间距：五档 + 叠加算法
+
+```
+--sp-1  3    --sp-2  6    --sp-3  12    --sp-4  18    --sp-5  24
+```
+
+**只允许这五档。** 没有 4 / 8 / 16 / 20 / 32，也没有 7 / 14 之类的奇数档——想要 16 只能取 12 或 18。
+
+**读法：本文与注释里说的「某处 12」，绝大多数是相邻两层相加，不是某一个属性写 12。**
+
+| 现象写法 | 实际构成 |
+|---|---|
+| 「字到字 18」 | 行 `margin-bottom 6` + 行内 `padding 0 6` + 行内 `padding 0 6`，且 `line-height: 1`（字盒正好 12） |
+| 「列边到内容 12」 | 列边距 12 → 内容 0；或 列边 12 → 行盒内 6 → 内层 6 |
+| 「控件到编号 44」 | 行边距 12 + 行内 6 + 控件列 14 + 栅格 `gap 12` = 44 |
+| 「标题落 18」 | 块 `padding-left 12` + 标题 `padding-left 6` |
+| 「块间距 24」 | 栅格 `gap 12` + 元素 `margin-left 12` |
+
+**上下不设内边距、由外层 padding 撑高度**（`.lp-count` 就是 `padding: 18` 撑出 24+36 的底栏，不声明 height）。
+这条是为了让「看起来 12」和「量出来 12」一致——历史上写死 48 靠 padding 凑，量出来是 27/12 两种说法。
+
+---
+
+## 5. 行度量（同类行只有一处定义）
+
+| 行 | 高 | 横排 | 竖向 | 唯一实体 |
+|---|---|---|---|---|
+| 列表行 `.lp-row`（编辑页左栏 + 批量两列共用） | 24 | 栅格 `auto 1fr auto auto`、`gap 12`；`margin: 0 6 6 12`；`padding: 0 6`；圆角 5 | 行间 **6**，末行 0 | `ui/lists.css` |
+| 批量行变体 `.lp-row.has-ctl` | 24 | 前插一列 **14**（复选框/箭头本体），起点 18，编号落 **44** | 同上，只多这一列 | 同上 |
+| 部位件行 `.pf-gitem`（字段面板 + 批量部件组共用） | 24 | `gap 6`、`padding: 0 6`；悬停 = 通用描边 `box-shadow: inset 0 0 0 1px var(--accent)`（不占位） | `margin-bottom 6`，末行 0 | `ui/parts.css` |
+| 批量展开区 `.bp-acc` | 随内容 | 左右各让 12（右由 `.bp-list` 的 `margin-right` 给）；内层行/组让 6 | 行→材质 6、材质→组 6、组间 6；组列表最多 5 行（`calc(5*30px-6px)` = 144） | `ui/batch.css` |
+| 组件候选弹层 `.bp-cand` | 24 | `gap 8`、`padding: 0 8`；弹层 `max-height: min(520px, 62vh)` | 行间以 `border-bottom 1px` 分隔 | 同上（**例外**：仍是裸 px，见 §9） |
+| NPC 列表 `.mq-npc-row` | 24 | `padding: 0 6`、`gap 6`，ID 左 / 元信息右 | 浮层最多 10 行（`calc(24*10 + 6)`），内边 3 | `ui/npc.css` |
+
+**滚动条策略：一律不预留。** 超屏时内容向左挤压，让出 `6（间隙）+ 10（滚动条宽）`，
+所以「有没有滚动条」不是两种版式，只是行内容右移一条槽的宽度。
+列表类用 `margin-right: 12`（滚动条离栏边 12），不设 `scrollbar-gutter: stable`
+——它预留的宽度随引擎不同（实测 15），会和自绘 thumb 的 8 分开算，量出来是 13 而不是 6。
+
+**不许另造行度量**：批量两列不是新行，是 `.lp-row` 加 `.has-ctl`；批量部件组不是新行，是 `.pf-gitem`。
+历史上另造过一次，结果两栏只差几个 px、永远对不齐。
+
+---
+
+## 6. 字号与颜色
+
+字号**三档定死**（用户拍板，不加中间档）：
+
+| 变量 | 值 | 语义 |
+|---|---|---|
+| `--fs-sm` | 12 | 次要（提示 / 计数 / 徽标） |
+| `--fs-body` | 12 | 正文（**现在与 sm 同值，只保留语义名**） |
+| `--fs-md` | 18 | 面板标题 / 分组标题 |
+| `--fs-title` | 24 | 软件名，全项目只有标题栏用 |
+
+字体（2026-12-20）：**全局等宽**。字族只住 `tokens.css` 的 `--font-ui` / `--font-mono`（都指向内置的 **Sarasa Mono SC** = 思源黑体中文 + Iosevka 英文；两份 woff2 在 `wwwroot/fonts/`，随 exe 嵌入，`@font-face` 在 `tokens.css`）；面板 `<style>` 里不许再写死字体栈（`Consolas, …` 一律 `var(--font-mono)`）。字重只用两档：**400 常规 + 700 粗体**（没有 500 / 600 档；`h3`/`b` 的默认 700 直接用 Bold 那份 woff2）。窗口三键的 `Segoe MDL2 Assets` 是图标字体，不算在内。
+
+颜色按**语义层次**命名，不按色值命名；**UI 一律引用变量**——`#hex` / `rgba()` 只允许出现在 `tokens.css`（其余 `wwwroot/ui/*.css` 与面板 `<style>` 已清零，`UiLint` 的 `hardcoded-color` 基线已删）：
+
+| 组 | 变量 | 规则 |
+|---|---|---|
+| 背景 | `--bg-0` 页底 / `--bg-1` 面板卡片 / `--bg-2` 输入控件 / `--bg-panel` 左右栏底 / `--bg-panel-head` 面板头 / `--bg-raise` 浮层 / `--bg-glass` 角色面板浮层 | **全部 `#111513`**（用户拍板：非 3D 区域统一底色，不再分层——层次靠描边 / 阴影 / 文字；语义名保留）；`--bg-hover` `rgba(22,36,27,.5)` 是悬停反馈（= 高亮色 `#16241b` 的 50% 透明度，用户拍板），不算位置底色 |
+| 3D | `--bg-3d` **`#000000`** | 3D 岛画布纯黑，`viewer/scene.js` 读这个变量（取不到退回 `#000`）；WinForms 壳 `MainWindow.BackColor` 同为 `#111513` |
+| 遮罩 | `--scrim` `rgba(0,0,0,.55)` / `--scrim-strong` `rgba(10,12,16,.82)` / `--shadow-ink` `rgba(0,0,0,.55)`（投影里的黑）/ `--sel-bg` `#2f4a6b` | 弹窗 / 遮罩 / 投影 / 选区 |
+| 线条 | `--line` / `--line-hi`（悬停）/ `--line-soft`（行间发丝线，比 `--line` 更弱） | — |
+| 文字 | `--fg` **`#83c092`**（正文，用户拍板；前几轮改绿的字保持绿）/ `--fg-soft` / `--fg-dim` / `--fg-mute` / `--fg-off` / `--fg-icon` 全部 `#808080`（rgb(128,128,128)：原先没改绿的次级字统一） |
+| 强调 | `--accent` **`#305c32`**（描边：focus / 选中边 / outline）/ `--accent-bg` **`#16241b`**（高亮：选中底）/ `--accent-bg-hi` `#3c4f31`（主按钮悬停底）/ `--accent-fg` `#83c092`（= 正文色） / `--link` `#808080`（链接 / 目标文字，统一字色） | 交互三件套（用户拍板）：描边 `#305c32` · 高亮 `#16241b` · 悬停 `--bg-hover` = `#16241b` 50% 透明度 |
+| 状态 | `--warn` / `--warn-bg` / `--warn-line`（改动 / 提示）· `--danger` / `--danger-bg`（危险）· `--ok` / `--ok-bg` / `--ok-line`（已保存） | 危险项用**字色**不用底色 |
+| 性别 | `--gender-f-fg/bg` / `--gender-m-fg/bg` | 列表行男女标记 |
+| 杂项 | `--brand` / `--brand-glow`（标题栏圆点）· `--win-close-bg` / `--win-close-fg`（关闭键）· `--sb-thumb` / `--sb-thumb-hi`（全局滚动条） | — |
+
+圆角三档：`--r-1` **3**（小控件 / 行内小块）、`--r-2` **5**（默认：按钮、下拉、行）、`--r-3` **8**（卡片 / 面板）。
+禁用态统一 `--op-off: .5`。
+
+---
+
+## 7. 对话框尺寸链
+
+| 弹窗 | 宽 | 结构 | 出处 |
+|---|---|---|---|
+| `UiModal`（确认弹窗，默认） | `min(460, 100vw - 40)` | 头 40（标题 + ✕）+ 体（滚动，padding 12）+ 底（上 6 / 左右 12） | `ui/controls.css` |
+| 设置弹窗（`UiModal` `Size="sm"` + `CloseText`，无底栏） | `--w-dlg-sm` **320** | 标题行 `12|行盒24|12|1px` = 49，右上是 `.ui-btn`「关闭」代替 ✕；体 顶 18 / 底 12 / 左 12 + `margin-right 12` 让滚动槽；分类间 18、分类字盒 12、行间 6、行盒 24 | `tokens.css` + `ui/controls.css` + `SettingsDialog.razor` |
+| 导出弹窗 | `--w-dlg` **400** | 头 `--h-dlg-head` 40 + 列表 `--h-dlg-list` **306**（固定 10 行，不满也留位）+ 底部选项两行（包名 / 目录，行盒间隔 12、左 18 右 12）+ 底行（已选 N 项 + 三键） | `tokens.css` + `architecture.md` §9 |
+| 新增网格弹窗 | `--w-dlg-wide` **400** | 用户拍板（880 → 440 → 320 → 400） | `tokens.css` |
+| 角色面板（假人卡片） | `--w-mq-col` **320**（`min(320px, 100%)`） | 折叠高 `--h-mq-collapsed` **194**（实测，改行数要重量） | `tokens.css` |
+
+**导出弹窗右侧有两套尺寸链，都要成立**（实测，别只改一项）：
+
+```
+有滚动条  性别 ─6─ 行高亮边 ─6─ 滚动条 ─12─ 弹窗边界
+没滚动条  性别 ─6─ 行高亮边 ─12─ 弹窗边界
+```
+
+做法：列表 `margin-right: 12` + 滚动条占位 `--w-dlg-sb` **14**（左边 6 用 `border-left: 6px solid transparent`
++ `background-clip: padding-box` 裁掉），行本身不给右边距。
+
+---
+
+## 8. 面板与命名
+
+| 前缀 | 归属 | 文件 |
+|---|---|---|
+| `ui-` | 控件本体（只由 `Web/Components/Ui/*.razor` 使用） | `ui/controls.css` |
+| `lp-` | 左栏 / 批量两列的**行** | `ui/lists.css` |
+| `pf-` | 部位件行 | `ui/parts.css` |
+| `bp-` | 批量两列 / 底栏 / 展开区 | `ui/batch.css` |
+| `mq-` | 角色面板（假人卡片） | `MannequinPanel.razor` + `ui/npc.css` |
+| `tb-` / `wbtn` / `rsz` | 标题栏 / 窗口键 / 缩放热区 | `App.razor` |
+
+状态词固定这几个，不新造：`.on`（选中）、`.sel`（列表选中）、`.hl`（当前焦点，描边）、`.ho`（点亮，悬停/3D 指向）、
+`.chg`（有改动，琥珀字）、`.off`（禁用 / 淡化）、`.locked`（锁定）。
+**选中用底色，焦点用描边，两者不混** —— 叠一起就分不清「选中」和「当前焦点」。
+
+`<link>` 顺序固定，`tokens.css` 必须第一：`tokens → controls → parts → batch → lists → new-asset → npc`
+（`Web/Components/App.razor`）。
+
+---
+
+## 9. 例外清单（故意不套规则，不算违规）
+
+| 项 | 为什么 |
+|---|---|
+| `.wbtn` 48×48、`.arrow`、`.ui-x` | 窗口键 / 展开箭头 / 纯图标关闭键，尺寸由功能定 |
+| 无文字的图标键 | 不套「文字按钮」规格（`ui-audit.js` 自动豁免） |
+| 行高与对齐 | 脚本注释写明「暂不固化」（用户 2026-12-05 决定），逐屏定 |
+| `wwwroot/ui/*.css` 里的裸 px | 跨面板共用样式不受 `UiLint` 棘轮约束（只扫 `Web/Components/**/*.razor` 的 `<style>`） |
+| `--h-mq-collapsed` 194 / `--h-dlg-list` 306 / `--w-dlg-sb` 14 | 实测值，不是档位；改了行数/行高要**重量**再改 |
+
+**已知存量（尚未迁移，别当新写法抄）**：`ui/batch.css` 的候选弹层还有裸 px
+（`height: 24px`、`padding: 0 8px`、`border-radius: 6px`）；
+`ui/controls.css` 有滚动条 `10px`、徽标 `16px / 0 5px`、thumb `min-height: 44px`、`.ui-float-tip` 最大宽 `var(--w-tip)` = 260（宽按内容、高自动）、`.ui-q` 14×14。
+颜色字面量已清零：`tokens.css` 之外不再出现 `#hex` / `rgba()`。
+**`UiLint` 基线已清零（0 条）**：`bare-*` / `px-size` / `px-font` / `px-spacing` / `hardcoded-color` 全为 0（`UiLint.allow` 只剩注释头）。
+原先 18 条超五档的 `px-spacing` 已归并到五档：`2/4/5 → 3 或 6`、`8/10/14 → 6 或 12`、`16 → 18`、`26/28 → 24`、`-2 → -3`（`calc(-1 * var(--sp-1))`）。
+`bare-*` 只查 Razor 标记区：`<style>` 里的 CSS 选择器（`input[type="range"]`）与 `<script>` 里 JS 拼的 HTML 不算违规。
+
+**面板级尺寸 token**（`tokens.css` 的「面板级尺寸」段，实测值不是档位）：
+`--h-badge` 22（顶栏 MOD 徽标）· `--h-range` 22（滑块）· `--w-split` 7（三栏分界热区）· `--w-grip` 6（窗口缩放热区）·
+`--w-titlebtn` 48（窗口键 48×48）· `--w-drag-min` 80（标题栏拖动热区最小宽）· `--w-cask` 380（关闭询问卡片）·
+`--w-tb-hint` 220 · `--w-tb-modal` 430 · `--w-gate` 520（闸门卡）· `--h-gate-btn` 32 · `--w-gate-btn-min` 100 ·
+`--w-vp-gap` 40（弹窗离视口边）· `--w-vp-gap-gate` 32（闸门离视口边）· `--w-val` 34（角色面板数值列）·
+`--w-mq-lab` 46（角色面板标签列）· `--h-xf-list` 258（字段分组列表最大高）· `--min-h-ab-hint` 16（底栏提示最小高）。
+
+---
+
+## 10. 谁在守这些规则
+
+| 判据 | 守什么 | 门槛 |
+|---|---|---|
+| `Core/UiLint.cs`（9 条）+ `UiLint.allow` | 面板 `<style>` 里的裸 `<select>`/`range`/`checkbox`（只看 Razor 标记区）、`#RRGGBB`、px 间距 / 字号 / 尺寸、死样式、未定义类 | ✅ `check.sh` 第 4 步，**`over baseline` 必须 0**，基线只减不增；当前 0 条（`UiLint.allow` 只剩注释头），新增任何一条即红 |
+| `tools/ui-audit.js` + `--ui-audit` | 文字按钮规格（§2 按 `.ui-btn` / `.ui-seg` / `.ui-seg--fill` / `.gatebox` 分类量），只在真程序里读 `getComputedStyle`；先等闸门关掉再审 | ✅ `check.sh` 第 7 步（可选步：没 WebView2 / 已有 GUI 实例在跑 / 超时 → SKIP 不判红；跑了就 `textBad:0`）；只覆盖 `button` |
+| `Core/ArchLint.cs`（A1–A17） | 样式与判定的**归属**（不越层、不复制出口） | ✅ `check.sh` 第 5 步，必须 0 |
+| `MainWindow.cs` 的视口日志 + `ui-audit` 的离屏窗口 | 版式基准真成立（不靠截图） | 人工看 `logs/app.log` |
+| `tools/doc_lint.py` | 本文与 `architecture.md` 点名的路径存在 | ✅ `check.sh` 第 6 步（**只扫 `architecture.md`**） |
+
+`UiLint` 扫不到的东西（口径漂移、签名/默认值、数量类陈述）按 `architecture.md` §16.1 的办法人工对读。
+
+**怎么量**：一律 `getBoundingClientRect()` 相对栏左边量，**不看截图**判断。
+WebView2 的 CSS px = 物理 px ÷ 缩放比，缩放 125% 时目测必然偏。
+
+---
+
+## 11. 改一条基准的流程
+
+1. 改 `wwwroot/ui/tokens.css`（值）或 `wwwroot/ui/*.css`（唯一实体），**不在面板 `<style>` 里写第二份**。
+2. `bash tools/check.sh` → 7 步全绿（ui-lint `over baseline: 0`、arch `0`、doc-lint 过、ui-audit `textBad:0` 或标注 SKIP）。
+3. 动了版式 / 行度量 / 交互语义 → 同步 `architecture.md` §7（那里是「为什么」）。
+4. 动了刻度 / 档位 / 例外 → 同步本文。
+5. 新增一条机器规则：`Core/UiLint.cs` 加规则 + 本文 §10 加一行；新增架构边界：`Core/ArchLint.cs` + `architecture.md` §16.2。
+
+---
+
+## 12. 尚未（写在这里，避免误以为已覆盖）
+
+- **第 7 步是会跳过的门槛**：`--ui-audit` 要真 WebView2 离屏窗口（约 10s）；没 WebView2、已有 GUI 实例在跑、或没有交互桌面时会标 SKIP——CI 上等于没跑。
+- **没有覆盖的控件**：`ui-audit` 不测 `select` / `input` / `.ui-row` 行（`.ui-seg` 的按钮已覆盖）；`UiLint` 不扫 `wwwroot/ui/*.css`。
+- **没有固化的量**：面板头高、页签高、部位件行的跳转位移、中栏各分组的竖向节奏——仍按「逐屏定」处理。
+- **没有本文的自检**：`doc_lint` 只扫 `architecture.md`；本文的路径靠人工。

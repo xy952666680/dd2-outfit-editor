@@ -1,0 +1,24 @@
+@* 一行「标签 + 控件」。结构重复抽出来的，不含任何业务字段名。 *@
+<div class="ui-field" data-wide="@(Wide ? "true" : "false")">
+    <label>
+        @Label
+        @if (!string.IsNullOrEmpty(Hint))
+        {
+            @* 问号提示走统一的 data-tip 气泡（App.razor 的 __dd2Tip）：悬停 0.5s / 聚焦即弹 *@
+            <span class="ui-q" tabindex="0" data-tip="@Hint">?</span>
+        }
+    </label>
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    /// <summary>标签后的问号提示，悬停或聚焦展开。</summary>
+    [Parameter] public string? Hint { get; set; }
+
+    /// <summary>标签定宽 64px，把宽度让给控件（地址这类长文本用）。</summary>
+    [Parameter] public bool Wide { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

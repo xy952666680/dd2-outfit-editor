@@ -1,0 +1,16 @@
+bin/
+obj/
+
+# Python 缓存（tooling 脚本会生成 __pycache__；别再提交 .pyc）
+__pycache__/
+*.pyc
+
+# live-pad 工作副本：tokens/controls 由 tools/live-pad.py 从 wwwroot/ui 同步
+ui-lab/tokens.css
+ui-lab/controls.css
+
+# 发布产物（每次 publish 重建，不入库）
+publish/
+
+# 对外发版包（tools/package.sh 生成）
+dist/

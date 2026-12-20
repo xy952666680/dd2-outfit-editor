@@ -1,0 +1,830 @@
+﻿@inject MannequinState Mannequin
+@inject BatchSession Batch
+@inject WorkspaceState Workspace
+@inject Localizer L
+@inject AppHost Host
+@inject IJSRuntime JS
+@implements IDisposable
+
+<style>
+    /* 固定面板：贴在 3D 容器左上角，宽 320（--w-mq-col）、展开时上下到底随窗口拉伸。
+       折叠时只留上面几行（高度 --h-mq-collapsed）并淡显，3D 在它右侧和下方露出来。
+       圆角：展开直角；折叠只有右下角一个圆（用户口径）。 */
+    .mq-overlay {
+        position: absolute;
+        left: 0;
+        top: 0;
+        z-index: 6;
+        width: min(var(--w-mq-col), 100%);   /* 320；3D 栏比这更窄时（窗口很小）不溢出 */
+        box-sizing: border-box;
+        padding: 0 var(--sp-3) var(--sp-3);
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--line);
+        border-radius: 0;
+        background: var(--bg-glass);
+        color: var(--fg);
+        font-size: var(--fs-body);
+        max-height: var(--h-mq-collapsed);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        opacity: .45;                 /* 离开时淡显 */
+        transition: opacity .16s ease;
+    }
+    .mq-overlay.open {
+        opacity: 1;
+        bottom: 0;                    /* 上下到底、高度随窗口拉伸（top:0 + bottom:0，不靠百分比高度） */
+        max-height: none;
+    }
+    .mq-overlay:not(.open) {
+        bottom: auto;
+        border-radius: 0 0 var(--r-1) 0;   /* 折叠态：只有右下角圆角 */
+    }
+    /* 收起时页签行 / 内容区直接不显示：否则 max-height 会在底边切出一条缝 */
+    .mq-overlay:not(.open) .mq-tabs,
+    .mq-overlay:not(.open) .mq-pane { display: none; }
+    .mq-head .mqlab {
+        width: auto;
+        color: var(--fg);
+        font-size: var(--fs-md);         /* 角色面板 18 号，其余 12 */
+        font-weight: 700;                /* 标题字同「样式列表」.lp-title：700 / .2px / line-height 1 */
+        letter-spacing: .2px;
+        line-height: 1;
+    }
+    .mq-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sp-2);
+        height: var(--h-md);
+        margin-top: var(--sp-3);         /* 上 12 */
+        padding-left: var(--sp-2);       /* 标题 18 */
+    }
+    /* 显示/隐藏 + 男女：两段 .ui-seg 之间 12px，段内仍是紧排 */
+    .mq-head .mq-actions { display: flex; align-items: center; gap: var(--sp-3); }
+    .mqrow.mq-lightrow { height: var(--h-md); margin: var(--sp-3) 0; padding-left: var(--sp-2); }   /* 灯光行：上下 12、高 24、文字缩进 18 */
+    .mq-light {
+        flex: 1;
+        min-width: 0;
+        height: var(--h-md);
+    }
+    /* 四页签：装备 / 体型 / 姿势 / 动作 —— 外观走 controls.css 的 .ui-seg */
+    .mq-tabs { margin: var(--sp-2) 0 var(--sp-3); }   /* 上 6（NPC 行底给另一半 12）；页签→内容 12 */
+    .mq-pane {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;                /* 页签行 / 身位行固定，只有内容滚 */
+    }
+    .mq-scroll {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+    .mq-gear { display: flex; flex-direction: column; gap: var(--sp-3); }   /* 类别与类别 12（行盒→下一字盒） */
+    /* 页内：名字一行、控件下一行（跟中栏字段一个口径） */
+    .mq-f {
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-2);
+        min-width: 0;
+    }
+    /* 文字开头的行 18（容器 12 + 6）；框（下拉）留在 12 */
+    .mq-f > .mqlab { width: auto; padding-left: var(--sp-2); }
+    /* 装备行：下拉 + 编辑按钮同一行，隔 6；按钮贴右 —— 无滚动条时距面板边界 12，
+       有滚动条时「按钮→6→条→12→边界」（滚动槽见 .mq-scroll，这里不再加外边距）。 */
+    .mq-frow {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        margin-right: 0;
+    }
+    .mq-frow > .ui-select { flex: 1 1 auto; min-width: 0; }
+    .mq-frow > .mq-edit { flex: none; }
+    .mq-f > .ui-select, .an-row > .ui-select { flex: 1 1 auto; min-width: 0; }
+    /* 名字和数值同一行，数值右对齐（体型页：名字仍缩 6 → 文字落 18，滑条留在 12） */
+    .mq-fhead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sp-2);
+        padding-left: var(--sp-2);
+        line-height: 1;
+        height: var(--fs-body);          /* 行高收到 12，名字到滑条才是准 6 */
+        font-size: var(--fs-body);
+    }
+    .mq-fhead .mqlab { line-height: 1; }
+    /* 体型页签内的二级页签：身体 / 头部 / 上半身 / 下半身 */
+    .mq-subtabs { margin: 0 0 var(--sp-2); flex: none; }   /* 体型页的四段页签也固定，不被内容区挤扁 */
+    .mq-body {
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-3);        /* 行距跟姿势页对齐 12 */
+        overscroll-behavior: contain;
+    }
+    .mq-body .ui-range {
+        flex: 1;
+        min-width: 0;
+        height: var(--h-range);
+        margin: 0;               /* 浏览器默认 2px 外边距会把"名字→滑条"顶成 8 */
+        width: 100%;
+    }
+    .mq-val {
+        width: var(--w-val);
+        flex: none;
+        text-align: right;
+        color: var(--fg-mute);
+        font-size: var(--fs-body);
+        font-variant-numeric: tabular-nums;
+    }
+    /* 底栏（重置装备 / 体型重置）：**固定** —— flex 默认 shrink 1，NPC 列表展开时会被从 24 挤成 20；
+       上方距滚动区 12（隐藏分界），下方距面板边界 12 由 .mq-overlay 的 padding 给 */
+    .mq-body-reset { margin-top: var(--sp-3); width: 100%; flex: none; }
+    .mq-empty {
+        padding: var(--sp-3) 0;
+        color: var(--fg-mute);
+        text-align: center;
+    }
+    .mqrow {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        margin: var(--sp-1) 0;
+    }
+    /* NPC / 套装行：NPC 这一格给满，套装只放一个数字。上 12、下 6——页签行自己还有 6，合计 12 */
+    .mqrow.mq-npcrow { margin: var(--sp-2) 0 var(--sp-2); }
+    /* 性别 / 种族 两个筛选框 + 套装：一行三格，筛选首项 = 不筛选 */
+    .mqrow.mq-npcflt { margin: var(--sp-3) 0 0; gap: var(--sp-2); }
+    .mq-npcf { flex: 1 1 0; min-width: 0; }
+    .mq-npcset { flex: none; width: var(--w-npc-set); }
+    /* 性别按钮的字色（.ui-seg.mq-gender > button.gm/.gf）在 controls.css，和导出弹窗筛选共用一份 */
+    .mqlab {
+        white-space: nowrap;
+        width: var(--w-mq-lab);
+        flex: none;
+        color: var(--fg);
+        font-size: var(--fs-body);
+        line-height: 1;              /* 字盒 = 12（装备页：字盒 12 → 6 → 行盒 24） */
+    }
+    .mq-actions {
+        margin-left: auto;          /* 整体右对齐 */
+        display: flex;
+        align-items: center;
+        gap: 0;                     /* 两段连体：中间不留缝，分隔线由 .ui-seg 画 */
+    }
+    .mq-cam {
+        width: auto;
+        height: var(--h-md);
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 var(--sp-2);
+        gap: var(--sp-1);
+        border: 0;
+        border-radius: var(--r-2);
+        box-shadow: inset 0 0 0 1px var(--line);
+        background: var(--bg-1);
+        color: var(--fg);
+        font: inherit;
+        font-size: var(--fs-body);
+        line-height: 1;
+        cursor: default;
+    }
+    .mqrow.mq-camrow { gap: 0; height: var(--h-md); margin: 0; }   /* 三段连体，不掉缝 */
+    .mq-cam:hover { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-fg); }
+    .mq-cam.on { background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-fg); }
+</style>
+
+<div class="mq-overlay">
+    <div class="mq-head">
+        <span class="mqlab">@L.T("mq.title")</span>
+        <div class="mq-actions">
+            @* 固定展开：钉住后鼠标移开也不折叠。状态归 JS 的 prefs（`Pin`），这里只把点击转过去，
+               `.on` 由 JS 按真实状态给（C# 不再存一份，避免两处判断） *@
+            <div class="ui-seg">
+                @* data-pin 是给 JS 的钩子（不是样式类：.mq-pin 没有 CSS 规则，`css-undefined` 会报） *@
+                <button type="button" data-pin="1"
+                        data-tip="@L.T("mq.pinTip")"
+                        @onclick="TogglePinAsync">@L.T("mq.pin")</button>
+            </div>
+            @* 显示 / 隐藏：假人本体开关。选中 = 显示，未选中 = 隐藏；默认选中 *@
+            <div class="ui-seg">
+                <button type="button" class="@(Mannequin.Visible ? "on" : "")"
+                        data-tip="@L.T("mq.visible")"
+                        @onclick="ToggleVisible">@L.T(Mannequin.Visible ? "mq.show" : "mq.hide")</button>
+            </div>
+            <div class="ui-seg mq-gender">
+                <button type="button" class="gm @(Mannequin.Gender == "M" ? "on" : "")"
+                        @onclick='() => OnGenderPick("M")'>@L.T("gender.M")</button>
+                <button type="button" class="gf @(Mannequin.Gender == "F" ? "on" : "")"
+                        @onclick='() => OnGenderPick("F")'>@L.T("gender.F")</button>
+            </div>
+        </div>
+    </div>
+
+
+    <div class="mqrow mq-lightrow">
+        <span class="mqlab">@L.T("mq.light")</span>
+        <UiSlider Class="mq-light" Min="0" Max="3" Step="0.05" />
+    </div>
+
+    @* 贴图 / 物理 / 复位 单独一行：按钮统一 24 高后挤不进标题行 *@
+    <div class="mqrow mq-camrow ui-seg ui-seg--fill">
+        <button type="button" class="@(Host.Settings.ShowTex ? "on" : "")" data-tip="@L.T("mq.showTex")"
+                @onclick="ToggleTexAsync">@L.T("mq.showTex")</button>
+        <button type="button" class="@(_chainOn ? "on" : "")" data-tip="@L.T("mq.chainOn")"
+                @onclick="ToggleChainAsync">@L.T("mq.chainOnShort")</button>
+        <button type="button" data-tip="@L.T("mq.cameraReset")"
+                @onclick="ResetCameraAsync">@L.T("mq.cameraResetShort")</button>
+    </div>
+
+    @* 性别 / 种族：NPC 列表的筛选（首项 = 不筛选）· 套装：这个 NPC 的第几套（候选套数） *@
+    <div class="mqrow mq-npcflt">
+        <UiSelect Class="mq-npcf" Tip="@L.T("mq.genderAny")"
+                  Value="@(_npcGender ?? "")" ValueChanged="OnNpcGenderFilter">
+            <option value="">@L.T("mq.genderAny")</option>
+            <option value="Male">@L.T("npc.gender.Male")</option>
+            <option value="Female">@L.T("npc.gender.Female")</option>
+        </UiSelect>
+        <UiSelect Class="mq-npcf" Tip="@L.T("mq.speciesAny")"
+                  Value="@(_npcSpecies ?? "")" ValueChanged="OnNpcSpeciesFilter">
+            <option value="">@L.T("mq.speciesAny")</option>
+            <option value="Human">@L.T("npc.species.Human")</option>
+            <option value="Beastman">@L.T("npc.species.Beastman")</option>
+        </UiSelect>
+        <UiSelect @key="@("mq-set:" + _npcName + ":" + (CurrentNpc?.Costumes.Count ?? 0))"
+                  Class="mq-npcset" Tip="@L.T("mq.costume")" Value="@(_costumeIndex.ToString())"
+                  ValueChanged="OnCostumeChanged"
+                  Disabled="@(CurrentNpc?.Costumes.Count is null or 0)">
+            @if (CurrentNpc == null || CurrentNpc.Costumes.Count == 0)
+            {
+                <option value="0">@L.T("mq.none")</option>
+            }
+            else
+            {
+                @foreach (var costume in CurrentNpc.Costumes)
+                {
+                    <option value="@costume.Index">@costume.Index</option>
+                }
+            }
+        </UiSelect>
+    </div>
+
+    @* NPC 列表：点开后**向下撑开**（占位下推，不盖住下面的页签/装备列表）。
+       第一行是搜索框 + 排序（默认 / 首字母），下面是「ID 左 / 性别·种族 右」的行。
+       行首括号数字 = 他有几套（>1 才显示）。搜索只认真名，判定全在 `NpcFilter`。 *@
+    <div class="mqrow mq-npcrow">
+        <button type="button" class="mq-npc-pick @(_npcOpen ? "open" : "")"
+                data-tip="@(CurrentNpc?.Name ?? L.T("mq.none"))"
+                @onclick="ToggleNpcPicker">
+            <span class="mq-npc-id">@(CurrentNpc?.Name ?? L.T("mq.none"))</span>
+            <span class="mq-npc-meta">@MetaOf(CurrentNpc)</span>
+        </button>
+    </div>
+    @if (_npcOpen)
+    {
+        <div class="mq-npc-exp">
+            <div class="mq-npc-srch">
+                <input class="mq-npc-term" type="text" @ref="_npcSearchBox"
+                       placeholder="@L.T("npc.search")" data-tip="@L.T("npc.searchTip")"
+                       @bind="_npcSearch" @bind:event="oninput" />
+                <button type="button" class="mq-npc-sort @(_npcSort == NpcSort.Name ? "on" : "")"
+                        data-tip="@L.T("npc.sortTip")" @onclick="ToggleNpcSort">@SortLabel</button>
+            </div>
+            <div class="mq-npc-box">
+            <div class="mq-npc-list">
+                <button type="button" class="mq-npc-row @(_npcName.Length == 0 ? "on" : "")"
+                        @onclick="() => PickNpc(null)">
+                    <span class="mq-npc-id">@L.T("mq.none")</span>
+                    <span class="mq-npc-meta"></span>
+                </button>
+                @foreach (var npc in NpcRows)
+                {
+                    <button type="button" class="mq-npc-row @(npc.Name == _npcName ? "on" : "")"
+                            @onclick="() => PickNpc(npc)">
+                        <span class="mq-npc-id">@npc.Name@(npc.Costumes.Count > 1 ? $" ({npc.Costumes.Count})" : "")</span>
+                        <span class="mq-npc-meta">@MetaOf(npc)</span>
+                    </button>
+                }
+                @if (NpcRows.Count == 0)
+                {
+                    <div class="mq-npc-empty">@L.T("npc.noMatch")</div>
+                }
+            </div>
+            </div>
+        </div>
+    }
+
+    @if (Mannequin.Gender != null)
+    {
+    @* 体型 / 姿势两个页签跟着设置开关（settings.json 的 BodyPose，默认关）：关着时页签锁定、_tab 落回装备页；
+       3D 那一层由 __dd2Island.setBodyPoseEnabled(false) 一并拒收，两层都在才叫关。 *@
+    @if (!BodyPoseOn && (_tab == "body" || _tab == "pose")) { _tab = "gear"; }
+    <div class="mq-tabs ui-seg ui-seg--fill">
+        <button type="button" class="@(_tab == "gear" ? "on" : "")" @onclick='() => _tab = "gear"'>@L.T("mq.tabGear")</button>
+        <button type="button" class="@(_tab == "body" ? "on" : "")" disabled="@(!BodyPoseOn)" data-tip="@(BodyPoseOn ? "" : L.T("mq.frozen"))" @onclick='() => _tab = "body"'>@L.T("mq.tabBody")</button>
+        <button type="button" class="@(_tab == "pose" ? "on" : "")" disabled="@(!BodyPoseOn)" data-tip="@(BodyPoseOn ? "" : L.T("mq.frozen"))" @onclick='() => _tab = "pose"'>@L.T("mq.tabPose")</button>
+        <button type="button" class="@(_tab == "action" ? "on" : "")" @onclick='() => _tab = "action"'>@L.T("mq.tabAction")</button>
+    </div>
+
+    <div class="mq-pane">
+    @if (_tab == "body")
+    {
+        if (Mannequin.Gender == null)
+        {
+            <div class="mq-empty">@L.T("mq.pickGender")</div>
+        }
+        else
+        {
+            <div class="mq-subtabs ui-seg ui-seg--fill">
+                @foreach (var cat in BodySliderCatalog.Categories)
+                {
+                    <button type="button" class="@(_bodyTab == cat.Id ? "on" : "")"
+                            @onclick='() => _bodyTab = cat.Id'>@cat.Label</button>
+                }
+            </div>
+            <div class="mq-body mq-scroll">
+                @foreach (var slider in BodySliderCatalog.InCategory(_bodyTab))
+                {
+                    <div class="mq-f" @key="slider.Key">
+                        <div class="mq-fhead">
+                            <span class="mqlab">@slider.Label</span>
+                            <span class="mq-val" data-body-out="@slider.Key">@BodyText(slider)</span>
+                        </div>
+                        <UiSlider data-body-key="@slider.Key"
+                                  Min="@slider.Min" Max="@slider.Max" Step="1"
+                                  Value="@BodyValue(slider)"
+                                  Input="args => OnBodyInput(slider, args)" />
+                    </div>
+                }
+            </div>
+            <button type="button" class="mq-cam mq-body-reset" @onclick="OnBodyReset">@L.T("mq.bodyReset")</button>
+        }
+    }
+    else if (_tab == "action")
+    {
+        <AnimationPanel />
+    }
+    else if (_tab == "pose")
+    {
+        if (Mannequin.Gender == null)
+        {
+            <div class="mq-empty">@L.T("mq.pickGender")</div>
+        }
+        else
+        {
+            <PosePanel />
+        }
+    }
+    else if (Mannequin.Gender == null)
+    {
+        <div class="mq-empty">@L.T("mq.pickGender")</div>
+    }
+    else
+    {
+        <div class="mq-gear mq-scroll">
+        @foreach (var category in MannequinState.Categories)
+        {
+            var current = SlotValue(category);
+            // 这一格穿的正是左侧「当前装备」时，「编辑」按钮保持选中态（和显示/隐藏按钮同一个 `.ui-btn.on`）
+            var editing = Workspace.Selected is { } selected &&
+                          string.Equals(selected.Gender, Mannequin.Gender, StringComparison.Ordinal) &&
+                          string.Equals(selected.Style, current, StringComparison.Ordinal);
+            <div class="mq-f" @key="category">
+                <span class="mqlab">@L.T("cat." + category)</span>
+                <div class="mq-frow">
+                    <UiSelect Value="@current" ValueChanged="value => OnSlotChanged(category, value)">
+                        <option value="">@L.T("mq.none")</option>
+                        @foreach (var style in Mannequin.SlotStyles(category))
+                        {
+                            <option value="@style.Style">@StyleText(style)</option>
+                        }
+                    </UiSelect>
+                    @* 立即把这一格当「当前装备」来编辑；批量页没有单件上下文，锁住 *@
+                    <button type="button" class="ui-btn mq-edit @(editing ? "on" : "")"
+                            data-tip="@(Batch.Active ? L.T("mq.editLocked") : L.T("mq.editTip"))"
+                            disabled="@(Batch.Active || string.IsNullOrEmpty(current))"
+                            @onclick="() => OnEditSlot(category)">@L.T("mq.edit")</button>
+                </div>
+            </div>
+        }
+
+        <div class="mq-f">
+            <span class="mqlab">@L.T("mq.hair")</span>
+            <UiSelect Value="@Mannequin.Hair" ValueChanged="OnHairChanged">
+                <option value="">@L.T("mq.none")</option>
+                @foreach (var hair in Mannequin.HairOptions)
+                {
+                    <option value="@hair">@hair</option>
+                }
+            </UiSelect>
+        </div>
+        </div>
+        <button type="button" class="mq-cam mq-body-reset" @onclick="Mannequin.ResetSlots">@L.T("mq.gearReset")</button>
+    }
+    </div>
+    }
+</div>
+
+@code {
+    private bool _disposed;
+    private string _tab = "gear";   /* 装备 / 体型 / 动作 */
+    private string _bodyTab = "body"; /* 身体 / 头部 / 上半身 / 下半身 */
+    /* NPC / 套装（角色面板上那一行）：_npcName 空 = 没选，_costumeIndex 0 = 没选，_npcOpen = 列表展开着；
+       性别 / 种族 是「NPC 列表」的筛选（null = 不筛），只影响候选、不改已选的那个 NPC；
+       _npcSearch 只搜真名，_npcSort 默认 = 表里的原始顺序 */
+    private string _npcName = "";
+    private bool _npcOpen;
+    private string? _npcGender;
+    private string? _npcSpecies;
+    private string _npcSearch = "";
+    private NpcSort _npcSort;
+    private ElementReference _npcSearchBox;
+    private bool _focusSearch;
+    private int _costumeIndex;
+    private bool _chainOn = true;    /* 物理默认开：挂件链条一进界面就生效 */
+    private bool _chainApplied;
+    private bool _bodyPoseApplied;   /* 首帧把体型/姿势开关（Settings.BodyPose）推给岛，只推一次 */
+    private bool _bodyPoseWasOn;     /* 上次看到的 BodyPose：OnSettingsChanged 里判「开→关 / 关→开」 */
+    private bool BodyPoseOn => Host.Settings.BodyPose;
+    private readonly Dictionary<string, double> _bodyValues = new(StringComparer.Ordinal);
+
+    protected override void OnInitialized()
+    {
+        _bodyPoseWasOn = BodyPoseOn;
+        Mannequin.Changed += OnMannequinChanged;
+        Workspace.Changed += OnWorkspaceChanged;
+        Batch.Changed += OnWorkspaceChanged;      // 进/出批量页：「编辑」按钮的禁用状态要跟着变
+        L.Changed += OnLanguageChanged;
+        Host.SettingsChanged += OnSettingsChanged; // 设置弹窗里切体型/姿势开关 → 页签跟着锁/解锁
+        Host.Npcs.Loaded += OnNpcsLoaded;          // NPC 表在启动后台线程里读，读完补一次渲染（A14：同文件退订）
+        try
+        {
+            var saved = ViewerPrefs.Load().Body;
+            if (saved != null)
+                foreach (var slider in BodySliderCatalog.Sliders)
+                    if (saved.TryGetValue(slider.Key, out var value))
+                        _bodyValues[slider.Key] = Math.Clamp(value, slider.Min, slider.Max);
+        }
+        catch { /* 偏好损坏不影响面板 */ }
+    }
+
+    private void OnMannequinChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnNpcsLoaded()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnSettingsChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(ApplyBodyPoseSettingAsync);
+    }
+
+    /// <summary>
+    /// 设置里 BodyPose 开关变了：闸先推给岛，再按新状态把 C# 里的值（唯一真值）推过去 / 复位并落盘。
+    /// 值只住 C#：_bodyValues（本组件）与 prefs.Pose（PosePanel 写）——JS 只执行，不再自己 reset/写 prefs。
+    /// </summary>
+    private async Task ApplyBodyPoseSettingAsync()
+    {
+        if (_disposed) return;
+        var on = BodyPoseOn;
+        if (on == _bodyPoseWasOn)
+        {
+            StateHasChanged();
+            return;
+        }
+        _bodyPoseWasOn = on;
+        try
+        {
+            await JS.InvokeVoidAsync("__dd2Island.setBodyPoseEnabled", on);
+            if (!on)
+            {
+                // 关 = 复位：C# 内存与 prefs 一起归中性（JS 只照着复位骨）
+                foreach (var slider in BodySliderCatalog.Sliders) _bodyValues[slider.Key] = slider.Neutral;
+                SaveBodyPrefs(immediate: true);
+                ViewerPrefs.Update(p => p.Pose = NeutralPose());
+                await JS.InvokeVoidAsync("__dd2Island.resetBody");
+                await JS.InvokeVoidAsync("__dd2Island.resetPose");
+            }
+            else
+            {
+                await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot());
+                var savedPose = ViewerPrefs.Load().Pose;
+                if (savedPose != null) await JS.InvokeVoidAsync("__dd2Island.applyPoseValues", savedPose);
+            }
+        }
+        catch (JSException)
+        {
+            // 岛没就绪（或已切走）：C# 的值已按新状态改好；首帧重试 / 下次开页签会再推
+        }
+        if (!_disposed) StateHasChanged();
+    }
+
+    /// <summary>体型值的完整快照（缺的键按滑块中性值补）。</summary>
+    private Dictionary<string, double> BodySnapshot()
+    {
+        var snap = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var slider in BodySliderCatalog.Sliders)
+            snap[slider.Key] = _bodyValues.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
+        return snap;
+    }
+
+    private static Dictionary<string, double> NeutralPose()
+    {
+        var d = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var s in PoseSliderCatalog.Sliders) d[s.Key] = s.Neutral;
+        return d;
+    }
+
+    /// <summary>体型值落盘（防抖：oninput 拖动期间不每格写文件）。</summary>
+    private void SaveBodyPrefs(bool immediate = false)
+    {
+        try
+        {
+            var snap = BodySnapshot();
+            if (immediate) ViewerPrefs.Update(p => p.Body = snap);
+            else ViewerPrefs.UpdateDebounced("body", p => p.Body = snap);
+        }
+        catch (Exception e) { AppPaths.Log("body prefs save failed: " + e.Message); }
+    }
+
+    /// <summary>当前选中的 NPC（`_npcName` 空 = 没选）。</summary>
+    private NpcEntry? CurrentNpc =>
+        string.IsNullOrEmpty(_npcName)
+            ? null
+            : Host.Npcs.Entries.FirstOrDefault(e => string.Equals(e.Name, _npcName, StringComparison.Ordinal));
+
+    /// <summary>NPC 列表的行 = 全表经「筛选 → 搜索 → 排序」，判定只在 `NpcFilter`（这里不写 Where / OrderBy）。</summary>
+    private IReadOnlyList<NpcEntry> NpcRows =>
+        NpcFilter.Apply(
+            Host.Npcs.Entries,
+            new NpcQuery(_npcGender, _npcSpecies, _npcSearch, _npcSort),
+            L.CurrentLanguage);
+
+    /// <summary>排序按钮的文字：显示**当前**排序（两态，和 `.on` 同步）。</summary>
+    private string SortLabel => L.T(_npcSort == NpcSort.Name ? "npc.sortName" : "npc.sortDefault");
+
+    private void OnNpcGenderFilter(string? value) => _npcGender = string.IsNullOrEmpty(value) ? null : value;
+
+    private void OnNpcSpeciesFilter(string? value) => _npcSpecies = string.IsNullOrEmpty(value) ? null : value;
+
+    /// <summary>点排序按钮：默认 ⇄ 首字母。</summary>
+    private void ToggleNpcSort() =>
+        _npcSort = _npcSort == NpcSort.Name ? NpcSort.Default : NpcSort.Name;
+
+    /// <summary>点 NPC 那一格：开 / 关列表——**只有这一处**能折叠（选候选不折叠）。</summary>
+    private void ToggleNpcPicker()
+    {
+        _npcOpen = !_npcOpen;
+        _focusSearch = _npcOpen;
+    }
+
+    /// <summary>
+    /// 选中一个 NPC（null = 不选）：**列表不收起**（彻底展开——搜索词、排序、筛选都留着，
+    /// 方便连着挑下一个）；只有点最上面那一格 NPC 按钮才折叠 / 展开。
+    /// </summary>
+    private void PickNpc(NpcEntry? npc) => OnNpcChanged(npc?.Name);
+
+    /// <summary>「性别 · 种族」：缺一项只显示另一项，两项都没有就留空（不写占位符）。</summary>
+    private string MetaOf(NpcEntry? npc)
+    {
+        if (npc == null) return "";
+        var parts = new List<string>(2);
+        if (!string.IsNullOrEmpty(npc.Gender)) parts.Add(L.T("npc.gender." + npc.Gender));
+        if (!string.IsNullOrEmpty(npc.Species)) parts.Add(L.T("npc.species." + npc.Species));
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>换 NPC：套装下拉重新填，并立刻把他第一套穿上（没有套装就清空）。</summary>
+    private void OnNpcChanged(string? name)
+    {
+        _npcName = name ?? "";
+        _costumeIndex = 0;
+        ApplyCostume(CurrentNpc?.Costumes.FirstOrDefault());
+    }
+
+    /// <summary>换一套刷新一套：同一个 NPC 换第几套，直接重铺装备列表。</summary>
+    private void OnCostumeChanged(string? value)
+    {
+        var index = int.TryParse(value, out var parsed) ? parsed : 0;
+        _costumeIndex = index;
+        ApplyCostume(CurrentNpc?.Costumes.FirstOrDefault(c => c.Index == index));
+    }
+
+    private void ApplyCostume(NpcCostume? costume)
+    {
+        if (costume == null)
+        {
+            // 没有这一套（没选 / 这个 NPC 零套装）→ 清空七个槽，别留着上一个 NPC 的衣服
+            Mannequin.ResetSlots();
+            return;
+        }
+        _costumeIndex = costume.Index;
+        Mannequin.ApplyCostume(CurrentNpc, costume);
+        // 「选预设」是「看这个 NPC 穿什么」这一个动作，同时把「当前装备」的选中态清掉：
+        // 留着的话 3D 里当前装备和套装在同一部位上抢（用户报「切预设把当前装备顶掉」）。
+        // 只清选中 —— 工作副本 / 差异 / 导出一个字节都不动，点左侧任一件就回到编辑。
+        Workspace.Select(null);
+    }
+
+    private void OnWorkspaceChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    /* 点另一个性别 = 换性别并显示；点当前性别不再切换显隐——显隐有专门的「显示/隐藏」按钮，
+       两个手势做同一件事只会互相打架（点一下就消失，用户以为坏了）。 */
+    private void OnGenderPick(string gender)
+    {
+        if (Mannequin.Gender == gender) return;
+        Mannequin.SetGender(gender);
+        Mannequin.SetVisible(true);
+    }
+
+    private double BodyValue(BodySliderDef slider) =>
+        _bodyValues.TryGetValue(slider.Key, out var value) ? value : slider.Neutral;
+
+    private string BodyText(BodySliderDef slider) =>
+        Math.Round(BodyValue(slider)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private void OnBodyInput(BodySliderDef slider, ChangeEventArgs args)
+    {
+        if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var value)) return;
+        value = Math.Clamp(value, slider.Min, slider.Max);
+        _bodyValues[slider.Key] = value;
+        // 主滑块（有 Drives）自己没有关节，但也得把值告诉 JS：
+        // 否则 JS 侧的 syncDom() 会拿中立值把滑块写回去，看着像"自动回中"
+        _ = JS.InvokeVoidAsync("__dd2Island.setBodyValue", slider.Key, value);
+        if (slider.Drives.Length > 0)
+        {
+            foreach (var child in slider.Drives)
+            {
+                _bodyValues[child] = value;
+                _ = JS.InvokeVoidAsync("__dd2Island.setBodyValue", child, value);
+            }
+        }
+        SaveBodyPrefs();   // C# 是唯一写者（防抖 800ms）
+    }
+
+    private void OnBodyReset()
+    {
+        foreach (var slider in BodySliderCatalog.Sliders)
+            _bodyValues[slider.Key] = slider.Neutral;
+        _ = JS.InvokeVoidAsync("__dd2Island.resetBody");
+        SaveBodyPrefs(immediate: true);
+        StateHasChanged();
+    }
+
+    private async Task ToggleChainAsync()
+    {
+        _chainOn = !_chainOn;
+        await JS.InvokeAsync<bool>("__dd2Island.setChainEnabled", _chainOn);
+    }
+
+    /// <summary>假人本体开关：3D 侧只认 payload.visible，这里改状态即可（Changed → 重新 push）。</summary>
+    private void ToggleVisible() => Mannequin.ToggleVisible();
+
+    /// <summary>物理默认开：岛初始化晚于本组件首次渲染，带重试把开着的状态推过去。</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // NPC 表按需读：界面已经能用了才在后台解（49 MB 类型库 + 7.6 万实例 ≈ 2 s），
+        // 不放到启动流程里——那样每次开软件都要等它。
+        if (firstRender && !_disposed && !Host.Npcs.Ready)
+        {
+            _ = Task.Run(() =>
+            {
+                try { Host.Npcs.Load(Host.Files); }
+                catch (Exception e) { AppPaths.Log("npc table failed: " + e.Message); }
+            });
+        }
+
+        // 展开 NPC 列表后把光标放进搜索框（不然还得再点一下才能打字）
+        if (_focusSearch)
+        {
+            _focusSearch = false;
+            try { await _npcSearchBox.FocusAsync(); }
+            catch (InvalidOperationException) { /* 首帧还没渲染出来就算了 */ }
+        }
+
+        if (!firstRender) return;
+        if (!_chainApplied)
+        {
+            _chainApplied = true;
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                try
+                {
+                    await JS.InvokeAsync<bool>("__dd2Island.setChainEnabled", _chainOn);
+                    break;
+                }
+                catch (JSException)
+                {
+                    await Task.Delay(200);     // 岛还没 init 完
+                }
+            }
+        }
+        if (!_bodyPoseApplied)
+        {
+            _bodyPoseApplied = true;
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                try
+                {
+                    await JS.InvokeAsync<bool>("__dd2Island.setBodyPoseEnabled", BodyPoseOn);
+                    if (BodyPoseOn)
+                    {
+                        // 值唯一真值在 C#：启动时把内存值推给岛（JS 不再从 prefs 读 body/pose）
+                        await JS.InvokeVoidAsync("__dd2Island.applyBodyValues", BodySnapshot());
+                        var savedPose = ViewerPrefs.Load().Pose;
+                        if (savedPose != null) await JS.InvokeVoidAsync("__dd2Island.applyPoseValues", savedPose);
+                    }
+                    break;
+                }
+                catch (JSException)
+                {
+                    await Task.Delay(200);     // 岛还没 init 完
+                }
+            }
+        }
+    }
+
+    private void OnSlotChanged(string category, string? value)
+    {
+        Mannequin.SetSlot(category, value);
+    }
+
+    /// <summary>
+    /// 装备行末尾的「编辑」：把这一格穿的样式切成左侧列表的当前装备（与点列表行同一个入口
+    /// `Workspace.Select`）。批量页没有单件上下文，按钮在那里锁住。
+    /// </summary>
+    private void OnEditSlot(string category)
+    {
+        if (Batch.Active) return;
+        var gender = Mannequin.Gender;
+        var name = SlotValue(category);
+        if (gender == null || string.IsNullOrWhiteSpace(name)) return;
+        if (Workspace.RowOf(name!, gender) is { } row) Workspace.Select(row);
+    }
+
+    private async Task ToggleTexAsync()
+    {
+        Host.UpdateSettings(s => s.ShowTex = !s.ShowTex);
+        try { await JS.InvokeVoidAsync("__dd2Island.setTex", Host.Settings.ShowTex); }
+        catch (JSException) { }
+    }
+
+    /// <summary>
+    /// 固定展开：状态只有 JS 那一份（`__dd2Prefs.state.pin` → `prefs.json` 的 `Pin`），这里只转发点击、
+    /// 由 JS 顺手把按钮的 `.on` 与卡片的 `open` 一起改掉。
+    /// **别在组件里再存一个 `_pinned`**：刷新后 C# 拿不到真值，两个来源打架就是「按钮亮着但卡片会收」。
+    /// </summary>
+    private async Task TogglePinAsync()
+    {
+        try { await JS.InvokeAsync<bool>("__dd2Prefs.togglePin"); }
+        catch (JSException) { }
+    }
+
+    private async Task ResetCameraAsync()
+    {
+        try { await JS.InvokeVoidAsync("__dd2Island.resetCamera"); }
+        catch (JSException) { }
+    }
+
+    private void OnHairChanged(string? value) =>
+        Mannequin.SetHair(value);
+
+    private string? SlotValue(string category) =>
+        Mannequin.Slots.TryGetValue(category, out var value) ? value : null;
+
+    private static string StyleText(StyleRow style) => style.DisplayText;
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ViewerPrefs.FlushDebounced();   // 攒着的体型/姿势防抖写兜底落盘
+        Mannequin.Changed -= OnMannequinChanged;
+        Batch.Changed -= OnWorkspaceChanged;
+        Workspace.Changed -= OnWorkspaceChanged;
+        L.Changed -= OnLanguageChanged;
+        Host.SettingsChanged -= OnSettingsChanged;
+        Host.Npcs.Loaded -= OnNpcsLoaded;
+    }
+}

@@ -1,0 +1,311 @@
+/* 批量两次：从 BatchPanel.razor 的 <style> 搬出来（UiLint 只扫组件内联样式；
+   顺带让这些间距/尺寸和 ui/parts.css 放在一起，好对照）。 */
+    .bp {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        padding: 0;
+        background: var(--bg-panel);
+        color: var(--fg);
+        font-size: var(--fs-body);
+    }
+    /* 上栏：标题 18px，上边距 18、左边距 18 */
+    .bp-title {
+        flex: none;
+        margin: var(--sp-4) var(--sp-3) 0 var(--sp-4);
+        font-size: var(--fs-md);
+        font-weight: 700;
+        line-height: 1.1;
+        letter-spacing: .2px;
+    }
+    /* 中间三个框：左右边距 12、上下边距 12、彼此 12、满铺三等分 */
+    .bp-row {
+        flex: none;
+        display: flex;
+        gap: var(--sp-3);
+        min-width: 0;
+        margin: var(--sp-3) var(--sp-3) 0;
+    }
+    /* 下拉统一用 ui/controls.css 的 .ui-select（自带右侧 6px 箭头）；这里只管布局 */
+    .bp-row > .ui-select { flex: 1 1 0; }
+    .bp-detail .ui-select { width: 100%; }
+    /* 批量面板里禁用态只弱化文字，底色与可用框一致 */
+    .bp-pick {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        height: var(--h-md);
+        box-sizing: border-box;
+        padding: 0 var(--sp-2);
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--line);
+        border-radius: var(--r-2);
+        background: var(--bg-2);
+        color: var(--fg);
+        cursor: default;
+        user-select: none;
+    }
+    /* 焦点框统一金色（--warn，和复选框/MOD 徽标同色）：组件框 2 个 + 左行 + 右装备框 共四个 */
+    .bp-pick.hl { box-shadow: inset 0 0 0 1px var(--warn); }
+    .bp-pick .arrow {
+        flex: none;
+        width: 14px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--line);          /* 展开箭头 = 描边绿 #305c32 */
+        font: inherit;
+        line-height: 1;
+        cursor: pointer;
+    }
+    .bp-pick .arrow:hover { color: var(--accent-fg); }
+    .bp-pick .pick-name {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .bp-pick .pick-name.none { color: var(--fg-off); }
+    .bp-pickwrap { flex: none; position: relative; margin: var(--sp-3) var(--sp-3) 0; }
+    .bp-cands {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        z-index: 40;
+        max-height: min(520px, 62vh);
+        overflow-y: auto;
+        border: 0;
+        border-radius: 6px;
+        background: var(--bg-raise);
+        box-shadow: 0 12px 32px var(--shadow-ink), inset 0 0 0 1px var(--line-hi);
+    }
+    .bp-backdrop { position: fixed; inset: 0; z-index: 30; }
+    .bp-cand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 24px;
+        box-sizing: border-box;
+        padding: 0 8px;
+        border-bottom: 1px solid var(--line-soft);
+        cursor: default;
+        user-select: none;
+        white-space: nowrap;
+    }
+    .bp-cand:hover { background: var(--bg-hover); }
+    .bp-cand.sel { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+    .bp-cand .cname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    /* 用法标记（主 / 子 / 主+子）：只在能当子件时出现，跟命中数同一套灰 */
+    .bp-cand .chits, .bp-cand .crole { flex: none; color: var(--fg-mute); }
+    /* 最后一排：文字与按钮垂直居中；文字左对齐 18；按钮右边距 12、下边距 12；两按钮之间 12 */
+    .bp-idrow {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+        margin: var(--sp-3) var(--sp-3) var(--sp-3) 0;
+        padding-left: var(--sp-4);
+    }
+    .bp-id {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--link);
+        font-variant-numeric: tabular-nums;
+    }
+    .bp-selall { flex: none; display: flex; gap: var(--sp-3); margin-right: var(--sp-3); }
+    /* 旧规则 `.bp-selall button:hover { border-color }` 已删：子按钮全是 border:0（描边走 inset 阴影），它从未生效 */
+    .bp-div { flex: none; height: 1px; margin: 0; background: var(--line); }
+    /* 列表跟编辑页左栏一致：没有框、没有底色；左右各 12（右边 12 是滚动条的位置）。
+       滚动槽 18（左 6 透明 + 条 12）走全局：有滚动条「框边→6→条→12→栏边」，没有滚动条「框边→12→栏边」
+       —— 行不带右边距，所以两条链都成立（用户 C2 横链）。 */
+    .bp-list {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        margin: 0 var(--sp-3) 0 0;  /* 滚动条距栏右边 12（跟编辑页 .lp-list 同一条规则） */
+        padding: var(--sp-3) 0 var(--sp-2);  /* 顶上 12（分界线到第一行的高亮框） */
+        border: 0;
+        background: transparent;
+    }
+    /* 滚动条整个隐藏，仍然能滚（滚轮/键盘） */
+    .bp-cands, .bp-json, .bp-info {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+    /* 焦点 = 描边（跟组件框 .bp-pick.hl 同一套），不用底色：
+       列表选中本来就是底色，两者叠一起就分不清「选中」和「当前焦点」。
+       几何（红线=栏分界 / 绿线=高亮框 / 品红线=组件行 / 黄线=材质框）：
+       栏边 →12→ 高亮框 →6→ 组件行 →6→ 勾选框（=24）；元素之间 12，右内边 6。
+       竖向：列表顶 12、行 24、行间 6（与编辑页左栏同一条）、行→材质框 6、材质框 24、材质框→组行 6、组行 24、组间 6。 */
+    .bp-acc { position: relative; border: 0; border-radius: var(--r-2); margin-left: var(--sp-3); margin-bottom: var(--sp-2); }
+    /* 焦点框画在覆盖层上：outline 属于容器自己的绘制阶段，装备行的底色铺到容器顶边时会把上框线盖掉
+       （实测：顶上只剩两个圆角各 13px 的蓝像素）。用 ::after 的 1px 边框整圈压在最上层，行底色再怎么也盖不住。 */
+    .bp-acc.hl::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--warn);
+        border-radius: var(--r-2);
+        pointer-events: none;
+    }
+    .bp-list .lp-row.hl { outline: 1px solid var(--warn); outline-offset: -1px; }
+    /* 批量两列的行距 = 编辑页左栏那条（行高 24 + 行间 6，都由 .lp-row 给，这里不再另写数值）。
+       装备行被 .bp-acc 包着，行间 6 只由容器给一层，行自己不再带 margin。
+       横链：栏边|12|框边|6|展开箭头|12|序号|12|名称|空白|性别|6|框边（行右边就是框边，不再多 6）。 */
+    .bp-acc > .lp-row { margin-left: var(--sp-2); margin-right: 0; margin-bottom: 0; padding-left: 0; }
+    /* 底色贴住焦点框：行盒/内边距一个字不动，只把底色画在伪元素上、左边外扩 6（= 行自己的左 margin），
+       正好顶到 .bp-acc 的左边；右边行边就是框边。框线在 .bp-acc.hl::after 那层，所以底色贴边也盖不住线。 */
+    .bp-acc > .lp-row { background: transparent; isolation: isolate; }
+    .bp-acc > .lp-row::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 0 calc(-1 * var(--sp-2));
+        border-radius: var(--r-2);
+        background: transparent;
+        pointer-events: none;
+        z-index: -1;          /* 铺在行内容下面：不给负值就会压住行名文字 */
+    }
+    .bp-acc > .lp-row:hover::before { background: var(--bg-hover); }
+    .bp-acc > .lp-row.sel::before { background: var(--accent-bg); }
+    .bp-acc:last-child { margin-bottom: 0; }
+    /* 展开区：竖向全交给元素自己的 margin（行→材质 6、材质→组 6）+ 底 6（展开框高度 +6） */
+    .bp-detail { padding: 0 0 var(--sp-2); }
+    /* 材质框：左右都缩 6（框边|6|框边 … 框边|6|框边→滚动条）：右边必须留出「选择框→6→高亮框」那 6；
+       滚动槽 18 再给「高亮框→6→条→12→栏边」。别把右边贴到框边（那就没有那 6 了）。 */
+    .bp-detail > .ui-select {
+        display: block;
+        /* 盖掉 .bp-detail .ui-select 的 width:100%：那会让左右边距溢出，
+           select 又是替换元素，width:auto 只会缩到内容宽。 */
+        width: calc(100% - var(--sp-3));
+        box-sizing: border-box;
+        margin: var(--sp-2);
+    }
+    /* 组行：左离高亮框 6（margin）、内边 6、元素间 12。
+       滚动时：.bp-groups 右让 6（滚动条离高亮框 6），行不带右边距 → 行边→6（全局槽透明段）→条12→6→高亮框；
+       不滚动（≤5 组）：.bp-groups 右侧不让，行自己留右边 6 → 行边→6→高亮框。 */
+    .bp-groups .pf-gitem { margin: 0 0 var(--sp-2) var(--sp-2); padding: 0 var(--sp-2); gap: var(--sp-3); }
+    .bp-groups {
+        max-height: calc(5 * 30px - 6px);
+        overflow-y: auto;
+        margin-right: var(--sp-2);
+    }
+    /* 不出滚动条时（≤5 组）：容器不让 6、改由行自己留右边 6（滚动时那一份由滚动槽透明段给） */
+    .bp-groups:not(:has(> .pf-gitem:nth-child(6))) { margin-right: 0; }
+    .bp-groups:not(:has(> .pf-gitem:nth-child(6))) > .pf-gitem { margin-right: var(--sp-2); }
+    /* 组列表滚动条：走全局 12（原来这里自绘一套，thumb 色还比全局亮，已删） */
+    /* 分组行 = 编号 / 名称 / 掩码（与中栏字段面板同一行型 .pf-gitem，只是这里元素间 12）：
+       横链 栏边|12|框边|6|框边|6|编号|12|名称|空白|掩码|6|框边|6|框边|6|滚动条12|12|栏边 */
+    .bp-ghex { flex: none; color: var(--fg-off); font-family: var(--font-mono); }
+    .bp-gid { flex: none; color: var(--fg-mute); }
+    .bp-gname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* 底栏（左中两列统一）：固定高度 = 8 行 × 18 + 框内 6×2 + 文字边距 6×2
+       框上方 12 处一条分割线（::before，-12），线到列表再留 12（margin-top 24） */
+    .bp-foot {
+        position: relative;
+        flex: none;
+        height: 150px;              /* 8 行：8×18 − 6（末行无行距）+ 框内 6×2 */
+        min-height: 0;
+        box-sizing: border-box;
+        margin: var(--sp-3);
+        padding: var(--sp-2);
+        display: flex;
+        flex-direction: column;
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--line-soft);
+        border-radius: 5px;
+        background: var(--bg-raise);
+    }
+    .bp-foot::before {
+        content: '';
+        position: absolute;
+        left: -12px;                /* 顶到列边（框有 12 边距，用负数抵消） */
+        right: -12px;
+        top: -12px;                 /* 框顶往上 12 = 分割线（= 列表底边那条） */
+        height: 1px;
+        background: var(--line);
+        pointer-events: none;
+    }
+    .bp-foot-title { flex: none; color: var(--fg); font-size: var(--fs-body); line-height: 18px; margin: 0; }
+    .bp-json {
+        flex: 1 1 auto; min-height: 0; margin: 0; overflow: auto; color: var(--fg-soft);
+        font-family: var(--font-mono);
+        font-size: var(--fs-body); line-height: 18px; white-space: pre;
+    }
+    .bp-info {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        margin: 0;
+        font-size: var(--fs-body);
+        line-height: 18px;
+    }
+    .bp-info-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    .bp-info .left {
+        flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+        white-space: nowrap; color: var(--fg-soft);
+    }
+    .bp-info .mask { flex: none; margin-left: auto; color: var(--warn); font-variant-numeric: tabular-nums; }
+    .bp-btn {
+        height: var(--h-md);
+        padding: 0 var(--sp-2);
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--line);
+        border-radius: var(--r-2);
+        background: var(--bg-raise);
+        color: var(--fg);
+        font: inherit;
+        font-size: var(--fs-body);
+        cursor: pointer;
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 1;
+    }
+    .bp-btn:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-fg); }
+    .bp-btn:disabled { opacity: .45; cursor: default; }
+    .bp-btn.primary { box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-bg); color: var(--accent-fg); }
+    .bp-btn.danger:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--danger); color: var(--danger); }
+    .bpm-mask {
+        position: fixed; inset: 0; z-index: 1200; display: flex; align-items: center;
+        justify-content: center; background: var(--scrim); user-select: none;
+    }
+    .bpm {
+        width: min(680px, calc(100vw - 40px)); max-height: min(720px, calc(100vh - 48px));
+        box-sizing: border-box; display: flex; flex-direction: column; padding: 16px;
+        border: 0; border-radius: 8px; background: var(--bg-1);
+        box-shadow: 0 12px 40px var(--shadow-ink), inset 0 0 0 1px var(--line-hi); color: var(--fg); font-size: var(--fs-body);
+    }
+    .bpm-title { flex: none; font-weight: 700; }
+    .bpm-target { flex: none; margin-top: 6px; color: var(--link); }
+    .bpm-list {
+        flex: 1; min-height: 80px; margin-top: 10px; overflow-y: auto;
+        border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    }
+    .bpm-line {
+        display: flex; align-items: baseline; gap: 8px; padding: 6px 2px;
+        border-bottom: 1px solid var(--line-soft); color: var(--fg-soft);
+    }
+    .bpm-line:last-child { border-bottom: 0; }
+    .bpm-line .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bpm-line .val {
+        margin-left: auto; color: var(--fg-mute); font-family: var(--font-mono); white-space: nowrap;
+    }
+    .bpm-actions { flex: none; display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: 14px; }
+    .bp-empty { padding: 10px 12px; color: var(--fg-mute); }
+
+/* .bp-li 只当钩子（JS/探针按它找行）；行样式全部沿用 ui/lists.css 的 .lp-row.has-ctl */
+.bp-li { }

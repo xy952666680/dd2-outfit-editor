@@ -1,0 +1,299 @@
+@inject WorkspaceState Workspace
+@inject AppHost Host
+@inject MeshLookup MeshLookup
+@inject IJSRuntime JS
+@inject NewAssetState NewAssets
+@inject Localizer L
+@implements IDisposable
+
+<style>
+    .ab {
+        flex: none;
+        box-sizing: border-box;
+        padding: var(--sp-3);
+        border-top: 1px solid var(--line);
+        background: var(--bg-panel);
+    }
+    .ab-row {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+        min-height: var(--h-md);
+    }
+    .ab-row + .ab-row { margin-top: var(--sp-3); }
+    /* 标签 x=18：容器 12 + 6 */
+    .ab-label {
+        flex: none;
+        padding-left: var(--sp-2);
+        color: var(--fg);
+        font-size: var(--fs-body);
+        line-height: 1;
+    }
+    .ab-hint {
+        min-height: var(--min-h-ab-hint);
+        margin-top: var(--sp-2);
+        color: var(--fg-mute);
+        font-size: var(--fs-body);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .ab-ask { color: var(--fg); font-size: var(--fs-body); line-height: 1.5; }
+</style>
+
+@if (_exportOpen)
+{
+    <ExportDialog Entries="_exportEntries"
+                  OnExport="ExportPackAsync" OnCancel="CloseExportDialog" />
+}
+
+<div class="ab">
+    <div class="ab-row">
+        <span class="ab-label">@L.T("action.local")</span>
+        <div class="ui-seg">
+            <button type="button" class="@(Workspace.ShowOriginal ? "on" : "")"
+                    disabled="@(!HasCurrentDiff || _exporting)" data-tip="@L.T("action.originalTip")"
+                    @onclick="ToggleOriginal">@L.T("action.originalShort")</button>
+            <button type="button" disabled="@(!HasCurrentDiff || _exporting)" data-tip="@L.T("action.exportJsonTip")"
+                    @onclick="ExportJsonAsync">@L.T("action.exportShort")</button>
+            <button type="button" disabled="@(!HasCurrentDiff || _exporting)" data-tip="@L.T("action.reset")"
+                    @onclick="ResetCurrent">@L.T("action.resetShort")</button>
+        </div>
+    </div>
+    <div class="ab-row">
+        <span class="ab-label">@L.T("action.global")</span>
+        <div class="ui-seg">
+            <button type="button" disabled="@(EditedCount <= 0 || _exporting)" data-tip="@L.T("action.exportMod")"
+                    @onclick="OpenExportDialog">@L.T("action.exportShort")</button>
+            <button type="button" disabled="@(EditedCount <= 0 || _exporting)" data-tip="@L.T("action.reset")"
+                    @onclick="() => _confirmResetAll = true">@(L.T("action.resetShort") + " (" + EditedCount + ")")</button>
+            <button type="button" disabled="@_exporting" data-tip="@L.T("json.openMmeDir")"
+                    @onclick="OpenMmeDirAsync">@L.T("action.mmeDirShort")</button>
+        </div>
+    </div>
+    @if (Hint.Length > 0)
+    {
+        <div class="ab-hint" data-tip="@Hint">@Hint</div>
+    }
+</div>
+
+@if (_confirmResetAll)
+{
+    <UiModal Title="@L.T("action.resetAll")" CloseTip="@L.T("common.close")" OnClose="() => _confirmResetAll = false">
+        <Body>
+            <div class="ab-ask">@L.T("action.resetAllAsk", EditedCount)</div>
+        </Body>
+        <Footer>
+            <button type="button" class="ui-btn danger" @onclick="ConfirmResetAll">@L.T("action.resetAllConfirm")</button>
+            <button type="button" class="ui-btn" data-kind="cancel" @onclick="() => _confirmResetAll = false">@L.T("common.cancel")</button>
+        </Footer>
+    </UiModal>
+}
+
+@code {
+    private bool _disposed;
+    private bool _exporting;
+    /// <summary>导出弹窗：打开时把有改动的条目取一份快照（弹窗里再按跨性别开关分组）。</summary>
+    private bool _exportOpen;
+    private IReadOnlyList<ExportEntry> _exportEntries = [];
+    private bool _confirmResetAll;
+    private string _hintKey = "";
+    private object?[] _hintArgs = [];
+
+    private string Hint => _hintKey.Length == 0 ? "" : L.T(_hintKey, _hintArgs);
+
+    private void SetHint(string key, params object?[] args)
+    {
+        _hintKey = key;
+        _hintArgs = args;
+    }
+
+    private void ClearHint()
+    {
+        _hintKey = "";
+        _hintArgs = [];
+    }
+
+    private bool HasCurrentDiff => Workspace.CurrentDiff != null;
+    private int EditedCount => Workspace.EditedCount;
+
+    /// <summary>「原始」按钮：只在 3D 里切这件装备的原始 / 改后外观，不碰任何值（`WorkspaceState.ShowOriginal`）。</summary>
+    private void ToggleOriginal() => Workspace.ToggleOriginal();
+
+    protected override void OnInitialized()
+    {
+        Workspace.Changed += OnWorkspaceChanged;
+        L.Changed += OnLanguageChanged;
+    }
+
+    private void OnWorkspaceChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ExportJsonAsync()
+    {
+        if (_exporting) return;
+        var entry = Workspace.CurrentExport();
+        if (entry == null)
+        {
+            SetHint("action.noCurrentDiff");
+            return;
+        }
+
+        _exporting = true;
+        try
+        {
+            var text = ExportService.JsonTextOf(entry);
+            var name = ExportService.DefaultJsonName(entry.Row);
+            if (await HasWebViewAsync())
+            {
+                var path = await SaveAsAsync(name, "json");
+                if (string.IsNullOrWhiteSpace(path)) return;
+                await Task.Run(() => ExportService.SaveJsonTo(path, entry));
+                RememberDir(path);
+                SetHint("action.exportedJson", path);
+            }
+            else
+            {
+                await JS.InvokeVoidAsync("__dd2Save.download", name, text, "application/json;charset=utf-8");
+                SetHint("action.downloaded", name);
+            }
+        }
+        catch (Exception e)
+        {
+            SetHint("action.exportJsonFailed", e.Message);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private void OpenExportDialog()
+    {
+        _exportEntries = Workspace.ExportEntries();
+        if (_exportEntries.Count == 0)
+        {
+            SetHint("action.noChanges");
+            return;
+        }
+        _exportOpen = true;
+        StateHasChanged();
+    }
+
+    private void CloseExportDialog() => _exportOpen = false;
+
+    /// <summary>导出弹窗交过来的：选中的条目 + 弹窗里填的 MOD 名（= zip 包名 / 每条 modinfo.ini 的 NameAsBundle）+ 导出目录。</summary>
+    private async Task ExportPackAsync(ExportDialog.ExportRequest req)
+    {
+        if (_exporting) return;
+        if (req.Entries.Count == 0)
+        {
+            SetHint("action.noChanges");
+            return;
+        }
+
+        _exporting = true;
+        try
+        {
+            var dir = (req.Dir ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                SetHint("action.noExportDir");
+                return;
+            }
+            if (!Directory.Exists(dir))
+            {
+                SetHint("action.exportDirMissing");
+                return;
+            }
+            var name = FmmBundle.NormalizeName(req.ModName);
+
+            var result = await Task.Run(() => NewAssets.Pack(dir, req.Entries, name));
+            if (result.path == null)
+            {
+                SetHint("pack.failed", result.error ?? L.T("common.unknownError"));
+                return;
+            }
+
+            Host.UpdateSettings(s => { s.ModsDir = dir; s.ModName = name; });
+            SetHint("action.exportedPack", req.Entries.Count, result.path);
+            _exportOpen = false;      // 导出成功就收掉弹窗（提示留在 ActionBar 上）
+        }
+        catch (Exception e)
+        {
+            SetHint("action.exportPackFailed", e.Message);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private async Task<bool> HasWebViewAsync()
+    {
+        try
+        {
+            return await JS.InvokeAsync<bool>("__dd2Save.hasWebView");
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<string?> SaveAsAsync(string name, string kind)
+    {
+        try
+        {
+            return await JS.InvokeAsync<string?>("__dd2Save.saveAs", name, kind);
+        }
+        catch (JSException)
+        {
+            return null;
+        }
+    }
+
+    private void RememberDir(string path)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (string.IsNullOrWhiteSpace(dir)) return;
+        Host.UpdateSettings(s => s.ModsDir = dir);
+    }
+
+    private void ResetCurrent()
+    {
+        ClearHint();
+        Workspace.ResetSelected();
+    }
+
+    /// <summary>全局还原会清掉所有样式的改动，必须过一道确认（批量面板的还原同理）。</summary>
+    private void ConfirmResetAll()
+    {
+        _confirmResetAll = false;
+        ClearHint();
+        Workspace.ResetAll();
+    }
+
+    private async Task OpenMmeDirAsync()
+    {
+        ClearHint();
+        if (!await MeshLookup.OpenMmeDirAsync())
+            SetHint("json.openMmeDirMissing");
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Workspace.Changed -= OnWorkspaceChanged;
+        L.Changed -= OnLanguageChanged;
+    }
+}

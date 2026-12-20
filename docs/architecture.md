@@ -1,0 +1,1488 @@
+﻿# DD2 模型编辑器 — 架构说明
+
+本文按代码实际结构写（类型名、方法名、文件路径都能在仓库里 grep 到），不写设计意图。
+标注「尚未」的是知而未做的部分。
+
+> **先纠一个容易搞混的点**：本程序**读**游戏 `.pak`，但**写**出去的是 **FMM 的 `.zip`**
+> （里面是 MeshModEnabler 的 `modinfo.ini` + database JSON），不写 `.pak`。
+
+---
+
+## 1. 一句话
+
+Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor Server 前端 + 一块 WebGL 3D 岛**，
+把《龙之信条 2》里的样式（Style）数据读出来编辑，导出成 MeshModEnabler 的 mod 装回游戏。
+
+技术栈：.NET 10 / Blazor Server（InteractiveServer）/ Three.js / REFramework（Lua 探针，游戏内读真值）
+
+> 现象对不上归属（「开了 X 还是不显示 / 一操作镜头就跳」）时，先翻 **§17 跨块现象速查**：
+> 那里按「现象 → 落在哪两块 → 规则 + 判据」列了，改动前照判据量一遍再说。
+
+---
+
+## 2. 软件构成（七块）
+
+```
+ 游戏 .pak ──▶ ①数据源 ──▶ StyleSnapshot（只读，永不改）
+                                │
+                                ▼
+                         ②数据编辑（工作副本 / Diff / 落盘）
+                        │   ▲                       │
+            当前选择/改值│   │改值·命令              │差异 ExportEntry
+                        ▼   │                       ▼
+                     ③3D 计算                  ⑦导出与发布 ──▶ mods/*.zip
+                        │
+                        ▼
+                     ④3D 输出 ──▶ 屏幕（WebGL）
+                        ▲
+                        │
+                     ⑤UI（Blazor 组件 / 控件 / 文案）
+                        ▲
+                        │
+                     ⑥外壳（窗口 · 本地服务 · 启动管线 · 单实例）
+```
+
+三条线：**①→②→⑦** 数据线；**②→③→④** 画面线；**⑤⑥** 只输送，不持有业务数据。
+
+> 一条横切规则：**掩码可见性由 C# 算（`Core/Model/MaskView.cs` 的 `Allows` / `Compute`），JS 只套用**——③ 填 `VisibleByGid`、⑤ 推 `setMask`，用的是同一份实现；`scene.highlightGid` 只管高亮，不管显隐。
+
+| # | 构成 | 一句话职责 | 详细 |
+|---|---|---|---|
+| ① | 数据源 | pak → 内存里的只读样式表 | §3 |
+| ② | 数据编辑 | 只读表 → 可改的工作副本 + 差异 | §4 |
+| ③ | 3D 计算 | 选择+改值 → 几何/骨骼/材质/姿势 | §5 |
+| ④ | 3D 输出 | Group → 屏幕像素 | §6 |
+| ⑤ | UI | 输入与呈现 | §7 |
+| ⑥ | 外壳 | 进程、窗口、服务、启动 | §8 |
+| ⑦ | 导出与发布 | 差异 → FMM zip；源码 → exe | §9 |
+
+### 改一个功能该动哪块（总表）
+
+| 想改的事 | 只动这块 | 典型文件 |
+|---|---|---|
+| 某个字段能编辑了 | ② + ⑤ 字段面板 | `WorkspaceState.SetSlot/SetExtra`、`PartFields.razor`/`OtherFields.razor` |
+| 筛选条件变了 | ② 的谓词 + ⑤ 的参数 | `Core/Editing/StyleFilter.cs` |
+| 3D 里某个部件不对 | ③ | `viewer/mesh.js`/`island/preview-island.js`/`body.js` |
+| 画面/取景/灯光 | ④ | `viewer/scene.js` |
+| 排版、间距、颜色 | ⑤（变量优先） | `tokens.css`、组件 `<style>` |
+| 打包内容/路径 | ⑦ | `ExportService`、`Packer` |
+| 启动/关窗/单实例/端口 | ⑥ | `MainWindow.cs`、`Program.cs`、`ApiServer.cs` |
+| 读不到游戏文件 | ① | `GameFiles`、`SteamLocator` |
+
+---
+
+## 3. ① 数据源（读取与解析）
+
+### 职责
+
+把游戏目录里的 `.pak` 与散文件读成**内存索引**，再把样式表解析成 `StyleSnapshot`。
+这一层**只读**：没有任何写操作，也不认识 UI。
+
+### 内部结构
+
+| 类型 | 干什么 |
+|---|---|
+| `SteamLocator` | 从注册表/常见路径找游戏安装目录 |
+| `GameFiles` | pak 装载与索引：`Load(gameDir, includeMods, progress)`、`Read(name, kind)`、`PathOf`、`SourceOf`、`Has`、`Resolve`、`PathsLike`、`ProbePath`、`PakStats`、`MeshNames/MdfNames/MotlistNames`；静态 `EnumeratePaks` / `DumpManifestPaths`。路径清单只读本地（`data/dd2.list` → 游戏目录 → 内置 `res/paths/dd2.list.gz`），**不联网**；清单文件在不在由 `InstallCheck` 判，不在这里 |
+| `GameFiles.FileRef` | `(Name, Path, Kind, IPakArchive Pak, IPakEntry Entry)`：一条文件指向哪只 pak 的哪个 entry |
+| `IPakArchive` / `IPakArchiveStore` | `Core/Data/IPakArchive.cs` 的 pak 读取插座：`Open(pakPath, knownPaths, includeUnknowns)` / `Entries` / `Read(entry, stream)` / `ManifestPaths` / `HashOfPath`。唯一实现 `RslibPakArchive`（`Core/Data/RslibPakArchive.cs`）——REE-Lib 的 `PakFile` / `PakEntry` / `PakReader` / `PakUtils` **只许出现在那个文件**（`A16-pak-archive` 守着）；`GameFiles` 构造 `GameFiles(IPakArchiveStore? store = null)` 可注入，默认 `RslibPakArchiveStore.Instance` |
+| `StylesBuilder` | `Build(files, gameDir, log)` → `DataPayload(styles, present)`；`HashName` 复刻游戏的样式名哈希 |
+| `StyleRow` / `PartSlots` | 一行样式：`Style / Category / Gender / Number / Item / Parts[12] / Extra`；每槽 `MeshId / SkinId / SubMeshId / SubSkinId / PartsEnable / SubPartsEnable / UseChain / UseGpuCloth / UseShellFur / SubUseChain / SubUseGpuCloth / SubUseShellFur` |
+| `StyleFeed` | 把快照按列表/批量的需要喂出去（缓存 + 失效） |
+| `MdfReader` / `TexReader` / `MeshReader` / `MotReader` / `ChainReader` | 各格式解析（材质 / 贴图 / 网格 / 动作 / 挂件链） |
+| `PartShells` | 皮肤壳 `Parts/<cat>/skin/<name>.pfb` 的明文路径解析：`MdfPathInShell`（从壳字节取第一条 `.mdf2` 引用）、`IsSkinShellPath`（路径 → 壳名，分类白名单 —— 有 36 个壳的名字前缀 ≠ 所在目录，不按前缀猜）、`PreferKitOverCh`（同名多份时 `_kit` 优先）。给 `GameFiles` 判「同名 mdf2 该读哪份」用，**不需要 REE-Lib 类型库** |
+| `MeshCatalog` | 纯字符串解析：网格名 → 分类/编号/部位/性别，给替代项和同族件用 |
+| `MeshLookup` | 带网络与缓存的那层：`/api/mesh` 实际 gid、依赖、`OpenMmeDirAsync`。**和 `MeshCatalog` 不是一回事**，不要合并 |
+| `MaterialIndex` | 材质名 → mdf 清单（编辑器选材质用）；`AppHost.Materials` 就是它的实例，重建走 `ClearMaterialsAsync`。`Rank(mats)` 按覆盖数排序 |
+| `MeshMaterials` | **网格 → 材质表 → 候选 mdf** 的唯一来源：`Resolve(host, mesh)` 读网格文件自己的材质名，再 `MaterialIndex.Rank` 找覆盖它们的 mdf2；按（网格，数据代次）缓存，`ClearCaches` 清 |
+| `MmeDb` | 扫 `reframework/data/MeshModEnabler/database` 下已装 MME 条目（`MmeEntry(style, gender, category, relPath, keys)`） |
+| `ModIndex` | 「被 mod 影响过的样式」统计：MME JSON + `natives/` 散文件，按「样式｜性别」去重 |
+| `NpcTable` | 读 pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（RSZ `via.UserData`）→ 每个 NPC 的 `_CharacterID` / `_Costumes[]._XxxStyle` / `_Appearances[]` 的 `_HairStyle` + `_Gender` + `_Species`；`CostumeData` 里**没有头发 / 性别 / 种族字段**，后三者都只在外观数组里。**性别与种族的值是名字哈希**（`app.Gender`：`Male=2776536455` / `Female=1910070090`；`app.Species`：`Human=2501532887` / `Beastman=3666037007`，来自游戏根 `Enums_Internal.hpp`，`ParseEnumNames` 解析），所以「0=男 1=女」这种下标猜法一律错；读不到就留空。多份外观性别不一致的按第一份显示并计数（实测 6 个）。`NpcCostumeMap.Resolve` 把样式哈希换成 `StyleRow`；名字三级：探针 `npc.names` → 游戏根 `Enums_Internal.hpp` 的 `app::CharacterID` 枚举名 → 数字 id。首帧之后后台读（不进 `StartupPipeline`），就绪发 `Loaded` |
+| `MotlistCompat` | 动作兼容表（`data/motlist-compat.json`）：`Ensure`（没有缓存才扫）/ `Invalidate` / `Entries` / `Compatible`（`Pct >= 90`）/ `ScanProgress` / `Changed`；启动管线 3/3 阶段用它，`AnimationPanel` 订阅 `Changed` |
+| `BodySliderCatalog` / `PoseSliderCatalog` | 读 `wwwroot/data/body-sliders.json` / `pose-sliders.json`（探针产出，登记在 `docs/data-registry.sqlite`）→ 滑块键 / 范围 / 默认值交给 ③ |
+| `CompanionReader` | 伴侣/附带文件读取 |
+
+### 流程（启动时一次性）
+
+```
+SteamLocator / 设置里的游戏目录
+        │
+        ├─ 路径清单：data/dd2.list → 游戏目录 → 内置 res/paths/dd2.list.gz（离线，不联网）
+        ▼
+GameFiles.Load(gameDir, includeMods)
+        ├─ EnumeratePaks → 逐个打开 .pak → 读 MANIFEST
+        └─ 建 name → FileRef 索引（含 natives/ 散文件覆盖）
+        ▼
+StylesBuilder.Build(files, gameDir)
+        ├─ 读样式表（名称哈希 + 槽位 + 掩码 + 额外字段）
+        └─ 合并 mme 数据库 / 散文件影响 → present 位图
+        ▼
+AppHost.Snapshot = StyleSnapshot（不可变）
+```
+
+### 数据结构
+
+```csharp
+record FileRef(string Name, string Path, string Kind, PakFile Pak, PakEntry Entry);
+
+StyleRow { Style, Category, Gender, Number, Item,
+           Parts: Dictionary<string, PartSlots>, Extra }
+PartSlots { MeshId, SkinId, SubMeshId, SubSkinId, PartsEnable, SubPartsEnable,
+            UseChain, UseGpuCloth, UseShellFur, SubUseChain, SubUseGpuCloth, SubUseShellFur }   // Count = 12
+```
+
+### 契约
+
+- **只读**：不接受 UI 参数改数据；`StyleSnapshot` 建好即不可变。
+- **缺就报缺**：找不到文件/字段写 `LastLoadError` / `GameFiles.Error`，不猜默认值。
+- `natives/` 散文件覆盖同名 pak 内容；`includeMods` 决定是否并进来。
+- **同名 mdf2 由皮肤壳裁决**：同一个材质表名在包里可能有两份（通用件 `_kit` 那份与角色专属
+  `ch28_000` 那份，实测 16 个、900~903 系列）。名字索引是 `name → 一条`，
+  后写覆盖前写，胜者取决于 pak 条目顺序 —— 读到角色变体那份时，网格引用与表里材质名零交集
+  （症状：3D 里一片紫色裸金属，`applyMaterials` 走到 `applyBareMetal`）。现在 `GameFiles.Read` /
+  `PathOf` 命中 `_dupKeys`（同 key 且路径不同）时先读皮肤壳
+  `AppSystem/CharaEdit/ch000/Parts/<cat>/skin/<name>.pfb` 里明文写的 mdf2 路径、按那条路径取文件；
+  壳缺失时退回 `_kit` 优先（`PartShells.PreferKitOverCh`）。壳里是 UTF-16LE 明文，
+  **不许调 `PfbBuilder.ReadNames`**（要解 49 MB 类型库，这是读材质表的热路径）。
+  读数：`helm_900_m` 修前 3 条 `hl_502_*`、修后 8 条 `hl_900_*` / `hl_507_*`；
+  `/api/materials?mesh=helm_900_f` 候选首位从 `helm_201_m_00 3/8` 变 `helm_900_m 8/8`。
+
+### 扩展点
+
+- 新格式：加一个 `XxxReader` + 在 `GameFiles` 登记 kind，不动 `StylesBuilder` 主流程。
+- 新数据源：进 `StylesBuilder.Build`，产物仍是 `DataPayload`。
+
+### 坑
+
+- 未装载完时 `Read` 返回 null；UI 要区分「没这文件」和「还没加载完」（看 `AppHost.LoadState`）。
+- 排查「改了没生效」先看 `SourceOf(name, kind)`：可能是另一只 pak 或散文件赢了。
+
+---
+
+## 4. ② 数据编辑（工作副本 / Diff / 落盘）
+
+### 职责
+
+把只读快照复制成**工作副本**，承接全部改动，算出**差异**并持久化。
+它是全程序唯一可写的数据面。
+
+### 内部结构
+
+| 类型 | 干什么 |
+|---|---|
+| `WorkspaceState` | 编辑态核心：`Select(row)`、`SelectPart`、`SetSlot(part, slot, value)`、`ApplyBatch(changes)`、`SetExtra*` 全家（`ExtraRaw` / `ExtraGroups` / `ExtraMaskValue` / `ExtraBitChecked` / `SetExtraBitHidden` / `SetExtraMaskBits` / `SetExtraMask` / `SetExtraEnum` / `ResetExtra`）、掩码编辑（`MaskRaw` / `SetMask` / `ToggleMaskBit` / `SetMaskBits` / `ResetMask`）、`HideWholePart` / `UnhidePart`、`SyncCrossGender`、`ResetSelected`、`ResetAll`、`OriginalOf`、`DiffOf`、`CurrentExport` / `CurrentDiff` / `ExportEntries` / `EditedCount`、`SetMaskMode`、`NameOf/IdOf`、`TryParseMask`、锁（`IsLocked` / `RefreshLocks` / `ReloadLocks` / `LocksVersion`）、落盘（`SaveEdits` / `FlushEdits` / `DiscardPendingEdits`）、落盘状态（`SaveError` / `SaveStateChanged`） |
+| `EditStore` | 落盘：`Load/Save/Collect/Apply`、`FilePath`、`LastError`；**原子写**（只经 `AtomicFile`，见 §19.2）；`Save` 返回 bool，失败不抛；`Load` 按 `EditsPayload.CurrentVersion` 校验——更高版本只备份不载入（`LoadWarning` / `LastBackupPath`），更旧版本走 `Migrate` 并留备份 |
+| `StyleDiff` | 唯一比对实现：`Diff(...)`、`NumOrStr`、`EditedCount`；额外字段用 `ExtraPrefix = "#x#"` 区分 |
+| `ExtraFields` | 额外字段（掩码 / 枚举）的字段定义与分组 |
+| `StyleFilter` | 唯一筛选谓词：`StyleFilterState(Category, Part, Gender)` + `MatchRow`（网格）/ `MatchRef`（批量扫描） |
+| `BatchReplace` / `BatchSession` | 批量：源/目标、命中集、计划、执行；`BatchSession.State.cs` 存状态、`BatchSession.Request.cs` 收请求（都在 `Web/Batch/` 下，都是 `BatchSession` 的 partial） |
+
+### 流程
+
+```
+EditStore.Load() ──(重开)──▶ 工作副本 Apply
+        │
+UI 改值 → WorkspaceState.SetSlot / SetExtra*
+        │        └─ 只改工作副本那一行，原件不动
+        ├─ SyncCrossGender（Settings.CrossEquipLock = true 时同步另一性别同名样式）
+        ├─ StyleDiff.Diff → DiffOf(row)
+        └─ Changed 事件 → UI 重绘（列表 / 字段面板 / 3D 推一次）
+        ▼
+EditStore.Save(Collect(...))     ← 定时（Settings.SaveInterval）/ 关窗 / 顶栏「保存」
+        └─ 失败：SaveError + SaveStateChanged → 顶栏变红；dirty 不清，下次再写
+```
+
+### 数据结构
+
+```csharp
+EditsPayload { Version = 1, … }                                  // edits.json
+record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
+```
+
+### 契约
+
+- **不许改 `AppHost.Snapshot`**；读原件只经 `OriginalOf(row)`。
+- **所有写都走 `WorkspaceState`**（它负责 `Changed` 与 Diff 失效）；绕过它直接写行，UI 与导出都会不同步。
+- 判定逻辑（筛选 / 比对）只在这层，UI 不许复制。
+- **批量三筛一次落地**：`BatchSession.ApplyFilter(filter)` 一次收三个值，先校验「部位属于所选分类」
+  再统一 `NormalizeSelection`。分成 `SetCategory` / `SetPart` / `SetGender` 三次调，后一次会用旧快照
+  把前一次改写回去（选裤子又被上衣部位拽回上衣）。
+- **批量默认全空**：进入批量不自动挑组件（`SrcId` 为空，三筛空 = 全部）；组件只从当前筛选的候选集里选，
+  点中组件之后才由 `AdoptSelection` 把分类 / 部位 / 性别回写成它自己的。筛选是意图，组件是结果，不能反过来。
+- **批量要等数据定稿才让进**：判据只有一处 `BatchSession.CanEnter` = `Phase == Ready` 且行集非空。
+  载入中 / 重建库 / 换目录时按钮灰着、标题落到 `list.notReady`——那时进去只会建出一个 0 行会话
+  （还会把 0 行当基线记下），症状就是「列表空的，退出来再进才行」。
+  进批量以后行集又变了（重载、MOD 切换、换目录）：三个列表的 getter 走同一条 `EnsureFreshItems`，
+  戳变了就重扫重建、勾选清空，不用退出重进。
+- **源 / 目标 / 勾选全是用户输入**：目标选完源也不自动挑（`TargetDefault` 已删）、左侧样式行**默认全不勾**
+  （`On = false`，勾哪些由用户决定）。少一个输入就少一次「不知道它替我选了什么」：
+  没有目标 `CurrentPlan()` 返回空、执行按钮禁用；没有勾选同样禁用。
+
+  **3D 看什么：一份数据、两条策略、岛只套用**。数据只有 `PreviewSpec`（`Core/Preview/PreviewSpec`）：
+  一组网格 `Parts` + 每件自己的掩码 + `Focus`（当前组件所在部位）+ 角标。
+  **两条策略互不共用、但住在同一层**：编辑页 = `Core/Preview/EditorPreview.Build`（**整行全部位** + `Focus`），
+  批量页 = `Core/Preview/BatchPreview.Build`（**当前焦点那一份**：组件 1 条 / 装备全部位，`Focus` 为空）；
+  Web 侧只有一段把会话态翻成 `BatchPreviewRequest` 的薄代码，`BatchSession.Preview` 仍是出口。
+  以前两页共用一条路，批量页的 spec 从编辑页那条路里分出来，谁的判断一漂就是「网格取自这一行、材质取自那一行」。
+  **旧的「整类换成一个网格」那条已删除**：`MannequinState.PreviewComponent` / `Request.OverrideCategory|OverrideMesh`
+  已经不在了。留着它 = 同一条网格被两条路各放一次（`Pants|pants_001_lg_f|lg|current` 又有一条
+  `Pants|pants_001_lg_f|null|mannequin`），画面上就是「莫名多出一条裤子」。组件的材质 / 组勾选 / 掩码
+  全部走 spec → `SetPreviewParts`，没有第二个入口。
+  **装配只有一条路**：永远走角色骨树（`island:showMannequin`），不存在「浮空画」分支——那是坐标错的根源。
+  `payload.visible` 只决定「头身发 + 6 槽件」显示与否，「当前装备」那条路径（`current = true`）恒显示。
+  实测：编辑页假人关 = 16 组 16888 三角面（`pants_001_lg_f`）；开 = 57 网格（假人 + 整套）；批量无 focus 两件 = 26 组。
+  `__dd2Island.previewMode()` 给读数（`component` / `equipment`），这条规格靠它断言。
+  两栏装各行不同：**原装备行 = 这件装备原样**；**目标装备行 = 这件装备、该部位已换成目标组件**
+  （其余部位仍是这件自己的）。实测（假人关）：组件 6 组 14478；原装备行 10 组 14478 / 16888 三角面；
+  目标装备行 8 组 14191 / 19565 三角面。
+- **骨树的生命周期 = 一组网格**：`character.js` 的骨树跨 push 复用（只在性别变化时重建），但**网格集合变了必须整树重建** ——
+  换第三方件后，旧件的同名骨（`Hair_A_0` 这类，rest 与新件完全不同）还留在树里，新件的同名骨就会被「复用」成旧件的休息姿势，
+  顶点跟着错骨跑（头发糊脸、辫子朝上，而且结果随切换顺序变化）。判据：连换发型时 `inspectSkeleton().bones` 不再一路涨
+  （修前 394→433、`conflictRest` 8→37；修后 `hair_026` 稳定 424、`conflictRest` 回到 8）。
+- **清空网格就把材质一起清**：`SetSlot(part, 0|2, "0")` 时同一部位的材质槽（1 / 3）一起写 `"0"` ——
+  网格没了、材质表还挂着，面板上就会显示上一件的材质（用户报「清空网格后材质还是之前那个」）。
+  「这一槽算不算空」的判据只有一处 `PartSlots.IsEmpty`（空串 / `"0"`），面板与 `SetSlot` 都调它。
+- **换网格就把掩码设成全开**：`SetSlot(part, 0|2, 非空)` 时同一部位的掩码槽（4 / 5）写 `-1`（`ulong` 全 1）
+  —— 旧掩码按旧网格的组序号写，照搬常一位都不沾 → 3D 整件不渲染；用户口径「换网格的时候，默认设置掩码全开」，
+  要收哪些组由用户再勾（全开时进制显示 `0xffffffffffffffff`）。伴生槽规则只有一处
+  `WorkspaceState.ApplySlotSideEffects`（清空网格→材质清 `"0"` 也在里面），测试 `slots.mesh.mask-all-on`。
+- **槽位空 ≠ 没改**：把某个网格选成「不穿」存的是 `MeshId = "0"`。参数层**不能把这些空槽过滤掉** ——
+  过滤掉 = 这一大类没人接管，假人自己的槽件继续穿着（用户报「改不穿裤子，裤子还穿着」）。
+  空槽也要出一条 `PreviewPart(Mesh: "")`，装配层据此「跳过槽件 + 不放覆盖件」= 真的是空的。
+- **选中即预览**：`SelectSource` / `SelectTarget` 只改会话态（`SrcId` / `DstId` + `SetHighlight`）并 `Changed?.Invoke()`，
+  出图统一由 `ViewerPanel` 的 push 走 `Batch.Preview` —— 假人模式不用再点一次选择框；
+  选中侧的高亮（`.bp-pick.hl`）与 3D 永远是同一个对象。
+- **材质表不许猜**：默认材质取自样式槽位（`BatchSession.PrimaryMaterial` → refs 指向的样式 slot1）；
+  裸网格才扫候选。候选与下拉都只经 `MeshMaterials.Resolve`（网格自己的材质名 → 候选 mdf2，
+  顺序按 `MeshMaterials.PartnerCounts` 的配对次数）。
+  以前是「名字前缀相同」或「refs 里出现过」，都会挑出跟这块网格无关的表；JS 侧同一条规则在 `resolveMdfFor`。
+- **落盘失败必须可见**：`FlushEdits()` 返回 false 时顶栏变红、关窗被拦住；不许 catch 掉当成功。
+- **版本不认识就不覆盖**：`edits.json` 的 `version` 高于本程序 → 原样备份成 `edits.json.v<n>-backup-<时间>.json`、本次不载入（顶栏给提示），绝不写空表盖掉它。
+- **「看原始外观」只切 3D 的数据来源**：底栏「当前装备」那一行的 `原始` 按钮 = `WorkspaceState.ShowOriginal`
+  （两态 `.on`，没有改动时禁用）。为 true 时 `EditorPreview.Build` 拿 `OriginalOf(row)` 那行的槽位
+  （网格 / 材质表 / 掩码 / 子件全取原件），正在编的 `maskRaw` 不参与；**字段面板 / 列表 / 差异 / 导出照旧吃工作副本**，
+  所以面板上的值不会跟着跳。换选另一件装备、重载数据、`ResetSelected` / `ResetAll` 之后自动收回 false
+  （那时原件 == 改后，留着只会让按钮卡在按不动的选中态）；原件查不到退回工作副本，不画空人。
+  断言 `preview.original.*`。
+- **换数据前先落盘**：重载时序固定为 `LoadStarted` → `StylesChanged`（定稿）。`WorkspaceState` 在 `LoadStarted` 里 `FlushEdits()`，只在 `StylesChanged` 里重建工作副本——中间的空快照不外泄，选中/未落盘改动不会被清掉。
+
+### 扩展点
+
+- 新可编辑字段：`WorkspaceState.SetXxx` + `PartSlots`/`ExtraFields` 定义 + `StyleDiff` 认得它。
+- 新批量策略：`BatchReplace` 里加计划生成，不动 `Packer`。
+
+### 坑
+
+- `ResetAll()` 是**全局**还原（所有样式回原件），不是「撤销上一批」。
+- 掩码是 64 位，解析用 `TryParseMask`，别自己 `Convert.ToUInt64`。
+- `FlushEdits()` 旧实现在 catch 里 `return true`，磁盘满/权限错也报「已保存」；现在失败返回 false 且保留 `_dirty`。
+
+---
+
+## 5. ③ 3D 计算（几何 · 骨骼 · 材质 · 姿势 · 物理）
+
+### 职责
+
+把「当前选择 + 当前改值」算成可渲染对象：几何、骨树与蒙皮、材质贴图、体型/姿势偏移、挂件物理。
+**只算不画**：不碰 `root`、不写导出、不读 DOM。
+
+### 内部结构
+
+C# 侧（决定「要什么」）：
+
+| 类型 | 干什么 |
+|---|---|
+| `SceneAssembler` | `Core/Scene/SceneAssembler.cs`；`Assemble(Request)` → `MannequinPayload`；持有 `Categories` / `PartsByCategory`；纯函数 |
+| `SceneAssembler.Request` | `(Gender, Slots, Hair, OnlyStyle, OnlyCategory, OverrideMdf, OverrideMask, OverrideParts, Visible, FocusPart)`；`OverrideMdf` / `OverrideMask` = 整份预览用的材质表与掩码，`OverrideParts` = **按部位的覆盖清单**（`OverridePart(Mesh, Mdf, Mask, Sub, SubMdf)`），`Visible` = 假人本体（头身发 + 6 槽件）是否显示，`FocusPart` = 编辑页当前网格；全部由 `Web/MannequinState.BuildPayload` 填 |
+| `SceneAssembler.BuildMesh`（内部） | 单件参数：`Name/Mdf/Tag/Style/Part/Sub/Alts/EnableMask/AlwaysVisible/Gids` + `HideHair/HideMasks/HidesWholeWhenNoGid/IsHair` |
+| `MannequinPayload` / `MannequinMeshPayload` / `MannequinPart` | 跨进程 DTO（`Core/Scene/ScenePayload.cs`，见下） |
+| `Fixtures` | 测试夹具 A/B/C（`/api/debug/fixture`），端点**只在 `--headless` 注册**，无人干预下稳定断言 |
+| `BatchPreview` | `Core/Preview/BatchPreview.cs`；`Build(request, labels, showSubMesh, nameOf)` → `PreviewSpec?`——批量页「当前装备」策略（原 `BatchSession.CurrentEquipment` 的私有实现），与 `EditorPreview` 并排；请求记录 `BatchPreviewRequest` 只带数据，不认识 Blazor |
+
+`OverrideMdf` / `OverrideMask` 是「预览这一件用什么材质表、掩码遮哪些组」：批量里换材质、勾/取消组，都只改这两项，不走单独一条渲染路。**假人在不在只看 `Mannequin.Visible`，不看 `PreviewSpec.Mode`**：`ViewerPanel.BuildDesired` 对批量一律取 `Batch.Preview`（组件行 / 装备行、源 / 目标都一样），不要再按 `Mode` 把目标装备行排除出去，否则选了目标装备假人就整个消失（用户报「假人弹不出来」）。
+
+JS 侧（决定「怎么建」）：
+
+| 文件 | 干什么 |
+|---|---|
+| `viewer/mesh.js` | `buildGeometry` / `assemblePreview` / `fetchMeshData` / `registerGroups` —— 造 `THREE.Group` |
+| `viewer/character.js` | 唯一骨树 + skin 全局重映射（跨 `showMannequin` 复用） |
+| `viewer/mesh.js:applyMaterials` | **材质注入唯一出口**：albedo / normal / MaskMap / mdf2.BaseColor / 无 albedo 的金属兜底 / 假人皮肤与眼睛（`skinMdfOf()` 把 `*_000_<f\|m>[_mannequin]` 回退到 `*_200_<f\|m>`，按材质名逐条取 `AlbedoMap`/`BaseMap`）/ 睫毛掩码 / 全局贴图开关。单件预览与假人都走它 |
+| `viewer/body.js` | 体型滑块 → 骨骼 local TRS（读 `wwwroot/data/body-sliders.json`） |
+| `viewer/pose.js` | 姿势滑块 = mixer 之后的 additive 偏移（读 `wwwroot/data/pose-sliders.json`） |
+| `viewer/animation.js` | `THREE.AnimationClip` 装配与播放（C# 只给扁平关键帧，秒已换算） |
+| `viewer/chain.js` | 挂件链条 verlet 物理（只驱动挂件自己的链骨）；带黑匣子：每帧比当前位置与建链时记的 `restWorld`，偏 >5cm 记一行（见本节坑） |
+| `viewer/preview.js` | 装配网关：让批量等调用方复用同一套装配 |
+
+### 流程
+
+```
+WorkspaceState（选中行 + 槽位）
+        ▼
+SceneAssembler.Assemble(Request)
+        ├─ PartsByCategory：分类 → 部位清单
+        ├─ 每件：mesh 名 + mdf + tag + 掩码(gids) + 替代项(alts) + 可见性
+        └─▶ MannequinPayload
+                ▼ JSRuntime.InvokeAsync("__dd2Island.showMannequin", payload)
+mesh.js assemblePreview → 取网格数据 → 建几何/材质 → Group[]
+                ▼
+character.js 上骨 + 蒙皮；island 装配 + 掩码，材质统一由 mesh.js:applyMaterials 注入；body.js / pose.js 改 TRS
+                ▼
+交给 ④（scene.show）
+```
+
+### 数据结构
+
+```csharp
+MannequinPayload(Gender, Hair, Meshes)
+MannequinMeshPayload(Name, Mdf, Tag, Style, Part, Sub, Visible, Alts, VisibleByGid)
+
+// 「当前装备」= 数据，不是画法
+PreviewPart(Mesh, Material, SubMesh?, SubMaterial?, Part?, Mask = "", Mode = "main", Category?, SubMask?)
+PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
+```
+
+### 契约
+
+- **不碰 `root`**：造好 Group 交给 `scene.show(kind, items)`。
+- **不写导出**：这里算的一切都是视图，导出只来自 `StyleDiff`。
+- **不引用会话态**：只吃 `Request`；`Gender` 与预览范围由调用方（`Web/MannequinState`）填，Core 里没有 `MannequinState`。
+- **「当前装备」只有两份策略工厂，别处不许再拼**（`A12-preview-two-policies`）：两条都住在 `Core/Preview/`——
+  编辑页 `Core/Preview/EditorPreview.cs`（整行全部位 + `Focus`）、批量页 `Core/Preview/BatchPreview.cs`
+  （当前焦点那一份，`Focus` 为空）。编辑页的 `Build` 收 `(row, original, showOriginal, …)`：
+  `showOriginal` 为 true 就整件改用 `original` 那行的槽位、掩码也取原件（`Workspace.ShowOriginal` 由底栏那颗
+  `原始` 按钮翻），`original` 为 null 时退回 `row`。这个「取哪一行」的选择只在这一处，`ViewerPanel` 只递数据。
+  批量页的会话态（焦点在哪、选中哪个组件、这一行改过材质没有）由
+  `BatchSession` 翻成 `BatchPreviewRequest`，规则本身不认识 Blazor，单测直接吃请求记录。
+  `ViewerPanel.BuildDesired` 只做「哪一页」的分发，不写规则。
+- **覆盖部位不看假人槽位**：`OverrideParts` 里的部位，即使假人槽位是空的（批量页就是这样）也必须进 payload
+  ——`SceneAssembler` 在遍历完 worn 样式后，把没被消费的覆盖部位直接补成网格；否则假人 payload 里没有这件衣服，
+  岛按「payload 覆盖不到」回落浮空单件，用户看到「假人弹不出来 + 衣服坐标不对」。
+- **主件空 ≠ 这一部位什么都没有**：覆盖部位里 `Mesh` 为空只跳过**主件那一条**，`Sub` 有照画
+  （`SceneAssembler` 的 `hasMain` / `hasSub` 两个判断）——按主件早退会把「主件没网格、子件有」的件一起吞掉
+  （用户报「主件没有网格，子件也显示不出来」）。两件都空才是「接管但没有件」，槽件已按覆盖键跳过。
+  批量页同一条规则（`Core/Preview/BatchPreview`：`!mesh && !subMesh` 才 `continue`，主件空时材质留空、子件用自己的）。
+- **装配一条路、画法一个开关**：`island:show` 永远 `showMannequin(payload)`；
+  **假人本体 = 头身发 + 6 槽装备**，`visible=false` 时它们全隐藏，「当前装备」（`current`）继续可见。
+  取景 `frameAll(force)` 只框**可见**网格（实测关本体后 53549 → 18462 顶点）。**关 / 开假人本体是会回中的**
+  ——那是显示开关（用户按专门的按钮切显示逻辑），和「编辑数据」不是一类（分类见 §6 契约）。
+  读数 `__dd2Island.previewMode()`（`component` / `equipment`）。
+- **相机状态只在「换场景类型」时重置**：`clearScene()` 不再动 `userZoom` / `pan`（编辑页每换一次网格都会走
+  `show('edit')`，在那清就等于把用户手调的视角打回一半 —— 用户报「操作按钮导致镜头半复位」）。
+  `show(kind)` 里只有 `S.sceneKind !== kind` 时才 `userZoom=false` + `pan=0`。
+  「复位」按钮 = `resetOrbit()`（`az/elv` 回 0.5/0.12、`dist` 回初值、`pan=0`）+ `frameAll(true)`（按当前内容重新取景）。
+  读数 `__dd2Island.inspectCamera()` → `{az, elv, dist, pan, userZoom, pos}`；实测换网格前后四个值逐位相同。
+- **掩码一律取自槽位数据**：每个 `PreviewPart` 都带 `Mask`（槽位 4 `PartsEnable`）与 `SubMask`（槽位 5
+  `SubPartsEnable`），**有就原样带、没有就空**（空 = 不过滤）；不再写 `"U"` 占位、也不让子网格借用主件掩码。
+  正在改的那一部位带编辑中的值（`WorkspaceState.MaskRaw()`），其余部位带各自的 `PartsEnable`。
+- **「key 没变」不等于「屏幕上有东西」**：换 MOD / 重载数据时 `clearCaches` 清空岛里的组，
+  之后同一个 payload key 再来，`PushAsync` 直接跳过 → 3D 永远停在空场景（用户报「开关 MOD 假人消失」）。
+  判据改成 `__dd2Island.hasContent()`：key 相同也要先问岛有没有内容，没内容就强制重建。
+- **「岛报 ok」也不等于「每件都建出来了」**：`/api/mesh` 取不到的网格原先被静默丢掉（`if (data) fetched.push(...)`），
+  日志照样 `ok=True`，只有三角数少一截 —— 用户看到的是「点开下拉框之后那一件才出现」（下一次推送重新取才补上）。
+  现在两边一起收口：岛在取数失败时**当场重试一次**（`fetchMeshData` 失败会从 `geoCache` 删条目，第二次是真重取），
+  仍失败就把名字放进 `missing[]` 随结果返回；`PushAsync` 见 `missing > 0` **不记 `_builtKey`** 并最多自动重推 5 次
+  （`_meshRetries`）。一件都没取到 = `ok=false` + `error=mesh_missing`，不再冒充成功。
+  日志指纹：`push#N missing 1 mesh (名字), retry K` → 下一帧 `missing=0`。
+- **MOD 文件替换件的骨骼 root 可能带旋转**（实测 loose 版 `pants_001_wl_f`：root 的 rest 是 -90°X，
+  角色 root 是单位阵）。骨名全对得上、只有 root 的 rest 不同 → 共享骨树用角色的 root，几何被拧到别处
+  （那件「裤衩」出现在 `[0,-0.89,0.82]`，整个人体在原点附近）。修法：`character.js` 的 `addMesh` 算出
+  `rootDelta`（本网格 root 的 rest 矩阵），`bindMesh` 把它左乘进 `bindMatrix`——静止时两侧抵消、几何回到
+  作者摆放的位置，动画/姿势/链条只动骨头，Δ 不参与。探针 `inspectSkeleton()` 每网格带 `rootDelta` 标记。
+- **`.ui-btn.on` 不能被 hover 盖掉**：`controls.css` 里悬停选择器写成 `:hover:not(:disabled):not(.on)`，
+  否则鼠标停在选中按钮上时底色变回 `--bg-hover`，用户根本看不出哪个是选中的（`.hover:not(:disabled)` 的
+  选择器权重比 `.on` 高）。
+- **主件掩码 / 子件掩码是两份**：`Mask` = 槽位 4（`PartsEnable`），`SubMask` = 槽位 5（`SubPartsEnable`）。
+  子网格单独门控——实测 `Pants_007` 的 `lg` 子件 `SubPartsEnable = 1<<33`（只有一组），
+  而主件 `PartsEnable` 放行一大片。以前「当前装备」那条路把主件掩码套到子件上，
+  同一件裤子当当前装备时就多出护膝/毛边，当假人槽件时就少——用户报「裤子不是当前装备时会变」。
+  非焦点部位也不再写 `"U"`（= 放行全部），一律带该部位自己的掩码。
+- **子件分组（只读）只有一块**：主件模式下若 `ShowSubMesh` 开着、且子网格与主网格不同，主件分组列表下面
+  再列一遍**子网格自己的 gid**（`PartFields` 的 `_subGids` ← `MeshLookup.GidsAsync(subMesh)`），
+  只显示不改 —— 勾选状态读**子掩码**（`Workspace.MaskRaw("sub")` = 槽位 5），没有点击/悬停入口
+  （子件网格不参与拾取与高亮）。子件模式下列表本身就是子网格的组，这块不出现。
+  实测 `Pants_007`（lg 子件 `pants_006_lg_f`）：9 个 gid `[11,12,22,23,32,33,41,62,63]`，只勾 `G33`
+  —— 与 `_LgSubPartsEnable = 1<<33` 一致。
+- **换了网格，掩码就得跟着新网格走**：批量「目标装备行」把该部位的网格换成目标组件后，掩码取组件自己的
+  `PartsEnable`（沿 `component.Refs` 找到引用它的样式，`BatchSession.Request.PrimaryMask`，与 `PrimaryMaterial` 同一条路）；
+  拿原样式的掩码去门控新网格时 gid 编号对不上 → `visible` 全 false → 整件不渲染
+  （用户报「选中 4120 不显示，点开下拉框才出现」——点开才跑 `EnsureGroupsAsync` 按目标网格重算掩码）。
+  实测：`[Pants_4120]` 目标组件 805 时掩码 `1125899906844672`（原样式的）→ gid 0 false；改用 805 自己的
+  `3462176331720048639`（与原版用 805 的样式一致）→ gid 0 true、第一帧就出来。
+- **「换成目标组件」只有一份换法**：`Core/Editing/BatchReplace.cs` 的 `Resolve(slots, sourceId, targetId)`
+  —— 槽 0..3 里凡是等于源组件的槽写成目标组件，**其余槽原样**（换主件不动子件、换子件不动主件；
+  主/子不按名字判：全表 1029 个网格里 327 个既当过主件又当过子件）。写盘（`Plan` = 它与原值的差异）
+  和 3D 预览（`Core/Preview/BatchPreview` 的目标行直接用它的 0/2 格）都调这一份。
+  参数层不许再写「无条件换 slot0」：那样执行换的是子件、预览换的是主件，或者换主件时把子件整条丢掉
+  （用户报「目标装备行换了主件，子件不显示」）。
+  读数：`[202] 斥候护膝` lg 换 `pants_007_lg_f` → payload 两条
+  `pants_007_lg_f | pants_007_lg_m | sub:false` + `pants_507_lg_f | pants_202_lg_m_01 | sub:true`，53 件 / 85146；
+  左栏同件不变 55 件 / 79858。
+- **候选池按 id 合并主/子两种用法**（`BatchScan.Components`）：同一个网格既当过主件又当过子件时只出一条候选，
+  refs 取 `(Mesh, id)` ∪ `(SubMesh, id)`（`BatchScan.RefsOfId`）；只在子件槽出现过的 37 个网格现在也能选到，
+  下拉与组件框标「主件 / 子件 / 主件/子件」（复用 `mask.mainShort` / `mask.subShort`，不加新文案键）。
+  以前写死 `kind != BatchKind.Mesh`，于是「替换子件」这门没有入口。
+  读数：源 `pants_517_wl_f`（只在子件槽出现）→ 候选 `pants_517_wl_f · 2 · 子件`；目标 `pants_008_wl_f`
+  → `[2101] pants_523_wl_f` 目标行 = 主件 `pants_523_wl_f` 原样（gid 门控 1025 不变）+ 子件换成
+  `pants_008_wl_f | pants_008_wl_m_01 | sub:true`；左栏同件仍是 `pants_523_wl_f` + `pants_517_wl_f`。
+  取材质/掩码也按引用的槽位分：主件引用取 1/4、子件引用取 3/5（`BatchSession.Request.PrimaryMaterial|PrimaryMask`）。
+- **左栏（原装备行）恒取槽位原值**：它是只读参考，不参与换网格、不套目标材质/掩码；材质下拉（`MatTouched`）
+  只作用于目标行。实测换材质 `3703624937 → 1634628803`：右栏 mdf 变 `pants_302_lg_m_01`，左栏仍 `pants_202_lg_m_00`。
+- **子件与主件同名不叠第二份**：判定只有 `PreviewPair.Sub`（`Core/Preview/PreviewSpec.cs`），编辑页与批量共用；
+  子件被换的那一格**不看**「显示子网格」开关（换了就必须画），只有原样带来的子件才受这个开关约束。
+- **覆盖键必须带分类 `分类|部位`**（`Core/Preview/OverrideKeys`）：`one` 被 `Helm / Mantle / Facewear / Underwear`
+  四个分类共用，只按部位做键时「穿了披风」会被当成「头盔这一槽也被接管」，
+  槽件整条跳过、9 大类表里永远标 `Helm|current|×`（用户报「披风和头盔不能同时穿戴」）。
+  `PreviewPart.Category` 由两处策略填（编辑页 `row.Category`、批量 `item.Row.Category` 或 refs 的分类），
+  `SceneAssembler` 的跳过判定与 `PartTable` 都按键前缀判。实测：Helm_001 + Mantle_001 同时穿，
+  groups 里 `helm_001_f` 与 `mantle_001_f` 两条都在。
+- **掩码跟 part 走**：`PreviewPart.Mask`。整件装备只有一个掩码挂在整份上，会把其它部位的 gid 一起藏掉
+  （`wl` 的位是 0 → 整条消失）。`MannequinState.SetPreviewParts` 把掩码写进 `OverrideParts`，
+  岛按每件的 `VisibleByGid` 显隐（`setVisibleFromMask`）；「按 part 合成一张 gid 表」那条浮空路径已删。
+- **预览取参一个来源**：同一件装备在三个地方必须长得一样 —— 假人（`AddStyleMeshes`）、MME 编辑
+  （`EditorPreview.Build`）、批量（`BatchSession.Preview`）只能取「样式槽位」或「网格自己的材质」，
+  不许到 refs 里借别的样式的槽位。批量曾经 `SubNameOf` 借 slot2（`pants_001` 借到 `pants_507` 的子件）、
+  `PreviewSubMaterial` 回退主件 mdf，于是同一件装备在批量里从 16 个网格变 18 个、贴图对不上。
+  现在：组件（单个网格）**没有子网格**，只有落到具体某一行时才有配对；mdf 一律走材质名反查（见 §5 坑）。
+- **3D 高亮 = 悬停的部位件，单独一个模块**（`viewer/highlight.js`）。高亮只表达「鼠标现在在哪张部位件上」，
+  **不表达「当前装备」**：当前装备只决定显示什么（`SceneAssembler` / `BatchSession`），选中时 3D 不点亮。
+  入口两个、规则一套：3D 拾取（`pickGid`）与部位件行悬停（`PartFields` → `__dd2Island.hoverGid`）
+  都进 `highlightGid(gid, on, scroll)`，按「主件/子件 → 部位 → 样式」收窄后点亮该 gid 的网格。
+  行描边不经过 C#：所有部件行都带 `data-gid`（字段面板 `.pf-gitem`、批量部件组 `.bp-group`），
+  `highlight.js` 点亮时直接给对应行加 `.ho`、熄灯时清掉。
+  **`scrollIntoView` 只许 3D 那一路传 `true`**：指着模型时列表要滚到那一行；行悬停时行就在鼠标底下，
+  再滚就把中栏自己拽走（用户报「鼠标滑到分组列表 列表会乱滚」——实测行悬停 `scrollTop` 0 → 324，
+  改后 0 → 0；3D 拾取仍然 0 → 234）。
+  行悬停视觉 = 描边：`:hover`（鼠标停在行上）与 `.ho`（点亮中，行/3D 悬停都算）同一套样式；
+  选中仍是 `.on` 的底色，两者不混。
+  **拾取必须覆盖 `S.groups`**：假人网格挂在角色骨树（`scene` 下），不在 `root` 下；
+  只 `intersectObjects(root.children)` 时假人身上永远打不中，3D 悬停无反应。
+- **可见性归 C#**：每件的 `Visible` 与 `VisibleByGid` 都是 `Core/Model/MaskView.cs`（`Allows` / `Compute`）算出来的；⑤ 推 `setMask` 用的是同一份 `Compute`。JS 只套用（`applyVisibility` / `applyMannequinMask`），不许再有第二份掩码解析。`scene.highlightGid` 只管高亮，不管显隐。
+- **材质注入一个出口**：`viewer/mesh.js:applyMaterials(meshes, meshData, mdfName, { alts, mask })`。
+  albedo / normal / MaskMap / `mdf2.BaseColor` / 无 albedo 的金属兜底 / 假人肤色 / 全局贴图开关全在这一份里；
+  albedo 的槽位按 shader 选（`Character_Detail` → `BaseDielectricMap`，`Character_Recolor` → `ColorMaskDieletricMap_1`）；
+  「材质表没就绪」的重试策略也在这一份（解析失败 → 让该材质表的缓存与反查记忆失效 → 隔 120ms 再试一次），
+  单件预览（`assemblePreview`）与假人（`island.scheduleTextures`）都只给它入参、不自己数次数。
+  **贴图采样一律重复**：`mesh.js:loadTex`（以及缝线 alpha 的 PNG）设 `wrapS/wrapT = RepeatWrapping` —— 网格 UV 经常越出 `[0,1]`
+  （`pants_516_wl_f` 两腿各占 u `0..1` / `1..2`，贴图只有 512×1024 一列；`pants_007_lg_f` v 到 -6.7、`helm_001_f` v -3.3..4.4），
+  three.js 默认 ClampToEdge 会把越界部分拉成贴图边缘那一列，看上去就是「有一只袜子被横向拉伸成一条色带」。
+  `__dd2Island.texStats()` 给读数：`calls / unresolved / retries / retryOk`。
+  曾经的第二份（`viewer/mannequin.js:applyTexToMeshes`）少了 `BaseColor`，于是批量里换「同贴图不同配色」的材质
+  在假人上一点反应都没有 —— 已删除，由 `A10-js-material-exit` 防复发。
+- **可见性一个出口**：`island/preview-island.js:setVisibleFromMask(mesh, map)`。掩码里**明确给了** gid → 按掩码；
+  **没给** → 回落到装配层基线 `__dd2BaseVisible`（`decorateGroup` 按 `VisibleByGid` 写，`buildGeometry` 给默认 true）。
+  装配、假人掩码、单件掩码三条路都调它，不许各写一套「没有就默认全开」—— 那会让装配层隐藏的 alt/sub 件被掩码放出来。
+
+### 扩展点
+
+- 新部位：`SceneAssembler.PartsByCategory` 加映射 + `Fixtures` 加断言。
+- 新计算（布料等）：独立模块，只吃 payload，不 import `scene.js`。
+
+### 坑
+
+- 假人 mdf 的 albedo 是 `NullWhite.tex`，真实肤色在 `body_200_f_ALB.tex` / `head_200_f_ALB.tex`；皮肤**不能**走 `applyMaskMap`（会把 `metalness` 设 1，渲成金属紫）。
+- **男女头都走 `head_000_<f|m>_mannequin`**：`head_000_m` 是空壳（`NormalMap_Low` 等全 Null），而 `skinMdfOf` 靠
+  `_mannequin` 这个形状去取 `head_200_<g>` 的皮肤贴图——给男头开特例就等于让男头没有皮肤贴图（实测一片 `#fff6f1`）。
+- **眼睛也要按材质名回退**：假人表里 `l_eye_mat/r_eye_mat` 的 `BaseMap` 是 `NullWhite`，而 `head_200_<g>` 的同名材质有
+  `BaseMap = eye_000_ALB`（真眼球贴图）→ 回退时把 `BaseMap` 也认成 albedo，否则男/女的眼睛都是白色球。
+- **睫毛只有掩码没有 albedo**：`eyelashes_000_<upper|lower>_MSKM` 当 `alphaMap`（`alphaTest .35`、深色），
+  不套就是把眼珠糊成一块白布。
+- **花纹材质（`Character_Pattern`，如 `pants_925` 的 `lg_805_0_0_Cloth_mat`）**：`BaseDielectricMap = NullWhite` 占位，真正的图案在两张贴图：`Pattern_BaseDielectricMap`（ALBD 64x128，RGB 暗像素=网线、格子较亮，**alpha 是 59..190 的软覆盖**）与 `Pattern_NormalRoughnessMaskMap`（NRRA 256x512，**B 通道二值 0/224+ = 遮罩**）。**游戏里 `pants_925` 是纯黑渔网丝袜透肉**。mdf2 参数（`/api/mdfdump` 返回全部 Parameters）：`PatternMap_UseAlphaTest=1`、`AlphaTestRef=0.5`、`PatternMap_UseALBC=0`、`PatternMap_UseSecondaryUV=0`、`Pattern_Rotation=0.03`、`Pattern_Tiling_Offset=(55,16,0,0)`。**语义已被 Nsight 抓帧钉死（event 12597 ZPrePass / 15952 GBuffer，PS 724/722）**：`Tiling=(scaleU,scaleV,offsetU,offsetV)` 是 **UV 乘数**；`Rotation` 单位是**圈**（`θ=0.03×2π≈10.8°`）；`u'=(u·cosθ−v·sinθ)·x+z`、`v'=(u·sinθ+v·cosθ)·y+w`；**遮罩取 NRRA 的 B 通道，不是 ALBD 的 alpha**（拿 ALBD.a 做 alphaTest 0.5 必碎——那 59..190 的软覆盖只参与 GBuffer 颜色/金属混合）；alpha test 在 **ZPrePass（PS 724）里 `discard`**（GBuffer 对已通过预通道的像素走 Depth `Equal` 只测不写），`w=(NRRA.b−0.5)×UseAlphaTest` 与 `AlphaTestRef=0.5`、`DissolveRate`、蓝噪阈值比较，等效 b≥0.5 保留 → **硬边镂空，不是透明混合**。预览做法（`viewer/mesh.js`）：`isFishnet` 分支用 `/api/tex?...&channel=b` 取 NRRA.b 作 `alphaMap`，`texture.repeat/rotation/offset` 设成 Tiling/Rotation（three 的 `alphaMapTransform` 与 shader 公式等价），材质 `alphaTest=.5`、`transparent=false`、`depthWrite=true`、`FrontSide`、网线近黑 `0x17110d`；参数由 `MdfReader.Export` 的 `pattern` 字段下发（`ReadPattern` 读上面 6 个参数，`TexReader` 的 `channel` 支持 `r/g/b/a`）。**只有花纹贴图名带 `Fishnet` 的才走渔网遮罩**（`canvas_mat`、`fakefur_mat` 等其它花纹回退成把花纹贴图当底图——用户实测反馈过）。**`Character_Pattern` 还有第二种用法**（如 `tops_9004_wb_f` 的 `wb_012_0_0_Chainmail_mat`）：`BaseDielectricMap` 是真实底图（`wb_012_0_0_ALBD` 深色布），`Pattern_BaseDielectricMap = Detail_Chainmail_1_ALBC.tex`（512²，RGB=锁子甲纹、A=覆盖度）只是叠加层 + `Pattern_NormalRoughnessMaskMap = Detail_Chainmail_1_NRRM.tex`（B 二值遮罩）+ `Pattern_Tiling_Offset=(6,18)`、`PatternMap_UseALBC=1`——**非 Fishnet 的 pattern 不能直接当底图**（否则就是灰波浪条纹）；`applyPatternOverlay` 在片元里 `mix(底图*BaseColor, ALBC.rgb*BaseColor, ALBC.a)`（近似）+ **按 PS 724 原式做 alpha test**（`s=ATOC.r`，`Ignore_AlphaMap=1` 时=1；`w=(NRRM.b−0.5)·UseAlphaTest`；`term=clamp(2s−1)(0.5−w)+clamp(2s)(w+0.5)`；`cov=((AlphaTestRef·DissolveRate−AlphaTestRef)+term)/max(|D|,1e-5)`；游戏再与 `BlueNoise32·0.9999+1e-4` 比做抖动，预览用 `cov<0.5` 等效硬边）+ **花纹法线按 724 的八面体解码**（`.g/.a→2c−1→sgn(x)x²→(x+y)/2,(x−y)/2→z=1−|x|−|y|→normalize`→按花纹角旋转→与底图切线法线相加 normalize→按 `Base_NormalBlend` 混），经过 `chainPatch` 与 `applyMaskMap` 的 onBeforeCompile 链共存；`/api/mdf` 的 `pattern` 另导 `ignoreAlphaMap/dissolveRate/normalBlend/baseRoughnessBlend/patternMetallic/patternCavity`。**粗糙度/金属度也按 722 公式接上了**（`roughness=mix(q=NRRM.r, term(s=NRMR.a,q), Base_RoughnessBlend)×Roughness参数`；`metalness=UseALBC?Pattern_Metallic:Pattern_Metallic×(1−ALBC.a)×Metallic参数`；普通件粗糙度改用 `NRMR.a`，因为 722 里 NRMR.b 是法线 Z），`applyMaskMap`/`applyPatternOverlay` 合并成一份 `installSurfacePatch`（配置存 `userData.__dd2Surface`）。**AO/遮蔽也接上了**：722 里 ATOC.b（Occlusion，`%1192/%1242`）经 `%2781` 进 Color3.z（`%3845`），预览在 `aomap_fragment` 后把 `indirectDiffuse/indirectSpecular *= texture(dd2Atoc, vUv).b`（ATOC.g 是 specular reflectance 通道、ATOC.a 走 translucency 那路，未接）。**DetailMap + 第二套 UV 也接上了**（PS 571 = Character_Detail：DetailMap 的 r/g 是细节切线法线、a 是细节粗糙度 q、b 是颜色/金属权重；uv = R(DetailMap_Rotation·2π)·uv0/uv1 × (DetailMap_Tiling_Offset×BaseDetail_TilingScale) + offset；`/api/mdf` 的材质新增 `detail` 字段、`/api/mesh` 的 group 新增 `t2`（TEXCOORD1，MeshReader 读 `sub.UV1`）、JS `applyDetail` 走 `installSurfacePatch` 的 `vDd2DetUv` 与法线/粗糙度/**反照率调制**（571 `%1403–%1437`：`w=(1−2b)·invert+b`、`F=w+mode·((1−w)+(1/max(albedo)−1)·w)`、`albedo'=sat(albedo+(albedo·F−albedo)·colorIntensity)`）分支；**按数据判定的跳过项**：ATOC.g（lg_925 实测 0.996±0.019、wb_012 0.985±0.030，近常量）、ATOC.a（恒 1.0）、Detail_Cavity（Leather=0）、Detail 金属混合（Detail_MetalicMode=0）、DitherFade/Vfx/Illusion（运行态）。**预览只影响 3D 显示，导出数据原样透传**。
+- **眉毛（`eyebrows_000..00N`，材质 `eyebrows_mat`）假人表里是空位**：`Eyebrow_MaskMap = NullBlack`、
+  脸部 albedo 也没画眉毛；要做到得再加一层覆盖壳（同睫毛/缝线那套 `ALP` 掩码），目前没做。
+- 骨架必须复用同一棵（`character.js` 持有），每次重建会丢蒙皮。
+- **哪张表「是这块网格的」由数据决定，不按名字猜**：样式表每个槽位存的就是 (网格 id, 材质表 id)，
+  `MeshMaterials.PartnerCounts` 数这些配对，候选按「配过次数多的在前、次数相同按覆盖度原序」排
+  （`OrderByCooccurrence`，唯一一份排序实现在 C#；JS `pickMaterial` 只按服务端顺序取第一个 `hit > 0` 的，
+  **不再自己筛全命中**——3D 只负责显示，服务端首位就是数据里配得最多的那份，再判一次覆盖度等于对数据做第二遍裁决）。
+  覆盖率判据只有一份：`MeshMaterials.IsFullCoverage(hit, total)`（`total` = 网格去重后的材质名数，见 `MaterialIndex.Rank`），
+  编辑页「材质只列全命中」开关与 `BestMdf2` 兜底都调它。实测：60 个网格抽样，候选首位 13/13 都是全命中，
+  但单个网格的非全命中候选平均 121 个（`ch21_004`：586 个候选里只有 2 个全命中）——所以这个开关是**下拉的降噪网**，
+  不影响 3D。
+  反例：`pants_805_wl_f` 只有一个材质名 `wl_805_0_0_Cloth_mat`，`pants_036_wl_00_f` / `pants_232_wl_f_01`
+  也覆盖它（都 1/1 平手）——按名字同族猜或按命中数排都会挑到别人的表，贴图对不上 UV、渲成白底黑斑。
+  数据里只有 `pants_805_wl_f` 和它配对（×3），所以 805 排第一。
+  **有装备上下文时默认材质一律取自槽位**（`BatchSession.PrimaryMaterial` 先看 refs 指向的样式槽位），
+  候选只在裸网格（样式里没人引用）时兜底。
+- **改色材质（`Character_Recolor`）没有底色**：表里只有 `ColorMaskDieletricMap_1`，实测 R 通道恒 255、
+  只有 G/B 变（`wl_523_0_MSKM` 主色 240,0,0 占 41%）——那是**调色掩码**，当 albedo 用会渲成一身纯色。
+  底色在**同一材质名**的 Detail 表里，`mesh.js:albedoFromDetailTables` 按服务端候选顺序（配对次数）
+  逐份找第一份带 `BaseDielectricMap` 的。实测：改前 `[200] 工人腿甲` 裤子红成一片，改后回到布料本色。
+- **缝线（`Character_Stitch`）不是缺数据，也不是缺底色**：它的表里只有 `Stitch_NAM`——
+  实测 A 通道非零像素 12.3%（缝线那几条线），即一张**覆盖层**，游戏把线画在布料上。
+  现在按覆盖层渲：`mat.alphaMap` = 服务端 `/api/tex?name=…&as=png&channel=a` 出的灰度 PNG
+  （`TexReader.ToPng` 用包里已有的 DirectXTex 解 DDS → A 摊进 R8 → PNG，512² 约 260 KB，前端按路径缓存）。
+  为什么不在前端解：DDS 到浏览器是 `CompressedTexture`，没有 `image` 可画进 canvas。
+  读数：`materialReport()` 里这三条 `alpha:true / stitch:true`。
+- **mdf 名 ≠ 网格名**：女性网格常见（`pants_003_lg_f` 的 mdf 叫 `pants_003_lg_m`，材质名相同）。
+  贴图解析一律走 `mesh.js:resolveMdfFor`：先试传入的名字，**覆盖不到这份网格的材质**就用
+  `/api/materials?mesh=` 的候选（`pickMaterial`），按网格名记忆化。直接 `getMdf(网格名)` 会整组没贴图
+  → 落到 `applyBareMetal` 的蓝紫金属，看起来就是「丢材质」。
+  验收用 `__dd2Island.materialReport()`（每个网格的 `map`/`normal`/`bareMetal`），别看截图猜。
+- **「每隔一会儿链骨/头发飘一下」这类间歇症状先装仪表，别改 verlet**：`chain.js` 每帧比当前位置与建链时
+  记的 `restWorld`，偏 >5cm 的**第一次**记一行 `group=… bone=… dist=… rest=(x,y,z)`（每组只记首次），
+  经 `__dd2Island.inspectChains().drift` / `chainDrift()` 交给 `ViewerPanel`，每次 push 打成
+  `push#N chain drift: …`；**读失败也落一行**（`push#N chain drift read failed: …`），否则「日志里没这行」
+  会把「没漂」和「读不到」混成一件事。
+  **`rest=` 是分支判据，两种修法完全不同**：`rest` 本身离谱（在脸前 / 在头顶）= 建链那一刻骨还没摆好
+  → 改建链时机；`rest` 正常、只有 `dist` 大 = verlet 把它推走的 → 改物理参数。
+  这类症状在 headless 里测不出来（`setChainEnabled(true)` 后 `bodyBonesChanged=0`、rAF 不推进），
+  所以别拿 headless 的读数下「改好了」的结论。
+
+---
+
+## 6. ④ 3D 输出（渲染）
+
+### 职责
+
+唯一持有场景根、相机、灯光、渲染器；把 ③ 造的 Group 挂上去、取景、点选、掩码高亮。
+**全工程只有 `viewer/scene.js` 能 `root.add()/remove()`。**
+
+### 内部结构
+
+`viewer/scene.js` 的导出：
+
+| 导出 | 干什么 |
+|---|---|
+| `scene / camera / root / raycaster / ndc` | 场景对象（全工程共享） |
+| `initViewer()` | 建 renderer、环境、灯光、能力探测 |
+| `show(kind, items)` / `reconcile(kind, {add, remove})` | 整组替换 / 增量对账 |
+| `frameAll()` / `frameVisible(group)` / `fitDistance()` / `updateCamera()` | 取景 |
+| `highlightGid(gid, on, scroll = false)`（实现住 `viewer/highlight.js`，`scene.js` 转出；`scroll` 只有 3D 拾取那一路传 true） | 行/部位高亮（emissive 混色，先存原值再还原；不碰显隐） |
+| `setTextures(on)` / `texturesVisible()` | 贴图开关 |
+| `setKeyLight(v)` | 主光强度（纯视图） |
+| `addFrameHook` / `removeFrameHook` / `setFrameHook` | 每帧回调 |
+
+`island/preview-island.js` 是 C# 唯一入口：
+
+```js
+window.__dd2Island = {
+  init, show, showMannequin, clearMannequin, setMask, previewMode,
+  resetCamera, setTex, setLight,
+  setBodyValue, applyBodyValues, resetBody, …
+}
+```
+
+`show(opt)` 收 `{ spec, mannequin: { payload } }`：`payload` =
+`gender / visible / parts[] / meshes[]`。
+**`parts[]` 是假人的 9 条大类表**（`body / head / hair` + `Tops / Pants / Helm / Mantle / Facewear / Underwear`）：
+每行 `Category / Source / Visible`。`Visible=false`（×）只有一种意思——**这一大类不显示假人自己的东西**
+（被「当前装备 / 当前组件」全量替换，或整体隐藏：关掉假人时 9 条全 ×）。
+组件（`am/bd/bt/wb/lg/wl/one…`）不单独占行，它们是挂在大类下面的网格。
+`payload.focus` = 编辑页的「当前网格」部位（批量页为空）。岛只做两件事：套这张表的显隐
+（`applyBodyVisibility`）、在该取景的时候取景一次（`frameIfDisplayChanged`：显示开关 / 首次有内容，见 §6 契约——编辑数据不动镜头）。
+**关掉假人时只画接管的那部分**：有 `focus` → 只画这一条（当前网格优先于当前装备，编辑页）；
+没有 `focus` → 焦点给几条画几条（批量页：装备给多条、组件给一条）。
+两页的差别不在规则而在数据：编辑页的组件带装备上下文（能定位到整件装备），批量页的组件不带。
+`previewMode()` → `component` / `equipment`；`previewParts()` → 逐条 `分类|部位|source|√×`（探针断言用）。
+
+渲染配置（现状）：
+
+```
+renderer.outputColorSpace = SRGBColorSpace；toneMapping = ACESFilmic；exposure = 1.0
+background = #000000（读 tokens.css 的 --bg-3d；取不到退回 #000）
+环境（PMREM 预过滤）：STOPS_NEUTRAL 给全场；STOPS_METAL（蓝紫）只给裸金属件 → S.metalEnv
+灯光：Hemisphere(0xffffff, 0x22262e, 0.55)
+      key  DirectionalLight(0xffffff, 1.35) @ (.8, 1.4, 1.2)   ← UI 可调
+      fill DirectionalLight(0xdfe4ec, 0.38) @ (-1.2, -.3, -.8)
+能力：S.caps = { webgl2, bptc, rgtc, s3tc }（WebView2 的压缩贴图扩展）
+```
+
+### 流程
+
+```
+initViewer() 一次 → 每帧 hooks → renderer.render(scene, camera)
+C# push（ViewerPanel.PushAsync）→ __dd2Island.show / showMannequin / setMask
+  └─ 每次 Changed 先 90ms 去抖（`SchedulePush`）：连点槽位 / 连续改值只推最后一次
+  └─ scene.show(kind, groups)：先清同类旧组，再 add 新组 → frameAll（需要时）
+  └─ 没选装备 ≠ 清空：`desired` 为 null 时照样 `SetPreviewParts(null)` + `BuildPayload()`，
+     装配路径只有一条，覆盖部位为空就只剩 body/head + 六槽（默认性别 F）；只有 `payload.Meshes` 真为空才清屏。
+     以前这里直接 ClearCore，用户报「开了假人不显示，得先选一件装备」。
+```
+
+### 契约
+
+- 只有这里能动 `root`；要显示什么必须「造 Group + 调 show」。
+- **取景分三类，别混**（用户口径：「位置属于显示」；但「显示开关」和「复位」是两个独立操作）：
+  ① **编辑数据**（换装备 / 换性别 / 勾部件组 / 换材质）→ **镜头一点不动**，数据跟相机没有因果；
+  ② **显示开关**（关 / 开假人本体）→ **回中**：`frameAll()` 按还画着的那几件重新框（不重置角度，
+  `userZoom` 时距离也保持）；③ **复位按钮** → 角度 + 取景一起回默认（`resetOrbit()` + `frameAll(true)`）。
+  另外还有一次自动取景：这一类场景（`S.sceneKind`）**第一次真的画出东西**（首次装配 / 清屏后又有内容）。
+  实现在 `preview-island.js` 的 `frameIfDisplayChanged(payload)`：`sceneKind` 变了、或 `payload.visible`（本体开关）
+  翻转才 `frameAll()`；`framedKind` / `framedBody` 在清屏 / 空场景 / `clearMannequin` 置空。
+  以前两次踩坑：① 增量换装那条路无条件 `frameAll()`；② 按「内容签名（含网格集合）」判断，换装备仍会命中——
+  两次都是因为 `frameAll` 会 `pan=0`、`userZoom=false` 时重算 `dist`，视角被拽回去。
+  读数（`inspectCamera()`）：调过视角（`az -0.2 / elv 0.52 / dist 4.5839 / pan [-0.3716,0.2427,0.1697]`）后
+  换装备、勾组 → 逐位相同；关本体 → `pan` 归零、角度与距离不动；复位后关本体 → `dist` 5.1401 → 0.3647，开回 5.1401。
+- 不解析业务数据、不改编辑模型、不写导出。
+- 金属发紫 = `S.metalEnv` 作用于 `applyBareMetal` 的件，属预期；皮肤/布甲不该有。
+
+### 扩展点
+
+- 新渲染通道（描边/后处理）：加在 `initViewer` 与帧回调里，别改 `show` 语义。
+- 新相机模式：加导出函数，角度/距离存 `ViewerPrefs`。
+
+### 坑
+
+- WebGL `canvas.getImageData` 在本环境返回全 0 → 画面断言只能截图离线解码。
+- 直接给 `scene.environment` 裸 CubeTexture，会让 `metalness=1` 的件发白/发黑（必须 PMREM）。
+- `S` 与 `state.js` 共享，改字段前确认没被别处当缓存。
+
+---
+
+## 7. ⑤ UI（Blazor 组件 · 控件 · 样式 · 文案）
+
+### 职责
+
+布局与交互：三栏骨架、各面板、控件长相、文案切换。
+**只表达「开哪些功能」，不复制样式与判定。**
+
+### 组成
+
+| 层 | 文件 | 只负责 |
+|---|---|---|
+| 页面骨架 | `Pages/Home.razor` | 三栏 grid + 两个分界条；按 `EditorModeState`/`BatchSession` 切面板 |
+| 路由与布局 | `Routes.razor`、`Layout/MainLayout.razor` | 只有 `Home` 一个页面；布局不做业务 |
+| 面板 | `ListPanel` `EditorPanel` `PartFields` `OtherFields` `ViewerPanel` `BatchPanel` `PosePanel` `AnimationPanel` `MannequinPanel` `TopBar` `TitleBarButtons` `ActionBar` `ModeSwitch` `BatchToggle` `SettingsDialog` `GateOverlay` | 各自区域的布局与接线 |
+| 角色面板标题行 | `MannequinPanel` 头部 | 四段：标题 · **固定**（`data-pin` 那颗，`.on` = 钉住；钉住后鼠标移开也不折叠，状态在 `prefs.json` 的 `Pin`，由 JS 的 `__dd2Prefs.togglePin` 一份管到底，C# 只转发点击）· 显示/隐藏（假人本体开关，选中=显示、未选中=隐藏，默认显示）· 男/女。各段 `.ui-seg` 之间 12px（`var(--sp-3)`），段内紧排；点当前性别不再切显隐（手势与按钮打架）。**物理默认开**：`_chainOn = true`，首次渲染带重试把 `setChainEnabled(true)` 推给岛 |
+| 角色面板 装备页签 | `MannequinPanel` 装备行 | 六个分类行 = 标签 + 下拉 + 末尾「编辑」（`.ui-btn` 默认档 **24 高**，不是 sm；贴右；按钮右边缘距面板边界无滚动条 **12**、有滚动条时「→6→条12→12→边界」；下拉左边缘落 12、类别字落 18，都是 12+6）。点「编辑」把这一格穿的样式切成左侧当前装备 —— 与点列表行同一个入口 `Workspace.Select(Workspace.RowOf(样式, 性别))`；**这一格就是当前装备时按钮保持 `.on` 选中态**（与显示/隐藏同一套高亮）。**批量页锁住**（`Batch.Active` → `disabled`，title 换 `mq.editLocked`）；空槽也禁用 |
+| 角色面板（假人卡片）几何 | `MannequinPanel` 的 `.mq-overlay` | **固定面板**：贴在 3D 容器左上角，`left/top: 0`、展开时 `bottom: 0`（上下到底、高度随窗口拉伸），宽 `--w-mq-col` 320（`min(320px, 100%)`：3D 栏更窄时不溢出）。**不可拖动**（`--mq-x/--mq-y`、拖动代码、`prefs.json` 的 `MqX/MqY` 已删）。圆角：展开直角，折叠只有右下角（`0 0 var(--r-1) 0`）。折叠高度 `--h-mq-collapsed`（**194，实测值**：标题 + 灯光 + 贴图 + 性别/种族/套装 + NPC 列表五行，改了行数要重量）。鼠标进入展开、离开折叠、`.45` 淡显、「固定」钉住（`Pin`）都不变 |
+| 角色面板 行序 | `MannequinPanel` | 自上而下：标题行 → 灯光 → 贴图/物理/复位 → **性别/种族/套装**（前两个是 NPC 列表的筛选，`null` = 不筛；第三个是候选套数）→ **NPC 列表**（整行）→ 页签 → 装备列表 |
+| 角色面板 NPC / 套装行 | `MannequinPanel` 的 `.mq-npcflt` + `.mq-npcrow`（贴图行下面、页签上面） | 筛选行三格：`性别▾`（性别/男/女）· `种族▾`（种族/人形/兽人）· `套装▾`（1/2/3…，宽 `--w-npc-set` 46，无 NPC 时禁用）。下面是 **NPC 列表**：点那一格**向下撑开**（`.mq-npc-exp`，占位下推页签/装备列表，**不是 absolute 浮层**）；**选候选不收起**（搜索词 / 排序 / 筛选都留着，方便连着挑），折叠 / 展开**只有点最上面那一格 NPC 按钮**才切换，第一行 = 搜索框 + 排序按钮（默认 ⇄ 首字母，两态 `.on`），下面「ID 左 / 性别·种族 右」的行，`max-height: calc(10 × 24 + 9 × 6 + 12)` = 306（只露 10 行、多的框内滚；行之间 6、盒内边 6）；行首括号数字 = 他有几套（>1 才显示）。样式在 `wwwroot/ui/npc.css`。**搜索只认真名**（`NpcEntry.HasName`：名字表里内容是 `ch300936` 那种编号本身的也算「没名字」，见 `NpcTable.IsCodeName`）——编号、性别、种族、套数都不搜，空搜索 = 全匹配；**首字母排序**按**当前界面语言**的排序规则排真名（zh-CN 出拼音序），没名字的整批按原始顺序排最后；**默认 = 表里的原始顺序**（`NpcTable` 不再按码位序预排）。筛选/搜索/排序只作用于候选、**不改已选的 NPC**，判定全在 `Core/Data/NpcFilter.Apply`（razor 里不写 `Where` / `OrderBy`）。选中即 `MannequinState.ApplyCostume`：**先按 NPC 本人的性别切假人性别**（`GenderCode("Male")="M"` / `"Female"="F"`，读不到不猜）——
+套装里的样式哈希是按他自己性别的样式表写的，1055 个 NPC 里 275 个的套装在另一性别一条都对不上、其中 182 个整套都中不了
+（例：罗德里克只有男版 `Tops_2163` / `Pants_2063`；不切性别 → 「女假人 + 男 NPC」整套空，看着像「这个 NPC 没有装备」）；
+**六个分类**（`CostumeCategories` = 去掉内衣）一次落到装备槽，**套装里没给的分类置空（不穿）**，然后**清空左侧「当前装备」的选中态**（`Workspace.Select(null)`——只清选中，工作副本 / 差异 / 导出不动；留着会和套装在同一部位上抢，用户报「切预设把当前装备顶掉」）。**发型也一起换**：取该 NPC 第一份外观的 `_Appearances[]._HairStyle`，枚举名 `Style_028` → 网格 `hair_028`（**不是哈希**，实测 68 种取值在 `hair_*` 的 murmur3 里 0 命中），1055 个 NPC 里 1036 个有发型，其余保留用户当前发型；多外观的 NPC 取第一份。**内衣槽恒为空**：表里 1655 套有 1649 套带 `_UnderwearStyle`（1647 个能解析到 `Underwear_000/001`），照抄一定会穿上，所以 `CostumeSkipCategories` 里的槽既不套用、也显式清空（连先前手动选的也清）。数据源 `Core/Data/NpcTable.cs`（pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`，RSZ `via.UserData`；名字表读游戏根 `Enums_Internal.hpp`，没有就显示数字 id） |
+| 底栏「当前装备」行 | `ActionBar` | **中栏底栏常驻**（`EditorPanel` 没选中装备时也渲染 `ActionBar`，只是「当前装备」那三个键按状态禁用；用户口径「底栏常驻 不要必须选一个装备才显示」）。三段 `.ui-seg`：`原始`（两态 `.on`，选中 = 3D 正看这件装备的**原件**外观；只切预览、一个值都不改；这件没有改动时禁用）· 导出这件 · 清除这件 |
+| 控件（唯一实现） | `Ui/UiSelect` `Ui/UiSlider` `Ui/UiFilterBar` `Ui/UiModal` `Ui/UiFieldRow` | 长相 + 交互 |
+| 样式变量 | `wwwroot/ui/tokens.css` | `--sp-1..5`(3/6/12/18/24)、`--r-1..3`(3/5/8)、`--fs-*`(12/18/24)、`--font-ui` / `--font-mono`（都是内置等宽 Sarasa Mono SC，两个 `@font-face` 400/700）、`--h-md`=24、`--line/--bg-*/--fg*`；**`--bg-*` 非 3D 区域统一 `#111513`、`--bg-3d` 纯黑**（颜色只写在 `tokens.css`，面板一律 `var()`） |
+| 控件样式 | `wwwroot/ui/controls.css` | `.ui-select/.ui-input/.ui-btn/.ui-seg/.ui-row` |
+| 共用行样式 | `wwwroot/ui/lists.css` | 左栏列表 `.lp-*`（行 `.lp-row`、批量变体 `.has-ctl`）；编辑页列表与批量两列共用这一份 |
+| 共用行样式 | `wwwroot/ui/parts.css` | 部位件行 `.pf-gitem`（字段面板与批量部件组共用） |
+| 面板样式 | `wwwroot/ui/batch.css` | 批量两列 / 底栏 / 组件展开区；`BatchPanel.razor` 内已无 `<style>` |
+| 文案 | `Core/Localizer` + `Language/*.json` | `T(key,args)` / `Has(key)`，点分嵌套键；**可不可选只看 `Language/<code>.json` 在不在**（`Localizer.IsAvailable`）——设置里的语言下拉把 `Localizer.AllLanguages` 14 种全列出，没文件的 `disabled` 灰着；没有 `_enabled` 开关（已删，空壳 json 也已删，现带 `en` / `ja` / `zh-CN`） |
+
+### 三栏骨架
+
+```
+grid-template-columns: 290fr 350fr 640fr      /* 1280 基准 = 290/350/640 */
+栏1 ListPanel 或 BatchPanel(IsSource=true)
+栏2 EditorPanel 或 BatchPanel(IsSource=false)
+栏3 ViewerPanel（3D）
+分界条 .sp × 2：宽度由 App.razor 的 window.__dd2Cols 写成内联 px（存 settings.json）
+下限 290/350/200；左条只换「左栏⇄中栏」，往右超过中栏下限才吃右栏
+```
+
+### 契约
+
+| 不许 | 该去哪 |
+|---|---|
+| 写判定（筛选 / 差异） | `Core/StyleFilter`、`StyleDiff` |
+| 写文件 / 拼导出文本（`File.Write*`、`SerializeDiff`） | `ExportService`：`JsonTextOf` / `SaveJsonTo` / `PackFmm`；组件只留「选路径 + 提示」 |
+| 改完设置自己 `Settings.Save()` | `AppHost.UpdateSettings(s => s.X = v)`（唯一写者，以后加校验/迁移只改这里） |
+| 自己算掩码位（`1UL << gid`、`mask & bit`） | `WorkspaceState.MaskBit(gid)` / `IsMaskBitOn(gid)`；位语义归 `MaskView` |
+| 自己探测清单/目录（`Directory.GetFiles("*.list")`） | `Core/InstallCheck`（随包文件齐不齐）/ `AppHost.ProbeState`（游戏侧 lua/json 在不在）；状态类数据都在 Core |
+| `localStorage` / `sessionStorage` | `settings.json`（`Settings`）或 `prefs.json`（`ViewerPrefs`）——端口随机、origin 每次变 |
+| 把「跨切换还要活着」的 UI 状态放组件字段 | `Web/ListState`（Singleton）：筛选 / 搜索 / 滚动位置。批量模式进出会把 `ListPanel` 整个换掉，组件字段必然丢 |
+| 写控件外观（`select {}`） | `controls.css` + `Ui*` 组件 |
+| 自己再写一套列表行 / 部位件行样式 | `ui/lists.css` 的 `.lp-row`（批量只加 `.has-ctl` 一列控件位）；`ui/parts.css` 的 `.pf-gitem` |
+| 硬编码颜色 / px 字号 / px 间距 | `tokens.css` 变量 |
+| 中文字面量 | `Language/*.json` + `L.T()` |
+| 用 CSS 类改分栏宽度 | 改 JS 或 settings（内联样式打不过） |
+| 推「锁不锁」/ 算筛选候选 | `Core/FilterScope`（见 §7.1） |
+| 自己拼「当前装备」/ 自己判断该画组件还是整件 | `Core/Preview/EditorPreview`（编辑页）、`Core/Preview/BatchPreview`（批量）、`island:show`（选入口）——`A12` 守着 |
+
+**颜色只住在 `tokens.css`**：2026-12 起 `wwwroot/ui/*.css` 与所有面板 `<style>` 里不再有 `#hex` / `rgba()` 字面量（`--ui-lint` 的 `hardcoded-color` 基线已清零）。**尺寸也一样**：面板级实测尺寸（滑块高、MOD 徽标高、窗口键 48、闸门卡 520、三栏分界热区 7……）收在 `tokens.css` 的「面板级尺寸」段，面板 `<style>` 里 `px-size` 与 `px-spacing` 都已清零（原先超五档的间距已归并到五档，见 `docs/ui-spec.md` §9）。背景：非 3D 区域统一 `#111513`（`--bg-0/1/2/panel/panel-head/raise` 同值，语义名保留），3D 岛画布纯黑 `--bg-3d`（`viewer/scene.js` 读变量，取不到退回 `#000`）；WinForms 壳 `MainWindow.BackColor` 同为 `#111513`。
+
+全局还原（`ActionBar` 的「恢复默认 (N)」）必须过 `UiModal` 二次确认——它清的是所有样式的改动；`BatchPanel` 早就这么做。
+
+落盘失败、`edits.json` 版本不认这类「数据面出问题」，统一在顶栏说（保存键变红 / `tb-hint` 一行），不在 3D 区或弹窗里重复。
+
+**体型 / 姿势两个页签挂在设置开关 `Settings.BodyPose` 后（默认关，实验性）**：设置弹窗「编辑」小节那一行只 `UpdateSettings` + `NotifySettingsChanged`（`ToggleBodyPoseAsync`，不再直接调 JS）；
+`MannequinPanel` 的 `OnSettingsChanged` → `ApplyBodyPoseSettingAsync` 是唯一反应处：先推闸 `__dd2Island.setBodyPoseEnabled(on)`，再按新状态推值 —— **关**：C# 内存 `_bodyValues` 与 `prefs.Body` / `prefs.Pose` 一起归中性（`ViewerPrefs.Update`），再 `resetBody` + `resetPose`；**开**：把 `_bodyValues` 整份 `applyBodyValues`、prefs 里的 Pose 整份 `applyPoseValues`；
+**值的唯一真值在 C#**：体型在 `MannequinPanel._bodyValues`、姿势在 `PosePanel._values`（初值从 `prefs.json` 读，`OnInput` 后由 C# 写 `ViewerPrefs.Update`，拖动期间防抖 800ms、`Dispose` 时 `FlushDebounced`）；`/api/prefs` 的 `MergeFrom` 只收 JS 管的 `Light`/`Pin`（`AnimName` 非空才跟），**Body/Pose 不从 HTTP 进来**；
+JS 侧 `setBodyPoseEnabled` 只是闸（`bodyPoseEnabled=false` 时 `setBodyValue/applyBodyValues/setPoseValue/applyPoseValues` 拒收；`resetBody/resetPose` 总允许）；JS 不再自己 `reset()`、不再写 prefs 的 body/pose；
+`MannequinPanel` 首帧带重试推开关（同 `setChainEnabled` 那套，20×200ms），开着时顺带把 C# 的体型/姿势值推给岛（JS 启动时不再从 `/api/prefs` 读 body/pose）。
+关着时 `MannequinPanel` 两个页签 `disabled`（`data-tip` 落 `mq.frozen`）且 `_tab` 落回 `gear`。原先写死的 JS 常量 `BODY_POSE_FROZEN` 已删。
+
+`App.razor` 是**静态 SSR 外壳**（没有 `@rendermode`，每个 HTTP 请求渲染一次就丢）：它不许订阅 `Localizer.Changed` 这类长生命周期的单例事件——那样每刷新一次页面就泄漏一个 handler。需要跟随语言的只有 `window.__dd2I18n` 与 `__dd2SetLanguage`，都在 JS 侧。
+
+**悬停提示只有一套**：元素写 `data-tip="…"`（`App.razor` 的全局气泡脚本挂一个 `.ui-float-tip` 节点在 `body`：悬停 0.5s 或键盘聚焦即弹、宽按内容上限 `--w-tip`（260）、高自动、默认贴元素下方左对齐、底部放不下翻到上方、左右夹回视口、空文案不弹、自动补 `aria-label`）；**不许再写原生 `title=`**（Chromium 对 disabled 表单控件不弹 title，样式也不可控）；`UiSelect` 的提示参数叫 `Tip`，`UiFieldRow` 的 `Hint` 走同一个气泡。
+
+`--ui-lint`（`Core/UiLint.cs`，9 条规则）是这条边界的机器化：
+`bare-select` / `bare-range` / `bare-checkbox` / `hardcoded-color` / `px-font` / `px-size` / `px-spacing` / `css-orphan` / `css-undefined`。
+`bare-*` 只查 Razor 标记区（`<style>` 里的 CSS 选择器与 `<script>` 里 JS 拼的 HTML 不算面板控件）；
+`css-orphan` 的「有人用」把 `Web/Components/Ui/*.razor` 渲染的类（`ui-select` / `ui-range` …）也算进去——
+`UiSelect` 换成组件后，面板里 `.mq-frow > .ui-select` 这种布局规则仍是活的。
+基线 `UiLint.allow`，`--ui-lint --write-baseline` 重写；**`over baseline` 必须 0**。
+
+`UiLint` 只扫 `Web/Components/*.razor` 内联的 `<style>`，所以跨面板共用的样式一律住在
+`wwwroot/ui/{tokens,controls,parts,lists,batch}.css`（`App.razor` 按这个顺序 `<link>`）：
+搬过去既受不到 px/颜色的棘轮约束，也让「两处长得一样」有唯一实体。**组件里不许再留第二份**。
+
+**列表行的口径只有一份**（`ui/lists.css`）：列边 12 → 行内 6 → 内容 → 行内 6 → 行边（行不带右边距）→
+滚动槽透明段 6 → 滚动条 12 → 栏边 12（无滚动条时：行边 → 12 → 栏边）；
+栅格 `auto 1fr auto auto`、`gap 12`、行高 24、圆角 5、行间 6。
+**滚动条只有一套**（`ui/controls.css` 的全局 `::-webkit-scrollbar`）：槽 **18 = 左侧 6 透明 + 条 12**，
+thumb 用 `background-clip: padding-box` + `border-left: 6 transparent` 裁出；圆角用**椭圆写法**
+（`border-radius: 11px 5px 5px 11px / 5px`——透明边只减水平半径，露出的四角才是 5px 圆角；只写 `5px` 那侧会变直角）。
+于是内容贴着槽边时离条正好 6；没有滚动条时整条槽不占位，内容直接贴到容器边。
+各滚动区因此只要 **`margin-right: 12` 到边界、行不带右边距**，「有滚动条 `→6→条12→12→边界`」和
+「没有滚动条 `→12→边界`」两条链就同时成立。
+**不许给某个容器单独写 `::-webkit-scrollbar` 覆写**（写过一次：`.mq-scroll` / `.mq-npc-list` / `.bp-list` 各写一份 18 槽 →
+圆角被透明边吃掉、槽宽和全局对不上，被用户当场看出「两套」）。带框的列表（NPC 候选框 `.mq-npc-box`）
+把描边/圆角/底放到外层、内层 `.mq-npc-list` 用 `margin-right: 6` 让条离框边 6；无滚动条时行边离框边 6 也由这份 margin 给。
+批量两列 = 同一个 `.lp-row` 加 `.has-ctl`：前置一列 **14**（复选框/箭头本体）放在 18，
+控件到编号由 `gap 12` 给（编号落 44），其余列位与编辑页逐像素相同。
+不要另造行度量——历史上就是这么漂出「12/6/24 三种说法」的。
+
+**列表键盘导航只有一份**（`App.razor` 的 `__dd2Keys` = 键委托、`__dd2List` = 滚动，两份都不进 `wwwroot/js`）：
+document 上挂**一个** keydown 委托，只认 ↑/↓，且**焦点在 `input` / `textarea` / `select` / 可编辑元素上时一律装死**
+——原生下拉的上下键由浏览器自己处理（实测焦点在下拉上按 ↑，`select.value` 会变、`change` 照样触发），
+抢过来就把下拉框弄坏了；弹窗开着（`.ex-mask` / `.ui-mask` / `.cask` / `[role=dialog]`）也不接管。
+委托用 `owner` 记「现在谁在听」：编辑页左栏 `attach("list", …)`、批量两栏 `attach("batch", …)`，
+`detach(name)` 只清自己那一份（进出批量时两个组件的卸载顺序不定，按名字退订才不会把新主人踢掉）。
+JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁」只有一处实现在算**：
+编辑页 = `Core/Editing/ListNav.cs` 的 `Step`（范围 = 当前筛选后的列表、到头停住不循环、没选中时 ↓ 落第一条 /
+↑ 落最后一条、选中项被筛选掉时按方向重新落位）；批量 = `BatchSession.StepItem` 内部仍调同一个 `Step`，
+只多一条「右栏只走勾选过的行」（`BatchSession.NavSpace`，右栏本来就只画勾选行）。
+**候选弹层（原组件 / 目标组件）开着时 ↑/↓ 只走候选**，而且**焦点在组件框上时根本不用展开弹层**——
+键跟着刷 `Batch.Focus` 走（批量本来就是焦点模型）：`Source` / `Target` → `StepComponent` 直接在候选里换
+（`PosOfId` 找当前位置 + 同一个 `Step`，落点走点候选同一条 `SelectSource` / `SelectTarget`），
+`Item` → 装备行两栏，弹层开着优先走候选。焦点由「最后点过哪一处」决定：点组件框 = `HighlightComponent`、
+点行 = `HighlightItem`、**进批量默认 `Source`**（第一步本来就得选源）。用户口径原话：
+「不需要展开弹窗 直接在选择框上上下切」。键被这一处吃掉后不许漏到背后的行列表——
+漏了就是「不能上下选，会直接滑到装备列表里」。
+**上下键只移动「现在看哪一行」，一个字都不改勾选状态**——勾选只由复选框决定（批量）。
+落点仍走点行那条路：编辑页 `Select`（`Workspace.Select` + `Mannequin.Wear`）、批量 `HighlightItem`。
+选中之后 `__dd2List.reveal` / `revealSel` 把那一行滚进可视区：编辑页列表是 Virtualize（滚出屏的行会被卸载，
+行不在 DOM 里时按 `ItemSize`(31) 算 `scrollTop`），批量两栏不虚拟化、直接按选择器 `scrollIntoView`。
+
+**批量展开区是这个行的一部分**（`ui/batch.css`）：`.bp-acc` 是行容器（`.lp-row` + `.bp-detail` 都装在里面），
+**焦点 = 描边**（`.bp-acc.hl` / `.bp-list .lp-row.hl`，1px `var(--accent)`（当前 `#305c32`），跟组件框 `.bp-pick.hl` 一套；
+装备行那圈走 `.bp-acc.hl::after` 的覆盖层，不用 `outline`——`outline` 在容器自己的绘制阶段就被行底色盖掉了），
+**不用底色**——列表选中本来就是底色，两者叠一起就分不清「选中」和「当前焦点」。描边把「行 + 材质下拉 + 组列表」
+整个圈住；展开（`OpenIndex`）与焦点（`DstHl`）各自独立，展开不改焦点、不换 3D。
+竖向（标注图左侧数字）：列表顶 **12** → 行 **24** → 行间 **6**（与编辑页同一条，实测三处一致）→ 行到材质框 **6** → 材质框 **24** → 材质框到组行 **6** → 组行 **24** → 组间 **6**。
+装备行的**底色贴到焦点框边**：行盒/内边距不动，底色画在 `.bp-acc > .lp-row::before` 上、左边外扩 6（`inset: 0 0 0 -6px`），
+正好顶到 `.bp-acc` 的左边；右边行边就是框边（行右不再留 6）。`z-index: -1` + 行上 `isolation: isolate`，所以底色在文字下面（不给负值会压住行名）。
+框线在 `.bp-acc.hl::after` 那层，底色贴边也不盖线（实测 x=602/986 是 1px 蓝线、中间整片 `--bg-hover`、行内文字正常）。
+组行横排（标注图：红线=栏分界 / 绿线=高亮框 / 品红线=组件行 / 黄线=材质框）：
+**栏边 →12→ 高亮框 →6→ 组行 →6→ G 编号 → 12 → 名称 → 空白 → 掩码 hex → 6 内边** →
+6 → 高亮框；勾选框与色块已删（选中态 = `.pf-gitem.on` 的底色，整行可点）；
+材质框左右各缩 6（`width: calc(100% - 12px)`，别用 `width:auto`——select 会缩到内容宽）；右边那 6 必须留着
+（选择框→6→高亮框；滚动槽 18 再给「高亮框→6→条→12→栏边」）；
+**滚动条离高亮框也是 6**（`.bp-groups` 的 `margin-right`），滚动条占位由内容挤压让出。
+实现：`.bp-acc` 左让 12（右让 12 由 `.bp-list` 的 `margin-right` 给）、里面的 `.lp-row` / `.pf-gitem` 让 6、组行内边 6、`gap 12`。
+（编辑页那套 `pf-gitem` 是紧凑 6 间距，批量展开区在 `.bp-groups .pf-gitem` 里覆写，不搬动编辑页。）
+**组列表最多 5 行**（`max-height: calc(5 * 30px - 6px)` = 144），多了在框内滚。
+滚动条规则跟 `.lp-list` 同一条：**不预留**，超屏时内容向左挤压，让出 6（间隙）+ 滚动条（全局 12）；
+`.bp-list` 也吃滚动槽 18（左 6 透明 + 条 12），所以「框边→6→条→12→栏边」与无滚动条时「框边→12→栏边」同时成立。
+
+### 7.1 筛选：值 / 锁 / 候选 / 判定四件事
+
+筛选面上有三个「跟随」规则，它们**不是同一个策略**，但表达形状是同一个 `Core/Editing/FilterScope.cs`：
+
+| 面 | 值（用户意图，存哪） | 锁（谁锁的） | 候选 |
+|---|---|---|---|
+| 网格列表（`ListPanel`） | `ListState.Category/Gender` | 假人显示时性别 → 性别框只读（取 `Mannequin.FilterGender`，隐藏即解锁） | 快照里的分类 |
+| 字段面板（`PartFields`） | `_filterCategory/_filterPart`（网格行）· `_subFilterCategory/_subFilterPart`（子网格行）；null = 跟随当前件。两行各一份、各算各的候选（`meshOptions` / `subMeshOptions`），一行的筛选不牵动另一行 | 跨装备锁定 → 分类/部位都只读（两行一起锁） | 分类全量 + `PartsOf(分类, 性别)` |
+| 批量·原组件 | `BatchSession.SrcCategory/Part/SrcGender` | 假人显示时性别 → 性别框只读（取 `Mannequin.FilterGender`，隐藏即解锁） | `BatchSession.Categories/Parts` |
+
+| 批量·目标 | 锁定时取目标件自己的 refs；解锁后是 `DstCategory/DstPart/DstGender` | **跨装备锁定开**＝三个字段全锁（镜像）；**关**＝三个字段可改，目标件可来自别的装备 | 锁定时同「批量·源」；解锁后 `PartsOfCategory(DstCategory)` |
+
+四条硬规矩：
+
+- **值 / 锁 / 候选分开**：值是用户意图（owner 存），锁和候选是派生（每次算，不进存储）。
+- **锁只有一个来源**：`Settings.CrossEquipLock`（字段面板与批量目标栏共用）。别再写无条件 `Locked="true"`——那会多出用户没要的第二套锁。
+- **工厂一个面一个**：`FilterScope.ForRows` / `ForItem` / `ForBatchSource` / `ForBatchTarget`。规则写在工厂里，组件不写 `Mannequin.Gender ?? …`（`A9` 机器查）。
+  传进工厂的「假人性别」一律是 `Mannequin.FilterGender`（不显示时返回 null）：假人**恒有性别**（启动默认女），拿 `Mannequin.Gender` 会让性别框永远被锁死，连假人隐藏了也解不开。
+- **判定吃生效值，不吃原始值**：批量的引用样式列表按 `SourceScope.Value.Gender` 过滤（`BatchSession.BuildItemsFromSource`），
+  不是按 `SrcGender`。
+- **换性别 = 换版本，不是清空**：`BatchSession` 订阅 `Mannequin.Changed`，性别真的变了才 `RemapSelection`——
+  找对应件与编辑页**同一个入口**：`WorkspaceState.RowOf(样式名, 目标性别)`（`MannequinState.FindStyle` 也走它），
+  查不到就不出现；命中最多网格就是新的源组件，所以对面多出来的样式照常列出；
+  勾选按键搬过去（`BatchItem.Key` = `样式|性别|部位`）。`_twins` 只用于「改一侧同步另一侧」，不拿来做映射。
+  性别没变时**必须直接返回**：`BuildItemsFromSource` 会重建 `BatchItem`，`On` 跟着清空——假人每次高亮/预览都会发 `Changed`，
+  重算一次就把用户刚勾的框擦掉。
+  实测：`pants_001_lg_f · 9`，勾 3 条 → 切「男」变 `pants_001_lg_m · 9`，9 行全「男」、**还是同 3 条勾着**
+  （守卫下装/工人腿甲/斥候护膝）→ 切回「女」原样回来。
+- **UI 只回抛单字段意图**：`UiFilterBar` 的 `FieldChanged(field, value)`；不许 `State with { … }` 整份回写（旧快照会把别的字段改写回去）。
+- **下拉 `@key` 带候选指纹**：`value + Scope.OptionsKey`，否则候选变了但值没变时 DOM 不重建，`select.value` 会落在第一项。
+
+判定仍只有一份：`Core/StyleFilter.MatchRow/MatchRef`（谓词不吃锁，只吃生效值）。
+
+### 扩展点
+
+- 新筛选面：加一个 `FilterScope.ForXxx` + 一行 §7.1 表；不要在面板里写推导。
+- 新面板：`Components/Xxx.razor` + `@inject` 服务 + 在 `Home.razor` 挂位置。
+- 新筛选框：`UiFilterBar` 加 `ShowXxx` 参数，判定进 `StyleFilter`。
+- 新文案：`Language/*.json` 加键（启用中的语言都要加，否则回落成键名）。
+
+### 坑
+
+- 替换子元素时旧外壳（如 `<div class="bp-row">`）忘记删 → 双重边距、整段下移 12。
+- 批量行自己写行度量（`.bp-li { height/padding/grid }`）→ 跟编辑页只差几个 px，两栏永远对不齐；
+  这类样式改完要**量**（`getBoundingClientRect` 相对栏左边），不要看截图判断。
+- `<style>` 块花括号出错 → 后面的属性掉到规则外，整块静默失效。
+- 拖左分界条时右条跟着跑 → `b` 在 `a` 被下限夹回**之前**就算好了；必须回算 `b = a+b和 − a`（右条位置恒为 `a+b`）。
+- 锁定态就该灰（全局 `.ui-select:disabled`）；要「只读但不像禁用」必须显式覆盖，且两处一致。
+
+---
+
+## 8. ⑥ 外壳（进程 · 窗口 · 服务 · 启动）
+
+### 职责
+
+进程生命周期、窗口与 WebView2、本地 HTTP 服务、启动管线、单实例、桌面动作。
+
+### 内部结构
+
+| 类型 | 干什么 |
+|---|---|
+| `Program.Main` | 工具分支（`--dump-paths` / `--ui-lint` / `--ui-audit`）→ 单实例 → `AppHost` → `ApiServer` → `StartupPipeline.Start` → `MainWindow` |
+| `SingleInstance` | `TryAcquire(out Mutex, headless)` / `ActivateExisting("DD2OutfitEditor")`；第二个实例只把已有窗口拉到前台后退出 |
+| `Shell/MainWindow` | WinForms 宿主：`WebView2`（`AutoScaleMode.None`，边缘 `WM_NCHITTEST` 自己回报缩放热区）；关窗前跑 `window.__dd2CloseAsk`；`FlushEdits()` 返回 false 就弹框并**不关窗**；退出前 `__dd2Prefs.flush` |
+| `Core/AppHost` | 领域根：`Settings`、`Files`、`Snapshot`、`Materials`、`LoadState`、`LoadGeneration`、`LastLoadError`、`Startup`、`Phase{Idle,Loading,Ready,Failed}`、`LoadStarted`、`StylesChanged/SettingsChanged`；`RequestLoad(dir)`、`ClearCaches()`、`RebuildProbeData()`、`RebuildDatabase()`、`ProbeState/ReadProbeReport/EnsureProbe/FreezeProbe/PrepareProbe`、`ClearMaterialsAsync` |
+| `StartupPipeline` | `Stage{Idle,Probe,Data,Compat,Ready,Failed}` + `Current/Detail/Done/Total` + `Changed`。**界面不订这个 `Changed`**（闸门自己每秒重算，见下）；阶段只当日志指纹用 |
+| `Core/InstallCheck` | 软件完整性：8 件随包文件「在 + 非 0 字节」→ 返回缺哪几件（`InstallItem(Key, Path)`）。**唯一判定处**，闸门第一道就判它；不校验哈希、不解压任何东西 |
+| `Shell/WebViewCache` | WebView2 磁盘缓存：`BrowserArguments()`（`--disk-cache-size` 64 MB 等）、`PruneIfLarge()`、`TotalCacheBytes()`；**不是** 3D 贴图/网格缓存 |
+| `Web/ApiServer` | 建 WebApplication、注册 DI（13 个 Singleton）、全部 `/api/*`；5 个 partial：核心（DI / 工具方法 / catch-all）· `Status` · `Game` · `Assets` · `Debug`；**生产只注册 UI 真用的 12 条，其余 20 条仅在 `--headless`**（`/{**path}` 仍在核心文件最后）；同源门槛（Host=127.0.0.1/localhost、Origin==http://Host、Sec-Fetch-Site∈{same-origin,none}）在 `UseAntiforgery` 之后 |
+
+### 启动流程（串行）
+
+```
+1/3 probe      没数据就补装探针 lua（判据只在 AppHost.PrepareProbe；有数据什么都不做）
+2/3 data       等游戏数据（GameFiles + StylesBuilder + Materials.Build）→ host.Styles / Snapshot
+3/3 compat     motlist 兼容表
+    → Ready     UI 解禁（GateOverlay 收起）
+```
+
+日志指纹（`logs/app.log`）：`[startup] 1/3 probe` → `[startup] probe: <reason>` → `[startup] 2/3 waiting for game data`
+→ `[startup] data ready: N files` → `[startup] 3/3 motlist compat` → `[startup] ready`；
+等不到（300 s 超时或 `Phase==Failed`）落 `Stage.Failed` 并停在那一步。
+
+**路径清单没有独立阶段**：`GameFiles.Load` 按 `data/dd2.list` → 游戏目录 → 内置 `res/paths/dd2.list.gz` 取一份，
+不联网；清单本身在不在属于第一道闸门（软件完整性）的事。
+
+**闸门不进流水线、也不订它的事件**：`GateOverlay` 用 1 秒定时器自己重算「现在能不能用」，判据按这个顺序落（先命中先落）：
+
+| 顺序 | 模式 | 触发 | 按钮 |
+|---|---|---|---|
+| 1 | `Install` | `InstallCheck.Check()` 非空（8 件随包文件缺任一） | 打开程序目录 / 退出 |
+| 2 | `Pick` | 没游戏目录 / 目录不存在 | 选择 DD2.exe / 退出 |
+| 3 | `NoRef` | 游戏目录里没有 `reframework/` | GitHub / 打开目录 / 重新检测 / 退出 |
+| 4 | `FetchFail` | `ReadProbeReport` 报 `Ok:false` | 重新检测 / 重建数据库 / 退出 |
+| 5 | `Ok` | **`Host.Usable`** = `Phase == Ready` 且样式表非空（`LoadGame` 定稿，含材质索引）。**不是** `Styles != null`——那个值在材质索引还在扫时就非空了 | — |
+| 6 | `Importing` | `Phase` 还是 `Idle` / `Loading` | 退出（读完自动收起，不用点） |
+| 7 | `Bad` | `Files.Error != null`（目录选错 / 没有 pak） | 选择 DD2.exe / 退出 |
+| 8 | `Waiting` | `probe.json` 不在（探针已由 `1/3 probe` 补装） | 重新检测 / 重建数据库 / 退出 |
+| 9 | `FetchFail` | 数据在但 `LastLoadError` 非空（损坏 / 旧格式 / 空表） | 重新检测 / 重建数据库 / 退出 |
+
+`Importing` / `Waiting` 是同一个面板的两种文案：前者「正在导入数据表，请稍后」盖住界面、数据到位自动消失；
+后者「进游戏跑一次，30 秒后回来点重新检测」。探针的装 / 删各只有一处：装 = `AppHost.PrepareProbe`，
+删 = `AppHost.FreezeProbe`（导入**成功**之后才删，导入失败要留着探针以便重新导出）。
+**闸门等到「列表真的能用了」才解禁**：判据是 `AppHost.Usable`（`Phase == Ready` 且样式表非空），
+即 `LoadGame` 跑完（pak 索引 + `StylesBuilder` + `Materials.Build`），不是 `Styles != null`、也不是 `FileCount > 0`。
+两个错的判据各有实测读数：`Styles` 是在 `Materials.Build` **之前**赋值的，按它解锁会早 **3.68 秒**
+（日志 `13:13:45.185 Styles 1813` → `13:13:48.863 [startup] data ready`，中间那行是 `Material index: … 3492ms`），
+用户看到的就是「闸门收了、列表空着几秒」；`FileCount > 0` 更早，连样式表都没建完。
+`AppHost.Usable` 同时是流水线 `WaitForDataAsync` 的判据 —— 两处判「能用」读同一个属性，别再各拼一遍。
+**材质索引有缓存**（`data/material-index.json`，签名 = 解析规则版本 + mdf 数 + pak 文件名）：命中约 60ms，未命中才扫
+12876 个 mdf2（约 3.3s）。`MaterialIndex.Reset()` 只清内存、**不删缓存文件**——删了就等于每次启动都重扫。
+**改了「同一名字读哪份文件」的规则必须递增 `MaterialIndex.Build` 里的 `ResolveVersion`**：名字集合和
+pak 文件名都没变，签名不会失配，缓存会一直停在被覆盖前的结果上（同名 mdf2 改按皮肤壳裁决那轮就是
+这样，候选 / hit 数全是旧的）。
+
+### 端点分组
+
+**生产/桌面模式只注册 UI 真用的 12 条**（2026-12-20 安全审查：其余全部只在 `--headless` 下注册；dev 脚本一律跑 `--headless`，不受影响）：
+
+| 组 | 端点 |
+|---|---|
+| 状态/偏好 | `/api/appinfo`、`/api/doc`（设置弹窗「查看」许可证 / 第三方致谢，只认 `license` / `thirdparty` 两个固定文件名）、`/api/prefs`（GET/POST） |
+| 桌面动作 | `/api/open` |
+| 3D 岛资源 | `/api/tex`、`/api/mesh`、`/api/meshes`、`/api/materials`、`/api/mdf`、`/api/mot`、`/api/chain` |
+
+**仅 `--headless`（诊断 / 自动化 / 旧前端遗留，20 条）**：
+
+| 组 | 端点 |
+|---|---|
+| 状态 | `/api/status`、`/api/pakinfo` |
+| 游戏与目录 | `/api/game`、`/api/modsdir`、`/api/mods`、`/api/rebuild-db`、`/api/clear-cache` |
+| 数据 | `/api/data`、`/api/edits`（GET；POST 只回 `edits_api_retired`）、`/api/entries` |
+| 资源调试 | `/api/raw`、`/api/probe`、`/api/where`、`/api/deps`、`/api/mdfs`、`/api/mdfdump` |
+| 动作 | `/api/lang`、`/api/save-interval` |
+| 调试 | `/api/debug/fixture`（夹具 A/B/C） |
+
+合计 32 条 API 路由（`Map*` 调用数，`/api/edits` 的 GET/POST 算两条）+ 最后一句 `/{**path}` 静态回落。
+`/api/pack`、`/api/save-file` 已删（前端从不调它们；别再按旧文档加回来）。`/api/raw` 等调试端点只在 `--headless` 存在，桌面模式打过去是 404/405。
+
+`--headless` 只起服务不起窗口，`Thread.Sleep(Infinite)` 保活 —— 自动化验证用它。
+
+**一次重载只有一个时序**：`LoadStarted`（数据即将失效，要落盘的在这里做，**不要**重置 UI）→ `StylesChanged`（定稿：Ready 或 Failed，此刻 `Snapshot` 就是最终值，每次载入只发一次）。`Styles` / `Snapshot` / `Meshes` 绑定成一个不可变 `StyleState` 一次性 Volatile 发布（setter 不发事件，中间的空快照不对外——订阅方不需要写「载入中」分支，读方也不会拿到半新半旧的组合）。`RebuildProbeData` 清数据也走同一条：`LoadStarted` → 清 → `StylesChanged(Failed)`，且只能由 `RebuildDatabaseAsync` 在 `_loadGate` 内（顺带自增代次让在途 `LoadGame` 作废）调用。
+
+### 契约
+
+- 不放业务规则；不改数据（要改就调 `WorkspaceState`）。
+- 端口随机、单实例；桌面动作（资源管理器、剪贴板、对话框）都在这里落地。
+
+### 坑
+
+- 重复启动只打印 `Another instance is running, exiting`，先 `taskkill` 再起。
+- exe 被占用 → publish 失败，先关进程。
+- WebView2 的 CSS px = 物理 px ÷ 缩放比，版式基准 1600×900 实际达不到（别按它算）。
+- **跨屏 DPI 变化（主副屏缩放不同）**：`MainWindow.OnDpiChanged` 先按旧 DPI 记下逻辑（DIP）尺寸 → `base` → 按新 DPI 还原物理 `ClientSize`（CSS 视口不变）+ 重算 `MinimumSize`。**WebView2 的自动跟随 DPI 在这个 WinForms 宿主里跨屏不触发**（症状：低→高界面不变、高→低界面超大，要手拖窗口边才切；试过把窗口缩 1px 再放回，无效），所以改由壳自己管：`ApplyRasterizationScale(dpi)` 反射拿 WinForms `WebView2._coreWebView2Controller` → `ShouldDetectMonitorScaleChanges=false` + `RasterizationScale=dpi/96`（初始化完成后、每次 `OnDpiChanged` 都调；文档给「宿主自己管」的口径）。日志指纹：`DpiChanged: old → new … client=… dip=…`、`dpi: RasterizationScale 1.5 → 2.5 (dpi 240)`、`dpi: page before/after {"dpr":…,"w":…,"h":…}`（验收看 dpr 是否跟着变）。窗口最大化时不改尺寸。
+
+---
+
+## 9. ⑦ 导出与发布（回游戏 / 发版）
+
+### 职责
+
+把 `ExportEntry[]` 序列化成 MeshModEnabler 认识的 mod 包，打成 FMM zip；以及源码 → 单文件 exe。
+
+### 内部结构
+
+| 类型 | 干什么 |
+|---|---|
+| `ExportEntry(Row, Diff)` | 一条待导出：哪行 + 差了什么 |
+| `ExportGrouping.Build(entries)` | 把条目摆成导出弹窗的行：**每（样式, 性别）一行，男女分两条写、不合并**（用户口径：「男女分两条写 不要合并到一条 还是按照这个格式 只是后边性别那里 男是男 女是女」；`CrossGender` 只影响改值同步，不再影响摆法）。`ExportRow(Key, Number, Label, HasItem, Genders, Entries)`，`Key` = `样式|性别`、`Genders` 只有本行那一个性别 |
+| `ExportService` | `SerializeDiff`（唯一序列化口径）、`DefaultJsonName`、`JsonPathOf`、`FolderOf`、`ModInfo`、`BuildPackFiles`（每样式先 `modinfo.ini` 再 database JSON）、`PackFmm` |
+| `Packer` | `Pack(modsDir, name, files)` → 先写同目录临时文件（`AtomicFile.TempPathOf`），整包成功后 `AtomicFile.Commit` 改名（失败 `Discard`），重名自动 `_2`；`FolderOf(cat,no,gender)` = `{cat}.{no:000}.{gender}`；`ModInfo(folder, style, gender, changed)`；`PackFile(folder, path, content)` |
+| `FmmBundle` | 包形状：`Build(scripts, assets, modName)` → `PackBinFile[]`——`a0.Scripts/` + `a1.<条目>/`、`b0.Assets/` + `b1.<条目>/`；**没有根条目文件夹**（旧 `DD2OE/` 已删），全部平铺在 zip 根，每条 `modinfo.ini` 带 `NameAsBundle=<MOD名>`（FMM 按它归成一个 bundle）、不写 `AddonFor`；文件夹名 = `Name=`，顺序靠 `a0. < a1. < b0. < b1.` 前缀压；默认名 `FmmBundle.DefaultName`（`DD2OE`），zip 包名同 MOD 名 |
+| `LogExporter` | 导出日志打包（排障） |
+| `IShellBuilder` / `RszShellBuilder` | 壳生成插座：`IsReady` + `Rebuild(template, payload)`；唯一实现 `RszShellBuilder` 转手 `PfbBuilder`（背面是 REE-Lib 类型库），`NewAssetService.Build` 是唯一调用方——不 ready 直接回 `pfb_library_missing`，**绝不出坏包**；换实现时调用方一行不用改，测试能注入假实现 |
+
+### 入口：全局「导出」按钮 = 导出弹窗
+
+`ActionBar` 的**全局**导出按钮不再直接打包，先开 `ExportDialog`（`.ex-mask` 浮层，`z-index: 40`）：
+
+| 部位 | 规格 |
+|---|---|
+| 卡片 | 宽 `--w-dlg`(400)，`--bg-raise` 底、`--r-3` 圆角；**整窗 1px `--line` 描边画在 `.ex-dlg::after` 覆盖层上**（以前用 inset box-shadow 会被 head/foot 的不透明底 `--bg-panel-head` 盖住，只剩中间透明的 list 那一段现出线 = 看着像「列表描边、弹窗没边」） |
+| 标题行 | 高 `--h-dlg-head`(40)：左「导出」+「共 N 项」（= 当前筛选后的条数），右「全选 / 全不选」（`_view` 全选中时文案翻转，复用 `batch.allSel`/`batch.noneSel`）+ **男女筛选分段按钮**（`.ui-seg.mq-gender` 全部 / 女 / 男，与角色面板同一个控件类；字色 `--gender-f-fg`/`--gender-m-fg`，规则在 `controls.css`）。**全选只作用于筛选后的可见行**（`_view`）；**全不选清掉全部已选（含被筛掉看不见的）**——否则「全部全选 16 → 切男 → 全不选」后女那 8 项勾着又取消不掉（用户反馈）；切换筛选本身不改已勾选的东西 |
+| 列表 | **固定**高 `--h-dlg-list`(306 = 10 行 × (24+6) + 6)：不满 10 条也留空位，弹窗高度不随条目数变；超出滚动。行 = 每（样式, 性别）一条（男是男、女是女，不合并）；行复用样式行的几何（24 高、`gap --sp-3`、`--bg-hover`/`--accent-bg`）；**选中只给底色，行不带描边** |
+| 行内容 | `[序号] 名称` + 右端性别（只读，不加复选框）；整行点击切换选中 |
+| 底部选项 | 列表与按钮之间两行（`.ex-opts`，栅格 `max-content 1fr`、行盒间隔 12）：`边界\|18\|包名：\|6\|文本框\|12\|边界` 与 `边界\|18\|目录：\|6\|路径（灰字 `--fs-sm`、超长省略）\|12\|选择按钮\|12\|边界`。包名写 `Settings.ModName`（默认 `FmmBundle.DefaultName`）；**只许英文/数字/空格/`_ - .`，但绝不静默剔除**（用户口径：不许替用户改字）——`FmmBundle.IsValidName` 判，非法时输入框红框 + 框下一行红字 `export.badName`、两个导出键禁用（`data-tip` 同句），`NewAssetState.Pack` 再拦 `bad_mod_name`；`NormalizeName` 只 trim、空回落默认名；目录存 `Settings.ModsDir`，「选择」走 `__dd2Save.pickFolder`（宿主原生选文件夹）。没选目录时两个导出键禁用并给 `action.noExportDir` 提示 |
+| 底部 | 上面两行选项 + 底行：左「已选 N 项」（金字 `--warn`），右 `导出 N 项` / `全部导出` / `取消`（`data-kind="cancel"` 红框红字） |
+
+右侧尺寸链有两套，都要成立（实测，别改单独一项）：
+
+```
+有滚动条  性别 ─6─ 行高亮边 ─6─ 滚动条 ─12─ 弹窗边界
+没滚动条  性别 ─6─ 行高亮边 ─12─ 弹窗边界
+```
+
+做法：`overflow-y: auto`（超出才出滚动条）+ 列表 `margin-right: 12`；行**不带右边距** ——
+滚动条离行的 6 与「没有滚动条时行边到边界 12」都由全局滚动槽 18（左 6 透明 + 条 12）给。
+**别用 `scrollbar-gutter: stable`**：它预留的宽度随引擎不同（实测 15），和自绘 thumb 的 8 分开算，多出一条隐形缝（量出来是 13 而不是 6）。
+
+- **选中只高亮**：没有复选框，`_selected` 存 `ExportRow.Key` = `样式|性别`（永远分表）；`已选 N 项` = `_selected.Count`。
+- **两个按钮的差别**：`导出 N 项` 只导选中的行对应的条目（一行只有一条）；`全部导出` 不看选择与筛选，导全部改动。
+- **产物不变**：仍是 FMM 直装 zip、内部按单件分开；合表只是列表的摆法，不影响包结构。
+
+### 流程
+
+```
+WorkspaceState.ExportEntries()
+        ▼
+ExportGrouping.Build(entries)   ← 弹窗只负责挑，不负责算（每 样式|性别 一行；全选 = 当前筛选可见行）
+        ▼
+选中/全部的 ExportEntry[]
+        ▼
+ExportDialog（底部填 MOD 包名 / 选导出目录）→ ExportRequest(entries, modName, dir)
+        ▼
+ActionBar.ExportPackAsync → NewAssetState.Pack(dir, entries, modName)
+        ├─ RetargetCrossSlot（跨槽引用自动转出新资产）+ 悬空引用 / 资产 fp 两道闸（不过闸不产包）
+        ├─ FmmBundle.Build(scripts, assets, modName) → a0.Scripts/ + a1.<条目>/ + b0.Assets/ + b1.<条目>/
+        │      每条 modinfo.ini：Name / Version / Author / NameAsBundle=<MOD名> / Description（无 AddonFor）
+        └─ Packer.PackBinary(dir, modName, files) → <dir>/<MOD名>.zip（同名加 _2；UTF8 / Optimal；IsSafeEntryName 白名单）
+        ▼
+返回 PackResult（C# 直调，不经 HTTP；旧 /api/pack 已删）；settings.json 记下 ModsDir / ModName
+```
+
+### 契约
+
+- **只写差异**：没动过的行不进包（`DiffOf` 为空就不导出）。
+- 包结构固定（唯一实现 `FmmBundle`）：每样式 / 每资产一个**顶层**子目录（`modinfo.ini` + database JSON 或资产文件），
+  **没有根条目文件夹**（旧 `DD2OE/` 已删）；每条 `modinfo.ini` 写 `NameAsBundle=<MOD名>`（FMM 据此把平铺的条目归成一个 bundle）、不写 `AddonFor`；zip 包名 = MOD 名（`Settings.ModName`，默认 `FmmBundle.DefaultName`）；**zip 根上不放 `modinfo.ini`，子项也不许塞进父目录**（FMM 只扫一层）；条目路径一律 `/`。
+- **打包原子**：先写同目录临时文件（`AtomicFile.TempPathOf`）再改名，失败丢弃、不留半截 zip（FMM 会把半包当真包装）。
+- 发布产物只允许：`DD2OutfitEditor.exe` + `DirectXTex.dll` + `Language/` + `res/` + `LICENSE` + `THIRD-PARTY-NOTICES.md`；禁止 `wwwroot/`、`.pdb`、`settings.json`、`logs/`、`data/`。
+  `DirectXTex.dll` 是原生解码器（缝线覆盖层 `ToPng` 用），**必须跟 exe 同目录**：Hexa 的加载器不去找单文件里解出来的副本，
+  csproj 里用 `ExcludeFromSingleFile="true"` 让它留在发布目录，`tools/release.sh` 会一起复制。
+  `LICENSE` / `THIRD-PARTY-NOTICES.md` 的出处是仓库根 `LICENSE`（MIT，项目自身）与 `docs/THIRD-PARTY-NOTICES.md`（逐组件版本/许可/版权行 + 许可正文），
+  由 csproj 带进输出目录、`tools/release.sh` 复制到发布目录；设置弹窗的「许可证 / 第三方致谢」读 `/api/appinfo` 的 `license` / `thirdParty`
+  （判据 = `AppPaths.BaseDir` 里这两个文件在不在）——少拷任何一个，界面就显示「缺失」。
+
+### 9.1 导入资产的登记表（`data/imports/index.json`）
+
+`AssetRegistry`（`Core/Export/AssetRegistry.cs`）只回答一件事：**这个 id 当初指向的是哪一份内容**。
+
+id = `HashName(名字)`，而名字和编号都会被复用 —— 「注销 9004 再导入又拿到 9004」时两件东西的 id
+一模一样。所以身份不能看 id，要看**内容特征**：
+
+| 字段 | 含义 |
+|---|---|
+| `id` / `name` / `number` | 身份与编号（`HashName(名字)` 就是 id） |
+| `fp` | **网格字节的 sha256**（`AssetRegistry.FingerprintOf`），边读边算不攒内存 |
+| `material` / `source` | 当初的材质表名、原始网格名（恢复时用） |
+| `origin` / `from` | 只写在 `asset.json`（`NewAssetManifest`）：`origin: "auto"` = 导出时跨槽自动生成的副本，`from` = 原资产名；手动导入没有这两个字段 |
+
+三条「不存」同样重要：
+
+- **不存引用关系**：唯一真相是工作副本的槽位值。`WorkspaceState.Referrers(id)` 现算，
+  只算**会进包**的（原值本来就是它的不算 —— 用户改回去了，删掉资产也不影响那一格）。
+  另存一份引用表就是第二份会漂的数据，而且写者不止一个（`SetSlot` / `ApplyBatch` / `SyncCrossGender` / 载入）。
+- **不存 missing**：目录在不在是磁盘事实。`NewAssetState.Assets` 每次取列表按 `Directory.Exists` 纠正；
+  `Refresh()` 在导入/打包前重建「候选 + 索引」，缺失的**不进** `ImportedMeshes`（否则下拉里能选到一个取不到网格的幽灵）。
+- **不存退役行**：注销就是删行 —— 前提是引用已清零，所以复用安全。
+
+配套的四条规则：
+
+1. **编号占用 = 散文件索引 ∪ 登记表所有名字**（含缺失的）。`NewAssetService` 的撞名判据**两处都看**：
+   只看索引的话，目录被外面一删，索引里查不到 → 同名文件直接复用那个号 → id 撞车。
+2. **注销先算引用**：`NewAssetState.Remove` 有引用就回 `asset_in_use` + 数量，一个字节都不删。
+3. **恢复只校验特征**：用户自己选 `.mesh` → `fp` 对不上回 `restore_fp_mismatch`（不落盘）；
+   对得上就用**原名字**重建四件套（id 不变，旧引用立刻重新有着落），落地后再算一次 fp 兜住「重建改了字节」。
+4. **出包前两道闸**（`Pack`，都不产包）：差异里 `*MeshID` 的值 `IsKnownAssetValue` 为 false → `asset_missing`；
+   资产磁盘 `fp` 与登记行不一致 → `asset_stale`。`Refresh()` 在这之前先按磁盘对一次账。
+5. **网格分组（gid）可改，但改完要同步三处**：gid = `.mesh` 里 `MeshGroup.groupId`（byte，0–63，就是掩码位号）；
+   REE-Lib 0.8.2 的 `MeshFile.SaveAs` 是**重序列化**（实测），能增删 `MeshGroup` → 拆组/合并组都可做；
+   数据事实、两次实拆读数（`pants_9000_wl_f` 3→5 组、`tops_9004_wb_f` G0 拆上衣/下衣）与待做功能的落点
+   见 `docs/mesh-gid-split.md`（手册）。外部改了 `.mesh` 必须同步 `asset.json` 的 `Gids` 与 `index.json`
+   的 `fp`（否则打包回 `asset_stale`），并重启编辑器才看到新 gid。
+6. **跨槽引用在导出时自动转出新资产**（`NewAssetState.RetargetCrossSlot`，在 `Pack` 最前面）：
+   差异里某个 `*MeshID` 槽位的值指向一件导入资产、但那个槽位不是它登记的位置（例：`tops_9000_wb_f` 被写进
+   `Pants_003` 的 `_Wl*`）——游戏每个槽位各有一套零件目录（`_TopsWbMeshCatalog` / `_PantsWlMeshCatalog`…，
+   prefab json 落在 `prefabs/<CatalogKey>/` 才进那一套），按登记位置查不到这个 id → **整个部位不渲染**（「进游戏
+   不显示」的根因；3D 预览按名字取材质表，看不出来）。处理：按目标槽位**再导出一份**（名字只换分类+部位段、
+   编号从 9000 起挑没被占的，壳与 prefab 登记落目标槽位，`asset.json` 记 `origin: "auto"` + `from: 原资产名`），
+   差异改成指向新那份（`_WlMeshID` / `_WlSkinID` 一起换），原资产不动。同一（资产 → 目标槽）只有一份：
+   下次导出按 `from + 分类 + 部位` 找到那份自动资产直接复用（不一路 9001/9002…）。
+   纯函数在 `NewAssetService`（`TrySlotPart` / `AssetCategoryOf` / `CatalogKeyOf` / `SameSlot` / `RetargetName`），
+   断言 `retarget.*`。日志指纹：`export retarget: <样式>|<性别> <键> <旧名> -> <新名> (<分类>|<部位>)`。
+   同部位的新资产不改名、照旧（`SameSlot` 为真就直接走 `AlignSkinIds`）。
+
+清单界面（`NewAssetDialog` 的已添加列表）**分两段**：上「手动导入（N）」、下「导出时自动生成（N）」
+（按 `NewAssetManifest.Auto` 的 `origin` 分；哪段为空就不显示哪段；自动那段每行多一行「来自 <from>」）。
+每行给「N 处引用」+ 查看明细 + 缺失标记 + 恢复入口；`N > 0` 时删除按钮禁用（`asset_in_use` 的前置提醒）。
+引用数是算出来的，不是存的。
+
+### 发布命令（四参数）
+
+```bash
+dotnet publish src/DD2OutfitEditor/DD2OutfitEditor.csproj -c Release -r win-x64 \
+  --self-contained true -p:PublishSingleFile=true \
+  -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
+```
+
+体积参考：**64.5 MB**（只写前两个参数会变 1.41 亿字节且散装 dll）。
+
+日常发布用 `tools/release.sh`（上面的四参数 + 同步到目标目录）：
+
+```bash
+bash tools/release.sh                 # → ~/Desktop/DD2OutfitEditor
+bash tools/release.sh "D:/some/dir"   # → 指定目录
+```
+
+它只替换 `exe + DirectXTex.dll + Language/ + res/`（外加 `LICENSE`、`THIRD-PARTY-NOTICES.md`）；目标目录里已有的 `data/`、`logs/`、`settings.json` **原地保留**
+（那是用户的游戏目录、偏好和改动）。发布前会先 `Stop-Process` 一次，避免 exe 被占用导致 MSB3021。
+
+**对外发版用 `tools/package.sh`（不杀进程、不碰桌面）**：与 `release.sh` 共用构建步骤 `tools/_publish.sh`（dotnet 检查 + 四参数 publish + 产物校验，只有这一份），
+组装 `dist/` 下一份干净目录并压 zip（顶层只允许 `DD2OutfitEditor.exe` + `DirectXTex.dll` + `Language/` + `res/` + `LICENSE` + `THIRD-PARTY-NOTICES.md`，禁止 data/logs/settings.json/prefs.json/wwwroot/pdb），
+然后解压到临时空目录起 `--headless` 冒烟：`/api/appinfo` 的 `version` 等于 csproj `<Version>`、`license`/`thirdParty` 为 true、Release exe 里 `--web-from-disk` 命中 0。文件名带版本号（`dist/` 已入 .gitignore）。
+
+### 坑
+
+- 输出是 **zip 不是 pak**；`modsDir` 不存在时返回 `mods_dir_not_found`。
+- 文件名非法字符替换成 `_`；同名不覆盖而是加 `_2`。
+- 发布少写后两个参数 → 1.41 亿字节且散装 dll；四参数齐全才 64.5 MB。
+
+---
+
+## 10. 进程结构
+
+```
+DD2OutfitEditor.exe
+├─ Program.Main
+│   ├─ 工具分支：--dump-paths / --ui-lint / --ui-audit（处理完即 return）
+│   ├─ SingleInstance.TryAcquire           ← 单实例
+│   ├─ AppHost                              ← 领域根
+│   ├─ ApiServer.StartAsync() → URL         ← Kestrel + Blazor + /api/*
+│   ├─ host.Startup.Start(host)             ← PathList → Data → Compat → Ready
+│   └─ MainWindow(WebView2) ── HTTP ──▶ 同进程 Kestrel
+└─ 3D 岛在 WebView2 里跑 WebGL；数据经 /api/* 取，状态由 Blazor 推
+```
+
+没有第二个进程、没有外部服务；窗口只是 Kestrel 的容器，端口随机。
+
+---
+
+## 11. 目录与分层
+
+```
+src/DD2OutfitEditor/
+├─ Program.cs                 组合根（工具分支 → 单实例 → AppHost → ApiServer → Startup → MainWindow）
+├─ Shell/                     ⑥ 外壳：MainWindow（WinForms + WebView2）· SingleInstance · WebViewCache
+├─ Web/                       ⑤ 呈现与 API
+│  ├─ ApiServer.cs            DI 注册 + 全部 /api/*（核心；四个域各自一个 partial 文件：Status / Game / Assets / Debug）
+│  ├─ MannequinState.cs       UI 会话态（假人体型/性别）
+│  ├─ BatchSession.cs / EditorModeState.cs
+│  └─ Components/             App.razor（<html> 骨架）· Routes · Layout · Pages/Home · 各面板 · Ui/
+├─ Core/                      领域（子目录只是分组，命名空间都是 DD2OutfitEditor.Core）
+│  ├─ Data/         GameFiles · SteamLocator · 五个 Reader
+│  │                MeshCatalog · MeshLookup · MaterialIndex · MeshMaterials · MmeDb · ModIndex · MotlistCompat
+│  │                NpcTable · CompanionReader · StylesBuilder · PartShells
+│  │                IPakArchive / RslibPakArchive（pak 读取插座，REE-Lib 只在这一个文件里）
+│  ├─ Model/        StyleRow/PartSlots · StyleFeed(StyleSnapshot) · MaskView · NameTable
+│  ├─ Editing/      WorkspaceState（8 个 partial：核心 / Lookup / Editing / Mask / Extra / Locks / Persistence / Export）· EditStore · StyleDiff · ExtraFields · StyleFilter · FilterScope · BatchReplace · ListNav
+│  ├─ Preview/      PreviewSpec（一份数据：网格 + 每件掩码 + 焦点；`PreviewPair.Sub` = 子件与主件同名不叠，两页共用）· EditorPreview（编辑页策略）· BatchPreview（批量页策略）
+│  │                OverrideKeys（覆盖键 `分类|部位`，SceneAssembler 与 PartTable 共用这一份）
+│  ├─ Scene/        SceneAssembler · ScenePayload · Fixtures · Body/Pose/Mot 目录 · RestPose
+│  ├─ Export/       ExportService · Packer · LogExporter
+│  │                PfbBuilder（零件壳）· IShellBuilder / RszShellBuilder（壳生成插座）· NewAssetService（新增网格四件套）· FmmBundle（FMM 包形状：条目全部平铺在 zip 根，分组靠 `NameAsBundle=<MOD名>`，无根条目）
+│  │                AssetRegistry（导入资产登记表：id ↔ 内容特征 sha256，见 §9.1）
+│  ├─ Import/       ModPackageReader（读 MOD 包 → 分类/部位/原项目树）
+│  ├─ Localization/ Localizer · LanguageDetect
+│  └─ 根：AppHost · AppPaths · AtomicFile（安全写文件 + JSON 三档格式）· BundledGz（随包 .gz 唯一读法）· InstallCheck（软件完整性）· Settings · StartupPipeline · ViewerPrefs · UiLint · ArchLint · WebAssets
+├─ wwwroot/                    编译期嵌进 exe（改它必须 rebuild；开发期可用 --web-from-disk 从磁盘读，仅 Debug）
+│  ├─ js/core/     api.js cache.js hooks.js state.js util.js     （不 import three/scene）
+│  ├─ js/viewer/   scene.js mesh.js body.js pose.js
+│  │               animation.js chain.js preview.js character.js highlight.js
+│  ├─ js/island/   preview-island.js                              （C# ↔ 3D 唯一桥）
+│  ├─ ui/          tokens.css controls.css lists.css parts.css batch.css
+│  │               new-asset.css npc.css chevron-down.svg
+│  ├─ fonts/                      SarasaMonoSC-Regular.woff2 · SarasaMonoSC-Bold.woff2（全局等宽，400/700）
+│  ├─ three.min.js                （r160 本地，不走 CDN）
+│  └─ data/        body-sliders.json pose-sliders.json
+
+src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；434 条断言按领域分 8 个 partial：核心/Masks/Preview/Editing/Export/Storage/Assets/Runtime）
+tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + doc-lint + ui-audit（可选）一条命令
+tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
+```
+
+`res/` 与 `src/` **同级**（仓库根），发布时整目录拷到 exe 旁边；它**不在** `wwwroot/` 下、也不嵌进 exe——
+所以壳模板和类型库可以只换文件不改程序。路径只经 `AppPaths` 的五个属性算
+（`ResDir` / `PathListDir` / `RszDir` / `PfbTemplateDir` / `ProbeDir`），别处手拼被 `A15-asset-roots` 挡住；
+目录里只放这四类，`res/*.json` 那两份滑块副本已删（`StylesBuilder.PartFlagFiles()` 的兜底扫描只会被它们污染）：
+
+```text
+res/
+├─ paths/                  dd2.list.gz（路径清单）
+├─ pfb-templates/          mesh.pfb skin.pfb chain.pfb clsp.pfb（壳模板，从官方示例 mod 取）
+├─ rsz/                    rsz_template.json.gz（REE-Lib 类型库，5.8 MB；PfbBuilder 重打壳用）
+└─ probe/                  游戏内 REF 探针（三个子目录，手册见 docs/probe-manual.md）
+   ├─ autorun/             现役、自动加载：dd2_probe.lua（捏人侧全量抓取，F7~F12）
+   │                       + dd2_outfit_probe.lua（装备样式表，编辑器唯一数据源）
+   ├─ manual/              交互式实测（会改内存、要跑才单独装进 autorun）
+   └─ archive/             历史探针（已被 dd2_probe.lua 取代，只作追根溯源）
+```
+
+依赖方向（硬规则）：
+
+```
+Program ──▶ Shell ──▶ Core
+   │          │
+   └────────▶ Web ──▶ Core
+```
+
+- **Core 不认识 Web / Shell**（已验证：`grep -r "using DD2OutfitEditor.Web" Core/`、`...Shell` 都为空）。
+- **目录只是分组**：`Core/Data`、`Core/Editing` 等没有独立命名空间，`using DD2OutfitEditor.Core` 一行够用；边界靠「Data 只读、Editing 可写」这条约定 + 本文件。
+- **Web 不认识 WinForms**：桌面动作走 `/api/open` 之类。
+- **JS 不认识 C#**：只经 `/api/*` 与 `window.__dd2Island.*`。
+
+---
+
+## 12. 组合根与依赖注入
+
+`Web/ApiServer.cs` 是唯一注册处，全部 **Singleton**：
+
+| 注册 | 职责 |
+|---|---|
+| `AppHost`（外部建好传入） | 领域根 |
+| `Localizer` | 文案 |
+| `StyleFeed` | 列表数据源（快照，只读） |
+| `ListState` | 列表的筛选/搜索/滚动位置（跨组件重建存活） |
+| `EditStore` | 落盘 |
+| `WorkspaceState` | 编辑态 |
+| `MeshLookup` | 网格名 → 路径/依赖 |
+| `MotCatalog` | 姿势目录 |
+| `SceneAssembler` | 场景装配 |
+| `MannequinState`（`Web/`） | UI 会话态：假人体型/性别（`Changed` 是性别锁来源；筛选锁读 `FilterGender` = 显示中才给性别）；不是领域对象，Core 不引用它 |
+| `EditorModeState` | 当前模式（只换标；假人穿着是 `MannequinState` 的状态，**跨模式共享、切模式不重置**） |
+| `BatchSession` | 批量会话 |
+| `NewAssetState`（`Web/`） | 「新增网格」导入库的会话态：已导入清单 / 候选 / 名字↔哈希 / 文件索引 / 引用查询与恢复；Core 侧逻辑在 `NewAssetService`，身份登记在 `AssetRegistry` |
+
+Razor 用 `@inject`；Minimal API 用参数注入（`(HttpRequest req)`、`(WorkspaceState workspace)`）。
+**Singleton 的代价**：事件订阅必须在 `Dispose` 退订（`ListPanel` / `BatchPanel` 都订了 `Mannequin.Changed`）。
+
+`FilterScope` 是纯记录类型，**不注册**：每次渲染按当前上下文算一份（工厂见 §7.1）。
+
+---
+
+## 13. 数据从哪来（「不猜」原则）
+
+```
+游戏 .pak ──StylesBuilder──▶ StyleSnapshot（只读）
+                                 │
+                                 ├─▶ 工作副本 → 编辑 → Diff → FMM zip
+NPC 穿法（离线、不用进游戏）：
+   游戏 .pak 的 AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3
+        → Core/Data/NpcTable.cs（REE-Lib 读 via.UserData：_CharacterID + _Costumes[]._XxxStyle
+          + _Appearances[]._HairStyle → 发型网格名）
+        → 名字取游戏根 Enums_Internal.hpp 的 app::CharacterID 枚举（缺文件就显示数字 id）
+        → NpcCostumeMap.Resolve（样式哈希 → StyleRow）→ MannequinState.ApplyCostume → 六个装备槽
+滑块/姿势等游戏内真值：
+   游戏内 REFramework 探针（res/probe/autorun/dd2_probe.lua，F9 一次抓全五类）
+        → reframework/data/dd2_{body,face,pose,skeleton,creator}.json
+        → 登记 docs/data-registry.sqlite（文件元数据 / 原始数值 / SQL 现算统计）
+        → wwwroot/data/*-sliders.json → BodySliderCatalog / PoseSliderCatalog → 3D 岛
+```
+
+铁律：
+
+1. **只登记抓到的**：范围、默认值、缩放语义都要有出处
+   （例：身高 `140/180/215` 来自 `HeightMin/Def/Max`，普通滑块 `-100/0/100` 来自 `EditValMin/Def/Max`）。
+2. **探针只读**：Lua 只 dump，不写游戏内存。
+3. **原始与工作副本分离**：`Snapshot` 永不改，导出只写差异。
+
+---
+
+## 14. 前后端边界
+
+| 方向 | 手段 | 例 |
+|---|---|---|
+| Blazor 组件 → C# 服务 | `@inject` 直调 | `Workspace.SetSlot(part, slot, value)` |
+| C# → 3D 岛 | `JSRuntime.InvokeAsync("__dd2Island.*")` | `showMannequin(payload)` |
+| JS → 数据 | `fetch('/api/*')` | `/api/mesh?name=…`、`/api/tex?name=…` |
+| 桌面动作 | `/api/open`、`/api/game` | 打开目录、切游戏目录 |
+
+`/api/edits` 的 POST 已退役（`edits_api_retired`）：编辑走 Blazor 服务，勿新增前端写接口。
+
+---
+
+## 15. 怎么引用（配方）
+
+```csharp
+@inject WorkspaceState Workspace          // 新服务先在 ApiServer 里 AddSingleton
+<UiFilterBar ShowCategory ShowGender Equal="false" State="@S" StateChanged="OnFilter" />
+<UiSelect Value="@v" ValueChanged="OnPick" Disabled="@locked">…</UiSelect>
+color: var(--fg); height: var(--h-md); margin: var(--sp-3) 0 0 var(--sp-4);
+@L.T("action.reset")                       // 不许中文字面量
+JS.InvokeAsync<IslandResult>("__dd2Island.show", payload)
+```
+
+数据类新增：探针抓值 → 登记 registry → 生成 `wwwroot/data/*.json` → 读表应用。
+
+---
+
+## 16. 构建 / 检查 / 发布
+
+一条命令跑完「能提交」的全部机器检查（`build` → 断言 → JS 语法 + 模块图 → UI 棘轮 → 架构硬规则 → 文档对账 → ui-audit（可选步），任一失败即非 0）：
+
+```bash
+bash tools/check.sh
+```
+
+拆开是七步：
+
+```bash
+dotnet build src/DD2OutfitEditor/DD2OutfitEditor.csproj -c Debug
+dotnet run --project src/DD2OutfitEditor.Tests        # 掩码/可见性/批量计划/打包/落盘/版本迁移/槽位/架构/原子写
+# 第 3 步 js-syntax + imports：每个 .js 拷成 .mjs 走 node --check（错一个符号就红），
+#   再跑 tools/js-imports.mjs —— 相对 import 必须解析到真文件、具名导入必须在目标里真有对应导出；
+#   没装 node 会 SKIP
+dotnet run --project src/DD2OutfitEditor/DD2OutfitEditor.csproj -- --ui-lint
+#   → violations: N, over baseline: 0   （必须 0）
+dotnet run --project src/DD2OutfitEditor/DD2OutfitEditor.csproj -- --arch-lint
+#   → arch violations: 0                （必须 0）
+python tools/doc_lint.py
+#   → 本文点名的源文件 / 样式表路径、代码块里的路径、目录树里的目录都必须真实存在（改代码顺手改文档，改漏了就红）
+./src/DD2OutfitEditor/bin/Debug/net10.0-windows/DD2OutfitEditor.exe --ui-audit
+#   第 7 步（可选）：起离屏真 WebView2 窗口跑 tools/ui-audit.js，打印 AUDIT 行（total / textBad / 违规清单），
+#   退出码 0=textBad:0、1=有违规、2/3=脚本读/执行失败；先等 .gate 关掉（数据就绪）再审。
+#   check.sh 里的门禁口径：没 WebView2 Runtime / 已有 GUI 实例在跑（单实例互斥，进程立刻退出、没有 AUDIT 行）/
+#   超时 150s → SKIP 不判红；真跑了就必须 textBad:0，读到 AUDIT 行但不是 0 或 exit 2/3 即红。
+```
+
+`src/DD2OutfitEditor.Tests` 是 console 断言工程（`IsPublishable=false`，不进发布包）：
+`Check(name, ok)` 失败即打印并让进程返回 1，所以能直接当 CI 用。
+
+**开发期改前端不用重编译**：Debug 构建加 `--web-from-disk`，网页资源就从仓库里的 `wwwroot/` 读
+（磁盘上没有的文件回落嵌进 exe 的那份），改一行 CSS / JS 刷新即生效。这段代码在 `#if DEBUG` 里，
+Release 与发布产物根本没有这个开关——实测同一份源码：Debug 的 dll 里该字符串命中 2 处、Release 0 处。
+`WebAssets.DiskRoot` 是唯一入口（`A17` 那套「一个出口」同样适用于它，别在别处再拼磁盘路径）。
+
+### 16.1 `doc-lint` 的边界：它能拦什么、拦不住什么
+
+**能拦（机器判）**：三类引用必须真实存在，判据都是「文件名 / 目录名 + **从末尾对齐的目录链**」：
+
+1. 反引号里点名的源文件路径（`.cs` / `.razor` / `.css` / `.js` / `.json` / `.sh` / `.md` / `.py`）——目录少写一层就红
+   （`MaskView.cs` 实际在 `Core/Model/` 下，只写 `Core/` 会红）；
+2. **代码块**里裸写的同类路径——写命令、贴清单时最容易忘了加反引号，那里也照判；
+3. **目录树里的目录和文件**——按 `├` / `└` 的列位置还原成完整路径再判，所以「树画错一层」也会红
+   （`wwwroot/res/pfb-templates` 其实在 `res/pfb-templates`，就是这么抓到的）。
+
+（早期按「目录名在路径里出现过」判，写错的路径全被放过去了；这条修过一次。）
+边界：只扫**本文**（其它 `docs/*.md` 不扫）；`data/` 前缀、单段目录名（`Shell/`、`natives/`）、`Xxx/Foo/Bar` 占位名、
+不带 `/` 的裸文件名不判。
+
+**拦不住（必须人工对读）**：
+
+| 类型 | 例子 |
+|---|---|
+| 同一概念的**口径漂移** | 「掩码一律来自槽位数据、不写 `"U"`」改了正文，速查表还留着「其余 `"U"`」 |
+| 签名 / 默认值 / 字段名 | `highlightGid(gid, on)` vs `(gid, on, scroll = false)`；`Mask = "U"` vs `""` |
+| 数量类陈述 | 「注册 DI（12 个 Singleton）」实际 13；断言条数、探针个数同理 |
+| 行号 | `PartFields.razor:633` 实际 660（上下浮动几行是常态） |
+| 描述与实现不符 | 写「只做 X」，代码其实也做了 Y |
+
+**对读配方**（每条 10 秒）：
+
+```bash
+grep -c "AddSingleton" src/DD2OutfitEditor/Web/ApiServer.cs      # 数量类
+grep -n "preview-island" -e "highlightGid" src/DD2OutfitEditor/wwwroot/js/viewer/*.js   # 签名类
+grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs                  # 口径类
+```
+
+**写文档的规矩**：**行号只当提示、符号名才是锚**（写 `Workspace.IdOf(...)`，别只写 `:633`）；
+数量、签名、默认值一律现 grep，不凭记忆抄。
+
+### 16.2 架构硬规则（`--arch-lint`）
+
+这些边界以前只写在本文里，靠人读、靠记，结果同类问题反复出现。现在每条都有编号 + 扫描，
+越界 `tools/check.sh` 直接红：
+
+| 规则 | 禁止 | 该去哪 |
+|---|---|---|
+| `A1-core-no-ui` | `Core/` 引用 `Web` / `Shell` / WinForms / WebView2 | 反过来：Web / Shell → Core |
+| `A2-ui-no-write` | 组件里 `File.Write*` / `File.Create` / `Directory.Create*` | `ExportService`、`EditStore` 等 Core 服务 |
+| `A3-ui-no-settings` | 组件里 `Settings.Save()` | `AppHost.UpdateSettings(s => s.X = v)` |
+| `A4-ui-no-maskbit` | 组件里 `1UL <<` 自己算位 | `WorkspaceState.MaskBit` / `IsMaskBitOn` |
+| `A5-ui-no-fs-scan` | 组件里 `Directory.GetFiles/Enumerate*` | `InstallCheck` / `AppHost.ProbeState` 这类 Core 方法 |
+| `A6-js-no-storage` | JS 里 `localStorage` / `sessionStorage` | `settings.json` / `prefs.json` |
+| `A7-core-js-no-three` | `wwwroot/js/core/*` import `three` 或 `viewer/*` | 只有 `js/viewer` 能碰 THREE |
+| `A8-event-funnel` | 别处发 `StylesChanged?.Invoke` / `LoadStarted?.Invoke` | 只能 `AppHost`（唯一时序，见 §8） |
+| `A9-ui-no-filter-lock` | `*.razor` 里写 `Mannequin.Gender ?? …` 这类筛选锁推导 | 锁只在 `Core/FilterScope` 算（见 §7.1） |
+| `A10-js-material-exit` | `wwwroot/js` 里 `viewer/mesh.js` 之外再出现 `applyBareMetal(` / `applyMaskMap(` / `.color.setRGB(` / `m.baseColor` | 材质注入只有 `mesh.js:applyMaterials` 一份；别人只准备入参 |
+| `A11-js-visible-exit` | `wwwroot/js` 里 `island/preview-island.js` 之外再写 `mesh.visible =` / `__dd2BaseVisible =` | 可见性只有 `setVisibleFromMask` 一份（掩码表态 → 掩码；不表态 → 装配层基线） |
+| `A12-preview-two-policies` | `Core/Preview/` 之外再 `new PreviewSpec(...)` | 「当前装备」只有两条策略工厂（`EditorPreview` / `BatchPreview`，都在 `Core/Preview/`）；第三处再拼一份就是两页显示规则各写一遍 |
+| `A13-atomic-write` | `Core/AtomicFile.cs` 之外再写 `File.Move(...)` 或手写 `".tmp"` | 安全写文件只有 `AtomicFile`（`WriteText` / `WriteJson` / `Commit` / `Discard`），见 §19.2 |
+| `A14-ui-subscription` | 组件里订了事件（`X.Changed += h`）却没有同一文件里的 `X.Changed -= h` | `Dispose` 里成对退订：订了不退 = 组件销毁后 handler 还挂在单例上 |
+| `A15-asset-roots` | `Core/AppPaths.cs` 之外再手拼 `Path.Combine(..., "res", ...)` | 可替换资源根只有 `AppPaths` 一处（`ResDir` / `PathListDir` / `RszDir` / `PfbTemplateDir` / `ProbeDir`），见 §11 |
+| `A16-pak-archive` | `Core/Data/RslibPakArchive.cs` 之外再引用 `PakFile` / `PakEntry` / `PakReader` / `PakUtils` | pak 读取只有一份实现（`IPakArchive` / `IPakArchiveStore`），见 §3；换库时实现换掉、调用方不改 |
+| `A17-bundled-gz` | `Core/BundledGz.cs` 之外再 `new GZipStream(...)` | 随包 `.gz` 只有一份读法：`OpenText`（现解现读、不落盘）/ `EnsureExtracted`（解一次落盘并复验），见 §11 |
+
+新增规则 = `Core/ArchLint.cs` 加一条 + 本表加一行；`tools/check.sh` 和测试已经串好，不用改。
+确有必要例外就写 `src/DD2OutfitEditor/ArchLint.allow`（`规则|路径`，按文件豁免，只减不增）。
+
+发布见 §9。
+
+---
+
+## 17. 跨块现象速查（单块的坑见各章）
+
+单块内部的坑写在各章 `### 坑`；这张表只留**现象看不出归属**、或者同一处语义会在两块里各写一遍的。
+每行都给一条**可量的判据**（读数 / 日志指纹 / 一个具体数值），照着量一遍再决定改哪块 —— 别按现象的措辞直接改。
+
+| 现象 | 落在哪两块 | 正确做法 |
+|---|---|---|
+| 皮肤 / 布料渲成金属紫 | ③ `applyMaskMap`（把 `metalness` 设 1）× ④ `S.metalEnv` | 皮肤不走 mask 材质；紫色只该出现在裸金属件 |
+| 掩码显隐出现两套语义，改一处另一处不对 | ③ C# 的 `MaskView` × JS 里另写的 `parseMask` / `bitOf` | 只有 `Core/Model/MaskView.cs` 一份；JS 只套用 `gidsVisible` |
+| 打「一个部位的掩码」，整件装备别的部位整条消失 | ② 掩码挂在 part 上 × ③ 岛按 mask 表显隐 | 掩码只在焦点/目标那一件（`PreviewPart.Mask`），其余部位带**各自**的 `PartsEnable`（不写 "U"） |
+| 既展开目标装备行，换材质/勾组后 3D 掉回「空人/单件」 | ② item 级状态 × ③ 类别级覆盖（`PreviewComponent` / `PreviewSelectedComponent`，两者都已删） | item 级操作只改这一行（材质/掩码已进 spec）；**不要**为了绕开重新加回整类覆盖：整类只剩一个网格时假人 payload 覆盖不到整件 → 岛回落浮空 |
+| 编辑页开假人还是一小片网格 / 批量里换了开关件数也变 | ② 两条策略 × ③ 岛选入口 | 编辑页一次给整件 + `Focus`；批量只给焦点那一份、没有 `Focus`；读数 `previewMode()` |
+| CSS 改分栏宽度时灵时不灵 | ⑤ 声明式 CSS × ⑥ 启动时注入的内联 `gridTemplateColumns` | 改 `__dd2Cols` / settings（内联样式打不过） |
+| 主件选「不穿」，子件也跟着没了 | ② `PreviewPart` × ③ `SceneAssembler` 覆盖部位（批量另有一份 `Core/Preview/BatchPreview`） | 空主件只跳过**主件那条**，`Sub` 有照画；两件都空才是「接管但没有件」。判据：payload 里 `source=current` 还有 `sub=true` 那一条 |
+| 目标装备行换了主件，子件跟着没了（或执行改的是子件、预览换的是主件） | ② 换法（`BatchReplace.Resolve`）× ③ 参数层翻译 | 换法只有一份：0..3 里等于源组件的槽换掉、其余原样；参数层只翻译不判。判据：payload 里该部位两条（`sub:false` + `sub:true`） |
+| 批量里选不到「只当过子件」的网格 / 下拉里分不清主件还是子件 | ② 候选池（`BatchScan.Components`） | 主/子按 id 合并、refs 取并集（`RefsOfId`）；标签复用 `mask.mainShort`/`mask.subShort`。判据：子件型网格候选行带 `· 子件`，选它只换子件格 |
+| 批量全选后偶尔少一件，碰一下 UI 又出现 | ③ 岛取数（`fetchMeshData`）× ⑥ `PushAsync` 的 key 记忆 | 取不到就报 `missing[]`、**不记 key** 并重推 ≤5 次。判据：日志 `missing N mesh (名字), retry K` → 下一帧 `missing=0` |
+| 批量「目标装备行」选中时不显示，点开下拉才出来 | ② 掩码取哪份 × ③ `ToPayload` 的 gid 门控 | 换来的网格用**组件自己的** `PartsEnable`（`BatchSession.Request.PrimaryMask`）。判据：`key` 里的掩码段 = 该网格在原版里的掩码（805 → `3462176331720048639`） |
+| 主件模式下看不到子件的组 | ⑤ 掩码面板 × ② 子掩码（槽位 5） | 只读列出 `_subGids`，勾选读 `MaskRaw("sub")`，不给点击/悬停。判据：`Pants_007` 9 行、只勾 `G33` |
+| 换装备 / 勾部件组后镜头自己回位（还以为被「重置」了） | ④ `preview-island.js` 的 `frameIfDisplayChanged` × ⑤ 掩码/数据入口 | 编辑数据与相机解耦：只有「显示开关（本体开/关）」「第一次有内容」「复位」才取景。判据：调过视角（`az -0.2/elv 0.52/dist 4.5839/pan [-0.3716,0.2427,0.1697]`）后换装备、勾组 → `inspectCamera()` 逐位相同；关本体 → `pan` 归零（回中，角度/距离不动），复位后关本体 `dist` 5.1401 → 0.3647 |
+| 换网格后镜头自己跳 / 复位按钮没反应 | ④ `show` / `clearScene` × ⑤ 复位按钮 | 相机状态只在**换场景类型**时重置（`show(kind)` 里 `sceneKind` 变了才清 `userZoom`/`pan`）；复位 = `resetOrbit()` + `frameAll(true)` |
+| 鼠标滑过分组列表，中栏自己乱滚 | ④ `highlight.js` 的 `scrollIntoView` × ⑤ 行悬停入口 | 只有 3D 指着模型那一路 `scroll=true`。判据：行悬停 `scrollTop` 不变；3D 拾取会滚到那一行且 `.ho` 落上 |
+| 点了「原始」外观没变 / 换件装备后还停在原件 | ② `WorkspaceState.ShowOriginal` × ③ `EditorPreview.Build` | 切原始 = 整件喂 `OriginalOf(row)` 那行、掩码也取原件（正在编的 `maskRaw` 不参与）；换选装备 / 重载 / 还原后自动收回 false。判据：`inspectPayload()` 里该部位网格名回到槽位 0 的那个名字（不是改后那个） |
+| 同名替换类 mod 点「原始」看不出差别 | ① `GameFiles` 的 `natives/` 覆盖 × ② 槽位差异 | 散文件把同名的原版文件顶掉了，「原始外观」读到的还是新版文件。这种件只能靠关掉「加载MOD」再对照，不是按钮坏了 |
+| 按 ↑/↓ 列表不动 / 一动把下拉框也翻了 | ⑤ `App.razor` 的 `__dd2Keys` 键委托 × ② `ListNav.Step`（批量再经 `BatchSession.StepItem`） | 键只在焦点**不在**输入类控件上时才转给组件的 `StepRow`。判据：焦点在 body 上按 ↓ 选中行进一格并滚进视口（实测编辑页 `scrollTop` 0→853、选中行在框内；批量左栏 `[001] 钢铁头盔 → [202] 士兵头盔`、勾选数恒为 0，右栏 `[001] → [210]` 只走勾选行、勾选数恒为 2）；焦点在网格下拉上按 ↑ 只改 `select.value`（`facewear_057_m → facewear_900_f`）、`.lp-row.sel` 不动 |
+| 批量里原组件 / 目标组件不能直接上下切、反而滑到装备列表 | ⑤ 键委托 × ② `BatchSession.StepItem` 的路由 | 键跟着 `Batch.Focus` 走：`Source` / `Target` → `StepComponent` 直接在候选里换（**不展开弹层**），`Item` → 行两栏，弹层开着优先候选；焦点没设到组件框时别指望它。判据：进批量（默认焦点=源框）按 ↓ → 源框从「选择原组件」变 `helm_001_f · 3`、弹层数 0、行高亮 0；点目标框再 ↓ → 目标框 `helm_001_f → helm_002_f`、源框不动、3D 变 `helm_002_f:current`；点行后 ↓ 走行、勾选数不变 |
+| 头发糊脸 / 一撮横在脸前 / 辫子朝上，**每次启动或换发型顺序不同结果也不同** | ③ `character.js` 的骨树跨 push 复用 × 换件后同名骨（`Hair_A_0` 等）rest 不同 | 骨树原来只在性别变化时重建，换发型后旧骨留在树里，新件的同名骨被「复用」成旧件的休息姿势 → 顶点跟错骨。现在 `showMannequin` 记上场网格名集合（`lastMeshKey`），集合一变 `character.reset()` 整树重建。判据：连换发型时 `inspectSkeleton().bones` 不再一路涨（修前 394→433、`conflictRest` 8→37；修后 `hair_026` 稳定 424、`conflictRest` 回 8）。链黑匣子（`chain drift`）为空说明不是物理 |
+| 选了 NPC 之后内衣槽还是空的 | ⑤ `MannequinPanel` 的 NPC 行 × ② `MannequinState.ApplyCostume` | **是设计，不是数据缺**：NPC 套装不应用内衣（`CostumeSkipCategories`），套完内衣槽恒为空，连先前手动选的也清掉。判据：payload 里 `body_000_*` + 该 NPC 的 tops/pants/mantle… 都在，但没有任何 `underwear_*`；而表里 1649/1655 套确实带 `_UnderwearStyle`（1647 个能解析到 `Underwear_000/001`） |
+| 选了 NPC 预设之后，左侧「当前装备」不见了 | ⑤ `MannequinPanel.ApplyCostume` × ② `WorkspaceState.Select` | **是设计**：选预设同时 `Workspace.Select(null)` 清掉当前装备的选中态（否则 3D 里当前装备和套装在同一部位上抢，用户报「切预设把当前装备顶掉」）。**只清选中**：工作副本 / 差异 / 导出不变，点左侧任一件就回到编辑。判据：字段面板回空态、payload 里只剩套装那几件 |
+| 头盔 / 护甲在 3D 里是紫色裸金属，材质下拉换哪个都不对 | ① 同名 mdf2 的裁决（`GameFiles._byKey` 后写覆盖）× ③ `applyMaterials` 一个材质名都匹配不到 → `applyBareMetal` | 由皮肤壳裁决（`GameFiles.Read/PathOf` 的 `_dupKeys` 分支 → `PartShells.MdfPathInShell`），壳缺失退 `_kit` 优先。判据：`/api/mdf?name=helm_900_m` 给 **8 条** `hl_900_*`/`hl_507_*`（修前 3 条 `hl_502_*`），`/api/materials?mesh=helm_900_f` 首位 `helm_900_m` **hit 8/8**（修前首位 `helm_201_m_00` 3/8）。别去查贴图或掩码 |
+| 头发 / 披风「时不时往上一飘」，重启或换件就恢复 | ③ `viewer/chain.js` 的 verlet × 建链时机（`character.js` 绑骨） | 先读仪表不猜：`__dd2Island.chainDrift()` 与 `app.log` 的 `push#N chain drift: group=… dist=… rest=(…)`。`rest` 离谱 → 建链时骨架没摆好（改时机）；`rest` 正常只 `dist` 大 → verlet 推走的（改参数）。headless 测不到（rAF 不推进），别用它的读数收口 |
+| 开机一直盖着「正在导入数据表」不动 | ⑥ `StartupPipeline` 的 `2/3 data` × ① `LoadGame` | 这不是卡死判据，先看日志：`[startup] 2/3 waiting for game data` 之后有没有 `data ready: N files`。没有就是载入线程没定稿（300 s 超时后落 `Stage.Failed`，闸门转 `Waiting`/`Bad`）。要读实时状态看 `Host.LoadState` / `Phase`，别去查闸门代码 |
+| 提示「程序文件缺失」但 `res/` 看着都在 | ⑥ `Core/InstallCheck` × 文件系统 | 判据只有一条：`InstallCheck.Check()` 返回的那几个 `Key`。常见两种：解压不全（目录在、文件没出来）、杀软把文件删成 **0 字节**（`-` 大小 0 也算缺）。别改闸门文案去绕过它 |
+
+---
+
+## 18. 尚未实现 / 边界
+
+- **姿势语义未完整**（功能挂在 §7 的设置开关 `BodyPose` 后，默认关）：`get_Joints()` 返回 192 个 `via.Joint` 但 `name/p/q/s` 为 nil；`root:getJointByName(name)` 可取（127 根成功），每骨缩放公式仍缺。
+- **捏人预览不可测**：`IsEditModel=False`、`BuildNo=-1`、PartSwapper 对象无 Mesh → 只能在大世界测。
+- **Nexus 全站 403**（Cloudflare），外部参考只走 GitHub。
+- WebGL 读像素全 0 → 画面断言靠截图。
+
+---
+
+## 19. 附录：事件表 · 存储表
+
+### 19.1 事件（谁发、谁订、怎么退订）
+
+全部是 `event Action?`，**没有集中总线的**——发布者在自己的 `?.Invoke()` 处，订阅者散在各组件 `OnInitialized`，必须在 `Dispose` 里 `-=`。
+
+| 事件 | 发布者 | 何时发 | 典型订阅者 | 线程 |
+|---|---|---|---|---|
+| `AppHost.LoadStarted` | `AppHost.LoadGame` / `RebuildProbeData` | 数据即将失效（每次载入一次） | `WorkspaceState`（落盘 dirty 改动） | 载入线程 |
+| `AppHost.StylesChanged` | `AppHost.LoadGame` / `RebuildProbeData` | 定稿：Ready 或 Failed，每次载入一次；`Snapshot` 是最终值 | `StyleFeed`、`WorkspaceState`、`MeshLookup`、`TopBar` | 载入线程 |
+| `AppHost.SettingsChanged` | `Settings.Save` 之后 | 设置改了（语言、路径、保存间隔…） | `PartFields` 等字段面板 | 调用线程 |
+| `WorkspaceState.Changed` | 每次改值 / 选择 / 批量后 | 工作副本变了 | `ListPanel` `EditorPanel` `ActionBar` `ViewerPanel` `MannequinPanel` | 调用线程（可能是后台） |
+| `WorkspaceState.SaveStateChanged` | 落盘成功/失败 | `SaveError` 变了 | `TopBar`（保存键红/复原） | 定时器线程 ⚠ |
+| `MannequinState.Changed` | 假人性别/槽位/头发变了 | 预览态变了 | `ListPanel` `BatchPanel` `MannequinPanel` `ViewerPanel` | 调用线程 |
+| `BatchSession.Changed` | 批量会话开始/结束/阶段变 | 批量模式切换 | `BatchPanel` `BatchToggle` `ModeSwitch` `ViewerPanel` | 调用线程 |
+| `EditorModeState.Changed` | 切模式 | 组件/装备视图切换 | `Home` `ModeSwitch` | 调用线程 |
+| `StyleFeed.Changed` | `AppHost.StylesChanged` 转发 | 快照更新 | `ListPanel` `BatchSession`（行集戳失效 → 补建） `BatchToggle`（入口可用性） | 载入线程 |
+| `StartupPipeline.Changed` | 启动阶段推进 | Probe/Data/Compat 进度 | **无人订阅**（闸门用 1 秒定时器自己重算；阶段只当日志指纹） | 启动线程 |
+| `Localizer.Changed` | 语言切换 | 换语言 | 各面板组件（`L.Changed +=` / `Dispose` 里 `-=` 成对：`ActionBar` `BatchPanel` `BatchToggle` `EditorPanel` `GateOverlay` `ListPanel` `MannequinPanel` `ModeSwitch` `OtherFields` `Home` `NotFound` `PartFields` `TitleBarButtons` `TopBar` `ViewerPanel`）；**`App.razor` 不订**（静态 SSR，见 §7，换语言只走 JS 侧 `__dd2I18n` / `__dd2SetLanguage`） | 调用线程 |
+| `MotlistCompat.Changed`（static） | 兼容表重建 | `motlist-compat.json` 更新 | `AnimationPanel` | 重建线程 |
+
+⚠ `SaveStateChanged` 是后台线程发的，订阅方必须 `InvokeAsync(StateHasChanged)`，不能直接改状态。
+`StartupPipeline.Changed` 理论上也是后台线程，但**没有任何组件订阅它**；真要订就照同样的规矩来。
+
+### 19.2 存储（谁写、什么格式、原子吗）
+
+| 文件 | 写者 | 格式 / 版本 | 原子写 | 失败时 |
+|---|---|---|---|---|
+| `data/imports/index.json` | `AssetRegistry`（导入/注销/恢复时；写盘走 `AtomicFile`） | JSON，`version` + `assets[]`（id / name / number / **fp=sha256** / material / source） | ✅ `AtomicFile` | 读不了就当日志 + 空表（资产本身在目录里，不丢） |
+| `data/edits.json` | `EditStore`（经 `WorkspaceState`；落盘走 `AtomicFile`） | JSON `EditsPayload`，`version` 校验 + 备份 | ✅ `AtomicFile` | `SaveError` → 顶栏红、关窗被拦 |
+| `settings.json` | `AppHost.UpdateSettings(...)`（唯一入口；分栏宽度经 interop 回 C#；写盘走 `AtomicFile`） | JSON，无版本号 | ✅ `AtomicFile` | 只记日志 |
+| `prefs.json` | `ViewerPrefs.Save`（POST `/api/prefs` → `MergeFrom`；写盘走 `AtomicFile`） | JSON，`Version=1` | ✅ `AtomicFile` | 只记日志 |
+| `data/dd2.list`（可选，用户手动放） | 无写入者（只读；`GameFiles` 优先用它） | 明文路径表 | — | 回退游戏目录 → 内置 gz |
+| `data/rsz_template.json` | `BundledGz.EnsureExtracted`（`PfbBuilder.TemplatePath` 触发；首次用到时从内置 gz 解出来，之后直接用） | REE-Lib 类型库 JSON（≈49 MB，**离线**，不联网不读 CC 那份） | ✅ `AtomicFile` | 没有内置 gz 就返回 null，调用方报 `pfb_library_missing` |
+| `res/paths/dd2.list.gz` | **随包静态资产**（`--dump-paths` 生成） | gzip 路径表 | — | 没有就用 pak 内 MANIFEST |
+| `data/material-index.json` / `motlist-compat.json` | `MaterialIndex` / `MotlistCompat` | JSON 缓存（材质索引签名 = 解析规则版本 + mdf 数 + pak 文件名；`Reset()` 只清内存不删缓存） | — | 重建即可（未命中约 3.3s） |
+| `data/webview2/**` | WebView2（Chromium） | Chromium 缓存 | — | `PruneIfLarge()` 超 150 MB 清理 |
+| `docs/data-registry.sqlite` + `wwwroot/data/*-sliders.json` | 探针脚本 → 生成链路 | SQLite / JSON | — | 生成物，**勿手改**；改完要重新 build |
+
+**结论**：三个「用户数据」文件（edits/settings/prefs）都是 C# 独占写 + `AtomicFile` 原子替换，JS 从不直接写文件。
+原子写原先在六处各写一遍（edits / settings / prefs / 导出 JSON / 打包 zip / 解类型库），现在收口成 `Core/AtomicFile.cs` 一份，
+`A13-atomic-write` 守着；JSON 格式也只有这三档（`JsonStyle.Readable` / `Compact` / `OmitNulls`）。新增存储时照这三条抄。
+
+---
+
+## 20. 相关文档
+
+**`docs/` 的现役文档**（索引与规则见 `docs/README.md`）：历史快照（旧任务单 / 审查 / 交接 / 审计 dump / 验收截图）
+2026-12-21 已清出仓库，需要时 `git log -- docs/archive` 翻，**别照着它们改代码**。
+
+| 文件 | 内容 | 状态 |
+|---|---|---|
+| `docs/architecture.md` | 本文——唯一现役架构说明 | 现役 |
+| `docs/data-registry.md` + `.sqlite` | 数据登记库（数值出处 + 可复算 SQL） | 现役 |
+| `docs/THIRD-PARTY-NOTICES.md` | 三方许可（发布合规） | 现役 |
+| `docs/ui-spec.md` | UI 规范（字号/间距/控件/气泡/边界） | 现役 |
+| `docs/probe-manual.md` | 探针操作手册（装法 / 按键 / 产物 / 入库 / 生成数据） | 现役手册 |
+| `docs/mesh-gid-split.md` | 网格分组（gid）拆分 / 合并手册（待做功能 + 两次实做读数 + 验收） | 现役手册 |
+| `docs/mesh-components-tops_516_wb_f.txt` | `mesh-gid-split.md` §10 的附表（连通块 dump） | 附表 |
+| `res/probe/README.md` | 目录说明，指向 `docs/probe-manual.md` | 指针 |
+| `docs/README.md` | docs 索引：哪份现役、怎么加新文档 | 现役 |

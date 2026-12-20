@@ -1,0 +1,27 @@
+@inject Localizer L
+@implements IDisposable
+
+<button class="wbtn" data-w="min" data-tip="@L.T("win.min")">&#xE921;</button>
+<button class="wbtn" data-w="max" data-tip="@L.T("win.max")">&#xE922;</button>
+<button class="wbtn close" data-w="close" data-tip="@L.T("win.close")">&#xE8BB;</button>
+
+@code {
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        L.Changed += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        L.Changed -= OnLanguageChanged;
+    }
+}

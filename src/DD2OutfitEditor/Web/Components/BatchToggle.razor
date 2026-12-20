@@ -1,0 +1,63 @@
+@inject BatchSession Batch
+@inject AppHost Host
+@inject Localizer L
+@implements IDisposable
+
+<style>
+    .batch-toggle.on {
+        box-shadow: inset 0 0 0 1px var(--accent);
+        background: var(--accent-bg);
+        color: var(--accent-fg);
+    }
+</style>
+
+<button type="button"
+        class="tb-btn batch-toggle @(Batch.Active ? "on" : "")"
+        data-tip="@Title"
+        disabled="@(!Batch.Active && !Batch.CanEnter)"
+        @onclick="Toggle">
+    @(Batch.Active ? L.T("batch.exit") : L.T("batch.btn2"))
+</button>
+
+@code {
+    private bool _disposed;
+
+    // 批量替换是独立功能：不看当前选中装备——但**数据得先定稿**（CanEnter 判在 BatchSession 一处）。
+    // 载入中进来会建出一个 0 行的会话，症状就是「列表空的，退出来再进才行」。
+    private string Title => Batch.Active ? L.T("batch.exitTip")
+        : Batch.CanEnter ? L.T("batch.enterTip")
+        : L.T("list.notReady");
+
+    protected override void OnInitialized()
+    {
+        Batch.Changed += OnChanged;
+        L.Changed += OnChanged;
+        // 数据载入完成要重新渲染：按钮的可用状态跟着 CanEnter 变
+        Host.StylesChanged += OnChanged;
+    }
+
+    private void Toggle()
+    {
+        if (Batch.Active)
+        {
+            Batch.Exit();
+            return;
+        }
+
+        Batch.Enter();
+    }
+
+    private void OnChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Batch.Changed -= OnChanged;
+        L.Changed -= OnChanged;
+        Host.StylesChanged -= OnChanged;
+    }
+}

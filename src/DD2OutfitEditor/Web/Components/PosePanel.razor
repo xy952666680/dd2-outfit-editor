@@ -1,0 +1,165 @@
+@inject Localizer L
+@inject IJSRuntime JS
+@implements IDisposable
+
+<style>
+    /* 跟体型页一个口径：名字和数值一行、滑条下一行；列表滚、按钮常驻底部 */
+    .po-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+    .po-row {
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-2);
+        margin: 0 0 var(--sp-3);
+        padding-left: var(--sp-2);
+        min-width: 0;
+    }
+    .po-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); height: var(--fs-body); line-height: 1; font-size: var(--fs-body); }
+    .po-lab { font-size: var(--fs-body); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1; }
+    .po-val { font-size: var(--fs-body); color: var(--fg-dim); text-align: right; font-variant-numeric: tabular-nums; line-height: 1; }
+    .po-range { width: 100%; height: var(--h-range); margin: 0; }
+    .po-hint { color: var(--fg-off); font-size: var(--fs-sm); margin: var(--sp-1) 0; }
+    .po-warn { color: var(--warn); font-size: var(--fs-sm); margin-top: var(--sp-2); }
+</style>
+
+@if (PoseSliderCatalog.Empty)
+{
+    <div class="po-hint">@L.T("mq.poseNoData")</div>
+}
+else
+{
+    <div class="po-scroll">
+    @foreach (var s in PoseSliderCatalog.Sliders)
+    {
+        <div class="po-row" @key="s.Key">
+            <div class="po-head">
+                <span class="po-lab" data-tip="@s.Key">@Label(s)</span>
+                <span class="po-val">@Value(s).ToString("0.00")</span>
+            </div>
+            <UiSlider Class="po-range" Min="@s.Min" Max="@s.Max" Step="0.05"
+                      Value="@Value(s)" Input="args => OnInput(s, args)" />
+        </div>
+    }
+    </div>
+    <button type="button" class="mq-cam mq-body-reset" @onclick="OnReset">@L.T("mq.poseReset")</button>
+    @if (!string.IsNullOrEmpty(_status))
+    {
+        <div class="po-hint">@_status</div>
+    }
+    @if (!string.IsNullOrEmpty(_warn))
+    {
+        <div class="po-warn">@_warn</div>
+    }
+}
+
+@code {
+    private readonly Dictionary<string, double> _values = new(StringComparer.Ordinal);
+    private string _status = "";
+    private string _warn = "";
+    private bool _loaded;
+
+    protected override void OnInitialized()
+    {
+        // 姿势值的唯一真值在 C#：初始化从 prefs.json 读进内存（不再向岛要值）
+        try
+        {
+            var saved = ViewerPrefs.Load().Pose;
+            if (saved != null)
+                foreach (var s in PoseSliderCatalog.Sliders)
+                    if (saved.TryGetValue(s.Key, out var v))
+                        _values[s.Key] = Math.Clamp(v, s.Min, s.Max);
+        }
+        catch { /* 偏好损坏不影响面板 */ }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _loaded) return;
+        _loaded = true;
+        // 把 C# 里的值推给岛（岛异步 init：拿不到就隔一会儿再试）
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("__dd2Island.applyPoseValues", Snapshot());
+                break;
+            }
+            catch (JSException) { await Task.Delay(300); }
+        }
+        await RefreshStatusAsync();
+        StateHasChanged();
+    }
+
+    /// <summary>姿势值的完整快照（缺的键按滑块中性值补）。</summary>
+    private Dictionary<string, double> Snapshot()
+    {
+        var snap = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var s in PoseSliderCatalog.Sliders)
+            snap[s.Key] = _values.TryGetValue(s.Key, out var v) ? v : s.Neutral;
+        return snap;
+    }
+
+    private string Label(PoseSliderDef s)
+    {
+        var key = "pose." + s.Key;
+        var text = L.T(key);
+        return text == key ? s.Label : text;
+    }
+
+    private double Value(PoseSliderDef s) =>
+        _values.TryGetValue(s.Key, out var v) ? v : s.Neutral;
+
+    /// <summary>姿势值落盘（C# 是唯一写者；oninput 拖动期间防抖）</summary>
+    private void SavePrefs(bool immediate = false)
+    {
+        try
+        {
+            var snap = Snapshot();
+            if (immediate) ViewerPrefs.Update(p => p.Pose = snap);
+            else ViewerPrefs.UpdateDebounced("pose", p => p.Pose = snap);
+        }
+        catch (Exception e) { AppPaths.Log("pose prefs save failed: " + e.Message); }
+    }
+
+    private void OnInput(PoseSliderDef s, ChangeEventArgs args)
+    {
+        if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var value)) return;
+        value = Math.Clamp(value, s.Min, s.Max);
+        _values[s.Key] = value;
+        _ = JS.InvokeVoidAsync("__dd2Island.setPoseValue", s.Key, value);
+        SavePrefs();
+    }
+
+    private void OnReset()
+    {
+        foreach (var s in PoseSliderCatalog.Sliders) _values[s.Key] = s.Neutral;
+        _ = JS.InvokeVoidAsync("__dd2Island.resetPose");
+        SavePrefs(immediate: true);
+        StateHasChanged();
+    }
+
+    public void Dispose() => ViewerPrefs.FlushDebounced();
+
+    private async Task RefreshStatusAsync()
+    {
+        try
+        {
+            var info = await JS.InvokeAsync<System.Text.Json.JsonElement>("__dd2Island.inspectPose");
+            int Num(string name) => info.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number
+                ? v.GetInt32() : 0;
+            var bones = Num("bones");
+            var active = Num("active");
+            var missing = Num("missing");
+            var playing = false;
+            try
+            {
+                var anim = await JS.InvokeAsync<System.Text.Json.JsonElement>("__dd2Island.inspectAnim");
+                playing = anim.TryGetProperty("running", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.True;
+            }
+            catch { }
+            _status = string.Format(L.T("mq.poseStatus"), bones, active, playing ? L.T("mq.poseAnimOn") : L.T("mq.poseAnimOff"));
+            _warn = missing > 0 ? string.Format(L.T("mq.poseMissing"), missing) : "";
+        }
+        catch { _status = ""; _warn = ""; }
+    }
+}

@@ -1,0 +1,471 @@
+@using System.Text.Json
+@inject WorkspaceState Workspace
+@inject MannequinState Mannequin
+@inject MeshLookup MeshLookup
+@inject BatchSession Batch
+@inject IJSRuntime JS
+@inject Localizer L
+@inject AppHost Host
+@implements IDisposable
+
+<style>
+    .vp {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg-panel);
+        box-sizing: border-box;
+        padding: 0;   /* 右栏就是一个纯 3D 窗口 */
+    }
+    .vp-cv {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+    }
+    .vp-cv canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+    .vp-stats, .vp-hint {
+        position: absolute;
+        left: 12px;
+        z-index: 4;
+        pointer-events: none;
+        font-size: var(--fs-body);
+        line-height: 1.4;
+        text-shadow: 0 1px 2px var(--shadow-ink);
+    }
+    .vp-stats { bottom: 32px; color: var(--fg-soft); }
+    .vp-hint { bottom: 12px; color: var(--fg-off); }
+</style>
+
+<section class="vp">
+    <div id="cvWrap" class="vp-cv">
+        <canvas id="cv"></canvas>
+        <div class="vp-stats">@_statsText</div>
+        <div class="vp-hint">@L.T("viewer.hint")</div>
+        <MannequinPanel />
+    </div>
+</section>
+
+@code {
+    private bool _initialized;
+    private bool _disposed;
+    private string _msg = "";
+    private string _statsText = "";
+    private string? _builtKey;
+    private int _pushVersion;
+    private CancellationTokenSource? _pushDebounce;
+    private const int PushDebounceMs = 90;   // 连打槽位/滑块时合并推送：一次操作只推一次
+    private long _builtGeneration;
+    private long _cacheGeneration;
+    /// <summary>「岛 ok 但 0 网格」的连续重试计数（换 MOD 后清缓存抢跑用；成功即清零）。</summary>
+    private int _emptyRetries;
+    /// <summary>「岛少建了几件」的连续重试计数（/api/mesh 取不到；成功即清零）。</summary>
+    private int _meshRetries;
+    private readonly SemaphoreSlim _pushGate = new(1, 1);
+
+    protected override void OnInitialized()
+    {
+        Workspace.Changed += OnWorkspaceChanged;
+        Mannequin.Changed += OnWorkspaceChanged;
+        Host.StylesChanged += OnWorkspaceChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
+        Batch.Changed += OnBatchChanged;
+        L.Changed += OnLanguageChanged;
+    }
+
+    private void OnWorkspaceChanged()
+    {
+        if (_disposed) return;
+        SchedulePush();
+    }
+
+    private void OnBatchChanged()
+    {
+        if (_disposed) return;
+        SchedulePush();
+    }
+
+    /// <summary>
+    /// 去抖：连续改值（点槽位、拖滑块、批量套用）只在停下 90ms 后推一次 3D。
+    /// 旧行为是每个 Changed 都整包 push，靠 _pushVersion 覆盖，白白把中间态串行跑一遍。
+    /// </summary>
+    private void SchedulePush()
+    {
+        var cts = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _pushDebounce, cts);
+        if (previous != null)
+        {
+            try { previous.Cancel(); } catch (ObjectDisposedException) { }
+            previous.Dispose();
+        }
+        _ = DebouncedPushAsync(cts);
+    }
+
+    private async Task DebouncedPushAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(PushDebounceMs, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;                       // 被后一次改值合并掉了
+        }
+        catch (ObjectDisposedException)
+        {
+            return;                       // 上一个 CTS 已释放（同一瞬间又来了新值）
+        }
+
+        if (_disposed || cts.IsCancellationRequested) return;
+        Interlocked.CompareExchange(ref _pushDebounce, null, cts);
+        try { await InvokeAsync(PushAsync); }
+        catch (Exception e) { AppPaths.Log("viewer debounce push failed: " + e.Message); }
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        if (_initialized) _ = InvokeAsync(PushAsync);
+        else
+        {
+            if (_msg.Length > 0) _msg = L.T("viewer.notLoaded");
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("__dd2Island.init", "cv");
+                _initialized = true;
+                break;
+            }
+            catch (JSException) when (attempt < 9)
+            {
+                await Task.Delay(200);
+            }
+            catch (JSException)
+            {
+                _msg = L.T("viewer.notLoaded");
+                StateHasChanged();
+                return;
+            }
+        }
+
+        await PushAsync();
+    }
+
+    private async Task PushAsync()
+    {
+        if (_disposed || !_initialized) return;
+
+        var generation = Host.LoadGeneration;
+        var generationChanged = generation != _builtGeneration;
+        if (generationChanged)
+        {
+            _builtGeneration = generation;
+            _builtKey = null;
+        }
+
+        var version = Interlocked.Increment(ref _pushVersion);
+        Trace($"push#{version} begin gen={generation}");
+        await _pushGate.WaitAsync();
+        var settled = false;
+        try
+        {
+            if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{Volatile.Read(ref _pushVersion)}"); return; }
+
+            // 告诉 3D 侧当前编辑的是哪个部位：同一个 gid 在 AM/BD 都有，高亮不能同时点亮
+            try { await JS.InvokeVoidAsync("__dd2Island.setContext", Workspace.Part); }
+            catch (JSException) { }
+
+            if (generation != _cacheGeneration)
+            {
+                // 客户端贴图/几何缓存以名字为键，换 MOD 后必须清掉，否则同名网格仍复用旧资源
+                try
+                {
+                    await JS.InvokeVoidAsync("__dd2Island.clearCaches");
+                }
+                catch (JSException)
+                {
+                }
+                _cacheGeneration = generation;
+                if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{Volatile.Read(ref _pushVersion)} after clearCaches"); return; }
+            }
+
+            // 没选装备 ≠ 什么都不画：假人开了性别就该看到身体和身上那几件（装配永远一条路，
+            // 覆盖部位为空时只剩 body/head + 六槽）。以前这里直接清空，用户报「开了假人不显示，
+            // 得先选一件装备才出来」。
+            var desired = BuildDesired();
+            Mannequin.SetPreviewParts(desired?.Parts, desired?.Focus);
+            var payload = Mannequin.BuildPayload();
+
+            if (payload.Meshes.Count == 0)
+            {
+                // 换数据（切 MOD / 重载）期间 Styles 被置空，此刻 payload 必然空。
+                // 这时清屏 = 假人当场消失且之后没人再推（状态没变就不发事件）→ 停在空白。
+                if (Mannequin.Gender != null && Host.IsLoading)
+                {
+                    _msg = L.T("status.loading");
+                    settled = true;
+                    Trace($"push#{version} skip clear (loading)");
+                    return;
+                }
+                await ClearCoreAsync(L.T("viewer.noMesh"), version);
+                if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{Volatile.Read(ref _pushVersion)} after clear"); return; }
+                settled = true;
+                Trace($"push#{version} clear (nothing to draw)");
+                return;
+            }
+
+            var key = (desired == null ? "" : SpecKey(desired)) + (char)0x1f + JsonSerializer.Serialize(payload);
+            key = generation.ToString() + (char)0x1f + key;
+            Trace($"push#{version} key={key.Replace('\u001f', '|')}");
+
+            if (string.Equals(key, _builtKey, StringComparison.Ordinal))
+            {
+                // 掩码也在 payload 的 VisibleByGid 里，key 相同就不用重做——
+                // 但必须先确认屏幕上真有东西：换 MOD 会清缓存，清完之后同一个 key 再来，
+                // 直接跳过就永远停在空场景（用户报「开关 MOD 假人消失」）。
+                var hasContent = false;
+                try { hasContent = await JS.InvokeAsync<bool>("__dd2Island.hasContent"); }
+                catch (JSException) { }
+                if (hasContent)
+                {
+                    _msg = "";
+                    settled = true;
+                    Trace($"push#{version} unchanged");
+                    return;
+                }
+                Trace($"push#{version} key same but island empty → force rebuild");
+            }
+
+            if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{Volatile.Read(ref _pushVersion)} before loading"); return; }
+            _msg = L.T("status.loading");
+            StateHasChanged();
+
+            _builtKey = null;
+            var result = await JS.InvokeAsync<IslandResult>("__dd2Island.show", new
+            {
+                // 一份数据：整件装备的网格清单 + 焦点部位（编辑页才有）。
+                // 岛自己决定穿不穿（假人开着且 payload 覆盖这组网格 → 穿；否则浮空画），
+                // 编辑页假人关时只取 focus 那一条。
+                spec = desired == null ? null : new
+                {
+                    name = desired.Name,
+                    mode = desired.Mode,
+                    focus = desired.Focus,
+                    parts = desired.Parts.Select(part => new
+                    {
+                        mesh = part.Mesh,
+                        material = part.Material,
+                        subMesh = part.SubMesh,
+                        subMaterial = part.SubMaterial,
+                        part = part.Part,
+                        mask = part.Mask,
+                        mode = part.Mode,
+                    }),
+                },
+                mannequin = new { payload },
+            });
+
+            if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{Volatile.Read(ref _pushVersion)} after show"); return; }
+            if (result == null)
+            {
+                _builtKey = null;
+                _msg = L.ErrorText("generic");
+                settled = true;
+                Trace($"push#{version} show result=null");
+                return;
+            }
+            var missingNow = result.Missing?.Length ?? 0;
+            if (result.Ok && payload.Meshes.Count > 0 && result.Meshes == 0 && missingNow == 0 && _emptyRetries < 5)
+            {
+                // 岛报 ok 但一件都没建出来（换 MOD 后清缓存与首帧抢跑会这样）：
+                // 不能把 key 记住——记住之后同一个 payload 会被当成「没变化」，3D 就永远停在空场景。
+                _emptyRetries++;
+                _builtKey = null;
+                Trace($"push#{version} empty build, retry {_emptyRetries}");
+                SchedulePush();
+            }
+            else if (result.Ok && missingNow > 0)
+            {
+                // 岛少建了网格（/api/mesh 取不到，JS 那边已当场重试过一次）。
+                // 同样不记 key —— 记住之后同一条 payload 会被当成「没变化」，
+                // 那一件就会一直缺到用户碰一次 UI 为止（用户报「点开下拉框才显示」）。
+                _builtKey = null;
+                _emptyRetries = 0;
+                _msg = desired?.Badge ?? "";
+                _statsText = L.T("mq.stats", result.Meshes, result.Vertices);
+                if (_meshRetries < 5)
+                {
+                    _meshRetries++;
+                    Trace($"push#{version} missing {missingNow} mesh ({string.Join(",", (result.Missing ?? []).Take(4))}), retry {_meshRetries}");
+                    SchedulePush();
+                }
+                else
+                {
+                    Trace($"push#{version} missing {missingNow} mesh after {_meshRetries} retries — 停自动重试，下次推送再取");
+                }
+            }
+            else if (result.Ok)
+            {
+                _emptyRetries = 0;
+                _meshRetries = 0;
+                _builtKey = key;
+                _msg = desired?.Badge ?? "";
+                _statsText = L.T("mq.stats", result.Meshes, result.Vertices);
+            }
+            else
+            {
+                _builtKey = null;
+                _statsText = "";
+                _msg = L.ErrorText(result.Error);
+            }
+            settled = true;
+            var showError = result.Error ?? string.Empty;
+            var showBadge = string.IsNullOrEmpty(desired?.Badge) ? "(mannequin only)" : desired!.Badge;
+            Trace($"push#{version} show ok={result.Ok} tris={result.Triangles} meshes={result.Meshes} err={showError} badge={showBadge} missing={missingNow}");
+            // 链黑匣子：头发/挂件的链骨偏离建链时的静止位置就记一行（JS 侧只留第一次）。
+            // 随机 bug（某个发型糊脸 / 一撮朝上）靠这一行区分是「建链时静止位置记错」还是「verlet 推的」。
+            try
+            {
+                var drift = await JS.InvokeAsync<string>("__dd2Island.chainDrift");
+                if (!string.IsNullOrEmpty(drift)) Trace($"push#{version} chain drift: {drift}");
+            }
+            catch (JSException e) { Trace($"push#{version} chain drift read failed: {e.Message}"); }
+        }
+        catch (JSException e)
+        {
+            if (IsCurrent(version))
+            {
+                _builtKey = null;
+                _msg = L.T("viewer.unavailable");
+                settled = true;
+                Trace($"push#{version} js exception {e.Message}");
+            }
+            else
+            {
+                Trace($"push#{version} js exception after superseded {e.Message}");
+            }
+        }
+        catch (Exception e)
+        {
+            if (IsCurrent(version))
+            {
+                _builtKey = null;
+                _msg = L.ErrorText("generic");
+                settled = true;
+                Trace($"push#{version} exception {e.GetType().Name}: {e.Message}");
+            }
+            else
+            {
+                Trace($"push#{version} exception after superseded {e.GetType().Name}: {e.Message}");
+            }
+        }
+        finally
+        {
+            _pushGate.Release();
+            if (IsCurrent(version))
+            {
+                if (!settled)
+                {
+                    _msg = L.ErrorText("generic");
+                    Trace($"push#{version} ended without settling; fallback to generic error");
+                }
+                StateHasChanged();
+            }
+            Trace($"push#{version} end settled={settled} current={IsCurrent(version)}");
+        }
+    }
+
+    private async Task ClearCoreAsync(string message, int version)
+    {
+        _builtKey = null;
+        try
+        {
+            await JS.InvokeVoidAsync("__dd2Island.clear");
+        }
+        catch (JSException)
+        {
+        }
+
+        if (IsCurrent(version)) _msg = message;
+    }
+
+    private bool IsCurrent(int version) =>
+        !_disposed && version == Volatile.Read(ref _pushVersion);
+
+    private static void Trace(string message) => AppPaths.Log("[viewer] " + message);
+
+    /// <summary>
+    /// 编辑页走 `EditorPreview`（整行全部位 + 焦点部位），批量页走 `BatchSession.Preview`
+    /// （当前焦点那一份）。两条策略各算各的，这里只做「哪一页」的分发。
+    /// </summary>
+    private PreviewSpec? BuildDesired()
+    {
+        if (Batch.Active) return Batch.Preview;
+
+        var row = Workspace.Selected;
+        // 「看原始外观」= 整件换回原件槽位；选择本身在 `EditorPreview.Build` 里，这里只递两行数据。
+        var showOriginal = Workspace.ShowOriginal;
+        var original = showOriginal && row != null ? Workspace.OriginalOf(row) : null;
+
+        return EditorPreview.Build(
+            row,
+            original,
+            showOriginal,
+            Workspace.Part,
+            Workspace.ShowSubMesh,
+            Workspace.MaskRaw(),
+            Workspace.MaskMode,
+            Workspace.NameOf);
+    }
+
+    /// <summary>push 的 key：整份 spec（含每件掩码 / 焦点）拼成一行，日志里直接能看出网格和材质取自哪里。</summary>
+    private static string SpecKey(PreviewSpec desired) =>
+        string.Join('\u001f', desired.Name, desired.Material ?? "", desired.Mode, desired.Focus ?? "",
+            string.Join(',', desired.Parts.Select(part =>
+                part.Mesh + ":" + (part.Material ?? "") + ":" + (part.SubMesh ?? "") + ":" +
+                (part.SubMaterial ?? "") + ":" + (part.Part ?? "") + ":" + part.Mask + ":" + part.Mode)));
+
+    public void Dispose()
+    {
+        _disposed = true;
+        var debounce = Interlocked.Exchange(ref _pushDebounce, null);
+        if (debounce != null)
+        {
+            try { debounce.Cancel(); } catch (ObjectDisposedException) { }
+            debounce.Dispose();
+        }
+        Workspace.Changed -= OnWorkspaceChanged;
+        Mannequin.Changed -= OnWorkspaceChanged;
+        Host.StylesChanged -= OnWorkspaceChanged;
+        Batch.Changed -= OnBatchChanged;
+        L.Changed -= OnLanguageChanged;
+    }
+
+    /* 「当前装备」的载体只有 Core.PreviewSpec 一份（批量与编辑页共用）；以前这里还另有一个
+       PreviewSpec：同形状的第二份记录，字段一多就会各自漂移。 */
+
+    private sealed class IslandResult
+    {
+        public bool Ok { get; set; }
+        public int Triangles { get; set; }
+        public int Meshes { get; set; }
+        public int Vertices { get; set; }
+        public string? Error { get; set; }
+        /// <summary>岛没建出来的网格名（`/api/mesh` 取不到）。非空 = 这一帧少件，不能当成完整成功。</summary>
+        public string[]? Missing { get; set; }
+    }
+}

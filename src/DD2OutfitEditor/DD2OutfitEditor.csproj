@@ -1,0 +1,90 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- WebView2 要 PerMonitorV2，否则画面只占窗口的 60%（DPI 栅格化不一致） -->
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>DD2OutfitEditor</RootNamespace>
+    <AssemblyName>DD2OutfitEditor</AssemblyName>
+    <!-- 版本号与 exe 属性（属性页「详细信息」里看到的就是这几项；正式发布用 主.次.补丁） -->
+    <Version>1.0.0</Version>
+    <AssemblyTitle>DD2 Outfit Editor</AssemblyTitle>
+    <Product>DD2 Outfit Editor</Product>
+    <Company>xy952</Company>
+    <Copyright>Copyright (c) 2026 xy952</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <NoWarn>CS8618;CS8602;CS8604</NoWarn>
+    <!-- 发布包里禁止出现 .pdb（§6.11：只允许 exe + Language/ + res/） -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Hexa.NET.DirectXTex" Version="2.0.4" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Razor SDK 默认把 wwwroot 当静态资源复制到输出；本项目继续全部内嵌进 exe -->
+    <Content Remove="wwwroot\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Hexa.NET.DirectXTex 的原生解码器（缝线覆盖层 ToPng 要用）。
+         单文件发布里 Hexa 自己的加载器找不到它（它不在 exe 目录、又不在 DllImport 解析范围），
+         所以显式排除出单文件，随 exe 一起放在发布目录。 -->
+    <None Include="$(NuGetPackageRoot)hexa.net.directxtex\2.0.4\runtimes\win-x64\native\DirectXTex.dll"
+          Link="DirectXTex.dll" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="REE-Lib">
+      <HintPath>..\..\libs\REE-Lib.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="ZstdSharp">
+      <HintPath>..\..\libs\ZstdSharp.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 授权说明与第三方致谢：与 exe 同目录（设置弹窗读 /api/appinfo 的 license / thirdParty，
+         判据就是这两个文件在不在 AppPaths.BaseDir 里）。出处：仓库根 LICENSE、docs/THIRD-PARTY-NOTICES.md -->
+    <Content Include="..\..\LICENSE" Link="LICENSE"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\docs\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 前端全部编译进 exe；语言包是仓库根目录的 Language/，原样复制到 exe 旁 -->
+    <!-- _framework/blazor.web.js 取自 .NET 10.0.15 的 Internal.Assets 包，升级运行时需同步替换 -->
+    <EmbeddedResource Include="wwwroot\**\*"
+                      LogicalName="webroot/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="..\..\Language\**\*" Link="Language\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\res\**\*" Link="res\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- 发布目录只允许 exe + Language/ + res/（§6.11）。SDK/NuGet 顺带塞进来的
+       .pdb、WebView2 文档 xml、staticwebassets 清单在发布后统一清掉。 -->
+  <Target Name="TrimPublishDir" AfterTargets="Publish">
+    <ItemGroup>
+      <_PublishJunk Include="$(PublishDir)**\*.pdb" />
+      <_PublishJunk Include="$(PublishDir)Microsoft.Web.WebView2.*.xml" />
+      <_PublishJunk Include="$(PublishDir)*.staticwebassets.endpoints.json" />
+    </ItemGroup>
+    <Delete Files="@(_PublishJunk)" />
+  </Target>
+
+</Project>

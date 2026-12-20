@@ -1,0 +1,139 @@
+/* NPC 列表（角色面板 NPC 那一格）：点开后**向下撑开**（占位，把下面的页签/装备列表往下推，不盖住），
+   第一行是搜索框 + 排序，下面是「ID 左 / 性别·种族 右」的行，固定 10 行高、多了框内滚。
+   原生下拉的 option 做不了分栏，所以不用 select；数值全走 tokens。 */
+
+.mq-npc-pick {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    height: var(--h-md);
+    padding: 0 var(--sp-2);
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--line);
+    border-radius: var(--r-2);          /* 5：与 .ui-select/.ui-btn 同一圆角（统一样式） */
+    background: var(--bg-raise);
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    cursor: pointer;
+}
+.mq-npc-pick:hover { box-shadow: inset 0 0 0 1px var(--line-hi); }
+.mq-npc-pick.open { box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-bg); }
+
+/* 撑开出去的整块：搜索行 + 列表，占位（不是 absolute）。
+   竖链：选择框|6|搜索行|6|候选框（gap 6）*/
+.mq-npc-exp {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin: 0 0 var(--sp-2);
+}
+
+.mq-npc-srch { display: flex; gap: var(--sp-2); height: var(--h-md); }
+
+.mq-npc-term {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: var(--h-md);
+    box-sizing: border-box;
+    padding: 0 var(--sp-2);
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--line);
+    border-radius: var(--r-2);
+    background: var(--bg-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+}
+.mq-npc-term::placeholder { color: var(--fg-off); }
+.mq-npc-term:focus { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* 排序：两态按钮（默认 / 首字母），.on = 按首字母 */
+.mq-npc-sort {
+    flex: none;
+    height: var(--h-md);
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--sp-2);
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--line);
+    border-radius: var(--r-2);
+    background: var(--bg-1);
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    cursor: pointer;
+}
+.mq-npc-sort:hover { box-shadow: inset 0 0 0 1px var(--line-hi); color: var(--fg); }
+.mq-npc-sort.on { box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-bg); color: var(--accent-fg); }
+
+/* 候选框：框（描边/圆角/底）画在外层 .mq-npc-box，列表只负责滚并把右边让出 6。
+   横链（框边=外层盒的描边，盒边=行盒）：
+     有滚动条  框边|6|盒边|6|姓名|空白|男女种族|6|盒边|6|滚动条12|6|框边
+     无滚动条  框边|6|盒边|6|姓名|空白|男女种族|6|盒边|6|框边
+   做法：全局滚动槽 18 = 左 6 透明 + 条 12；列表 margin-right 6 把槽推到离框边 6；行不带右边距 ——
+   有滚动条时 行边→6（透明段）→条12→6（margin）→框边；无滚动条时整槽不占位，行边→6（margin）→框边。
+   高度 = 10 行 × 24 + 9 缝 × 6 + 上下 6 = 306（与导出弹窗列表同一条数）。 */
+.mq-npc-box {
+    border-radius: var(--r-2);
+    background: var(--bg-raise);
+    box-shadow: inset 0 0 0 1px var(--line);
+    overflow: hidden;
+}
+.mq-npc-list {
+    /* box-sizing: border-box —— max-height 要把 padding 6+6 算进去，否则 10 行量出来是 318 不是 306 */
+    box-sizing: border-box;
+    max-height: calc(var(--h-md) * 10 + var(--sp-2) * 11);
+    overflow-y: auto;
+    margin-right: var(--sp-2);          /* 滚动条/行边离框边 6 */
+    padding: var(--sp-2) 0 var(--sp-2) var(--sp-2);
+    border: 0;
+    background: transparent;
+}
+/* 行距 6 用相邻兄弟 margin（不用 flex gap：flex 子项会被 max-height 压扁到 18） */
+.mq-npc-row + .mq-npc-row { margin-top: var(--sp-2); }
+
+.mq-npc-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    width: 100%;
+    height: var(--h-md);
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: var(--r-2);
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    line-height: 1;                     /* 字盒 = 12 */
+    text-align: left;
+    cursor: pointer;
+}
+.mq-npc-row:hover { background: var(--bg-hover); }
+.mq-npc-row.on { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.mq-npc-id {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.mq-npc-meta { flex: none; color: var(--fg-dim); }
+.mq-npc-row.on .mq-npc-meta,
+.mq-npc-pick.open .mq-npc-meta { color: var(--accent-fg); }
+
+/* 搜索没命中：一行灰字说明（不是空白框，免得以为卡住了） */
+.mq-npc-empty {
+    padding: 0 var(--sp-2);
+    height: var(--h-md);
+    display: flex;
+    align-items: center;
+    color: var(--fg-off);
+    font-size: var(--fs-body);
+}

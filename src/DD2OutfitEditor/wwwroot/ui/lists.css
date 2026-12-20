@@ -1,0 +1,144 @@
+/* 左栏样式列表（编辑页 ListPanel 与批量页两列共用）。
+   行 = .lp-row；批量多一列前置控件时加 .has-ctl（复选框/箭头，24 列）。 */
+/* 左栏：结构只剩布局，颜色/间距/圆角全走 token；控件用 controls.css 的 .ui-* */
+    .lp {
+        width: 100%; height: 100%; min-height: 0;
+        display: flex; flex-direction: column;
+        box-sizing: border-box;
+        background: var(--bg-panel);
+        color: var(--fg);
+    }
+    .lp-head {
+        flex: none;
+        display: flex; flex-direction: column;
+        gap: var(--sp-3);
+        /* 上 18、下 12（到分界线），左右 12 = 控件框起点；标题/筛选/搜索之间 12 */
+        padding: var(--sp-4) var(--sp-3) var(--sp-3);
+        border-bottom: 1px solid var(--line);
+        background: var(--bg-panel-head);
+    }
+    /* 标题文字落在 18 = 12(块) + 6(块内) */
+    .lp-title { font-size: var(--fs-md); font-weight: 700; letter-spacing: .2px; line-height: 1; padding-left: var(--sp-2); }
+    /* 筛选条本身的长相在 UiFilterBar，这里只负责宽度 */
+    .lp-filters { width: 100%; }
+    .lp-search { width: 100%; }
+
+
+    /* 底栏：上下 12、左右 18 → 外高 37 = 1(线) + 12 + 字盒12 + 12；文字落 18（R23/R24） */
+    .lp-count {
+        flex: none;
+        box-sizing: border-box;
+        display: flex; align-items: center;
+        gap: var(--sp-3);
+        padding: var(--sp-3) var(--sp-4);     /* 上下 12 左右 18：撑多高就多高，不声明高度 */
+        border-top: 1px solid var(--line);
+        color: var(--fg);
+        font-size: var(--fs-body);
+        line-height: 1;
+        white-space: nowrap;
+        overflow: hidden;
+    }
+    .lp-edited-count { color: var(--warn); }
+
+    /* 列表：底部不再留 12（那一份由 .lp-count 的 padding 提供），避免「12 看起来像 27」 */
+    .lp-list {
+        flex: 1; min-height: 0;
+        overflow-y: auto;
+        margin-right: var(--sp-3);          /* 滚动条离栏边 12 */
+        padding: var(--sp-2) 0;             /* 上下 6：加上块内 6，文字距分界线各 12 */
+    }
+
+    .lp, .lp * { user-select: none; -webkit-user-select: none; }
+    .lp ::selection { background: transparent; }
+
+    .lp-row {
+        position: relative;
+        box-sizing: border-box;
+        height: var(--h-md);
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto auto;   /* 末列跟随性别文字宽度，间距才是准的 24 */
+        align-items: center;
+        gap: var(--sp-3);
+        margin: 0 0 var(--sp-2) var(--sp-3);   /* 右 0：「内容到滚动条 6」由全局槽左侧透明段给（无滚动条时内容贴到 12） */
+        padding: 0 var(--sp-2);
+        border-radius: var(--r-2);
+        cursor: default;
+        user-select: none;
+        line-height: 1;        /* 字盒 = 12，字到字才是 6+6+6 = 18 */
+    }
+    /* 不要分割线：行块之间纯 12 间距 */
+    /* 最后一块到分界线只留 6（块内 6 → 文字距线 12）；
+       Virtualize 末尾挂着一个占位 div，所以「最后一行」要用 :nth-last-child(2) 才认得到 */
+    .lp-row:last-child,
+    .lp-list > .lp-row:nth-last-child(2) { margin-bottom: 0; }
+
+    .lp-row:hover { background: var(--bg-hover); }
+    .lp-row.sel { background: var(--accent-bg); }
+    /* 选中行的 1px 内缩描边（C1=(a)）：常态透明占位、选中上色 --accent。
+       描边走 inset box-shadow（不占位），所以「选不选他」外框和文字位置一个像素都不动（R12/R14）。
+       只作用于编辑页列表（.lp-list）；批量行的选中底色与焦点框在 batch.css 的 ::before/::after 上，不叠加。 */
+    .lp-list .lp-row { box-shadow: inset 0 0 0 1px transparent; }
+    .lp-list .lp-row.sel { box-shadow: inset 0 0 0 1px var(--accent); }
+
+    .lp-num { color: var(--fg-dim); font-size: var(--fs-body); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .lp-name {
+        min-width: 0; overflow: hidden;
+        white-space: nowrap; text-overflow: ellipsis;
+        color: var(--fg);
+    }
+    .lp-name.noitem { color: var(--fg-off); font-style: italic; }
+
+    /* 已改 ↔ MOD ↔ 性别 之间都是 24 */
+    .lp-badges { display: flex; align-items: center; gap: var(--sp-5); justify-self: end; min-width: 0; }
+
+    /* 男女：不要框，只留字色（宽度仍占一列，右对齐） */
+    .lp-gender {
+        justify-self: end;
+        box-sizing: border-box;
+        font-size: var(--fs-body);
+        line-height: 1;
+        white-space: nowrap;
+    }
+    .lp-gender.f { color: var(--gender-f-fg); }
+    .lp-gender.m { color: var(--gender-m-fg); }
+
+    /* 已改 / MOD：纯字，不要框不要底 */
+    .lp-edited, .lp-lock {
+        font-size: var(--fs-body);
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--warn);
+    }
+
+    .lp-row.locked .lp-name { color: var(--fg-off); }
+    .lp-row.locked .lp-num { opacity: .55; }
+    .lp-row.locked .lp-gender { opacity: .65; }
+
+/* 批量两列的「行 = 编辑页行 + 一个前置控件列」：
+   控件列 24，复选框/箭头 14 居中；其余（行高 24、gap 12、边距、hover/sel、圆角 5）全部沿用 .lp-row。 */
+/* 控件列 = 14（复选框/箭头本体），贴列首 → 起在「12 行边距 + 6 行内 padding」= 18；
+   控件到编号 12 由栅格 gap 给，编号起在 18+14+12 = 44。 */
+.lp-row.has-ctl { grid-template-columns: 14px auto minmax(0, 1fr) auto auto; }
+.lp-ctl {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    justify-self: start;
+    accent-color: var(--warn);
+    cursor: pointer;
+}
+/* 批量行勾选标记：与新增网格同一枚 ☑/☐ 字形（controls.css .ui-tick），14 宽贴列首 */
+.lp-tick { width: 14px; justify-self: start; text-align: center; }
+.lp-ctl.arrow {
+    width: 14px;
+    text-align: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--line);          /* 展开箭头 = 描边绿 #305c32 */
+    font: inherit;
+    font-size: var(--fs-body);
+    line-height: 1;
+    cursor: pointer;
+}
+.lp-ctl.arrow:hover { color: var(--accent-fg); }

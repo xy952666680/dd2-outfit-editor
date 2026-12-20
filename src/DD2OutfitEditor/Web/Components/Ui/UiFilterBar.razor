@@ -1,0 +1,124 @@
+@using System.Globalization
+@inject Localizer L
+
+@*
+    筛选条：分类 / 部位 / 性别 三个下拉的唯一实现。
+    调用方只决定「开哪几个」（ShowCategory / ShowPart / ShowGender / Equal）；
+    值、锁、候选都在 Core 的 FilterScope 里算好了 —— 这里只渲染，不判定、不推锁。
+    用户改动按「单字段意图」回抛（FieldChanged），不整份状态回写
+    （旧的 State with { … } 会拿渲染时的旧快照把别的字段改写回去）。
+*@
+
+@{
+    var value = Scope.Value;
+    var optionsKey = Scope.OptionsKey;
+    var categoryKnown = string.IsNullOrEmpty(value.Category) || Scope.Categories.Contains(value.Category);
+    var partKnown = string.IsNullOrEmpty(value.Part) || Scope.Parts.Contains(value.Part, StringComparer.Ordinal);
+}
+
+<div class="fb @(Equal ? "fb-equal" : "fb-fit") @Class">
+    @if (ShowCategory)
+    {
+        <UiSelect @key="@("fcat:" + value.Category + "|" + optionsKey)"
+                  Value="@value.Category"
+                  ValueChanged="@(v => Emit(FilterField.Category, v))"
+                  Disabled="@Scope.IsLocked(FilterField.Category)"
+                  Tip="@LockTitle(FilterField.Category)">
+            <option value="" selected="@(string.IsNullOrEmpty(value.Category))">@L.T("cat.all")</option>
+            @foreach (var category in Scope.Categories)
+            {
+                <option value="@category" selected="@(category == value.Category)">@CategoryText(category)</option>
+            }
+            @if (!categoryKnown)
+            {
+                <option value="@value.Category" selected>@CategoryText(value.Category)</option>
+            }
+        </UiSelect>
+    }
+    @if (ShowPart && Scope.ShowPart)
+    {
+        <UiSelect @key="@("fpart:" + value.Part + "|" + optionsKey)"
+                  Value="@value.Part"
+                  ValueChanged="@(v => Emit(FilterField.Part, v))"
+                  Disabled="@Scope.IsLocked(FilterField.Part)"
+                  Tip="@LockTitle(FilterField.Part)">
+            @if (Scope.ShowAllParts)
+            {
+                <option value="" selected="@(string.IsNullOrEmpty(value.Part))">@L.T("batch.allParts")</option>
+            }
+            @foreach (var part in Scope.Parts)
+            {
+                <option value="@part" selected="@(part == value.Part)">@PartText(part)</option>
+            }
+            @if (!partKnown)
+            {
+                <option value="@value.Part" selected>@PartText(value.Part)</option>
+            }
+        </UiSelect>
+    }
+    @if (ShowGender)
+    {
+        <UiSelect @key="@("fgen:" + value.Gender + "|" + optionsKey)"
+                  Value="@value.Gender"
+                  ValueChanged="@(v => Emit(FilterField.Gender, v))"
+                  Disabled="@Scope.IsLocked(FilterField.Gender)"
+                  Tip="@LockTitle(FilterField.Gender)">
+            <option value="" selected="@(string.IsNullOrEmpty(value.Gender))">@L.T("gender.all")</option>
+            <option value="F" selected="@(value.Gender == "F")">@L.T("gender.F")</option>
+            <option value="M" selected="@(value.Gender == "M")">@L.T("gender.M")</option>
+        </UiSelect>
+    }
+</div>
+
+<style>
+    /* 一套机制：flex + 12 间距。控件外观在 controls.css 的 .ui-select，页面不写 select 样式。 */
+    .fb { display: flex; gap: var(--sp-3); min-width: 0; align-items: center; }
+    .fb > * { min-width: 0; }
+    /* 满铺等分（批量面板：三个框一样宽） */
+    .fb-equal > * { flex: 1 1 0; }
+    /* 样式 : 性别 = 2 : 1（按份数分；原先是「分类吃满 + 性别定宽 92」） */
+    .fb-fit > :first-child { flex: 2 1 0; }
+    .fb-fit > :not(:first-child) { flex: 1 1 0; min-width: 0; }
+</style>
+
+@code {
+    /// <summary>值 + 锁 + 候选（Core 的 FilterScope 算好）。组件只读，不改它。</summary>
+    [Parameter, EditorRequired] public FilterScope Scope { get; set; } = FilterScope.Empty;
+
+    /// <summary>单字段改动意图：哪个字段变成了什么。整份状态怎么合成由 owner 决定。</summary>
+    [Parameter] public EventCallback<(FilterField Field, string Value)> FieldChanged { get; set; }
+
+    /// <summary>开哪几个筛选。</summary>
+    [Parameter] public bool ShowCategory { get; set; } = true;
+    [Parameter] public bool ShowPart { get; set; }
+    [Parameter] public bool ShowGender { get; set; } = true;
+
+    /// <summary>true = 每格等分满铺；false = 分类占满、其余固定宽（网格列表）。</summary>
+    [Parameter] public bool Equal { get; set; }
+
+    /// <summary>部位文案（批量面板要「腿 LG」这种带代码的写法）；不给就用语言包的 part.*。</summary>
+    [Parameter] public Func<string, string>? PartLabel { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    private Task Emit(FilterField field, string? value) =>
+        FieldChanged.InvokeAsync((field, value ?? ""));
+
+    private string CategoryText(string category) =>
+        L.Has("cat." + category) ? L.T("cat." + category) : category;
+
+    private string PartText(string part)
+    {
+        if (PartLabel != null) return PartLabel(part);
+        return L.Has("part." + part) ? L.T("part." + part) : part;
+    }
+
+    /// <summary>锁原因的提示：原因 → 语言包键，映射只有这一处。</summary>
+    private string? LockTitle(FilterField field) => Scope.ReasonOf(field) switch
+    {
+        FilterLockReason.Mannequin => L.T("mq.genderLocked"),
+        FilterLockReason.TargetComponent => L.T("filter.lock.target"),
+        FilterLockReason.CrossEquip => L.T("filter.lock.crossEquip"),
+        _ => null,
+    };
+}

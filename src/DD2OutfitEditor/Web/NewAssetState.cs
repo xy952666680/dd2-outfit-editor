@@ -1,0 +1,700 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using DD2OutfitEditor.Core;
+
+namespace DD2OutfitEditor.Web;
+
+/// <summary>一条已导入资产的落盘清单（<c>data/imports/&lt;名字&gt;/asset.json</c>）。</summary>
+public sealed record NewAssetManifest(
+    string Name,
+    uint Id,
+    string Category,
+    string? Part,
+    string Gender,
+    int Number,
+    string? Material,
+    string? Note,
+    IReadOnlyList<string> Files,
+    int[]? Gids = null,
+    int Shape = 0,
+    string? Source = null,
+    // "auto" = 导出时跨槽自动生成的副本（不是用户手动导入的）；手动导入没有这两个字段
+    string? Origin = null,
+    string? From = null)
+{
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    [JsonIgnore]
+    public string Title => $"{Category} {Number:000}{(Part == null ? "" : " " + Part)} {Gender}";
+
+    /// <summary>导出时自动生成的（目标槽位转出的副本）——新增网格弹窗靠它分区显示：手动导入在上、自动生成在下。</summary>
+    [JsonIgnore]
+    public bool Auto => string.Equals(Origin, NewAssetState.OriginAuto, StringComparison.Ordinal);
+
+    /// <summary>
+    /// 目录已经不在了（被外面删掉），但登记行还在：不能进候选、不能注销，只能「恢复」或在清空引用后注销。
+    /// 不写进 asset.json（它是磁盘事实，不算清单的一部分）。
+    /// </summary>
+    [JsonIgnore]
+    public bool Missing { get; init; }
+}
+
+/// <summary>注销/删除的结果。<see cref="Referrers"/> &gt; 0 时 <see cref="Error"/> = <c>asset_in_use</c>。</summary>
+public sealed record RemoveResult(bool Ok, string? Error, int Referrers);
+
+/// <summary>
+/// 「新增网格」的会话态 + 落盘缓存。
+///
+/// 导进来的东西按**名字**分文件夹存在 <c>data/imports/&lt;名字&gt;/</c>：
+/// <code>
+/// data/imports/pants_931_wl_f/
+///     asset.json                              清单（名字 / 编号 / 分类 / 部位 / 性别 / 材质 / 文件表）
+///     natives/STM/Character/_kit/_equipment/pants/931/pants_931_wl_f.mesh.260421070
+///     natives/STM/AppSystem/CharaEdit/ch000/Parts/pants/wl/mesh/pants_931_wl_f.pfb.17
+///     reframework/data/MeshModEnabler/prefabs/PantsWl/pants_931_wl_f.json
+/// </code>
+/// 落盘的意义：今天导入 9001、明天导入 9002，都在，关掉程序也不丢；
+/// 启动时再把每个名字登记进候选列表（<see cref="AppHost.AddImportedMesh"/>），与「加载MOD」开关无关。
+/// </summary>
+public sealed class NewAssetState
+{
+    /// <summary>导入资产的壳的形状版本：skin_id 规则、mdf2 副本、clsp/chain 借用规则一改就 +1，启动时按它重做旧资产。</summary>
+    private const int ShapeVersion = 9;
+
+    /// <summary>manifest 的 <c>Origin</c>：导出时跨槽自动生成的副本用这个值（手动导入留空）。</summary>
+    public const string OriginAuto = "auto";
+
+    private readonly AppHost _host;
+    private readonly WorkspaceState _workspace;
+    private readonly object _gate = new();
+    private List<NewAssetManifest>? _manifests;
+    private bool _registered;
+
+    public NewAssetState(AppHost host, WorkspaceState workspace)
+    {
+        _host = host;
+        _workspace = workspace;
+    }
+
+    public static string RootDir => Path.Combine(AppPaths.DataDir, "imports");
+
+    /// <summary>资产名就是 data/imports/ 下的目录名：只许单段名字（不许分隔符 / 盘符 / .. —— Remove 会照它递归删目录）。</summary>
+    private static bool IsSafeAssetName(string? name) =>
+        !string.IsNullOrWhiteSpace(name)
+        && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+        && name.IndexOfAny(['/', '\\']) < 0
+        && name.Contains("..") == false
+        && name != ".";
+
+    public IReadOnlyList<NewAssetManifest> Assets
+    {
+        get
+        {
+            lock (_gate)
+            {
+                var list = LoadLocked();
+                // 目录可能在这一秒被外面删掉：每次取列表都按磁盘现状纠正一遍
+                // （每行一次 Directory.Exists，几十行，可忽略；不纠正就会「自己消失了还看不出来」）
+                return list.Select(m => m.Missing || Directory.Exists(Path.Combine(RootDir, m.Name))
+                        ? m
+                        : m with { Missing = true, Files = [] })
+                    .ToList();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 按磁盘现状重建「候选名单 + 文件索引」。外部删了目录之后，导入/打包前必须先走这一下，
+    /// 否则缺失的资产还挂在候选里（下拉能选到、选了却取不到网格）。
+    /// </summary>
+    public void Refresh()
+    {
+        lock (_gate) _manifests = null;
+        ApplyToHost();
+    }
+
+    public string? LastError { get; private set; }
+
+    /// <summary>导入/删除资产后触发：批量面板靠它刷新源/目标候选（导入的网格没有任何样式引用）。</summary>
+    public event Action? Changed;
+
+    /// <summary>导入一件资产：算好四件套 → 按名字落盘 → 登记进候选列表。</summary>
+    public NewAssetResult Import(string meshPath, string? mdfPath, string? chainPath, string? clspPath, string? name,
+        string? sourceHint = null) =>
+        ImportCore(meshPath, mdfPath, chainPath, clspPath, name, sourceHint, null, null, notify: true);
+
+    /// <summary>
+    /// 导入的唯一实现（手动导入与导出时自动生成共用这一份）：算四件套 → 落盘 → 登记 → 候选。
+    /// <paramref name="origin"/> = <see cref="OriginAuto"/> 时是导出期跨槽生成的副本（<paramref name="from"/> = 原资产名）。
+    /// </summary>
+    private NewAssetResult ImportCore(string meshPath, string? mdfPath, string? chainPath, string? clspPath, string? name,
+        string? sourceHint, string? origin, string? from, bool notify)
+    {
+        // 先把散文件索引刷成磁盘现状：否则重导同名资产时，索引里还留着上一版的路径，
+        // 挑材质表会挑到自己的旧副本（文件已被删 → 读一半就炸）。
+        Refresh();
+        var result = NewAssetService.Build(_host, new NewAssetInput(meshPath, mdfPath, chainPath, clspPath, name, sourceHint));
+        if (notify) LastError = result.Error;
+        if (result.Error != null || result.Name == null) return result;
+
+        lock (_gate)
+        {
+            var dir = Path.Combine(RootDir, result.Name);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            Directory.CreateDirectory(dir);
+
+            var wrote = new List<string>(result.Files.Count);
+            foreach (var file in result.Files)
+            {
+                var target = Path.Combine(dir, file.Path.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.WriteAllBytes(target, file.Bytes);
+                wrote.Add(file.Path);
+            }
+
+            var manifest = new NewAssetManifest(
+                result.Name, result.Id, result.Category ?? "", result.Part, result.Gender,
+                result.Number, result.Material, result.Note, wrote, result.Gids, ShapeVersion, result.Source,
+                origin, from);
+            File.WriteAllText(Path.Combine(dir, "asset.json"),
+                JsonSerializer.Serialize(manifest, NewAssetManifest.Json));
+
+            _manifests = null; // 下次访问重新扫盘
+
+            // 登记内容特征。出包比对、恢复校验、编号占用都靠这一行；
+            // 没有它，「删了 9004 再导入又拿到 9004」两件事就分不开。
+            var meshRel = result.Files.FirstOrDefault(f => f.Path.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
+            var fp = meshRel == null
+                ? ""
+                : AssetRegistry.FingerprintOf(Path.Combine(dir, meshRel.Path.Replace('/', Path.DirectorySeparatorChar)));
+            _host.Assets.Upsert(new AssetRecord(
+                result.Id, result.Name, result.Number, result.Category ?? "", result.Part, result.Gender,
+                fp, result.Material, result.Source,
+                DateTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        ApplyToHost();
+        _workspace.RegisterExtraName(result.Name);   // 名字 ↔ 哈希双向登记，字段面板才选得中
+        AppPaths.Log(origin == OriginAuto
+            ? $"New asset auto-generated on export: {result.Name} (id {result.Id}, from {from}, {result.Files.Count} files)"
+            : $"New asset imported: {result.Name} (id {result.Id}, {result.Files.Count} files)");
+        if (notify) Changed?.Invoke();
+        return result;
+    }
+
+    /// <summary>这个 id 被哪些样式槽位引用（只算会进包的），界面用它显示数字与明细。</summary>
+    public IReadOnlyList<WorkspaceState.AssetRef> Referrers(uint id) => _workspace.Referrers(id);
+
+    /// <summary>
+    /// 注销一件资产：<b>先看引用</b>，有引用一律拒绝（删了就必然导出坏件）。
+    /// 没有引用才删目录 + 删登记行，编号随即可以复用 —— 复用安全的前提正是「已经没人指向它」。
+    /// </summary>
+    public RemoveResult Remove(string name)
+    {
+        if (!IsSafeAssetName(name)) return new RemoveResult(false, "bad_name", 0);
+        var row = _host.Assets.FindByName(name);
+        var id = row?.Id ?? StylesBuilder.HashName(name);
+        var refs = _workspace.Referrers(id);
+        if (refs.Count > 0)
+        {
+            AppPaths.Log($"asset remove refused: {name} (id {id}) still referenced by {refs.Count} slot(s)");
+            LastError = "asset_in_use";
+            return new RemoveResult(false, "asset_in_use", refs.Count);
+        }
+
+        lock (_gate)
+        {
+            var dir = Path.Combine(RootDir, name);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            _host.Assets.Remove(name);
+            _manifests = null;
+            ApplyToHost();   // 索引里别留着已删掉的网格
+        }
+        AppPaths.Log($"New asset removed: {name} (id {id})");
+        Changed?.Invoke();
+        return new RemoveResult(true, null, 0);
+    }
+
+    /// <summary>
+    /// 恢复一件「目录被外面删掉」的资产：<b>用户自己选文件，软件只校验特征</b>。
+    ///
+    /// 特征对得上 → 用**原来的名字**重建四件套（id = HashName(名字) 因此不变，旧引用重新有着落）；
+    /// 对不上 → 直接拒，一个字节都不落盘。落地后再算一次，兜住「重建过程改了字节」这种情况。
+    /// </summary>
+    public NewAssetResult Restore(string name, string meshPath)
+    {
+        if (!IsSafeAssetName(name)) return NewAssetResult.Fail("bad_name");
+        var row = _host.Assets.FindByName(name);
+        if (row == null) return NewAssetResult.Fail("asset_not_registered");
+        if (!File.Exists(meshPath)) return NewAssetResult.Fail("file_missing");
+        if (string.IsNullOrEmpty(row.Fp)) return NewAssetResult.Fail("asset_no_fingerprint");
+
+        var fp = AssetRegistry.FingerprintOf(meshPath);
+        if (!string.Equals(fp, row.Fp, StringComparison.OrdinalIgnoreCase))
+        {
+            AppPaths.Log($"restore rejected {name}: fp {fp[..Math.Min(12, fp.Length)]}… != {row.Fp[..Math.Min(12, row.Fp.Length)]}…");
+            LastError = "restore_fp_mismatch";
+            return NewAssetResult.Fail("restore_fp_mismatch");
+        }
+
+        // 名字必须固定成原来那个：换名字 = 换 id = 旧引用全断，恢复就白做了
+        var result = Import(meshPath, null, null, null, name, row.Source);
+        if (result.Error != null) return result;
+
+        var dir = Path.Combine(RootDir, name);
+        var mesh = Directory.EnumerateFiles(dir, "*.mesh*", SearchOption.AllDirectories).FirstOrDefault();
+        if (mesh == null || !string.Equals(AssetRegistry.FingerprintOf(mesh), row.Fp, StringComparison.OrdinalIgnoreCase))
+        {
+            try { Directory.Delete(dir, true); } catch { /* 尽力清理，留半截更糟 */ }
+            lock (_gate) { _manifests = null; }
+            ApplyToHost();
+            AppPaths.Log($"restore rolled back {name}: rebuilt content does not match fp");
+            LastError = "restore_fp_mismatch";
+            return NewAssetResult.Fail("restore_fp_mismatch");
+        }
+
+        AppPaths.Log($"New asset restored: {name} (id {row.Id})");
+        return result;
+    }
+
+    /// <summary>把用户选的文件落到临时目录，返回磁盘路径（真正的落盘在 <see cref="Import"/> 里按名字分文件夹）。</summary>
+    public async Task<string> SaveUploadAsync(string fileName, Stream stream)
+    {
+        var dir = Path.Combine(AppPaths.DataDir, "imports-incoming");
+        Directory.CreateDirectory(dir);
+        var target = Path.Combine(dir, Path.GetFileName(fileName));
+        await using (var fs = File.Create(target))
+            await stream.CopyToAsync(fs);
+        return target;
+    }
+
+    /// <summary>
+    /// 打成一个 FMM 包：包名 = MOD 名（<paramref name="modName"/>，写进每条 modinfo.ini 的 NameAsBundle + zip 文件名），
+    /// 顶层开关项——先是<b>脚本</b>（本次改动的样式差异 JSON，按样式编号排）+ 后是<b>模型</b>（新增网格，按资产编号排）。
+    /// 资产文件从磁盘读（data/imports/&lt;名字&gt;/），脚本来自 <see cref="WorkspaceState.ExportEntries"/>。
+    /// </summary>
+    public PackResult Pack(string modsDir, IEnumerable<ExportEntry> scripts, string? modName = null)
+    {
+        modName = FmmBundle.NormalizeName(modName);
+        // 包名不合法就直接拦（非 ASCII 会进 NameAsBundle / zip 名 → 游戏与 FMM 都读不了）；不替用户改
+        if (!FmmBundle.IsValidName(modName)) return new PackResult(null, "bad_mod_name", 0, 0);
+
+        // 打包前先按磁盘现状对一次账：外部删掉/换过的资产必须在这一刻被发现，
+        // 否则候选名单和索引还停在旧状态（悬空检测也会漏）。
+        Refresh();
+
+        List<NewAssetManifest> list;
+        lock (_gate) list = LoadLocked().ToList();
+        var entryList = scripts.ToList();
+
+        // 跨槽引用（新资产被写进「不是它登记的槽」）：游戏按槽位自己的零件目录查 id，查不到就整部位不渲染。
+        // 导出时按目标槽位自动再导出一份（原资产不动），把差异改指向那一份。
+        entryList = RetargetCrossSlot(entryList, list);
+
+        var usedIds = ExportService.UsedIds(entryList);
+
+        // 悬空引用：差异里点名的网格 id，既不是原版、也不在正常导入的名单里
+        // → 包里会有一个指向不存在资产的 JSON（游戏里就是棋盘格或整件不渲染）。
+        // 只认 *MeshID 键：材质名/皮肤名不参与，避免误报。
+        var dangling = new List<string>();
+        foreach (var entry in entryList)
+        {
+            foreach (var (key, value) in entry.Diff)
+            {
+                if (!key.EndsWith("MeshID", StringComparison.Ordinal)) continue;
+                var text = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)?.Trim();
+                if (string.IsNullOrEmpty(text) || text is "0" or "U") continue;
+                if (_workspace.IsKnownAssetValue(text)) continue;
+                dangling.Add($"{entry.Row.Style}|{entry.Row.Gender}:{text}");
+            }
+        }
+        if (dangling.Count > 0)
+        {
+            AppPaths.Log($"pack blocked: {dangling.Count} dangling ref(s) [{string.Join(", ", dangling.Take(8))}]");
+            LastError = "asset_missing";
+            return new PackResult(null, "asset_missing", 0, 0);
+        }
+
+        var picked = SelectUsed(list, usedIds);
+
+        // 内容被换过：登记表记的 fp 和磁盘上现在这份不一致 → 这个 id 已经不是当初选的那件东西。
+        // 只在有登记行时判（本次改动前导入的老资产没有 fp，交给 BackfillRegistry 补）。
+        foreach (var manifest in picked)
+        {
+            var row = _host.Assets.FindById(manifest.Id);
+            if (row == null || string.IsNullOrEmpty(row.Fp)) continue;
+            var meshRel = manifest.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
+            if (meshRel == null) continue;
+            var meshPath = Path.Combine(RootDir, manifest.Name, meshRel.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(meshPath)) continue;   // 缺文件由下面那段统一报 import_file_missing
+            if (string.Equals(AssetRegistry.FingerprintOf(meshPath), row.Fp, StringComparison.OrdinalIgnoreCase)) continue;
+            AppPaths.Log($"pack blocked: {manifest.Name} content changed since import (id {manifest.Id})");
+            LastError = "asset_stale";
+            return new PackResult(null, "asset_stale", 0, 0);
+        }
+
+        AppPaths.Log($"pack: entries {entryList.Count} used={string.Join(",", usedIds.Take(12))} " +
+                     $"assets {picked.Count}/{list.Count} [{string.Join(",", picked.Select(m => m.Name))}]");
+
+        var scriptItems = new List<FmmBundle.BundleItem>();
+        var importedById = picked.ToDictionary(m => m.Name, m => m, StringComparer.Ordinal);
+        foreach (var entry in entryList)
+        {
+            var diff = AlignSkinIds(entry.Diff, importedById);
+            var json = ExportService.JsonTextOf(new ExportEntry(entry.Row, diff));
+            scriptItems.Add(new FmmBundle.BundleItem(
+                entry.Row.Number,
+                ExportService.FolderOf(entry.Row),
+                $"[{entry.Row.Number:000}] {entry.Row.Style.ToLowerInvariant()} {entry.Row.Gender}",
+                $"{entry.Diff.Count} field(s) changed",
+                [(ExportService.JsonPathOf(entry.Row), System.Text.Encoding.UTF8.GetBytes(json))]));
+        }
+
+        if (picked.Count == 0 && scriptItems.Count == 0) return new PackResult(null, "nothing_to_pack", 0, 0);
+
+        var items = new List<FmmBundle.BundleItem>(list.Count);
+        foreach (var manifest in picked)
+        {
+            var dir = Path.Combine(RootDir, manifest.Name);
+            var files = new List<(string, byte[])>(manifest.Files.Count);
+            foreach (var rel in manifest.Files)
+            {
+                var path = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(path)) return new PackResult(null, "import_file_missing", 0, 0);
+                files.Add((rel, File.ReadAllBytes(path)));
+            }
+            items.Add(new FmmBundle.BundleItem(
+                manifest.Number,
+                manifest.Name,
+                $"[{manifest.Number:000}] {manifest.Name}",
+                $"{manifest.Category} {manifest.Number:000}" +
+                (manifest.Part == null ? "" : " " + manifest.Part) +
+                $" {manifest.Gender} - id {manifest.Id}" +
+                (manifest.Material == null ? "" : $" - material {manifest.Material}"),
+                files));
+        }
+
+        return Packer.PackBinary(modsDir, modName, FmmBundle.Build(scriptItems, items, modName));
+    }
+
+    /// <summary>
+    /// 跨槽引用：差异里某个槽位的值指向一件导入资产，但那个槽位不是它登记的位置（例：`tops_9000_wb_f`
+    /// 被写进 `Pants_003` 的 `_Wl*`）—— 游戏的每个槽位各有一套零件目录（`_TopsWbMeshCatalog` /
+    /// `_PantsWlMeshCatalog`…），按它登记的位置查不到这个 id，整个部位不渲染。
+    /// 处理：按目标槽位再导出一份（壳 / prefab 登记都落目标槽位），差异改指向这一份；原资产不动。
+    /// 同一（资产 → 目标槽）只导一次：上次导出过的那份自动资产直接复用（不一路 9001/9002…）。
+    /// </summary>
+    private List<ExportEntry> RetargetCrossSlot(List<ExportEntry> entries, List<NewAssetManifest> list)
+    {
+        var byName = new Dictionary<string, NewAssetManifest>(StringComparer.Ordinal);
+        var byId = new Dictionary<string, NewAssetManifest>(StringComparer.Ordinal);
+        var auto = new Dictionary<string, NewAssetManifest>(StringComparer.Ordinal);
+        foreach (var m in list)
+        {
+            if (m.Missing) continue;
+            byName[m.Name] = m;
+            byId[m.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)] = m;
+            if (m.Auto && !string.IsNullOrEmpty(m.From)) auto[RetargetKey(m.From, m.Category, m.Part)] = m;
+        }
+
+        // 编号占用 = 散文件索引 ∪ 登记表 ∪ 本次清单（含目录缺失的）
+        var taken = new HashSet<string>(_host.Files.MeshNames, StringComparer.OrdinalIgnoreCase);
+        foreach (var m in list) taken.Add(m.Name);
+        foreach (var row in _host.Assets.Rows) taken.Add(row.Name);
+
+        var result = new List<ExportEntry>(entries.Count);
+        foreach (var entry in entries)
+        {
+            var category = NewAssetService.AssetCategoryOf(entry.Row?.Category);
+            if (entry.Row == null || category == null || entry.Diff.Count == 0)
+            {
+                result.Add(entry);
+                continue;
+            }
+
+            Dictionary<string, object?>? copy = null;
+            foreach (var key in entry.Diff.Keys.ToList())
+            {
+                if (!NewAssetService.TrySlotPart(key, out var slotPart)) continue;
+                var text = Convert.ToString(entry.Diff[key], System.Globalization.CultureInfo.InvariantCulture)?.Trim();
+                if (string.IsNullOrEmpty(text)) continue;
+                var asset = byName.TryGetValue(text, out var byNameHit) ? byNameHit
+                    : byId.TryGetValue(text, out var byIdHit) ? byIdHit : null;
+                if (asset == null) continue;   // 原版 / 不认识的：交给后面的悬空检查
+                if (NewAssetService.SameSlot(asset.Category, asset.Part, category, slotPart)) continue;
+
+                var cacheKey = RetargetKey(asset.Name, category, slotPart);
+                if (!auto.TryGetValue(cacheKey, out var target))
+                {
+                    target = CreateRetarget(asset, category, slotPart, taken);
+                    if (target == null) continue;   // 生成失败就保持原样（导出照旧，原因在日志）
+                    auto[cacheKey] = target;
+                    list.Add(target);
+                }
+
+                copy ??= new Dictionary<string, object?>(entry.Diff, StringComparer.Ordinal);
+                copy[key] = target.Name;
+                var skinKey = key[..^"MeshID".Length] + "SkinID";
+                if (copy.TryGetValue(skinKey, out var skinValue) && IsAssetValue(skinValue, asset))
+                    copy[skinKey] = target.Name;
+                AppPaths.Log($"export retarget: {entry.Row.Style}|{entry.Row.Gender} {key} {asset.Name} -> {target.Name} " +
+                             $"({target.Category}|{target.Part ?? "-"})");
+            }
+            result.Add(copy == null ? entry : new ExportEntry(entry.Row, copy));
+        }
+        return result;
+    }
+
+    private static string RetargetKey(string from, string category, string? part) =>
+        $"{from}|{category}|{part ?? ""}";
+
+    private static bool IsAssetValue(object? value, NewAssetManifest asset)
+    {
+        var text = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)?.Trim();
+        if (string.IsNullOrEmpty(text)) return false;
+        return text == asset.Name ||
+               text == asset.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>按目标槽位再导一份（壳 / prefab 落目标槽位、Origin=auto、From=原资产名）。失败只记日志、返回 null。</summary>
+    private NewAssetManifest? CreateRetarget(NewAssetManifest asset, string category, string? part, HashSet<string> taken)
+    {
+        var dir = Path.Combine(RootDir, asset.Name);
+        string? Find(string ext)
+        {
+            var rel = asset.Files.FirstOrDefault(f => f.Contains(ext, StringComparison.OrdinalIgnoreCase));
+            if (rel == null) return null;
+            var path = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+            return File.Exists(path) ? path : null;
+        }
+
+        var mesh = Find(".mesh");
+        if (mesh == null)
+        {
+            AppPaths.Log($"export retarget skipped: {asset.Name} mesh file missing");
+            return null;
+        }
+        var name = NewAssetService.RetargetName(asset.Name, category, part, taken);
+        if (name == null)
+        {
+            AppPaths.Log($"export retarget skipped: {asset.Name} no name for slot {category}|{part ?? "-"}");
+            return null;
+        }
+
+        var result = ImportCore(mesh, Find(".mdf2"), Find(".chain"), Find(".clsp"), name, asset.Source,
+            OriginAuto, asset.Name, notify: false);
+        if (result.Error != null || result.Name == null)
+        {
+            AppPaths.Log($"export retarget failed: {asset.Name} -> {category}|{part ?? "-"}: {result.Error}");
+            return null;
+        }
+        var manifest = Assets.FirstOrDefault(m => m.Name == result.Name);
+        if (manifest == null) return null;
+        taken.Add(manifest.Name);
+        AppPaths.Log($"export retarget asset: {manifest.Name} (id {manifest.Id}) from {asset.Name} for slot {category}|{part ?? "-"}");
+        return manifest;
+    }
+
+    /// <summary>gid 列表 → PartsEnable 位图（与 <c>MaskView</c> 同一套语义，写成 long 让 JSON 出数字）。</summary>
+    public static long MaskOf(IEnumerable<int> gids)
+    {
+        ulong mask = 0;
+        foreach (var gid in gids)
+            if (gid is >= 0 and < 64) mask |= 1UL << gid;
+        return unchecked((long)mask);
+    }
+
+    /// <summary>
+    /// 新网格的 SkinID 必须等于 MeshID（官方示例 Add New Mesh Example 的做法）：
+    /// 游戏按 skin id 找皮肤壳，壳里自带材质表路径；写成材质名哈希就找不到壳 → 整件棋盘格。
+    /// 只改指向「导入资产」的那些槽位，原版网格不动。
+    /// </summary>
+    public static Dictionary<string, object?> AlignSkinIds(
+        IReadOnlyDictionary<string, object?> diff, IReadOnlyDictionary<string, NewAssetManifest> imported)
+    {
+        var copy = new Dictionary<string, object?>(diff, StringComparer.Ordinal);
+        foreach (var key in diff.Keys.ToList())
+        {
+            if (!key.EndsWith("MeshID", StringComparison.Ordinal)) continue;
+            if (diff[key] is not { } value) continue;
+            var text = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)?.Trim();
+            if (text == null) continue;
+            var asset = imported.TryGetValue(text, out var byName)
+                ? byName
+                : imported.Values.FirstOrDefault(a =>
+                    a.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) == text);
+            if (asset == null) continue;
+            var prefix = key[..^"MeshID".Length];
+            // 必须写**数字**。MME 的 apply_json_data（MeshModEnabler.lua:112）对枚举字段做
+            // `data = enum[data] or data; if not tonumber(data) then goto continue end` ——
+            // 新造的名字不在游戏的枚举表里，写名字会被整条跳过，症状就是「跟没装一样」。
+            copy[key] = asset.Id;
+            copy[prefix + "SkinID"] = asset.Id;
+            // 我们写进 prefab 的 chain / gpuc 是 "nil"（不发壳），样式行对应的两个开关必须一起关：
+            // 不然游戏会拿一个不存在的链条/布料资源去建这个件，整件直接不渲染。
+            // 判据同掩码——用户动过就不覆盖。
+            foreach (var flag in new[] { "UseChain", "UseGpuCloth" })
+                if (!diff.ContainsKey(prefix + flag)) copy[prefix + flag] = false;
+            // 掩码：只在用户动过这一槽的组时原样导出（diff 里本来就有 PartsEnable）。
+            // 没动过就**不写** —— 实测写 `1`（= 只有 gid0）会让整件不显示；不写时游戏沿用样式原有掩码，
+            // 反而能正常渲染。`MeshReader.GroupIds` 读出来的组号不全（只到第一档 viscon），不足以拼位图。
+        }
+        return copy;
+    }
+
+    /// <summary>
+    /// 挑出「这次差异真用到」的资产。差异里的槽位值是**名字**（<c>pants_9004_wl_f</c>），
+    /// 不是哈希——所以名字、网格 id、材质名/材质 id 四种写法都要认。
+    /// </summary>
+    /// <summary>
+    /// 挑出「这次差异真用到」的资产：只认网格名 / 网格 id。
+    /// 材质不参与判定 —— 所有资产带的都是同一张原版表的副本，按材质挑会把整批一起拖进包。
+    /// </summary>
+    public static List<NewAssetManifest> SelectUsed(IEnumerable<NewAssetManifest> assets, IReadOnlySet<string> used)
+    {
+        var picked = new List<NewAssetManifest>();
+        foreach (var asset in assets)
+        {
+            var meshId = asset.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (used.Contains(asset.Name) || used.Contains(meshId)) picked.Add(asset);
+        }
+        return picked;
+    }
+
+    /// <summary>启动后把落盘的资产登记进候选目录 + 文件索引（幂等）。</summary>
+    public void RegisterImported()
+    {
+        _registered = true;
+        FixLegacyShells();
+        BackfillRegistry();
+        ApplyToHost();
+    }
+
+    /// <summary>
+    /// 给「本次改动之前导入」的老资产补登记行（它们有 asset.json 但没有 fp）。
+    /// 不补的话出包比对对它们永远放行 —— 等于这批资产没有保护。幂等，只算一次。
+    /// </summary>
+    private void BackfillRegistry()
+    {
+        foreach (var manifest in Assets)
+        {
+            if (manifest.Missing) continue;
+            if (_host.Assets.FindById(manifest.Id) != null) continue;
+            var meshRel = manifest.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
+            if (meshRel == null) continue;
+            var path = Path.Combine(RootDir, manifest.Name, meshRel.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(path)) continue;
+            try
+            {
+                _host.Assets.Upsert(new AssetRecord(
+                    manifest.Id, manifest.Name, manifest.Number, manifest.Category ?? "", manifest.Part, manifest.Gender,
+                    AssetRegistry.FingerprintOf(path), manifest.Material, manifest.Source,
+                    DateTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
+                AppPaths.Log($"asset registry backfilled: {manifest.Name} (id {manifest.Id})");
+            }
+            catch (Exception e)
+            {
+                AppPaths.Log($"asset registry backfill failed {manifest.Name}: {e.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 旧版把 <c>skin_id</c> 写成网格名哈希，游戏里皮肤目录查不到 → 整件棋盘格（材质丢失）。
+    /// 这里按「skin_id == mesh_id」认出这种壳，用落盘的网格重做一遍（材质仍按网格里的材质名反查）。
+    /// </summary>
+    private void FixLegacyShells()
+    {
+        try { FixLegacyShellsCore(); }
+        catch (Exception e) { AppPaths.Log("asset rebuild crashed: " + e.Message); }
+    }
+
+    private void FixLegacyShellsCore()
+    {
+        var fixedCount = 0;
+        foreach (var manifest in Assets.ToList())
+        {
+            var dir = Path.Combine(RootDir, manifest.Name);
+            if (!Directory.Exists(dir)) continue;
+            var prefab = Directory.EnumerateFiles(dir, "*.json", SearchOption.AllDirectories)
+                .FirstOrDefault(f => f.Contains($"{Path.DirectorySeparatorChar}prefabs{Path.DirectorySeparatorChar}"));
+            if (prefab == null) continue;
+            var text = File.ReadAllText(prefab);
+            // 壳形状版本落后就重做（规则一改 +1，比「按文件猜」可靠）
+            if (manifest.Shape >= ShapeVersion) continue;
+
+            var mesh = Directory.EnumerateFiles(dir, "*.mesh*", SearchOption.AllDirectories).FirstOrDefault();
+            if (mesh == null) continue;
+            var mdf = Directory.EnumerateFiles(dir, "*.mdf2*", SearchOption.AllDirectories).FirstOrDefault();
+            var chain = Directory.EnumerateFiles(dir, "*.chain*", SearchOption.AllDirectories).FirstOrDefault();
+            var clsp = Directory.EnumerateFiles(dir, "*.clsp*", SearchOption.AllDirectories).FirstOrDefault();
+            var result = ImportCore(mesh, mdf, chain, clsp, manifest.Name, manifest.Source,
+                manifest.Origin, manifest.From, notify: true);
+            if (result.Error == null) fixedCount++;
+            else AppPaths.Log($"asset rebuild failed {manifest.Name}: {result.Error}");
+        }
+        if (fixedCount > 0) AppPaths.Log($"assets rebuilt (legacy skin_id): {fixedCount}");
+    }
+
+    /// <summary>
+    /// 名字进候选、目录进文件索引。索引这一步不能省：
+    /// 不进 <see cref="GameFiles"/> 的 loose 表，/api/mesh 取不到网格字节 →
+    /// 3D 不显示、材质反查不到、掩码算不出来，用户看到的就是「导入进去没效果」。
+    /// </summary>
+    private void ApplyToHost()
+    {
+        // 只登记真实存在的：缺失的资产不能进候选列表（否则下拉里会出现一个选不中的幽灵），
+        // 它的名字也就在 NameTable 里查不到 → 出包时被悬空检测抓住。
+        var manifests = Assets.Where(m => !m.Missing).ToList();
+        _host.SetImportedMeshes(manifests.Select(m => m.Name));
+        _host.Files.SetImportRoots(manifests.Select(m => Path.Combine(RootDir, m.Name)));
+    }
+
+    private List<NewAssetManifest> LoadLocked()
+    {
+        if (_manifests != null) return _manifests;
+
+        var list = new List<NewAssetManifest>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (Directory.Exists(RootDir))
+        {
+            foreach (var dir in Directory.EnumerateDirectories(RootDir))
+            {
+                var file = Path.Combine(dir, "asset.json");
+                if (!File.Exists(file)) continue;
+                try
+                {
+                    var manifest = JsonSerializer.Deserialize<NewAssetManifest>(
+                        File.ReadAllText(file), NewAssetManifest.Json);
+                    if (manifest != null && !string.IsNullOrWhiteSpace(manifest.Name))
+                    {
+                        list.Add(manifest);
+                        seen.Add(manifest.Name);
+                    }
+                }
+                catch (Exception e)
+                {
+                    AppPaths.Log($"New asset manifest unreadable: {file} ({e.Message})");
+                }
+            }
+        }
+
+        // 登记表里有、目录里没有 = 被外面删掉了。仍然列出来（标 Missing），
+        // 否则用户看到的是「资产自己消失了」，而实际上它还可能被好几个样式引用着。
+        foreach (var row in _host.Assets.Rows)
+        {
+            if (seen.Contains(row.Name)) continue;
+            list.Add(new NewAssetManifest(
+                row.Name, row.Id, row.Category, row.Part, row.Gender, row.Number,
+                row.Material, null, [], null, ShapeVersion, row.Source) { Missing = true });
+        }
+
+        list.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
+        _manifests = list;
+        return list;
+    }
+}
