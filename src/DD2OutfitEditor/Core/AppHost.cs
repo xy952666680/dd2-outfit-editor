@@ -559,9 +559,9 @@ public sealed class AppHost
                     // 数据确认可用才冻结探针（删 autorun 里的 lua），避免下次进游戏覆盖好数据；
                     // 数据坏了就留着探针，用户还能重新导出
                     FreezeProbe(dir, AppPaths.Log);
-                    // NPC 表（探针名字 + 套装）跟样式表走**同一条载入逻辑**：在这里读，不另起「按需读一次」的路径。
+                    // NPC 表（探针名字 + 套装）跟样式表走**同一条载入逻辑**：在这里读，没有别的入口。
                     // 放在 Phase=Ready 之前——界面解锁时两张表都是这一轮的数据（含刚补抓到的名字）。
-                    try { Npcs.Reload(Files); }
+                    try { Npcs.Load(Files); }
                     catch (Exception e) { AppPaths.Log("npc load failed: " + e.Message); }
                     LoadState = $"就绪：{n} 个文件 / {styles.styles.Count} 个样式";
                 }

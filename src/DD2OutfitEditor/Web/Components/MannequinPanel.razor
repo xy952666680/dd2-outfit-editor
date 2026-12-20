@@ -460,7 +460,7 @@
         Batch.Changed += OnWorkspaceChanged;      // 进/出批量页：「编辑」按钮的禁用状态要跟着变
         L.Changed += OnLanguageChanged;
         Host.SettingsChanged += OnSettingsChanged; // 设置弹窗里切体型/姿势开关 → 页签跟着锁/解锁
-        Host.Npcs.Loaded += OnNpcsLoaded;          // NPC 表在启动后台线程里读（数据重载时也会重读），读完补一次渲染（A14：同文件退订）
+        Host.Npcs.Loaded += OnNpcsLoaded;          // NPC 表在 LoadGame 同一轮载入里读，读完补一次渲染（A14：同文件退订）
         try
         {
             var saved = ViewerPrefs.Load().Body;

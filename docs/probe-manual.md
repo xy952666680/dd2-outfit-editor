@@ -22,7 +22,7 @@ res/probe/
 探针在捏人界面里跑时 `get_Normal()` 可能是空的 → `npc.names[].records` 全为 `null`（编辑器只能退回枚举名 `ch3xxxx`）。
 探针现在会记 `npc.named`；**本次一个名字都没抓到**（`named==0`）时读旧的 `dd2_outfit_probe.json` 保留上一份 `npc` 段（`npc.kept_old=true`），不再一跑空就把好名字覆盖掉；
 编辑器侧 `ProbeNames` 也会在主 dump 为空时退读 `dd2_npc_probe.json`，还空就写日志说明。
-NPC 表和样式表走**同一条载入逻辑**：`LoadGame` 成功时在 `Phase=Ready` 之前同步 `NpcTable.Reload(Files)`（不再有「面板首帧按需读一次」的路径）——界面解锁时两张表都是这一轮的数据。
+NPC 表和样式表走**同一条载入逻辑**：`LoadGame` 成功时在 `Phase=Ready` 之前同步 `NpcTable.Load(Files)`（不再有「面板首帧按需读一次」的路径）——界面解锁时两张表都是这一轮的数据。
 已经空跑覆盖过（`records` 全 null）就只能重抓：程序里「重建 DB」→ 进游戏（进到世界里再开捏人/角色编辑界面）→ 回程序「Recheck」。
 ├─ manual/      交互式实测工具，会改游戏内存；**要跑才单独装进 autorun/**（4 个）
 │  ├─ dd2_body_measure.lua   逐滑块三点采样 + 中位数压噪（推荐）

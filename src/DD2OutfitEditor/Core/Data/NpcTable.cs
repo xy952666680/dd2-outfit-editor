@@ -41,45 +41,26 @@ public sealed class NpcTable
     ];
 
     private readonly object _gate = new();
-    private bool _tried;
     private IReadOnlyList<NpcEntry> _entries = [];
-
-    /// <summary>表读完了（可能是空表：pak 里没这个文件 / 类型库缺失，原因看日志）。</summary>
-    public bool Ready
-    {
-        get { lock (_gate) return _tried; }
-    }
 
     public IReadOnlyList<NpcEntry> Entries
     {
         get { lock (_gate) return _entries; }
     }
 
-    /// <summary>读完通知（面板据此刷新下拉）。首次读完发一次；重载（数据换了）会再发。</summary>
+    /// <summary>读完通知（面板据此刷新下拉）；每轮载入发一次。</summary>
     public event Action? Loaded;
 
+    /// <summary>
+    /// 按当前文件读 NPC 表。**只在 AppHost.LoadGame 里调**（与样式表同一轮载入、_loadGate 串行化），
+    /// 别在面板首帧另起一条路径 —— 以前那样「只读一次」，探针补抓到名字后界面不刷新（要重启程序）。
+    /// </summary>
     public bool Load(GameFiles files)
     {
-        lock (_gate)
-        {
-            if (_tried) return _entries.Count > 0;
-            _tried = true;
-        }
-
         var entries = Read(files);
         lock (_gate) _entries = entries;
         Loaded?.Invoke();
         return entries.Count > 0;
-    }
-
-    /// <summary>
-    /// 数据重载（重新检测 / 重建 / 换了游戏目录）时按当前文件重读：清掉「只读一次」的闸。
-    /// 不这样做的话探针补抓了 NPC 名字后，界面还拿着老表（null 名字 → 全是 ch 枚举名），要重启程序才变。
-    /// </summary>
-    public bool Reload(GameFiles files)
-    {
-        lock (_gate) _tried = false;
-        return Load(files);
     }
 
     private static IReadOnlyList<NpcEntry> Read(GameFiles files)
