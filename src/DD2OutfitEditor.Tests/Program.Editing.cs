@@ -310,4 +310,36 @@ internal static partial class Program
         Eq("batchnav.cand.posMissing（不在候选里）", -1, BatchSession.PosOfId(opts, 99));
         Eq("batchnav.cand.empty", -1, BatchSession.PosOfId([], 22));
     }
+
+    // ---- 探针四类（头盔/披风/面饰/内衣）的开关字段是字符串 "true"/"false" ----
+    // 以前 StylesBuilder 只认 JSON 布尔/数字，字符串落 "U" → 按钮显示关（实际数据是 true）、
+    // 点回去写 "0" 跟原件 "U" 不等 → 差异一直留一条 `_UseChain: false`。
+    private static void ProbeSwitchStrings()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dd2oe-probe-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "reframework", "data"));
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "reframework", "data", "dd2_outfit_probe.json"), """
+                {"styles":{
+                  "Mantle|Mantle_001|Female":{"_MantleStyle":1545181358,"_MeshID":794763535,"_SkinID":1691554422,"_PartsEnable":15363,"_UseChain":"true","_UseGpuCloth":"false","style_no":1,"item":"测试披风","gender":"Female"},
+                  "Helm|Helm_001|Female":{"_HelmStyle":1,"_MeshID":10,"_SkinID":11,"_PartsEnable":1,"_UseChain":"false","style_no":1,"item":"测试头盔","gender":"Female"}
+                }}
+                """);
+            var payload = StylesBuilder.Build(new GameFiles(new FakePakStore()), root);
+            Eq("probe.switch.rows", 2, payload.styles.Count);
+            var mantle = payload.styles.Single(s => s.Style == "Mantle_001").Parts["one"];
+            Eq("probe.switch.string-true", "1", mantle.UseChain);
+            Eq("probe.switch.string-false", "0", mantle.UseGpuCloth);
+            Eq("probe.switch.absent", "0", mantle.UseShellFur);
+            var helm = payload.styles.Single(s => s.Style == "Helm_001").Parts["one"];
+            Eq("probe.switch.string-false2", "0", helm.UseChain);
+            Check("probe.switch.no-U", mantle.ToArray().Skip(6).All(v => v is "0" or "1"),
+                string.Join(",", mantle.ToArray().Skip(6)));
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
 }

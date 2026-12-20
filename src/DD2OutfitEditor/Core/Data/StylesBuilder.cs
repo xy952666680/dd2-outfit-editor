@@ -174,6 +174,14 @@ public sealed class StylesBuilder
                             continue;
                         }
                         pres.Add(i);
+                        // 槽 6~11 是开关（UseChain / UseGpuCloth / UseShellFur / Sub*）：探针在这四类里把布尔写成
+                        // **字符串** `"true"` / `"false"`，跟 Tops/Pants 一样走 GetBool。落到 "U" 会出两个毛病：
+                        // 按钮显示关（实际数据是 true）、点回去写 "0" 跟原件 "U" 不等 → 差异一直留着 `_UseChain: false`。
+                        if (i >= 6)
+                        {
+                            v[i] = GetBool(row, "_" + Slots[i]) ? "1" : "0";
+                            continue;
+                        }
                         v[i] = e.ValueKind switch
                         {
                             JsonValueKind.True => "1",

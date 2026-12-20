@@ -154,6 +154,10 @@ PartSlots { MeshId, SkinId, SubMeshId, SubSkinId, PartsEnable, SubPartsEnable,
 
 ### 坑
 
+- **探针的四类（Helm/Mantle/Facewear/Underwear）把开关 Boolean 写成字符串 `"true"` / `"false"`**：
+  `StylesBuilder` 槽 6~11 一律走同一个 `GetBool`（认 JSON 布尔也认字符串 `"true"`），别当未知值落 `"U"`。
+  落了会同时出两个毛病：开关按钮显示关（实际数据是 `"true"`）、点回去写 `"0"` 跟原件 `"U"` 不等 →
+  差异一直留一条 `_UseChain: false`（断言 `probe.switch.*`；Tops/Pants 那条本来就走 `GetBool`）。
 - 未装载完时 `Read` 返回 null；UI 要区分「没这文件」和「还没加载完」（看 `AppHost.LoadState`）。
 - 排查「改了没生效」先看 `SourceOf(name, kind)`：可能是另一只 pak 或散文件赢了。
 
@@ -1166,7 +1170,7 @@ src/DD2OutfitEditor/
 │  ├─ three.min.js                （r160 本地，不走 CDN）
 │  └─ data/        body-sliders.json pose-sliders.json
 
-src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；441 条断言按领域分 8 个 partial：核心/Masks/Preview/Editing/Export/Storage/Assets/Runtime）
+src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；447 条断言按领域分 8 个 partial：核心/Masks/Preview/Editing/Export/Storage/Assets/Runtime）
 tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + doc-lint + ui-audit（可选）一条命令
 tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
 ```
