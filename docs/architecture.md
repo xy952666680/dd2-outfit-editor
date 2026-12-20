@@ -798,6 +798,11 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
   传进工厂的「假人性别」一律是 `Mannequin.FilterGender`（不显示时返回 null）：假人**恒有性别**（启动默认女），拿 `Mannequin.Gender` 会让性别框永远被锁死，连假人隐藏了也解不开。
 - **判定吃生效值，不吃原始值**：批量的引用样式列表按 `SourceScope.Value.Gender` 过滤（`BatchSession.BuildItemsFromSource`），
   不是按 `SrcGender`。
+- **隐藏假人解锁性别筛选后，点另一性别的行 = 假人跟着切性别**：`MannequinState.Wear(row)` 见 `!SameGender(row, Gender)`
+  就先 `SetGender(row.Gender)` 再穿；`SetGender` **不再删对面没有的槽位**（槽里存的是样式名、不分男女，`SceneAssembler`
+  按当前性别解析、找不到就跳过）→ 装备跟着切、对面没有的脱掉（值留着）、切回去再穿上、新选的覆盖那个槽。`SetGender`
+  里那句重穿只在 `SameGender(Workspace.Selected, 新性别)` 时才走，否则选中的旧性别行会经 `Wear` 把性别又切回去。
+  断言 `mannequin.gender.same` / `mannequin.gender.other`。
 - **换性别 = 换版本，不是清空**：`BatchSession` 订阅 `Mannequin.Changed`，性别真的变了才 `RemapSelection`——
   找对应件与编辑页**同一个入口**：`WorkspaceState.RowOf(样式名, 目标性别)`（`MannequinState.FindStyle` 也走它），
   查不到就不出现；命中最多网格就是新的源组件，所以对面多出来的样式照常列出；
@@ -1161,7 +1166,7 @@ src/DD2OutfitEditor/
 │  ├─ three.min.js                （r160 本地，不走 CDN）
 │  └─ data/        body-sliders.json pose-sliders.json
 
-src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；438 条断言按领域分 8 个 partial：核心/Masks/Preview/Editing/Export/Storage/Assets/Runtime）
+src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；441 条断言按领域分 8 个 partial：核心/Masks/Preview/Editing/Export/Storage/Assets/Runtime）
 tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + doc-lint + ui-audit（可选）一条命令
 tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
 ```

@@ -136,15 +136,15 @@ public sealed class MannequinState
                 {
                     ClearSlotsLocked();
                 }
-                else
-                {
-                    RemoveIncompatibleSlotsLocked(gender);
-                }
+                // 非空性别**不动槽位**：槽里存的是样式名（不分男女），装配层按当前性别解析
+                // （`SceneAssembler` 找不到就跳过）→ 装备跟着切、对面没有的就脱掉（值留着）、切回去再穿上。
+                // 早先这里会 `RemoveIncompatibleSlotsLocked` 把对面没有的槽删掉，切回去就没了。
             }
         }
 
-        // 换性别后，把当前选中的那件重新穿上（否则切男女后身上是空的）
-        if (gender != null) WearSelection();
+        // 换性别后，把当前选中的那件重新穿上（否则切男女后身上是空的）。
+        // 只穿同性别的那行：工作区里可能还选着旧性别的行，经 Wear 会把性别又切回去。
+        if (gender != null && SameGender(_workspace.Selected, gender)) Wear(_workspace.Selected);
 
         if (changed) Changed?.Invoke();
     }
@@ -200,11 +200,22 @@ public sealed class MannequinState
 
     public void Wear(StyleRow? row)
     {
-        if (row == null || Gender == null) return;
+        var gender = Gender;
+        if (row == null || gender == null) return;
+        if (!SameGender(row, gender))
+        {
+            // 另一性别的行（隐藏假人时列表 / 批量的性别筛选解锁，能点到）：假人跟着切性别，
+            // 身上的装备按样式名跟着换，对面没有的就脱掉（槽位值留着）。
+            SetGender(row.Gender);
+            if (Gender != row.Gender) return;   // 数据异常（性别不是 M/F）就不穿
+        }
         SetSlot(row.Category, row.Style);
     }
 
-    public void WearSelection() => Wear(_workspace.Selected);
+    /// <summary>这一行属于这个性别？（空行 / 空性别都不算）</summary>
+    public static bool SameGender(StyleRow? row, string? gender) =>
+        row != null && gender != null &&
+        string.Equals(row.Gender, gender, StringComparison.Ordinal);
 
     public void SetSlot(string category, string? styleName)
     {
@@ -348,17 +359,6 @@ public sealed class MannequinState
             changed = true;
         }
         return changed;
-    }
-
-    private void RemoveIncompatibleSlotsLocked(string gender)
-    {
-        foreach (var category in Categories)
-        {
-            var name = _slots[category];
-            if (string.IsNullOrWhiteSpace(name)) continue;
-            var row = FindStyle(category, name, gender);
-            if (row == null) _slots[category] = null;
-        }
     }
 
     /// <summary>按「分类 + 样式名 + 性别」取行：查行的入口统一走 <see cref="WorkspaceState.RowOf"/>。</summary>

@@ -180,6 +180,12 @@ internal static partial class Program
         Check("npc.genderCode.male", MannequinState.GenderCode("Male") == "M", MannequinState.GenderCode("Male"));
         Check("npc.genderCode.female", MannequinState.GenderCode("Female") == "F", MannequinState.GenderCode("Female"));
         Check("npc.genderCode.unknown", MannequinState.GenderCode("") == null && MannequinState.GenderCode(null) == null);
+
+        // 隐藏假人后列表性别解锁 → 点另一性别的行 = 假人跟着切性别（SameGender 是「要不要切」的唯一判据）
+        var maleRow = new StyleRow { Category = "Facewear", Style = "Facewear_000", Gender = "M" };
+        Check("mannequin.gender.same", MannequinState.SameGender(maleRow, "M"));
+        Check("mannequin.gender.other", !MannequinState.SameGender(maleRow, "F"));
+        Check("mannequin.gender.nulls", !MannequinState.SameGender(null, "F") && !MannequinState.SameGender(maleRow, null));
     }
 
     // ---- 批量候选：新导入的网格还没有任何样式引用，也必须能在源/目标栏里选到 ----------------
