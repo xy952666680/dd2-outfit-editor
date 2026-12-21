@@ -52,19 +52,19 @@
         <section class="st-sec">
             <h4>@L.T("settings.edit")</h4>
             <UiFieldRow Label="@L.T("action.crossGender")">
-                <button type="button" class="ui-btn @(Workspace.CrossGender ? "on" : "")"
+                <button type="button" class="ui-btn ui-tog @(Workspace.CrossGender ? "on" : "")"
                         @onclick="ToggleCrossGender">@L.T(Workspace.CrossGender ? "common.on" : "common.off")</button>
             </UiFieldRow>
             <UiFieldRow Label="@L.T("action.crossEquipLock")">
-                <button type="button" class="ui-btn @(Host.Settings.CrossEquipLock ? "on" : "")"
+                <button type="button" class="ui-btn ui-tog @(Host.Settings.CrossEquipLock ? "on" : "")"
                         @onclick="ToggleCrossEquipLock">@L.T(Host.Settings.CrossEquipLock ? "common.on" : "common.off")</button>
             </UiFieldRow>
             <UiFieldRow Label="@L.T("mask.showSub")">
-                <button type="button" class="ui-btn @(Workspace.ShowSubMesh ? "on" : "")"
+                <button type="button" class="ui-btn ui-tog @(Workspace.ShowSubMesh ? "on" : "")"
                         @onclick="ToggleShowSubMesh">@L.T(Workspace.ShowSubMesh ? "common.on" : "common.off")</button>
             </UiFieldRow>
             <UiFieldRow Label="@L.T("settings.bodyPose")">
-                <button type="button" class="ui-btn @(Host.Settings.BodyPose ? "on" : "")"
+                <button type="button" class="ui-btn ui-tog @(Host.Settings.BodyPose ? "on" : "")"
                         @onclick="ToggleBodyPoseAsync">@L.T(Host.Settings.BodyPose ? "common.on" : "common.off")</button>
             </UiFieldRow>
         </section>
@@ -77,7 +77,7 @@
                           ValueChanged="OnIntervalChanged" />
             </UiFieldRow>
             <UiFieldRow Label="@L.T("settings.saveOnClose")">
-                <button type="button" class="ui-btn @(Host.Settings.SaveOnClose ? "on" : "")"
+                <button type="button" class="ui-btn ui-tog @(Host.Settings.SaveOnClose ? "on" : "")"
                         @onclick="ToggleSaveOnClose">@L.T(Host.Settings.SaveOnClose ? "common.on" : "common.off")</button>
             </UiFieldRow>
         </section>
@@ -91,11 +91,11 @@
                           ValueChanged="OnLanguageChangedAsync" />
             </UiFieldRow>
             <UiFieldRow Label="@L.T("settings.tray")">
-                <button type="button" class="ui-btn @(Host.Settings.MinimizeToTray ? "on" : "")"
+                <button type="button" class="ui-btn ui-tog @(Host.Settings.MinimizeToTray ? "on" : "")"
                         @onclick="ToggleTrayAsync">@L.T(Host.Settings.MinimizeToTray ? "common.on" : "common.off")</button>
             </UiFieldRow>
             <UiFieldRow Label="@L.T("settings.fullOnly")" Hint="@L.T("settings.fullOnlyTip")">
-                <button type="button" class="ui-btn @(Host.Settings.FullOnly ? "on" : "")"
+                <button type="button" class="ui-btn ui-tog @(Host.Settings.FullOnly ? "on" : "")"
                         @onclick="ToggleFullOnly">@L.T(Host.Settings.FullOnly ? "common.on" : "common.off")</button>
             </UiFieldRow>
             <UiFieldRow Label="@L.T("cache.rebuild")">

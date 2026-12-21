@@ -99,7 +99,7 @@
 }
 
 <div class="tb">
-    <button type="button" class="ui-btn @(Host.Settings.LoadMods ? "on" : "")" disabled="@_busy"
+    <button type="button" class="ui-btn ui-tog @(Host.Settings.LoadMods ? "on" : "")" disabled="@_busy"
             data-tip="@L.T("action.loadModsTip")" @onclick="OnLoadModsToggleAsync">@L.T("action.loadMods")</button>
     @if (Host.Settings.LoadMods && modCount > 0)
     {

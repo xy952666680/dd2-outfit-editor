@@ -192,6 +192,9 @@
 .ui-seg > button + button { box-shadow: inset 1px 0 0 var(--line); }
 .ui-seg > button:hover:not(:disabled):not(.on) { background: var(--bg-hover); color: var(--fg); }
 .ui-seg > button.on { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
+/* 可选中按钮（页签 / 分段 / 开关，标 ui-tog）：未选中灰字，选中仍是上面 .on 的绿字。
+   纯动作按钮（全开/全关/默认/导出/还原/复位……）不标 ui-tog，保持 --fg */
+.ui-seg > button.ui-tog:not(.on) { color: var(--fg-dim); }
 .ui-seg > button:disabled { opacity: var(--op-off); }
 
 /* 连体 + 两边顶满：每段等分整行；字放不下就在段内折行，不裁不缩 */
@@ -210,9 +213,6 @@
     line-height: 1.15;
     text-align: center;
 }
-
-/* 改过的开关用琥珀色字（布料这类"有改动"标记） */
-.ui-seg > button.chg { color: var(--warn); }
 
 /* 性别分段按钮（角色面板 + 导出弹窗筛选共用）：字色同列表里的男女标记（男蓝 / 女红），常态 / 悬停 / 选中都保持 */
 .ui-seg.mq-gender > button.gm,
@@ -279,6 +279,8 @@
 /* 悬停不能盖掉选中态：`:hover:not(:disabled)` 比 `.on` 少一层，不排除 .on 的话
    鼠标停在选中的按钮上就变回普通底色（用户看不出哪个是选中的）。 */
 .ui-btn:hover:not(:disabled):not(.on) { background: var(--bg-hover); box-shadow: inset 0 0 0 1px var(--line-hi); }
+/* 可选中按钮（设置开关 / 加载MOD / 编辑）：未选中灰字，选中态走下面 .on 的绿字 */
+.ui-btn.ui-tog:not(.on) { color: var(--fg-dim); }
 .ui-btn.on,
 .ui-btn.on:hover:not(:disabled) { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
 .ui-btn:disabled { opacity: var(--op-off); cursor: default; }

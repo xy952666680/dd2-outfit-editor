@@ -200,6 +200,13 @@
 `.chg`（有改动，琥珀字）、`.off`（禁用 / 淡化）、`.locked`（锁定）。
 **选中用底色，焦点用描边，两者不混** —— 叠一起就分不清「选中」和「当前焦点」。
 
+可选中按钮（页签 / 分段 / 开关，标 `ui-tog`，规则在 `ui/controls.css`）：**未选中灰字 `--fg-dim`，选中绿字 `--accent-fg`**
+（选中仍是 `.on` 那套 `--accent-bg` 底 + `--accent` 描边）。`.ui-btn` 同理只给可选中那几颗标 `ui-tog`
+（设置开关 / 加载MOD / 角色行「编辑」）；纯动作按钮（全开 / 全关 / 默认 / 导出 / 还原 / 复位）不标，保持 `--fg`。
+例外：男/女分段保持性别色；批量入口 `.batch-toggle.on` = 金字 `--warn` + 金描边、不加底色；
+NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行 `.mq-npc-row.on` 不变；
+字段面板布料开关的琥珀「改过」色已去掉（同未选中灰字 / 选中绿字）。
+
 `<link>` 顺序固定，`tokens.css` 必须第一：`tokens → controls → parts → batch → lists → new-asset → npc`
 （`Web/Components/App.razor`）。
 

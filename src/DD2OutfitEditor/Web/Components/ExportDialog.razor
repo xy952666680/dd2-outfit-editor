@@ -148,7 +148,7 @@
                     @L.T(AllSelected ? "batch.noneSel" : "batch.allSel")
                 </button>
                 <div class="ui-seg mq-gender">
-                    <button type="button" class="@(_gender.Length == 0 ? "on" : "")" @onclick='() => SetGender("")'>@L.T("gender.all")</button>
+                    <button type="button" class="ui-tog @(_gender.Length == 0 ? "on" : "")" @onclick='() => SetGender("")'>@L.T("gender.all")</button>
                     <button type="button" class="gf @(_gender == "F" ? "on" : "")" @onclick='() => SetGender("F")'>@L.T("gender.F")</button>
                     <button type="button" class="gm @(_gender == "M" ? "on" : "")" @onclick='() => SetGender("M")'>@L.T("gender.M")</button>
                 </div>

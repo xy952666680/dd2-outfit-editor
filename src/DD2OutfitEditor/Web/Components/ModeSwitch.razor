@@ -6,7 +6,7 @@
 @* 两段互斥：文件修改（未开放）| MME 编辑。批量是 MME 内部的状态，界面段仍显示 MME 编辑。 *@
 <div class="ui-seg">
     <button type="button" disabled data-tip="@L.T("mode.fileTip")">@L.T("mode.file")</button>
-    <button type="button" class="@(Modes.Mode != EditorMode.FileEdit ? "on" : "")"
+    <button type="button" class="ui-tog @(Modes.Mode != EditorMode.FileEdit ? "on" : "")"
             data-tip="@L.T("mode.mmeTip")" @onclick="ToMme">@L.T("mode.mme")</button>
 </div>
 

@@ -206,13 +206,13 @@
                `.on` 由 JS 按真实状态给（C# 不再存一份，避免两处判断） *@
             <div class="ui-seg">
                 @* data-pin 是给 JS 的钩子（不是样式类：.mq-pin 没有 CSS 规则，`css-undefined` 会报） *@
-                <button type="button" data-pin="1"
+                <button type="button" class="ui-tog" data-pin="1"
                         data-tip="@L.T("mq.pinTip")"
                         @onclick="TogglePinAsync">@L.T("mq.pin")</button>
             </div>
             @* 显示 / 隐藏：假人本体开关。选中 = 显示，未选中 = 隐藏；默认选中 *@
             <div class="ui-seg">
-                <button type="button" class="@(Mannequin.Visible ? "on" : "")"
+                <button type="button" class="ui-tog @(Mannequin.Visible ? "on" : "")"
                         data-tip="@L.T("mq.visible")"
                         @onclick="ToggleVisible">@L.T(Mannequin.Visible ? "mq.show" : "mq.hide")</button>
             </div>
@@ -233,9 +233,9 @@
 
     @* 贴图 / 物理 / 复位 单独一行：按钮统一 24 高后挤不进标题行 *@
     <div class="mqrow mq-camrow ui-seg ui-seg--fill">
-        <button type="button" class="@(Host.Settings.ShowTex ? "on" : "")" data-tip="@L.T("mq.showTex")"
+        <button type="button" class="ui-tog @(Host.Settings.ShowTex ? "on" : "")" data-tip="@L.T("mq.showTex")"
                 @onclick="ToggleTexAsync">@L.T("mq.showTex")</button>
-        <button type="button" class="@(_chainOn ? "on" : "")" data-tip="@L.T("mq.chainOn")"
+        <button type="button" class="ui-tog @(_chainOn ? "on" : "")" data-tip="@L.T("mq.chainOn")"
                 @onclick="ToggleChainAsync">@L.T("mq.chainOnShort")</button>
         <button type="button" data-tip="@L.T("mq.cameraReset")"
                 @onclick="ResetCameraAsync">@L.T("mq.cameraResetShort")</button>
@@ -307,10 +307,10 @@
        3D 那一层由 __dd2Island.setBodyPoseEnabled(false) 一并拒收，两层都在才叫关。 *@
     @if (!BodyPoseOn && (_tab == "body" || _tab == "pose")) { _tab = "gear"; }
     <div class="mq-tabs ui-seg ui-seg--fill">
-        <button type="button" class="@(_tab == "gear" ? "on" : "")" @onclick='() => _tab = "gear"'>@L.T("mq.tabGear")</button>
-        <button type="button" class="@(_tab == "body" ? "on" : "")" disabled="@(!BodyPoseOn)" data-tip="@(BodyPoseOn ? "" : L.T("mq.frozen"))" @onclick='() => _tab = "body"'>@L.T("mq.tabBody")</button>
-        <button type="button" class="@(_tab == "pose" ? "on" : "")" disabled="@(!BodyPoseOn)" data-tip="@(BodyPoseOn ? "" : L.T("mq.frozen"))" @onclick='() => _tab = "pose"'>@L.T("mq.tabPose")</button>
-        <button type="button" class="@(_tab == "action" ? "on" : "")" @onclick='() => _tab = "action"'>@L.T("mq.tabAction")</button>
+        <button type="button" class="ui-tog @(_tab == "gear" ? "on" : "")" @onclick='() => _tab = "gear"'>@L.T("mq.tabGear")</button>
+        <button type="button" class="ui-tog @(_tab == "body" ? "on" : "")" disabled="@(!BodyPoseOn)" data-tip="@(BodyPoseOn ? "" : L.T("mq.frozen"))" @onclick='() => _tab = "body"'>@L.T("mq.tabBody")</button>
+        <button type="button" class="ui-tog @(_tab == "pose" ? "on" : "")" disabled="@(!BodyPoseOn)" data-tip="@(BodyPoseOn ? "" : L.T("mq.frozen"))" @onclick='() => _tab = "pose"'>@L.T("mq.tabPose")</button>
+        <button type="button" class="ui-tog @(_tab == "action" ? "on" : "")" @onclick='() => _tab = "action"'>@L.T("mq.tabAction")</button>
     </div>
 
     <div class="mq-pane">
@@ -325,7 +325,7 @@
             <div class="mq-subtabs ui-seg ui-seg--fill">
                 @foreach (var cat in BodySliderCatalog.Categories)
                 {
-                    <button type="button" class="@(_bodyTab == cat.Id ? "on" : "")"
+                    <button type="button" class="ui-tog @(_bodyTab == cat.Id ? "on" : "")"
                             @onclick='() => _bodyTab = cat.Id'>@cat.Label</button>
                 }
             </div>
@@ -382,7 +382,7 @@
                     <UiSelect Value="@current" Options="@SlotOptions(category)"
                               ValueChanged="value => OnSlotChanged(category, value)" />
                     @* 立即把这一格当「当前装备」来编辑；批量页没有单件上下文，锁住 *@
-                    <button type="button" class="ui-btn mq-edit @(editing ? "on" : "")"
+                    <button type="button" class="ui-btn mq-edit ui-tog @(editing ? "on" : "")"
                             data-tip="@(Batch.Active ? L.T("mq.editLocked") : L.T("mq.editTip"))"
                             disabled="@(Batch.Active || string.IsNullOrEmpty(current))"
                             @onclick="() => OnEditSlot(category)">@L.T("mq.edit")</button>

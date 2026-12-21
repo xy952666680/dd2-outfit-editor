@@ -210,9 +210,9 @@
 
             <div class="pf-gtrow">
                 <div class="ui-seg">
-                    <button type="button" class="@(Workspace.MaskMode == "main" ? "on" : "")"
+                    <button type="button" class="ui-tog @(Workspace.MaskMode == "main" ? "on" : "")"
                             @onclick='() => Workspace.SetMaskMode("main")'>@L.T("mask.mainShort")</button>
-                    <button type="button" class="@(Workspace.MaskMode == "sub" ? "on" : "")"
+                    <button type="button" class="ui-tog @(Workspace.MaskMode == "sub" ? "on" : "")"
                             @onclick='() => Workspace.SetMaskMode("sub")'>@L.T("mask.subShort")</button>
                 </div>
                 @* 隐藏整件：独立开关，距主件/子件 12 *@
@@ -285,7 +285,7 @@
             <div class="pf-switches ui-seg ui-seg--grid3">
                 @foreach (var item in Switches)
                 {
-                    <button type="button" class="@(IsSwitchOn(item.Slot) ? "on" : "") @(IsSwitchChanged(item.Slot) ? "chg" : "")"
+                    <button type="button" class="ui-tog @(IsSwitchOn(item.Slot) ? "on" : "")"
                             @onclick="() => SetSwitchSlot(item.Slot)">@SwitchText(item)</button>
                 }
             </div>
@@ -750,14 +750,6 @@
         return label + " " + count;
     }
 
-    private bool IsSwitchChanged(int slot)
-    {
-        var row = Workspace.Selected;
-        if (row == null || !row.Parts.TryGetValue(Workspace.Part, out var slots)) return false;
-        var original = Workspace.OriginalOf(row);
-        if (original == null || !original.Parts.TryGetValue(Workspace.Part, out var originalSlots)) return false;
-        return !string.Equals(slots[slot] ?? "", originalSlots[slot] ?? "", StringComparison.Ordinal);
-    }
 
     private bool IsSwitchOn(int slot)
     {

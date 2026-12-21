@@ -124,10 +124,10 @@
             <div class="e-tabs ui-seg">
                 @foreach (var part in row.Parts.Keys)
                 {
-                    <button type="button" class="@(Workspace.Part == part ? "on" : "")"
+                    <button type="button" class="ui-tog @(Workspace.Part == part ? "on" : "")"
                             @onclick="() => Workspace.SelectPart(part)">@PartText(part)</button>
                 }
-                <button type="button" class="@(IsOtherSelected ? "on" : "")"
+                <button type="button" class="ui-tog @(IsOtherSelected ? "on" : "")"
                         @onclick="SelectOther">@L.T("btn.other")</button>
             </div>
         </div>

@@ -51,7 +51,7 @@
     <div class="ab-row">
         <span class="ab-label">@L.T("action.local")</span>
         <div class="ui-seg">
-            <button type="button" class="@(Workspace.ShowOriginal ? "on" : "")"
+            <button type="button" class="ui-tog @(Workspace.ShowOriginal ? "on" : "")"
                     disabled="@(!HasCurrentDiff || _exporting)" data-tip="@L.T("action.originalTip")"
                     @onclick="ToggleOriginal">@L.T("action.originalShort")</button>
             <button type="button" disabled="@(!HasCurrentDiff || _exporting)" data-tip="@L.T("action.exportJsonTip")"
