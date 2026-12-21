@@ -382,7 +382,7 @@
     padding: 6px 9px 6px 6px;
     border-radius: var(--r-2);
     background: var(--bg-2);
-    box-shadow: inset 0 0 0 1px var(--line);
+    box-shadow: inset 0 0 0 1px var(--fg-dim);
 }
 
 .fe-gcard.on {
@@ -425,7 +425,7 @@
 }
 
 .fe-gcard.on .fe-gcard-name {
-    color: var(--fg);
+    color: var(--fg-dim);
 }
 
 .fe-gcard-subs {
@@ -449,7 +449,7 @@
     border: 0;
     border-radius: var(--r-2);
     background: transparent;
-    box-shadow: inset 0 0 0 1px var(--line-hi);
+    box-shadow: inset 0 0 0 1px var(--fg-dim);
     color: var(--fg-dim);
     font: inherit;
     font-size: var(--fs-body);
