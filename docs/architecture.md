@@ -733,8 +733,8 @@ JS 侧 `setBodyPoseEnabled` 只是闸（`bodyPoseEnabled=false` 时 `setBodyValu
 关着且焦点在触发框上按 ↑↓ = 开层并先落到相邻候选；值真变了才回调 `ValueChanged`；`LabelOf(null)` 当 `""`（空槽显示第一项「-」，与原生一致）；
 按钮宽度由隐藏的 `.ui-select-size`（最宽候选文案）撑住，换选项框不会跟着字变宽变窄。
 
-`--ui-lint`（`Core/UiLint.cs`，10 条规则）是这条边界的机器化：
-`bare-select` / `bare-option` / `bare-range` / `bare-checkbox` / `hardcoded-color` / `px-font` / `px-size` / `px-spacing` / `css-orphan` / `css-undefined`。
+`--ui-lint`（`Core/UiLint.cs`，12 条规则）是这条边界的机器化：
+`bare-select` / `bare-option` / `bare-range` / `bare-checkbox` / `hardcoded-color` / `px-font` / `px-size` / `px-spacing` / `css-orphan` / `css-undefined` / `stroke-color-in-text`（文字色里出现描边系 token：`--accent` / `--line*` / `--ok-line` / `--sb-thumb*`，`.arrow` 箭头除外） / `text-color-in-frame`（框线 `border*` / `outline*` / `box-shadow` 里出现文字绿 `--fg` / `--accent-fg` / `--ok`；灰色 `--fg-dim` 不算）。后两条扫 `wwwroot/ui/*.css` + 面板 `<style>`（原先 wwwroot 是盲区）——字色只有一个绿、描边绿只上框线，靠这两条守。
 `bare-option` 禁 Razor 标记里再写 `<option>`（下拉已自绘，候选一律走 `Options`；写回去会编译不过或变成死节点）。
 `bare-*` 只查 Razor 标记区（`<style>` 里的 CSS 选择器与 `<script>` 里 JS 拼的 HTML 不算面板控件）；
 `css-orphan` 的「有人用」把 `Web/Components/Ui/*.razor` 渲染的类（`ui-select` / `ui-range` …）也算进去——

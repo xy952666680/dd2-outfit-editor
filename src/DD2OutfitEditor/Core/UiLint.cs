@@ -18,6 +18,8 @@ public sealed record UiViolation(string File, int Line, string Rule, string Text
 ///   px-spacing       &lt;style&gt; 里 padding/margin/gap 写死 px → 应该用 var(--sp-*)
 ///   px-font          &lt;style&gt; 里 font-size 写死 px       → 应该用 var(--fs-*)
 ///   px-size          &lt;style&gt; 里 width/height/列宽 写死 px → 应该用 var(--…)/calc()
+///   stroke-color-in-text  文字色里用描边系 token（--accent / --line* / --ok-line / --sb-thumb*）→ 描边绿只许上框线（.arrow 箭头除外）
+///   text-color-in-frame   框线（border* / outline* / box-shadow）里用文字绿（--fg / --accent-fg / --ok）→ 文字绿只许上字
 ///
 /// 存量按「文件 + 规则 + 次数」记在 UiLint.allow 里当基线，**只允许减少**：
 /// 新增裸写会让测试直接失败；迁移掉一处就把基线下调一处。
@@ -39,6 +41,14 @@ public static partial class UiLint
 
     [GeneratedRegex(@"\bfont-size\s*:\s*[^;]*?\d+(\.\d+)?px\b")]
     private static partial Regex PxFont();
+
+    /// <summary>文字色（color / -webkit-text-fill-color）里出现描边系 token：描边绿只许上框线。</summary>
+    [GeneratedRegex(@"(?<![-\w])(color|-webkit-text-fill-color)\s*:\s*[^;{}]*?\bvar\(--(accent|line|line-hi|line-soft|ok-line|sb-thumb|sb-thumb-hi)\)")]
+    private static partial Regex StrokeColorInText();
+
+    /// <summary>框线（border* / outline* / box-shadow）里出现文字绿 token（--fg / --accent-fg / --ok）：文字绿只许上字。</summary>
+    [GeneratedRegex(@"\b(box-shadow|outline|border(-top|-right|-bottom|-left)?(-color)?)\s*:\s*[^;{}]*?\bvar\(--(fg|accent-fg|ok)\)")]
+    private static partial Regex TextColorInFrame();
 
     /// <summary>class="..." 属性值（含 Razor 表达式，后面按 token 过滤）。</summary>
     [GeneratedRegex("class=\"([^\"]*)\"")]
@@ -130,6 +140,79 @@ public static partial class UiLint
         }
 
         list.AddRange(ScanClasses(repoRoot));
+        list.AddRange(ScanTokenRoles(repoRoot));
+        return list;
+    }
+
+    /// <summary>
+    /// token 角色检查（用户口径：字色只有一个绿，描边绿只上框线；两边的定义必须被机器守住，不能只写在注释里）：
+    ///   stroke-color-in-text  color / -webkit-text-fill-color 里出现描边系 token（--accent / --line* / --ok-line / --sb-thumb*）；
+    ///                         唯一例外：`.arrow` 箭头字形（用户口径「箭头统一描边绿」）。
+    ///   text-color-in-frame   border* / outline* / box-shadow 里出现文字绿（--fg / --accent-fg / --ok）；
+    ///                         灰色 --fg-dim / --fg-off 不算（灰没有独立框线 token）。
+    /// 扫面板 &lt;style&gt; 与 wwwroot/ui/*.css（原先 ui-lint 只看面板，wwwroot 的 css 是盲区）。
+    /// </summary>
+    public static IReadOnlyList<UiViolation> ScanTokenRoles(string repoRoot)
+    {
+        var list = new List<UiViolation>();
+        var sources = new List<(string Rel, string Css, int LineOffset)>();
+        foreach (var rel in PanelFiles(repoRoot))
+        {
+            var text = ReadAll(Path.Combine(repoRoot, rel));
+            if (text == null) continue;
+            var style = StylePart(text);
+            if (style.Length == 0) continue;
+            var startAt = text.IndexOf("<style", StringComparison.Ordinal);
+            sources.Add((rel, style, text[..startAt].Count(c => c == '\n')));
+        }
+        foreach (var css in EnumerateUiCss(repoRoot))
+        {
+            var text = ReadAll(css);
+            if (text == null) continue;
+            sources.Add((Path.GetRelativePath(repoRoot, css).Replace('\\', '/'), text, 0));
+        }
+
+        foreach (var (rel, css, lineOffset) in sources)
+        {
+            var lines = css.Replace("\r\n", "\n").Split('\n');
+            var selector = "";
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var lineNo = lineOffset + i + 1;
+                var buf = new System.Text.StringBuilder();
+                var sel = selector;
+
+                void CheckDecl(string decls)
+                {
+                    if (decls.Length == 0) return;
+                    if (StrokeColorInText().IsMatch(decls) && !sel.Contains(".arrow", StringComparison.Ordinal))
+                        list.Add(new UiViolation(rel, lineNo, "stroke-color-in-text", decls.Trim()));
+                    if (TextColorInFrame().IsMatch(decls))
+                        list.Add(new UiViolation(rel, lineNo, "text-color-in-frame", decls.Trim()));
+                }
+
+                foreach (var ch in lines[i])
+                {
+                    if (ch == '{')
+                    {
+                        sel = buf.ToString().Trim();
+                        buf.Clear();
+                    }
+                    else if (ch == '}')
+                    {
+                        CheckDecl(buf.ToString());
+                        buf.Clear();
+                        sel = "";
+                    }
+                    else
+                    {
+                        buf.Append(ch);
+                    }
+                }
+                CheckDecl(buf.ToString());
+                selector = sel;
+            }
+        }
         return list;
     }
 

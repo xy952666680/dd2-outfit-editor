@@ -227,6 +227,8 @@ NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行
 `ui/controls.css` 有滚动条 `10px`、徽标 `16px / 0 5px`、thumb `min-height: 44px`、`.ui-float-tip` 最大宽 `var(--w-tip)` = 260（宽按内容、高自动）、`.ui-q` 14×14。
 颜色字面量已清零：`tokens.css` 之外不再出现 `#hex` / `rgba()`。
 **`UiLint` 基线已清零（0 条）**：`bare-*` / `px-size` / `px-font` / `px-spacing` / `hardcoded-color` 全为 0（`UiLint.allow` 只剩注释头）。
+
+**token 角色由 ui-lint 守**：`stroke-color-in-text`（文字色里不许出现描边绿 `--accent` / `--line*` / `--ok-line` / `--sb-thumb*`，`.arrow` 箭头除外）与 `text-color-in-frame`（框线里不许出现文字绿 `--fg` / `--accent-fg` / `--ok`；灰 `--fg-dim` 不算）——扫 `wwwroot/ui/*.css` + 面板 `<style>`。口径：**字色只有一个绿 `--fg`；描边绿只上框线，绝不进 `color`**。
 原先 18 条超五档的 `px-spacing` 已归并到五档：`2/4/5 → 3 或 6`、`8/10/14 → 6 或 12`、`16 → 18`、`26/28 → 24`、`-2 → -3`（`calc(-1 * var(--sp-1))`）。
 `bare-*` 只查 Razor 标记区：`<style>` 里的 CSS 选择器（`input[type="range"]`）与 `<script>` 里 JS 拼的 HTML 不算违规。
 
