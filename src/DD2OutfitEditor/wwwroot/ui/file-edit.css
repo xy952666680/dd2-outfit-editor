@@ -348,7 +348,8 @@
     background: var(--line-hi);
 }
 
-/* 组管理弹窗（壳直接用新增网格的 .na-mask / .na-dlg / .na-head / .na-body / .na-foot） */
+/* 组管理弹窗（壳直接用新增网格的 .na-mask / .na-dlg / .na-head / .na-body / .na-foot：
+   中列表上/左/右 12 + 滚动条通用规则都在 .na-body 里）。 */
 .fe-gdlg {
     width: min(var(--w-dlg-wide), calc(100vw - 2 * var(--sp-5)));
     max-height: calc(100vh - 2 * var(--sp-5));
@@ -369,72 +370,106 @@
     font-size: var(--fs-body);
 }
 
-.fe-grow {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    padding: var(--sp-2) 0;
-    border-bottom: 1px solid var(--line);
-}
-
-.fe-grow:last-child {
-    border-bottom: 0;
-}
-
-.fe-grow-main {
+/* 每项卡片：顶边 6 | 字盒 12 | 6 | 字盒 12 | 6 | 底边；左 6 | 文字 | 自由 | 按钮 | 3+6 | 右
+   按钮 24 高、上下居中 = 上 9 / 右 9 / 下 9。开启：边框 / 组号 / 按钮边框 / 按钮字 = accent；关闭全灰。 */
+.fe-gcard {
+    flex: none;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: 3px;
+    min-height: 42px;
+    padding: 6px 9px 6px 6px;
+    border-radius: var(--r-2);
+    background: var(--bg-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.fe-gcard.on {
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.fe-gcard-text {
+    flex: 1 1 auto;
     min-width: 0;
-    min-height: var(--h-md);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 }
 
-.fe-gtick {
-    color: var(--fg-dim);
+.fe-gcard-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 12px;
+    line-height: 1;
+    font-size: var(--fs-sm);
 }
 
-.fe-gtick.on {
+.fe-gcard-gid {
+    flex: none;
+    font-family: var(--font-mono);
+    color: var(--fg-off);
+}
+
+.fe-gcard.on .fe-gcard-gid {
     color: var(--accent);
 }
 
-.fe-gtick:disabled {
-    cursor: default;
-}
-
-.fe-grow.off .fe-grow-gid,
-.fe-grow.off .fe-grow-name {
-    color: var(--fg-off);
-    text-decoration: line-through;
-}
-
-.fe-grow-gid {
-    flex: none;
-    font-family: var(--font-mono);
-    font-size: var(--fs-body);
-    color: var(--fg);
-}
-
-.fe-grow-name {
+.fe-gcard-name {
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    color: var(--fg-dim);
-    font-size: var(--fs-sm);
+    color: var(--fg-off);
 }
 
-.fe-grow-num {
-    flex: none;
-    width: 64px;
-    text-align: right;
+.fe-gcard.on .fe-gcard-name {
+    color: var(--fg);
 }
 
-.fe-grow-subs {
-    padding-left: var(--sp-5);
-    color: var(--fg-dim);
-    font-size: var(--fs-sm);
+.fe-gcard-subs {
+    height: 12px;
     line-height: 1;
+    font-size: var(--fs-sm);
+    color: var(--fg-off);
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+}
+
+.fe-gcard.on .fe-gcard-subs {
+    color: var(--fg-dim);
+}
+
+.fe-gcard-btn {
+    flex: none;
+    height: var(--h-md);
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: var(--r-2);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--line-hi);
+    color: var(--fg-dim);
+    font: inherit;
+    font-size: var(--fs-body);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.fe-gcard-btn.on {
+    box-shadow: inset 0 0 0 1px var(--accent);
+    color: var(--accent);
+}
+
+.fe-gcard-btn:hover:not(:disabled) {
+    background: var(--bg-hover);
+}
+
+.fe-gcard-btn:disabled {
+    cursor: default;
+}
+
+.fe-gcard-btn:disabled:hover {
+    background: transparent;
 }

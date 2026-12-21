@@ -487,6 +487,8 @@
     "dlgSubs": "submesh {0} を含む",
     "dlgNoSubs": "submesh なし",
     "dlgLocked": "submesh があるため閉じられません",
+    "togOn": "オン",
+    "togOff": "オフ",
     "dlgEmpty": "（グループなし）",
     "err.group_edit_failed": "変更が無効です（submesh を含むグループは閉じられません。グループ番号は重複・範囲外不可）",
     "foldTip": "折りたたむ / 展開",

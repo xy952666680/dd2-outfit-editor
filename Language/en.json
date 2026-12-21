@@ -548,6 +548,8 @@
     "dlgSubs": "Submeshes: {0}",
     "dlgNoSubs": "No submesh",
     "dlgLocked": "Has submesh — cannot turn off",
+    "togOn": "On",
+    "togOff": "Off",
     "dlgEmpty": "(No groups)",
     "err.group_edit_failed": "Invalid change (groups with submeshes cannot be turned off; group numbers must be unique, 0–63)",
     "foldTip": "Collapse / expand",

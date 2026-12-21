@@ -79,19 +79,29 @@ public sealed partial class WorkspaceState
         return seen;
     }
 
+    /// <summary>部位键 → 部位表名（组名 / 固定组表都查它）。</summary>
+    private static string? PartFlagsTable(string part) => part switch
+    {
+        "am" => "TopsAmPartFlags",
+        "bd" => "TopsBdPartFlags",
+        "bt" => "TopsBtPartFlags",
+        "wb" => "TopsWbPartFlags",
+        "lg" => "PantsLgPartFlags",
+        "wl" => "PantsWlPartFlags",
+        _ => null,
+    };
+
+    /// <summary>这个部位的固定组表（按位号升序，组名来自部位表；表缺失时退化为 0..31 空名）。</summary>
+    public IReadOnlyList<ExtraMaskGroup> GroupTable(string part)
+    {
+        var table = PartFlagsTable(part);
+        return table == null ? [] : MaskView.Groups(table, _host.Styles?.flags);
+    }
+
     public string GroupName(string part, int gid)
     {
         if (gid is < 0 or > 63) return "";
-        var table = part switch
-        {
-            "am" => "TopsAmPartFlags",
-            "bd" => "TopsBdPartFlags",
-            "bt" => "TopsBtPartFlags",
-            "wb" => "TopsWbPartFlags",
-            "lg" => "PantsLgPartFlags",
-            "wl" => "PantsWlPartFlags",
-            _ => null,
-        };
+        var table = PartFlagsTable(part);
         if (table == null || _host.Styles?.flags == null ||
             !_host.Styles.flags.TryGetValue(table, out var entries))
         {

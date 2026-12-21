@@ -548,6 +548,8 @@
     "dlgSubs": "包含 submesh {0}",
     "dlgNoSubs": "不含 submesh",
     "dlgLocked": "含 submesh，不可关闭",
+    "togOn": "开启",
+    "togOff": "关闭",
     "dlgEmpty": "（没有组）",
     "err.group_edit_failed": "改动无效（含 submesh 的组不能关闭；组号不能重复或越界）",
     "foldTip": "折叠 / 展开",

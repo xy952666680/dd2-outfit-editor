@@ -73,26 +73,24 @@
                     @for (var i = 0; i < _dlgRows.Count; i++)
                     {
                         var r = _dlgRows[i];
-                        <div class="fe-grow @(r.Keep ? "" : "off")" @key="r">
-                            <div class="fe-grow-main">
-                                <button type="button" class="ui-tick fe-gtick @(r.Keep ? "on" : "")"
-                                        disabled="@r.HasSubs"
-                                        data-tip="@(r.HasSubs ? L.T("fileEdit.dlgLocked") : null)"
-                                        @onclick="() => DlgToggleKeep(r)">@(r.Keep ? "☑" : "☐")</button>
-                                <span class="fe-grow-gid">@L.T("fileEdit.group", r.NewGid)</span>
-                                <span class="fe-grow-name">@GroupName(_dlgPart, r.NewGid)@(r.IsAdd ? " · " + L.T("fileEdit.newTag") : "")</span>
-                                <span class="fe-gap"></span>
-                                <input class="ui-input fe-grow-num" type="number" min="0" max="63" data-size="sm"
-                                       value="@r.NewGid" @onchange="e => DlgSetGid(r, e)" />
+                        <div class="fe-gcard @(r.On ? "on" : "")" @key="r"
+                             data-tip="@(r.HasSubs ? L.T("fileEdit.dlgLocked") : null)">
+                            <div class="fe-gcard-text">
+                                <div class="fe-gcard-title">
+                                    <span class="fe-gcard-gid">@L.T("fileEdit.group", r.Gid)</span>
+                                    <span class="fe-gcard-name">@r.Name</span>
+                                </div>
+                                <div class="fe-gcard-subs">@(r.HasSubs ? L.T("fileEdit.dlgSubs", r.SubsText) : L.T("fileEdit.dlgNoSubs"))</div>
                             </div>
-                            <div class="fe-grow-subs">@(r.HasSubs ? L.T("fileEdit.dlgSubs", r.SubsText) : L.T("fileEdit.dlgNoSubs"))</div>
+                            <button type="button" class="fe-gcard-btn @(r.On ? "on" : "")"
+                                    disabled="@r.HasSubs"
+                                    @onclick="() => DlgToggle(r)">@(r.On ? L.T("fileEdit.togOn") : L.T("fileEdit.togOff"))</button>
                         </div>
                     }
                 </div>
                 <div class="na-foot">
                     <span class="na-status">@_dlgError</span>
                     <div class="na-actions">
-                        <button type="button" class="ui-btn" @onclick="DlgAddGroup">@L.T("fileEdit.newGroup")</button>
                         <button type="button" class="ui-btn" data-kind="cancel" @onclick="DlgCancel">@L.T("common.cancel")</button>
                         <button type="button" class="ui-btn" data-kind="primary" @onclick="DlgConfirm">@L.T("common.ok")</button>
                     </div>
@@ -515,16 +513,16 @@
         return null;
     }
 
-    // ── 组管理弹窗（列出所有组：开关 = 保留 / 关闭删除（含 submesh 的锁死在开）；改组号 = 改名；确定才写进草稿、算一步） ──
+    // ── 组管理弹窗（按部位固定组表列全部组：开 = 存在这个组，关 = 删掉（只有空组能关，含 submesh 的锁在开）；确定算一步） ──
 
     private sealed class GDlgRow
     {
-        public int OldGid = -1;      // -1 = 这次弹窗里新立的空组
-        public int NewGid;
-        public bool Keep = true;
-        public bool IsAdd;
-        public bool HasSubs;
+        public int Gid;
+        public string Name = "";
         public string SubsText = "";
+        public bool HasSubs;
+        public bool WasOn;      // 打开弹窗时：这个组在草稿 / 树里存在
+        public bool On;         // 当前开关
     }
 
     private bool _dlgOpen;
@@ -541,46 +539,44 @@
         _dlgPart = part;
         _dlgError = "";
         _dlgRows = [];
+        var seen = new HashSet<int>();
+
+        // 先按部位固定表（TopsAmPartFlags 等）逐位列出
+        foreach (var entry in Workspace.GroupTable(part))
+        {
+            var gid = entry.Bit;
+            if (!seen.Add(gid)) continue;
+            _dlgRows.Add(RowOf(view, gid, entry.Name));
+        }
+        // 草稿 / 网格里存在、但不在表里的组（例如早先的旧组）也列在最后
         foreach (var g in view.Groups)
         {
-            var subs = g.Submeshes.Select(s => s.Source.ToString()).ToList();
-            _dlgRows.Add(new GDlgRow
-            {
-                OldGid = g.Gid,
-                NewGid = g.Gid,
-                Keep = true,
-                HasSubs = subs.Count > 0,
-                SubsText = string.Join(", ", subs),
-            });
+            if (!seen.Add(g.Gid)) continue;
+            _dlgRows.Add(RowOf(view, g.Gid, GroupName(part, g.Gid)));
         }
         _dlgOpen = true;
     }
 
-    private void DlgToggleKeep(GDlgRow row)
+    private static GDlgRow RowOf(MeshGroupView view, int gid, string name)
     {
-        if (row.HasSubs) return;        // 含 submesh 不得关闭
-        row.Keep = !row.Keep;
-        _dlgError = "";
+        var g = view.Groups.FirstOrDefault(x => x.Gid == gid);
+        var subs = g?.Submeshes.Select(s => s.Source.ToString()).ToList() ?? [];
+        return new GDlgRow
+        {
+            Gid = gid,
+            Name = name,
+            HasSubs = subs.Count > 0,
+            SubsText = string.Join(", ", subs),
+            WasOn = g != null,
+            On = g != null,
+        };
     }
 
-    private void DlgSetGid(GDlgRow row, ChangeEventArgs e)
+    private void DlgToggle(GDlgRow row)
     {
+        if (row.HasSubs) return;        // 有 submesh 的时候关不了
+        row.On = !row.On;
         _dlgError = "";
-        if (int.TryParse(e.Value?.ToString(), out var gid) && gid >= 0 && gid <= 63)
-            row.NewGid = gid;
-    }
-
-    private void DlgAddGroup()
-    {
-        _dlgError = "";
-        var used = new HashSet<int>();
-        foreach (var r in _dlgRows)
-            if (r.Keep) used.Add(r.NewGid);
-        var gid = -1;
-        for (var i = 0; i <= 63; i++)
-            if (!used.Contains(i)) { gid = i; break; }
-        if (gid < 0) return;
-        _dlgRows.Add(new GDlgRow { OldGid = -1, NewGid = gid, Keep = true, IsAdd = true, HasSubs = false });
     }
 
     private void DlgCancel()
@@ -592,25 +588,16 @@
     private void DlgConfirm()
     {
         _dlgError = "";
-        var kept = _dlgRows.Where(r => r.Keep).ToList();
-        var gids = kept.Select(r => r.NewGid).ToList();
-        if (gids.Any(g => g < 0 || g > MeshGroupSurgery.MaxGid))
+        var edits = new List<MeshGroupDraft.GroupEdit>();
+        var adds = new List<int>();
+        foreach (var r in _dlgRows)
         {
-            _dlgError = L.T("fileEdit.err.plan_bad_gid");
-            return;
+            if (r.WasOn == r.On) continue;
+            if (r.On) adds.Add(r.Gid);
+            else edits.Add(new MeshGroupDraft.GroupEdit(r.Gid, r.Gid, false));
         }
-        if (gids.Distinct().Count() != gids.Count)
+        if (edits.Count > 0 || adds.Count > 0)
         {
-            _dlgError = L.T("fileEdit.err.plan_dup_gid");
-            return;
-        }
-        var changed = _dlgRows.Any(r => r.IsAdd ? r.Keep : (!r.Keep || r.NewGid != r.OldGid));
-        if (changed)
-        {
-            var edits = _dlgRows.Where(r => !r.IsAdd)
-                .Select(r => new MeshGroupDraft.GroupEdit(r.OldGid, r.Keep ? r.NewGid : r.OldGid, r.Keep))
-                .ToList();
-            var adds = _dlgRows.Where(r => r.IsAdd && r.Keep).Select(r => r.NewGid).ToList();
             if (!FileEdit.ApplyGroupEdits(_dlgMesh, edits, adds))
             {
                 _dlgError = L.T("fileEdit.err.group_edit_failed");
