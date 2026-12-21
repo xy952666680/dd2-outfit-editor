@@ -194,7 +194,6 @@
     font-family: var(--font-mono);
     font-size: var(--fs-body);
     color: var(--fg);
-    padding-left: var(--sp-3);
 }
 
 .fe-gtag {
@@ -229,7 +228,6 @@
     font-family: var(--font-mono);
     font-size: var(--fs-sm);
     color: var(--fg-dim);
-    padding-left: var(--sp-4);
 }
 
 .fe-comp-name {
@@ -239,7 +237,6 @@
     text-overflow: ellipsis;
     font-size: var(--fs-sm);
     color: var(--fg-dim);
-    padding-left: var(--sp-5);
 }
 
 .fe-msg {
@@ -274,4 +271,79 @@
     color: var(--fg-dim);
     font-size: var(--fs-sm);
     line-height: 1;
+}
+
+/* 折叠箭头：▾ 展开 / 转 -90° 收起（arrow-down.svg 走 mask，颜色跟 token） */
+.fe-chev {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 0;
+    background-color: var(--fg-dim);
+    cursor: pointer;
+    -webkit-mask: url(arrow-down.svg) center / 10px 10px no-repeat;
+    mask: url(arrow-down.svg) center / 10px 10px no-repeat;
+    transition: transform .12s;
+}
+
+.fe-chev:hover {
+    background-color: var(--fg);
+}
+
+.fe-chev.closed {
+    transform: rotate(-90deg);
+}
+
+/* 叶子行给折叠箭头让位，文字和其它行对齐 */
+.fe-chev-sp {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+
+/* 展开线：每层一格 12px。
+   .v  = 整格竖线（这一层下面还有兄弟）
+   .e  = 上半竖线 + 横折（这层最后一个兄弟）
+   .ec = 整格竖线 + 横折（还有兄弟，线继续往下） */
+.fe-g {
+    flex: none;
+    position: relative;
+    align-self: stretch;
+    width: var(--sp-3);
+}
+
+.fe-g.v::before,
+.fe-g.ec::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--line-hi);
+}
+
+.fe-g.e::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    height: 50%;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--line-hi);
+}
+
+.fe-g.e::after,
+.fe-g.ec::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    right: 0;
+    height: 1px;
+    margin-top: -0.5px;
+    background: var(--line-hi);
 }

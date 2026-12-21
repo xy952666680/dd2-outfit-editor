@@ -297,15 +297,28 @@
         OnDragEnd();
     }
 
+    private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
+
+    private bool IsClosed(string key) => _collapsed.Contains(key);
+
+    private void ToggleCollapse(string key)
+    {
+        if (!_collapsed.Remove(key)) _collapsed.Add(key);
+    }
+
     private RenderFragment RenderMesh(StyleRow row, string part, string mesh, bool sub) => @<text>
         <div class="fe-mesh">
             @{ var view = GroupViews(mesh); }
+            @{ var meshKey = "m|" + mesh; var meshClosed = IsClosed(meshKey); }
             <div class="fe-mesh-head"
                  @onmouseenter="() => Hover(mesh, MeshParts(view))"
                  @onmouseleave="Leave">
                 <button type="button" class="fe-eye @(view != null && AnyVisible(mesh, CompsOfMesh(view)) ? "on" : "")"
                         data-tip="@L.T("fileEdit.eyeTip")"
                         @onclick="() => Toggle(mesh, view == null ? [] : CompsOfMesh(view))"></button>
+                <button type="button" class="fe-chev @(meshClosed ? "closed" : "")"
+                        data-tip="@L.T("fileEdit.foldTip")"
+                        @onclick="() => ToggleCollapse(meshKey)"></button>
                 <span class="fe-mesh-name" data-tip="@mesh">@mesh</span>
                 <span class="fe-mesh-part">@PartText(part)@(sub ? " · " + L.T("fileEdit.subMeshTag") : "")</span>
                 <span class="fe-gap"></span>
@@ -316,12 +329,15 @@
             {
                 <div class="fe-fail">@L.T("fileEdit.treeFailed")</div>
             }
-            else
+            else if (!meshClosed)
             {
-                @foreach (var group in view.Groups)
+                @for (var gi = 0; gi < view.Groups.Count; gi++)
                 {
-                    var g = group;
-                    <div class="fe-group" @key="g.Gid">
+                    var g = view.Groups[gi];
+                    var gLast = gi == view.Groups.Count - 1;
+                    var gKey = "g|" + mesh + "|" + g.Gid;
+                    var gClosed = IsClosed(gKey);
+                    <div class="fe-group" @key='mesh + "|" + g.Gid'>
                         <div class="fe-group-head" draggable="true"
                              @ondragstart='() => OnDragStart("group", mesh, g.Gid)'
                              @ondragend="OnDragEnd"
@@ -332,40 +348,69 @@
                             <button type="button" class="fe-eye @(AnyVisible(mesh, CompsOfGroup(g)) ? "on" : "")"
                                     data-tip="@L.T("fileEdit.eyeTip")"
                                     @onclick="() => Toggle(mesh, CompsOfGroup(g))"></button>
+                            <span class="fe-g @(gLast ? "e" : "ec")"></span>
+                            @if (g.Submeshes.Count > 0)
+                            {
+                                <button type="button" class="fe-chev @(gClosed ? "closed" : "")"
+                                        data-tip="@L.T("fileEdit.foldTip")"
+                                        @onclick="() => ToggleCollapse(gKey)"></button>
+                            }
                             <span class="fe-gname">@L.T("fileEdit.group", g.Gid)</span>
                             <span class="fe-gtag">@GroupName(part, g.Gid)@(g.IsNew ? " · " + L.T("fileEdit.newTag") : "")</span>
                             <span class="fe-gcount">@L.T("fileEdit.subCount", g.Submeshes.Count)</span>
                         </div>
-                        @for (var si = 0; si < g.Submeshes.Count; si++)
+                        @if (!gClosed)
                         {
-                            var idx = si;
-                            var s = g.Submeshes[idx];
-                            <div class="fe-sub">
-                                <div class="fe-sub-head" draggable="true"
-                                     @ondragstart='() => OnDragStart("sub", mesh, g.Gid, idx)'
-                                     @ondragend="OnDragEnd"
-                                     @onmouseenter="() => Hover(mesh, SubParts(s))"
-                                     @onmouseleave="Leave">
-                                    <button type="button" class="fe-eye @(AnyVisible(mesh, CompsOfSub(s)) ? "on" : "")"
-                                            data-tip="@L.T("fileEdit.eyeTip")"
-                                            @onclick="() => Toggle(mesh, CompsOfSub(s))"></button>
-                                    <span class="fe-sub-name">@L.T("fileEdit.submesh", s.Source, s.MaterialName)</span>
-                                </div>
-                                @foreach (var c in s.Components)
-                                {
-                                    var comp = c;
-                                    <div class="fe-comp" draggable="true"
-                                         @ondragstart='() => OnDragStart("comp", mesh, g.Gid, idx, comp.Id)'
+                            @for (var si = 0; si < g.Submeshes.Count; si++)
+                            {
+                                var idx = si;
+                                var s = g.Submeshes[idx];
+                                var sLast = si == g.Submeshes.Count - 1;
+                                var sKey = "s|" + mesh + "|" + g.Gid + "|" + idx;
+                                var sClosed = IsClosed(sKey);
+                                <div class="fe-sub">
+                                    <div class="fe-sub-head" draggable="true"
+                                         @ondragstart='() => OnDragStart("sub", mesh, g.Gid, idx)'
                                          @ondragend="OnDragEnd"
-                                         @onmouseenter="() => Hover(mesh, CompParts(s.Source, comp.Id))"
+                                         @onmouseenter="() => Hover(mesh, SubParts(s))"
                                          @onmouseleave="Leave">
-                                        <button type="button" class="fe-eye @(FileEdit.IsHidden(mesh, s.Source, comp.Id) ? "" : "on")"
+                                        <button type="button" class="fe-eye @(AnyVisible(mesh, CompsOfSub(s)) ? "on" : "")"
                                                 data-tip="@L.T("fileEdit.eyeTip")"
-                                                @onclick="() => Toggle(mesh, [(s.Source, comp.Id)])"></button>
-                                        <span class="fe-comp-name">@L.T("fileEdit.comp", comp.Id, comp.Verts, comp.Tris)</span>
+                                                @onclick="() => Toggle(mesh, CompsOfSub(s))"></button>
+                                        <span class="fe-g @(gLast ? "" : "v")"></span>
+                                        <span class="fe-g @(sLast ? "e" : "ec")"></span>
+                                        @if (s.Components.Count > 0)
+                                        {
+                                            <button type="button" class="fe-chev @(sClosed ? "closed" : "")"
+                                                    data-tip="@L.T("fileEdit.foldTip")"
+                                                    @onclick="() => ToggleCollapse(sKey)"></button>
+                                        }
+                                        <span class="fe-sub-name">@L.T("fileEdit.submesh", s.Source, s.MaterialName)</span>
                                     </div>
-                                }
-                            </div>
+                                    @if (!sClosed)
+                                    {
+                                        @for (var ci = 0; ci < s.Components.Count; ci++)
+                                        {
+                                            var comp = s.Components[ci];
+                                            var cLast = ci == s.Components.Count - 1;
+                                            <div class="fe-comp" draggable="true"
+                                                 @ondragstart='() => OnDragStart("comp", mesh, g.Gid, idx, comp.Id)'
+                                                 @ondragend="OnDragEnd"
+                                                 @onmouseenter="() => Hover(mesh, CompParts(s.Source, comp.Id))"
+                                                 @onmouseleave="Leave">
+                                                <button type="button" class="fe-eye @(FileEdit.IsHidden(mesh, s.Source, comp.Id) ? "" : "on")"
+                                                        data-tip="@L.T("fileEdit.eyeTip")"
+                                                        @onclick="() => Toggle(mesh, [(s.Source, comp.Id)])"></button>
+                                                <span class="fe-g @(gLast ? "" : "v")"></span>
+                                                <span class="fe-g @(sLast ? "" : "v")"></span>
+                                                <span class="fe-g @(cLast ? "e" : "ec")"></span>
+                                                <span class="fe-chev-sp"></span>
+                                                <span class="fe-comp-name">@L.T("fileEdit.comp", comp.Id, comp.Verts, comp.Tris)</span>
+                                            </div>
+                                        }
+                                    }
+                                </div>
+                            }
                         }
                     </div>
                 }

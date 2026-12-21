@@ -544,6 +544,7 @@
     "subCount": "{0} 条 submesh",
     "newGroup": "＋ 新建组",
     "newTag": "新",
+    "foldTip": "折叠 / 展开",
     "apply": "应用",
     "discard": "全部撤销",
     "steps": "修改 {0} 步",

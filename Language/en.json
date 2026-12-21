@@ -544,6 +544,7 @@
     "subCount": "{0} submesh(es)",
     "newGroup": "+ New group",
     "newTag": "new",
+    "foldTip": "Collapse / expand",
     "apply": "Apply",
     "discard": "Discard all",
     "steps": "{0} step(s) changed",

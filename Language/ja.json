@@ -483,6 +483,7 @@
     "subCount": "submesh {0} 件",
     "newGroup": "＋ 新規グループ",
     "newTag": "新",
+    "foldTip": "折りたたむ / 展開",
     "apply": "適用",
     "discard": "すべて破棄",
     "steps": "変更 {0} ステップ",
