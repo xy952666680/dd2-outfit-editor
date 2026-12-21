@@ -250,8 +250,20 @@ internal static partial class Program
         Check("gedit.add.collideStay", !g3.ApplyGroupEdits([], [13]));
         Check("gedit.add.dupAdd", !g3.ApplyGroupEdits([], [15]));
         Check("gedit.combined", g3.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(13, 30, true), new MeshGroupDraft.GroupEdit(15, 15, false)], [0]));
-        Eq("gedit.combined.sig", "30:0[0,1]|14:1[0]|0:", Sig(g3));
+        Eq("gedit.combined.sig", "0:|30:0[0,1]|14:1[0]", Sig(g3));
         Check("gedit.takeFreedGid", g3.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(14, 15, true), new MeshGroupDraft.GroupEdit(0, 0, false)], []));
         Eq("gedit.takeFreedGid.sig", "30:0[0,1]|15:1[0]", Sig(g3));
+
+        // 新开的组按组号插进列表（最前 / 中间 / 末尾），不追加到末尾
+        var g4 = new MeshGroupDraft(Tree());
+        Check("gedit.add.front", g4.ApplyGroupEdits([], [0]));
+        Eq("gedit.add.front.sig", "0:|13:0[0,1]|14:1[0]", Sig(g4));
+        Check("gedit.add.end", g4.ApplyGroupEdits([], [15]));
+        Eq("gedit.add.end.sig", "0:|13:0[0,1]|14:1[0]|15:", Sig(g4));
+        Check("gedit.add.middle", g4.ApplyGroupEdits([], [5]));
+        Eq("gedit.add.middle.sig", "0:|5:|13:0[0,1]|14:1[0]|15:", Sig(g4));
+        var g5 = new MeshGroupDraft(Tree());
+        Check("gedit.add.multi", g5.ApplyGroupEdits([], [20, 5]));
+        Eq("gedit.add.multi.sig", "5:|13:0[0,1]|14:1[0]|20:", Sig(g5));
     }
 }

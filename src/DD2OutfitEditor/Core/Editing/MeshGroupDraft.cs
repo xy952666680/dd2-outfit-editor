@@ -163,8 +163,14 @@ public sealed class MeshGroupDraft
         for (var i = 0; i < pending.Count; i++) pending[i].Group.Gid = -(i + 1);   // 先挪到哨兵号：支持同批互换
         foreach (var (group, newGid) in pending) group.Gid = newGid;
 
+        // 新开的组按组号插进列表（插在最后一个 Gid ≤ 新号的组后面；没有就更到最前），不追加到末尾
         foreach (var gid in addGids)
-            Groups.Add(new MeshGroupDraftGroup { Gid = gid, IsNew = true });
+        {
+            var at = 0;
+            for (var i = 0; i < Groups.Count; i++)
+                if (Groups[i].Gid <= gid) at = i + 1;
+            Groups.Insert(at, new MeshGroupDraftGroup { Gid = gid, IsNew = true });
+        }
         return true;
     }
 
