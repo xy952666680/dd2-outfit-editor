@@ -170,12 +170,6 @@
     color: var(--fg);
 }
 
-.fe-eye-sp {
-    flex: none;
-    width: var(--h-sm);
-    height: var(--h-sm);
-}
-
 .fe-gname {
     flex: none;
     font-family: var(--font-mono);
@@ -236,7 +230,7 @@
     align-items: center;
     gap: var(--sp-2);
     min-height: var(--h-sm);
-    padding-left: var(--sp-5);
+    padding-left: var(--sp-3);
     border-radius: 4px;
     color: var(--fg-dim);
     font-size: var(--fs-sm);

@@ -288,7 +288,9 @@
                                 <div class="fe-sub-head" draggable="true"
                                      @ondragstart='() => OnDragStart("sub", mesh, g.Gid, idx)'
                                      @ondragend="OnDragEnd">
-                                    <span class="fe-eye-sp"></span>
+                                    <button type="button" class="fe-eye @(EyeOn(row, part, sub, mesh, g.Gid) ? "on" : "")"
+                                            data-tip="@L.T("fileEdit.eyeTip")"
+                                            @onclick="() => ToggleEye(row, part, sub, mesh, g.Gid)">@(EyeOn(row, part, sub, mesh, g.Gid) ? "●" : "○")</button>
                                     <span class="fe-sub-name">@L.T("fileEdit.submesh", s.Source, s.MaterialName)</span>
                                 </div>
                                 @foreach (var c in s.Components)
@@ -297,6 +299,9 @@
                                     <div class="fe-comp" draggable="true"
                                          @ondragstart='() => OnDragStart("comp", mesh, g.Gid, idx, comp.Id)'
                                          @ondragend="OnDragEnd">
+                                        <button type="button" class="fe-eye @(EyeOn(row, part, sub, mesh, g.Gid) ? "on" : "")"
+                                                data-tip="@L.T("fileEdit.eyeTip")"
+                                                @onclick="() => ToggleEye(row, part, sub, mesh, g.Gid)">@(EyeOn(row, part, sub, mesh, g.Gid) ? "●" : "○")</button>
                                         <span class="fe-comp-dot">└</span>
                                         <span class="fe-comp-name">@L.T("fileEdit.comp", comp.Id, comp.Verts, comp.Tris)</span>
                                     </div>
