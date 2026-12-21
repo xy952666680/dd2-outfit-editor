@@ -467,11 +467,45 @@
     "pickSource": "元コンポーネントを選択",
     "pickTarget": "置換先コンポーネントを選択"
   },
-  "mode": {
+    "mode": {
     "mme": "MME 編集",
     "file": "ファイル編集",
     "mmeTip": "MME 編集：装備・素材・マスク・マネキン",
-    "fileTip": "ファイル編集：未実装"
+    "fileTip": "ファイル編集：メッシュグループ（ドラッグで再編 / 新規グループ / 連結成分、適用で書き込み）"
+  },
+  "fileEdit": {
+    "empty": "左で装備を選んでください",
+    "hint": "目のアイコンは 3D プレビューのみ（ファイルは変えません）。ドラッグで再編・統合、「適用」で書き込み",
+    "group": "Group {0}",
+    "submesh": "Submesh {0} | {1}",
+    "comp": "連結成分 {0} · {1} 頂点 / {2} 三角",
+    "subCount": "submesh {0} 件",
+    "newGroup": "＋ 新規グループ",
+    "newTag": "新",
+    "apply": "適用",
+    "discard": "取消",
+    "applied": "{0} を書き込みました",
+    "applyFailed": "適用失敗：{0}",
+    "treeFailed": "メッシュを読み込めません",
+    "subMeshTag": "サブ",
+    "eyeTip": "表示 / 非表示（プレビューのみ）",
+    "err.mesh_not_found": "メッシュファイルが見つかりません",
+    "err.mesh_no_data": "メッシュに使えるデータがありません",
+    "err.mesh_write_failed": "メッシュの書き戻しに失敗しました",
+    "err.mesh_verify_failed": "書き戻し後の検証に失敗しました（中止、書き込みなし）",
+    "err.mesh_surgery_failed": "グループ処理で例外",
+    "err.mesh_path_unsupported": "このメッシュのパスは上書き非対応です",
+    "err.plan_no_groups": "計画にグループがありません",
+    "err.plan_bad_gid": "グループ番号が範囲外（0–63）",
+    "err.plan_dup_gid": "グループ番号が重複",
+    "err.plan_empty_group": "空のグループがあります",
+    "err.plan_bad_source": "サブメッシュの出所が無効",
+    "err.plan_empty_submesh": "空の submesh があります",
+    "err.plan_bad_component": "連結成分の番号が無効",
+    "err.plan_dup_component": "同じ連結成分が2回入っています",
+    "err.plan_missing_component": "計画に入っていない連結成分があります",
+    "err.lod_submesh_count_mismatch": "LOD 間で submesh 数が一致しません",
+    "err.lod_submesh_material_mismatch": "LOD 間でマテリアルが一致しません"
   },
   "lang": {
     "zhCN": "简体中文",

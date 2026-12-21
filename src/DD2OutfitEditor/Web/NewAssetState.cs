@@ -20,7 +20,9 @@ public sealed record NewAssetManifest(
     string? Source = null,
     // "auto" = 导出时跨槽自动生成的副本（不是用户手动导入的）；手动导入没有这两个字段
     string? Origin = null,
-    string? From = null)
+    string? From = null,
+    // 「文件修改」页的分组手术把原版网格改成了替换件（松散覆盖、不造壳 / 不写 prefab 登记）时为 true
+    bool Replace = false)
 {
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -321,6 +323,16 @@ public sealed class NewAssetState
 
         var picked = SelectUsed(list, usedIds);
 
+        // 替换件（原版网格被「文件修改」页改过）：被本次导出的样式行用到就随包带上——
+        // 差异里只有掩码之类的改动时不会点名这个网格，但它必须进包，否则游戏里还是原版网格。
+        foreach (var manifest in list)
+        {
+            if (!manifest.Replace || picked.Contains(manifest)) continue;
+            if (!ReferencedByExport(manifest, entryList)) continue;
+            picked.Add(manifest);
+            AppPaths.Log($"pack: replacement {manifest.Name} included (mesh used by exported row)");
+        }
+
         // 内容被换过：登记表记的 fp 和磁盘上现在这份不一致 → 这个 id 已经不是当初选的那件东西。
         // 只在有登记行时判（本次改动前导入的老资产没有 fp，交给 BackfillRegistry 补）。
         foreach (var manifest in picked)
@@ -550,6 +562,132 @@ public sealed class NewAssetState
     /// 挑出「这次差异真用到」的资产。差异里的槽位值是**名字**（<c>pants_9004_wl_f</c>），
     /// 不是哈希——所以名字、网格 id、材质名/材质 id 四种写法都要认。
     /// </summary>
+    /// <summary>
+    /// 替换件是否被本次导出的条目用到：样式行槽位（主/子网格 id）指向它，或差异值写了它的名字 / id。
+    /// </summary>
+    public static bool ReferencedByExport(NewAssetManifest manifest, IEnumerable<ExportEntry> entries)
+    {
+        var id = manifest.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var entry in entries)
+        {
+            if (entry.Row?.Parts != null)
+            {
+                foreach (var slots in entry.Row.Parts.Values)
+                {
+                    if (slots == null) continue;
+                    if (string.Equals(slots[0]?.Trim(), id, StringComparison.Ordinal)) return true;
+                    if (string.Equals(slots[2]?.Trim(), id, StringComparison.Ordinal)) return true;
+                }
+            }
+            if (entry.Diff == null) continue;
+            foreach (var value in entry.Diff.Values)
+            {
+                var text = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)?.Trim();
+                if (text == id || string.Equals(text, manifest.Name, StringComparison.Ordinal)) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 「文件修改」页分组手术的落盘：把改后的网格字节写进导入库。
+    /// <list type="bullet">
+    /// <item>已是导入资产（含已有替换件）：原地覆盖它的网格文件 + 同步 asset.json 的 Gids / 登记表 fp；</item>
+    /// <item>原版网格（pak 里只读）：建一件<b>替换件</b>——名字 / id 都不变，只写一条原名 + 原版条目路径的松散覆盖
+    /// （不造壳、不写 prefab 登记、样式行 id 不动），首次改前把原件备份到 data/backups/mesh-group/。</item>
+    /// </list>
+    /// 返回 null = 成功；否则错误码（语言包翻译）。调用方负责给新 gid 补掩码位。
+    /// </summary>
+    public string? WriteMesh(string meshName, byte[] bytes, int[] gids)
+    {
+        if (!IsSafeAssetName(meshName)) return "bad_name";
+        if (bytes == null || bytes.Length == 0) return "empty_mesh";
+        Refresh();
+
+        lock (_gate)
+        {
+            var list = LoadLocked();
+            var manifest = list.FirstOrDefault(m => !m.Missing && string.Equals(m.Name, meshName, StringComparison.OrdinalIgnoreCase));
+            var dir = Path.Combine(RootDir, manifest?.Name ?? meshName);
+            string rel;
+            NewAssetManifest next;
+            var original = manifest;
+
+            if (manifest != null)
+            {
+                var meshRel = manifest.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
+                if (meshRel == null) return "mesh_file_missing";
+                rel = meshRel;
+            }
+            else
+            {
+                // 原版：沿用它在游戏里的条目路径（带版本后缀）当松散覆盖路径
+                var entryPath = _host.Files.PathOf(meshName, "mesh");
+                if (string.IsNullOrWhiteSpace(entryPath)) return "mesh_not_found";
+                rel = entryPath.Replace('\\', '/');
+                if (rel.StartsWith("natives/", StringComparison.OrdinalIgnoreCase) == false)
+                {
+                    AppPaths.Log($"mesh write refused {meshName}: entry path not under natives/ ({rel})");
+                    return "mesh_path_unsupported";
+                }
+            }
+
+            var target = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+
+            if (manifest == null)
+            {
+                // 首次把原版网格改成替换件：备份原件（只备一次，保留最初那份）
+                var backupDir = Path.Combine(AppPaths.DataDir, "backups", "mesh-group");
+                var backupFile = Path.Combine(backupDir, meshName + ".mesh.orig");
+                if (!File.Exists(backupFile))
+                {
+                    var originalBytes = _host.Files.Read(meshName, "mesh");
+                    if (originalBytes != null)
+                    {
+                        Directory.CreateDirectory(backupDir);
+                        AtomicFile.WriteBytes(backupFile, originalBytes);
+                        AppPaths.Log($"mesh backup: {backupFile}");
+                    }
+                }
+            }
+
+            AtomicFile.WriteBytes(target, bytes);
+
+            if (original != null)
+            {
+                next = original with { Gids = gids, Files = [rel] };
+            }
+            else
+            {
+                var parsed = NewAssetService.TryParse(meshName, out var category, out var number, out var part, out var gender);
+                if (!parsed)
+                {
+                    category = "";
+                    number = 0;
+                    part = null;
+                    gender = "F";
+                }
+                next = new NewAssetManifest(
+                    meshName, StylesBuilder.HashName(meshName), category, part, gender, number,
+                    null, "replace", [rel], gids, ShapeVersion, meshName, null, null, Replace: true);
+            }
+            File.WriteAllText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(next, NewAssetManifest.Json));
+
+            var fp = AssetRegistry.FingerprintOf(target);
+            _host.Assets.Upsert(new AssetRecord(
+                next.Id, next.Name, next.Number, next.Category ?? "", next.Part, next.Gender,
+                fp, next.Material, next.Source,
+                DateTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
+            _manifests = null;
+            ApplyToHost();
+        }
+        _workspace.RegisterExtraName(meshName);
+        AppPaths.Log($"Mesh written: {meshName} ({bytes.Length} bytes)");
+        Changed?.Invoke();
+        return null;
+    }
+
     /// <summary>
     /// 挑出「这次差异真用到」的资产：只认网格名 / 网格 id。
     /// 材质不参与判定 —— 所有资产带的都是同一张原版表的副本，按材质挑会把整批一起拖进包。

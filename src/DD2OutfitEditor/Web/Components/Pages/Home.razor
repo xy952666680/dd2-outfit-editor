@@ -1,6 +1,7 @@
 @page "/"
 @rendermode InteractiveServer
 @inject BatchSession Batch
+@inject EditorModeState Modes
 @inject Localizer L
 @inject AppHost Host
 @inject IJSRuntime JS
@@ -67,6 +68,10 @@
         {
             <BatchPanel IsSource="false" />
         }
+        else if (Modes.Mode == EditorMode.FileEdit)
+        {
+            <FileEditPanel />
+        }
         else
         {
             <EditorPanel />
@@ -87,7 +92,8 @@
 
     protected override void OnInitialized()
     {
-        Batch.Changed += OnBatchChanged;
+        Batch.Changed += OnBatchChanged;
+        Modes.Changed += OnBatchChanged;
         L.Changed += OnLanguageChanged;
     }
 
@@ -131,7 +137,8 @@
     public void Dispose()
     {
         _disposed = true;
-        Batch.Changed -= OnBatchChanged;
+        Batch.Changed -= OnBatchChanged;
+        Modes.Changed -= OnBatchChanged;
         L.Changed -= OnLanguageChanged;
         _colRef?.Dispose();
         _colRef = null;

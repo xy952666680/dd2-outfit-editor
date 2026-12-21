@@ -528,11 +528,45 @@
     "pickSource": "选择原组件",
     "pickTarget": "选择目标组件"
   },
-  "mode": {
+    "mode": {
     "mme": "MME 编辑",
     "file": "文件修改",
     "mmeTip": "MME 编辑：换装 / 材质 / 掩码 / 假人",
-    "fileTip": "文件修改：尚未开放"
+    "fileTip": "文件修改：网格分组（拖拽改组 / 新建组 / 连通块，点「应用」写盘）"
+  },
+  "fileEdit": {
+    "empty": "先在左边选一件装备",
+    "hint": "眼睛只改 3D 预览（不写文件）；拖动改组 / 合并，点「应用」才写盘",
+    "group": "Group {0}",
+    "submesh": "Submesh {0} | {1}",
+    "comp": "连通块 {0} · {1} 顶点 / {2} 三角",
+    "subCount": "{0} 条 submesh",
+    "newGroup": "＋ 新建组",
+    "newTag": "新",
+    "apply": "应用",
+    "discard": "撤销",
+    "applied": "已写入 {0}",
+    "applyFailed": "应用失败：{0}",
+    "treeFailed": "网格读取失败",
+    "subMeshTag": "子网格",
+    "eyeTip": "显示 / 隐藏（仅预览）",
+    "err.mesh_not_found": "找不到网格文件",
+    "err.mesh_no_data": "网格没有可用数据",
+    "err.mesh_write_failed": "网格写回失败",
+    "err.mesh_verify_failed": "写回后校验不通过（已中止，未落盘）",
+    "err.mesh_surgery_failed": "分组手术异常",
+    "err.mesh_path_unsupported": "这个网格的路径不支持覆盖",
+    "err.plan_no_groups": "计划里没有分组",
+    "err.plan_bad_gid": "组号超出范围（0–63）",
+    "err.plan_dup_gid": "组号重复",
+    "err.plan_empty_group": "有空组",
+    "err.plan_bad_source": "子块来源无效",
+    "err.plan_empty_submesh": "有空 submesh",
+    "err.plan_bad_component": "连通块编号无效",
+    "err.plan_dup_component": "同一连通块被放了两次",
+    "err.plan_missing_component": "有连通块没被放进计划",
+    "err.lod_submesh_count_mismatch": "多 LOD 的 submesh 条数对不上",
+    "err.lod_submesh_material_mismatch": "多 LOD 的材质对不上"
   },
   "lang": {
     "zhCN": "简体中文",

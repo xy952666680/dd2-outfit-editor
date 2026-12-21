@@ -653,7 +653,8 @@ C# push（ViewerPanel.PushAsync）→ __dd2Island.show / showMannequin / setMask
 |---|---|---|
 | 页面骨架 | `Pages/Home.razor` | 三栏 grid + 两个分界条；按 `EditorModeState`/`BatchSession` 切面板 |
 | 路由与布局 | `Routes.razor`、`Layout/MainLayout.razor` | 只有 `Home` 一个页面；布局不做业务 |
-| 面板 | `ListPanel` `EditorPanel` `PartFields` `OtherFields` `ViewerPanel` `BatchPanel` `PosePanel` `AnimationPanel` `MannequinPanel` `TopBar` `TitleBarButtons` `ActionBar` `ModeSwitch` `BatchToggle` `SettingsDialog` `GateOverlay` | 各自区域的布局与接线 |
+| 面板 | `ListPanel` `EditorPanel` `PartFields` `OtherFields` `ViewerPanel` `BatchPanel` `FileEditPanel` `PosePanel` `AnimationPanel` `MannequinPanel` `TopBar` `TitleBarButtons` `ActionBar` `ModeSwitch` `BatchToggle` `SettingsDialog` `GateOverlay` | 各自区域的布局与接线 |
+| 文件修改页（网格分组） | `FileEditPanel` + `Web/FileEditState` + `ui/file-edit.css` | 顶栏 `ModeSwitch` 的「文件修改」进 `EditorMode.FileEdit`：左栏仍是 `ListPanel`（照常选装备），中栏换成树：装备 → 部位网格（主/子网格）→ 组（gid，`Workspace.GroupName` 查组名）→ submesh（`Submesh N | 材质名`）→ 连通块（`MeshGroupSurgery.ReadTree` 的 LOD0 树）。**眼睛只改 3D 预览**（`FileEditState.SetEye` → `ApplyPreview` 改 payload 的 `visibleByGid`，不写样式行掩码、不写文件）；**拖拽先落草稿**（`Core/Editing/MeshGroupDraft`：组→组合并；submesh / 连通块→组换组，目标组同源 submesh 自动吸收，连通块拖进新组自动建 submesh；拖空的 submesh 自动删、空掉的旧组跟着删；「＋ 新建组」立空组当落点，空组不进计划），点「应用」才 `MeshGroupSurgery.Apply` → `NewAssetState.WriteMesh` 写盘，新建的 gid 自动补进该部位（主/子）掩码位（`WorkspaceState.SetPartMaskBits`）。写盘成功后 `SceneAssembler.ClearGidCache` + `FileEditState.GeometryVersion` 让 3D 重取几何 |
 | 角色面板标题行 | `MannequinPanel` 头部 | 四段：标题 · **固定**（`data-pin` 那颗，`.on` = 钉住；钉住后鼠标移开也不折叠，状态在 `prefs.json` 的 `Pin`，由 JS 的 `__dd2Prefs.togglePin` 一份管到底，C# 只转发点击）· 显示/隐藏（假人本体开关，选中=显示、未选中=隐藏，默认显示）· 男/女。各段 `.ui-seg` 之间 12px（`var(--sp-3)`），段内紧排；点当前性别不再切显隐（手势与按钮打架）。**物理默认开**：`_chainOn = true`，首次渲染带重试把 `setChainEnabled(true)` 推给岛 |
 | 角色面板 装备页签 | `MannequinPanel` 装备行 | 六个分类行 = 标签 + 下拉 + 末尾「编辑」（`.ui-btn` 默认档 **24 高**，不是 sm；贴右；按钮右边缘距面板边界无滚动条 **12**、有滚动条时「→6→条12→12→边界」；下拉左边缘落 12、类别字落 18，都是 12+6）。点「编辑」把这一格穿的样式切成左侧当前装备 —— 与点列表行同一个入口 `Workspace.Select(Workspace.RowOf(样式, 性别))`；**这一格就是当前装备时按钮保持 `.on` 选中态**（与显示/隐藏同一套高亮）。**批量页锁住**（`Batch.Active` → `disabled`，title 换 `mq.editLocked`）；空槽也禁用 |
 | 角色面板（假人卡片）几何 | `MannequinPanel` 的 `.mq-overlay` | **固定面板**：贴在 3D 容器左上角，`left/top: 0`、展开时 `bottom: 0`（上下到底、高度随窗口拉伸），宽 `--w-mq-col` 320（`min(320px, 100%)`：3D 栏更窄时不溢出）。**不可拖动**（`--mq-x/--mq-y`、拖动代码、`prefs.json` 的 `MqX/MqY` 已删）。圆角：展开直角，折叠只有右下角（`0 0 var(--r-1) 0`）。折叠高度 `--h-mq-collapsed`（**194，实测值**：标题 + 灯光 + 贴图 + 性别/种族/套装 + NPC 列表五行，改了行数要重量）。鼠标进入展开、离开折叠、`.45` 淡显、「固定」钉住（`Pin`）都不变 |
@@ -669,6 +670,7 @@ C# push（ViewerPanel.PushAsync）→ __dd2Island.show / showMannequin / setMask
 | 共用行样式 | `wwwroot/ui/lists.css` | 左栏列表 `.lp-*`（行 `.lp-row`、批量变体 `.has-ctl`）；编辑页列表与批量两列共用这一份 |
 | 共用行样式 | `wwwroot/ui/parts.css` | 部位件行 `.pf-gitem`（字段面板与批量部件组共用） |
 | 面板样式 | `wwwroot/ui/batch.css` | 批量两列 / 底栏 / 组件展开区；`BatchPanel.razor` 内已无 `<style>` |
+| 面板样式 | `wwwroot/ui/file-edit.css` | 文件修改页的树行（`.fe-*`）；`FileEditPanel.razor` 内无 `<style>` |
 | 文案 | `Core/Localizer` + `Language/*.json` | `T(key,args)` / `Has(key)`，点分嵌套键；**可不可选只看 `Language/<code>.json` 在不在**（`Localizer.IsAvailable`）——设置里的语言下拉把 `Localizer.AllLanguages` 14 种全列出，没文件的 `disabled` 灰着；没有 `_enabled` 开关（已删，空壳 json 也已删，现带 `en` / `ja` / `zh-CN`） |
 
 ### 三栏骨架
@@ -676,7 +678,7 @@ C# push（ViewerPanel.PushAsync）→ __dd2Island.show / showMannequin / setMask
 ```
 grid-template-columns: 290fr 350fr 640fr      /* 1280 基准 = 290/350/640 */
 栏1 ListPanel 或 BatchPanel(IsSource=true)
-栏2 EditorPanel 或 BatchPanel(IsSource=false)
+栏2 EditorPanel 或 BatchPanel(IsSource=false) 或 FileEditPanel（文件修改）
 栏3 ViewerPanel（3D）
 分界条 .sp × 2：宽度由 App.razor 的 window.__dd2Cols 写成内联 px（存 settings.json）
 下限 290/350/200；左条只换「左栏⇄中栏」，往右超过中栏下限才吃右栏
@@ -1039,6 +1041,11 @@ ActionBar.ExportPackAsync → NewAssetState.Pack(dir, entries, modName)
 ### 契约
 
 - **只写差异**：没动过的行不进包（`DiffOf` 为空就不导出）。
+- **替换件随包带**（`NewAssetState.WriteMesh` 写的 `Replace: true` 清单，见 §7「文件修改页」）：`Pack` 在 `SelectUsed`
+  之后再补一遍——本次导出的样式行里任一槽位（主/子网格 id）指向它、或差异值写了它的名字 / id
+  （`ReferencedByExport`），就把它接进 `picked`。替换件 = 原名 + 原版条目路径的松散覆盖（不造壳、不写 prefab 登记、
+  样式行 id 不动），`asset.json` 里 `Replace: true`（`NewAssetDialog` 的已添加列表把它滤掉）；首次改前原件备份在
+  `data/backups/mesh-group/<网格名>.mesh.orig`。
 - 包结构固定（唯一实现 `FmmBundle`）：每样式 / 每资产一个**顶层**子目录（`modinfo.ini` + database JSON 或资产文件），
   **没有根条目文件夹**（旧 `DD2OE/` 已删）；每条 `modinfo.ini` 写 `NameAsBundle=<MOD名>`（FMM 据此把平铺的条目归成一个 bundle）、不写 `AddonFor`；zip 包名 = MOD 名（`Settings.ModName`，默认 `FmmBundle.DefaultName`）；**zip 根上不放 `modinfo.ini`，子项也不许塞进父目录**（FMM 只扫一层）；条目路径一律 `/`。
 - **打包原子**：先写同目录临时文件（`AtomicFile.TempPathOf`）再改名，失败丢弃、不留半截 zip（FMM 会把半包当真包装）。
@@ -1188,7 +1195,7 @@ src/DD2OutfitEditor/
 │  │               animation.js chain.js preview.js character.js highlight.js
 │  ├─ js/island/   preview-island.js                              （C# ↔ 3D 唯一桥）
 │  ├─ ui/          tokens.css controls.css lists.css parts.css batch.css
-│  │               new-asset.css npc.css chevron-down.svg
+│  │               new-asset.css npc.css file-edit.css chevron-down.svg
 │  ├─ fonts/                      SarasaMonoSC-Regular.woff2 · SarasaMonoSC-Bold.woff2（全局等宽，400/700）
 │  ├─ three.min.js                （r160 本地，不走 CDN）
 │  └─ data/        body-sliders.json pose-sliders.json
@@ -1249,6 +1256,7 @@ Program ──▶ Shell ──▶ Core
 | `EditorModeState` | 当前模式（只换标；假人穿着是 `MannequinState` 的状态，**跨模式共享、切模式不重置**） |
 | `BatchSession` | 批量会话 |
 | `NewAssetState`（`Web/`） | 「新增网格」导入库的会话态：已导入清单 / 候选 / 名字↔哈希 / 文件索引 / 引用查询与恢复；Core 侧逻辑在 `NewAssetService`，身份登记在 `AssetRegistry` |
+| `FileEditState`（`Web/`） | 「文件修改」页会话态：网格树的按内容 sha 缓存 + 分组草稿（`MeshGroupDraft`）+ 眼睛的预览覆盖值 + `GeometryVersion`；`Apply` 走 `MeshGroupSurgery` → `NewAssetState.WriteMesh` |
 
 Razor 用 `@inject`；Minimal API 用参数注入（`(HttpRequest req)`、`(WorkspaceState workspace)`）。
 **Singleton 的代价**：事件订阅必须在 `Dispose` 退订（`ListPanel` / `BatchPanel` 都订了 `Mannequin.Changed`）。
@@ -1478,7 +1486,8 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `WorkspaceState.SaveStateChanged` | 落盘成功/失败 | `SaveError` 变了 | `TopBar`（保存键红/复原） | 定时器线程 ⚠ |
 | `MannequinState.Changed` | 假人性别/槽位/头发变了 | 预览态变了 | `ListPanel` `BatchPanel` `MannequinPanel` `ViewerPanel` | 调用线程 |
 | `BatchSession.Changed` | 批量会话开始/结束/阶段变 | 批量模式切换 | `BatchPanel` `BatchToggle` `ModeSwitch` `ViewerPanel` | 调用线程 |
-| `EditorModeState.Changed` | 切模式 | 组件/装备视图切换 | `Home` `ModeSwitch` | 调用线程 |
+| `EditorModeState.Changed` | 切模式 | 组件/装备视图切换 | `Home` `ModeSwitch` `ViewerPanel` | 调用线程 |
+| `FileEditState.Changed` | 拖拽改草稿 / 切眼睛 / 应用成功 | 文件修改页草稿或预览变了 | `FileEditPanel` `ViewerPanel` | 调用线程 |
 | `StyleFeed.Changed` | `AppHost.StylesChanged` 转发 | 快照更新 | `ListPanel` `BatchSession`（行集戳失效 → 补建） `BatchToggle`（入口可用性） | 载入线程 |
 | `StartupPipeline.Changed` | 启动阶段推进 | Probe/Data/Compat 进度 | **无人订阅**（闸门用 1 秒定时器自己重算；阶段只当日志指纹） | 启动线程 |
 | `Localizer.Changed` | 语言切换 | 换语言 | 各面板组件（`L.Changed +=` / `Dispose` 里 `-=` 成对：`ActionBar` `BatchPanel` `BatchToggle` `EditorPanel` `GateOverlay` `ListPanel` `MannequinPanel` `ModeSwitch` `OtherFields` `Home` `NotFound` `PartFields` `TitleBarButtons` `TopBar` `ViewerPanel`）；**`App.razor` 不订**（静态 SSR，见 §7，换语言只走 JS 侧 `__dd2I18n` / `__dd2SetLanguage`） | 调用线程 |

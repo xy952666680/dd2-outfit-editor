@@ -110,6 +110,47 @@ public sealed partial class WorkspaceState
         });
     }
 
+    /// <summary>
+    /// 给当前选中这一行的某个部位（主件 / 子件）掩码补位 / 清位 —— 「文件修改」页分组手术新建 gid 自动置位用。
+    /// 语义与 <see cref="SetMaskBits"/> 同一套（<see cref="TryParseMask"/> + <see cref="MaskBit"/>），
+    /// 只是不吃当前 UI 的 `_part` / `_maskMode`（树里点的可能是另一部位 / 另一网格的组）。
+    /// </summary>
+    public bool SetPartMaskBits(string part, bool sub, IEnumerable<int> gids, bool on)
+    {
+        var bits = new List<int>();
+        foreach (var gid in gids)
+            if (gid is >= 0 and <= 63) bits.Add(gid);
+        if (bits.Count == 0 || string.IsNullOrEmpty(part) || part == "other") return false;
+
+        var changed = false;
+        lock (_gate)
+        {
+            if (_selected == null || IsLocked(_selected) || !_selected.Parts.TryGetValue(part, out var slots))
+                return false;
+
+            var slot = sub ? 5 : 4;
+            var had = TryParseMask(slots[slot], out var before) ? before : 0UL;
+            var mask = had;
+            foreach (var gid in bits)
+            {
+                var bit = MaskBit(gid);
+                mask = on ? (mask | bit) : (mask & ~bit);
+            }
+            if (mask == had) return false;
+
+            slots[slot] = MaskStored(mask);
+            MirrorAllLocked();
+            _editedCount = null;
+            changed = true;
+        }
+        if (changed)
+        {
+            SaveEdits();
+            Changed?.Invoke();
+        }
+        return changed;
+    }
+
     public void ResetMask()
     {
         var changed = false;

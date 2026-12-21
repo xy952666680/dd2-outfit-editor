@@ -1,0 +1,273 @@
+/* 「文件修改」页中栏：网格分组树（装备 → 部位网格 → 组 → submesh → 连通块）。
+   颜色 / 间距 / 字号只用 tokens.css 的变量；控件外观在 controls.css。 */
+
+.fe {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-panel);
+    color: var(--fg);
+}
+
+.fe-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--fg-mute);
+    user-select: none;
+}
+
+.fe-head {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-4) var(--sp-3) var(--sp-3);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-1);
+}
+
+.fe-title {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-width: 0;
+    height: var(--sp-4);
+    line-height: 1;
+    padding-left: var(--sp-2);
+}
+
+.fe-no {
+    flex: none;
+    font-size: var(--fs-md);
+    color: var(--fg-off);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.fe-item {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--fs-md);
+    font-weight: 700;
+}
+
+.fe-meta {
+    padding-left: var(--sp-2);
+    color: var(--fg-dim);
+    font-size: var(--fs-body);
+    line-height: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.fe-hint {
+    padding-left: var(--sp-2);
+    color: var(--fg-off);
+    font-size: var(--fs-sm);
+    line-height: 1.35;
+}
+
+.fe-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: var(--sp-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+}
+
+.fe-mesh {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    min-width: 0;
+}
+
+.fe-mesh-head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+    min-height: var(--h-md);
+}
+
+.fe-mesh-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-family: var(--font-mono);
+    font-size: var(--fs-body);
+    font-weight: 700;
+    color: var(--fg);
+}
+
+.fe-mesh-part {
+    flex: none;
+    color: var(--fg-dim);
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+}
+
+.fe-gap {
+    flex: 1;
+    min-width: 0;
+}
+
+.fe-fail {
+    padding-left: var(--sp-2);
+    color: var(--danger);
+    font-size: var(--fs-body);
+}
+
+.fe-group {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.fe-group-head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: var(--h-md);
+    padding-left: var(--sp-2);
+    border-radius: 4px;
+    cursor: grab;
+}
+
+.fe-group-head:hover {
+    background: var(--bg-hover);
+}
+
+.fe-eye {
+    flex: none;
+    width: var(--h-sm);
+    height: var(--h-sm);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--fg-off);
+    font-size: var(--fs-sm);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.fe-eye.on {
+    color: var(--accent);
+}
+
+.fe-eye:hover {
+    color: var(--fg);
+}
+
+.fe-eye-sp {
+    flex: none;
+    width: var(--h-sm);
+    height: var(--h-sm);
+}
+
+.fe-gname {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: var(--fs-body);
+    color: var(--fg);
+}
+
+.fe-gtag {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--fg-dim);
+    font-size: var(--fs-sm);
+}
+
+.fe-gcount {
+    flex: none;
+    margin-left: auto;
+    color: var(--fg-off);
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+}
+
+.fe-sub {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding-left: var(--sp-4);
+}
+
+.fe-sub-head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: var(--h-sm);
+    padding-left: var(--sp-2);
+    border-radius: 4px;
+    cursor: grab;
+}
+
+.fe-sub-head:hover {
+    background: var(--bg-hover);
+}
+
+.fe-sub-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
+    color: var(--fg-dim);
+}
+
+.fe-comp {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: var(--h-sm);
+    padding-left: var(--sp-5);
+    border-radius: 4px;
+    color: var(--fg-dim);
+    font-size: var(--fs-sm);
+    cursor: grab;
+}
+
+.fe-comp:hover {
+    background: var(--bg-hover);
+}
+
+.fe-comp-dot {
+    flex: none;
+    color: var(--fg-off);
+    font-family: var(--font-mono);
+}
+
+.fe-comp-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.fe-msg {
+    flex: none;
+    padding: var(--sp-2) var(--sp-3);
+    border-top: 1px solid var(--line);
+    background: var(--bg-1);
+    color: var(--fg-dim);
+    font-size: var(--fs-sm);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}

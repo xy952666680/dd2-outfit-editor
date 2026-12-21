@@ -102,7 +102,7 @@
 
             @{
                 // 手动导入的在上、导出时跨槽自动生成的在下（两段各自只在自己有内容时显示）
-                var assets = State.Assets;
+                var assets = State.Assets.Where(a => !a.Replace).ToList();
                 var sections = new (string Key, List<NewAssetManifest> Items)[]
                 {
                     ("newAsset.secManual", assets.Where(a => !a.Auto).ToList()),

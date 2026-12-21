@@ -528,11 +528,45 @@
     "pickSource": "Pick a source component",
     "pickTarget": "Pick a target component"
   },
-  "mode": {
+    "mode": {
     "mme": "MME Edit",
     "file": "File Edit",
     "mmeTip": "MME editing: outfits, materials, masks, mannequin",
-    "fileTip": "File editing: not available yet"
+    "fileTip": "File editing: mesh groups (drag to regroup / new group / components, Apply writes)"
+  },
+  "fileEdit": {
+    "empty": "Select an item on the left first",
+    "hint": "Eyes only change the 3D preview (no file change); drag to regroup / merge, Apply writes to disk",
+    "group": "Group {0}",
+    "submesh": "Submesh {0} | {1}",
+    "comp": "Component {0} · {1} verts / {2} tris",
+    "subCount": "{0} submesh(es)",
+    "newGroup": "+ New group",
+    "newTag": "new",
+    "apply": "Apply",
+    "discard": "Discard",
+    "applied": "Written {0}",
+    "applyFailed": "Apply failed: {0}",
+    "treeFailed": "Failed to read mesh",
+    "subMeshTag": "sub",
+    "eyeTip": "Show / hide (preview only)",
+    "err.mesh_not_found": "Mesh file not found",
+    "err.mesh_no_data": "Mesh has no usable data",
+    "err.mesh_write_failed": "Failed to write mesh",
+    "err.mesh_verify_failed": "Verification failed after write (aborted, nothing written)",
+    "err.mesh_surgery_failed": "Group surgery failed",
+    "err.mesh_path_unsupported": "Unsupported mesh path for override",
+    "err.plan_no_groups": "Plan has no groups",
+    "err.plan_bad_gid": "Group id out of range (0-63)",
+    "err.plan_dup_gid": "Duplicate group id",
+    "err.plan_empty_group": "Empty group in plan",
+    "err.plan_bad_source": "Invalid submesh source",
+    "err.plan_empty_submesh": "Empty submesh in plan",
+    "err.plan_bad_component": "Invalid component id",
+    "err.plan_dup_component": "Component placed twice",
+    "err.plan_missing_component": "A component is missing from the plan",
+    "err.lod_submesh_count_mismatch": "Submesh count differs across LODs",
+    "err.lod_submesh_material_mismatch": "Material differs across LODs"
   },
   "lang": {
     "zhCN": "简体中文",

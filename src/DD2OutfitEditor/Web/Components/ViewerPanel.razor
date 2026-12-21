@@ -3,6 +3,8 @@
 @inject MannequinState Mannequin
 @inject MeshLookup MeshLookup
 @inject BatchSession Batch
+@inject EditorModeState Modes
+@inject FileEditState FileEdit
 @inject IJSRuntime JS
 @inject Localizer L
 @inject AppHost Host
@@ -62,6 +64,7 @@
     private CancellationTokenSource? _pushDebounce;
     private const int PushDebounceMs = 90;   // 连打槽位/滑块时合并推送：一次操作只推一次
     private long _builtGeneration;
+    private long _feGeometryVersion;
     private long _cacheGeneration;
     /// <summary>「岛 ok 但 0 网格」的连续重试计数（换 MOD 后清缓存抢跑用；成功即清零）。</summary>
     private int _emptyRetries;
@@ -75,6 +78,8 @@
         Mannequin.Changed += OnWorkspaceChanged;
         Host.StylesChanged += OnWorkspaceChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
         Batch.Changed += OnBatchChanged;
+        Modes.Changed += OnWorkspaceChanged;
+        FileEdit.Changed += OnWorkspaceChanged;
         L.Changed += OnLanguageChanged;
     }
 
@@ -206,9 +211,21 @@
             // 没选装备 ≠ 什么都不画：假人开了性别就该看到身体和身上那几件（装配永远一条路，
             // 覆盖部位为空时只剩 body/head + 六槽）。以前这里直接清空，用户报「开了假人不显示，
             // 得先选一件装备才出来」。
+            // 文件修改页的分组手术写过盘：岛里按名字缓存的旧几何要清掉（同一 payload 也要重画）
+            var feGeometry = FileEdit.GeometryVersion;
+            if (feGeometry != _feGeometryVersion)
+            {
+                try { await JS.InvokeVoidAsync("__dd2Island.clearCaches"); }
+                catch (JSException) { }
+                _feGeometryVersion = feGeometry;
+                _builtKey = null;
+            }
+
             var desired = BuildDesired();
             Mannequin.SetPreviewParts(desired?.Parts, desired?.Focus);
             var payload = Mannequin.BuildPayload();
+            // 「文件修改」页里的眼睛只改预览：把这几个 gid 的 visibleByGid 换掉（不碰掩码、不写文件）
+            if (Modes.Mode == EditorMode.FileEdit) payload = FileEdit.ApplyPreview(payload);
 
             if (payload.Meshes.Count == 0)
             {
@@ -229,7 +246,7 @@
             }
 
             var key = (desired == null ? "" : SpecKey(desired)) + (char)0x1f + JsonSerializer.Serialize(payload);
-            key = generation.ToString() + (char)0x1f + key;
+            key = generation.ToString() + (char)0x1f + feGeometry + (char)0x1f + key;
             Trace($"push#{version} key={key.Replace('\u001f', '|')}");
 
             if (string.Equals(key, _builtKey, StringComparison.Ordinal))
@@ -452,6 +469,8 @@
         Mannequin.Changed -= OnWorkspaceChanged;
         Host.StylesChanged -= OnWorkspaceChanged;
         Batch.Changed -= OnBatchChanged;
+        Modes.Changed -= OnWorkspaceChanged;
+        FileEdit.Changed -= OnWorkspaceChanged;
         L.Changed -= OnLanguageChanged;
     }
 

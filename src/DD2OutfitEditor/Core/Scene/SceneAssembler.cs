@@ -285,6 +285,12 @@ public sealed class SceneAssembler
         return part.HideMasks.Any(mask => (mask & bit) != 0);
     }
 
+    /// <summary>网格文件被改写过（「文件修改」页的分组手术）：清掉 gid 缓存，下次装配按新文件重读。</summary>
+    public void ClearGidCache()
+    {
+        lock (_gate) _gidCache.Clear();
+    }
+
     private int[] GidsFor(string name)
     {
         lock (_gate)

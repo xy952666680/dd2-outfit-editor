@@ -141,5 +141,66 @@ internal static partial class Program
                     new MeshPlanGroup(13, [new MeshPlanSubmesh(0, [0]), new MeshPlanSubmesh(1, [0])]),
                 ])));
         }
+
+        MeshGroupDraftOps();
+    }
+
+    /// <summary>分组草稿（拖拽语义）：新建组 / 换组 / 合并 / 自动建 submesh / 空 submesh 与空组自动删。</summary>
+    private static void MeshGroupDraftOps()
+    {
+        static MeshTree Tree() => new(1, ["m0", "m1"],
+        [
+            new MeshTreeNode(13,
+            [
+                new MeshTreeSubmesh(0, 13, 0, "m0", 100, 50,
+                    [new MeshTreeComponent(0, 60, 30), new MeshTreeComponent(1, 40, 20)]),
+            ]),
+            new MeshTreeNode(14,
+            [
+                new MeshTreeSubmesh(1, 14, 1, "m1", 50, 20, [new MeshTreeComponent(0, 50, 20)]),
+            ]),
+        ]);
+
+        // 初始草稿不算改动；只立一个空组也不算（空组不进计划）
+        var draft = new MeshGroupDraft(Tree());
+        Check("draft.clean", !draft.IsDirty);
+        var gid = draft.NewGroup();
+        Eq("draft.newGroup.gid", 0, gid);
+        Eq("draft.newGroup.count", 3, draft.Groups.Count);
+        Check("draft.newGroup.notDirty", !draft.IsDirty);
+
+        // 连通块拖进新组：自动建 submesh；源 submesh 还有剩就不删
+        Check("draft.moveComp", draft.MoveComponent(13, 0, 0, 0));
+        Check("draft.moveComp.dirty", draft.IsDirty);
+        var g0 = draft.Groups.First(g => g.Gid == 0);
+        Eq("draft.moveComp.newSub", 1, g0.Submeshes.Count);
+        Eq("draft.moveComp.newSub.source", 0, g0.Submeshes[0].Source);
+        Eq("draft.moveComp.newSub.comps", "0", string.Join(",", g0.Submeshes[0].Components));
+        Eq("draft.moveComp.left", "1", string.Join(",", draft.Groups.First(g => g.Gid == 13).Submeshes[0].Components));
+
+        // 再把剩下的连通块也拖过去：源 submesh 空了自动删、源组空了跟着删；目标组同源 submesh 吸收合并
+        Check("draft.moveComp2", draft.MoveComponent(13, 0, 1, 0));
+        Check("draft.emptySubmesh.removed", draft.Groups.All(g => g.Gid != 13));
+        g0 = draft.Groups.First(g => g.Gid == 0);
+        Eq("draft.absorb.count", 1, g0.Submeshes.Count);
+        Eq("draft.absorb.comps", "0,1", string.Join(",", g0.Submeshes[0].Components));
+        Eq("draft.planValid", null, MeshGroupSurgery.ValidatePlan(draft.Tree, draft.ToPlan()));
+
+        // 组拖到组 = 合并（源组删掉）
+        Check("draft.merge", draft.MergeGroup(14, 0));
+        Eq("draft.merge.groups", 1, draft.Groups.Count);
+        Eq("draft.merge.subs", 2, draft.Groups[0].Submeshes.Count);
+        Eq("draft.merge.planValid", null, MeshGroupSurgery.ValidatePlan(draft.Tree, draft.ToPlan()));
+
+        // submesh 拖到组 = 整条换组；源组空了删
+        var d2 = new MeshGroupDraft(Tree());
+        Check("draft.moveSub", d2.MoveSubmesh(13, 0, 14));
+        Check("draft.moveSub.srcGone", d2.Groups.All(g => g.Gid != 13));
+        Eq("draft.moveSub.targetSubs", 2, d2.Groups.First(g => g.Gid == 14).Submeshes.Count);
+        Eq("draft.moveSub.planValid", null, MeshGroupSurgery.ValidatePlan(d2.Tree, d2.ToPlan()));
+
+        // 拖到自己组 = 不动作；非法编号 = false
+        Check("draft.sameGroup.noop", !d2.MoveSubmesh(14, 0, 14));
+        Check("draft.badGid.noop", !d2.MoveComponent(14, 0, 0, 99));
     }
 }

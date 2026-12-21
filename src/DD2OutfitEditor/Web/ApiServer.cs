@@ -59,6 +59,7 @@ public sealed partial class ApiServer
             .AddSingleton<EditorModeState>();
         builder.Services.AddSingleton<BatchSession>();
         builder.Services.AddSingleton<NewAssetState>();
+        builder.Services.AddSingleton<FileEditState>();
 
         var app = builder.Build();
 

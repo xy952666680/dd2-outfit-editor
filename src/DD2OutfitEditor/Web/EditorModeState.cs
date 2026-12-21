@@ -2,7 +2,7 @@ using DD2OutfitEditor.Core;
 
 namespace DD2OutfitEditor.Web;
 
-/// <summary>界面状态。三者互斥且各自独立：MME 编辑 / 批量组件替换 / 文件修改（未实现）。</summary>
+/// <summary>界面状态。三者互斥且各自独立：MME 编辑 / 批量组件替换 / 文件修改（网格分组）。</summary>
 public enum EditorMode { Mme, Batch, FileEdit }
 
 /// <summary>
