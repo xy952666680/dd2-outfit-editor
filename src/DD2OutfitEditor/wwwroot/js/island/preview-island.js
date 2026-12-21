@@ -3,6 +3,7 @@ import { clearPreview } from '../viewer/preview.js';
 import {
   initViewer, scene, camera, root, show as showScene, reconcile as reconcileScene, frameAll, frameVisible, highlightGid, clearHl, setKeyLight, setTextures, setFrameHook, resetOrbit, cameraState } from '../viewer/scene.js';
 import { applyMaterials } from '../viewer/mesh.js';
+import { setMeshes, overlayTris } from '../viewer/highlight.js';
 import * as body from '../viewer/body.js';
 import * as chain from '../viewer/chain.js';
 import * as anim from '../viewer/animation.js';
@@ -71,24 +72,31 @@ function setVisibleFromMask(mesh, map) {
 /* ===== 「文件修改」页：按连通块隐藏（眼睛，仅预览、不落盘） =====
    只改索引缓冲：顶点缓冲不动，把被隐藏连通块的三角形滤掉；恢复时把原始索引写回。
    连通块号必须与 C# `MeshGroupSurgery.ComponentLabels` 一致：按三角形共用顶点 union-find，
-   号从 0 起、按最小顶点号排序（两边同一套算法，实测编号逐块对得上）。 */
-function compLabelsOf(mesh) {
-  if (mesh.userData.__dd2CompLabels) {
-    const hit = mesh.userData.__dd2CompLabels;
-    if (hit.idx === (mesh.geometry?.index?.array || null)) return hit.labels;
-  }
+   号从 0 起、按最小顶点号排序（两边同一套算法，实测编号逐块对得上）。
+   编号只对**原始索引**（__dd2FullIndex）算一次并钉住 —— 过滤后的索引会让剩下的块重新编号，
+   绝不能拿它重算（否则「藏第二组把第一组打开」）。 */
+function compFullIndex(mesh) {
+  if (mesh.userData.__dd2FullIndex) return mesh.userData.__dd2FullIndex;
   const geo = mesh.geometry;
   const idx = geo && geo.index ? geo.index.array : null;
-  const pos = geo && geo.attributes ? geo.attributes.position : null;
-  if (!idx || !pos) return null;
+  if (!idx) return null;
+  mesh.userData.__dd2FullIndex = Array.from(idx);
+  return mesh.userData.__dd2FullIndex;
+}
+
+function compLabelsOf(mesh) {
+  if (mesh.userData.__dd2CompLabels) return mesh.userData.__dd2CompLabels;
+  const full = compFullIndex(mesh);
+  const pos = mesh.geometry && mesh.geometry.attributes ? mesh.geometry.attributes.position : null;
+  if (!full || !pos) return null;
   const n = pos.count;
   const parent = new Int32Array(n);
   for (let i = 0; i < n; i++) parent[i] = i;
   const used = new Uint8Array(n);
   const find = a => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
   const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[b] = a; };
-  for (let t = 0; t + 2 < idx.length; t += 3) {
-    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+  for (let t = 0; t + 2 < full.length; t += 3) {
+    const a = full[t], b = full[t + 1], c = full[t + 2];
     used[a] = used[b] = used[c] = 1;
     union(a, b); union(a, c);
   }
@@ -102,14 +110,28 @@ function compLabelsOf(mesh) {
     if (id === undefined) { id = count++; rootId.set(r, id); }
     labels[v] = id;
   }
-  mesh.userData.__dd2CompLabels = { labels, idx: mesh.geometry?.index?.array || null };
+  mesh.userData.__dd2CompLabels = labels;
   return labels;
+}
+
+/* 指定连通块的三角形索引（从原始索引 + 钉住的编号里挑）。高亮叠加用。 */
+function compTriangles(mesh, compIds) {
+  const full = compFullIndex(mesh);
+  const labels = compLabelsOf(mesh);
+  if (!full || !labels) return null;
+  const want = new Set((compIds || []).map(Number));
+  const out = [];
+  for (let t = 0; t + 2 < full.length; t += 3) {
+    if (want.has(labels[full[t]])) out.push(full[t], full[t + 1], full[t + 2]);
+  }
+  return out;
 }
 
 function applyHiddenComponents(mesh, map, subIndex) {
   const geo = mesh.geometry;
   if (!geo || !geo.index) return;
-  const full = mesh.userData.__dd2FullIndex || (mesh.userData.__dd2FullIndex = Array.from(geo.index.array));
+  const full = compFullIndex(mesh);
+  if (!full) return;
   const hidden = map && Object.prototype.hasOwnProperty.call(map, subIndex) ? map[subIndex] : null;
   if (!hidden || !hidden.length) {
     if (mesh.userData.__dd2IndexFiltered) { geo.setIndex(full.slice()); mesh.userData.__dd2IndexFiltered = false; }
@@ -681,6 +703,40 @@ function hoverGid(gid, on) {
   highlightGid(gid, on, false);
 }
 
+/* 「文件修改」页的行悬停高亮。
+   target = { mesh: 网格名, parts: [ { sub: 源 submesh 下标, comps: 连通块号[] | null } ] }
+   comps 为 null = 整条 submesh（走材质 emissive）；给了 comps = 只叠那几块的三角形（叠加网格）。
+   与编辑页同一套高亮：按网格名 + 源 submesh 下标精确找，不做 gid 收窄（树里本来就是确定的）。 */
+function hoverFileEdit(target, on) {
+  clearHl();                                    // 熄掉旧的（含连通块叠加）
+  if (!on || !target || !target.mesh || !Array.isArray(target.parts) || !target.parts.length) return 0;
+  const name = String(target.mesh);
+  const bySub = new Map();
+  for (const list of S.groups.values()) {
+    for (const m of list) {
+      if (!m || !m.isMesh || m.userData.meshName !== name) continue;
+      const sub = m.userData.submeshIndex;
+      if (sub == null) continue;
+      if (!bySub.has(sub)) bySub.set(sub, m);
+    }
+  }
+  const whole = [];
+  const slices = [];
+  for (const part of target.parts) {
+    if (!part) continue;
+    const m = bySub.get(Number(part.sub));
+    if (!m) continue;
+    if (part.comps == null) whole.push(m);
+    else slices.push({ mesh: m, comps: part.comps });
+  }
+  if (whole.length) setMeshes(whole);
+  for (const s of slices) {
+    const tris = compTriangles(s.mesh, s.comps);
+    if (tris && tris.length) overlayTris(s.mesh, tris);
+  }
+  return whole.length + slices.length;
+}
+
 function inspect() {
   const gids = new Set();
   const emissive = [];
@@ -1031,6 +1087,7 @@ window.__dd2Island = {
   inspect,
 
   hoverGid,
+  hoverFileEdit,
   setContext,
 
   lastError: null,

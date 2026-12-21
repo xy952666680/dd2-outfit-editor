@@ -60,9 +60,69 @@ export function applyTo(mesh, on) {
 /** 直接点亮这几张网格（不做收窄，调用方已经算好）。返回点亮数量。 */
 export function setMeshes(meshes) {
   for (const mesh of lit) applyTo(mesh, false);
+  clearOverlays();                                   // 整张点亮与连通块叠加互斥
   lit = (meshes || []).filter(m => m?.isMesh && !isBody(m));
   for (const mesh of lit) applyTo(mesh, true);
   return lit.length;
+}
+
+/* ── 连通块级高亮（「文件修改」页）：临时叠加网格 ──
+   一张共用原网格顶点属性（位置/法线/UV/骨骼权重…）、只含目标三角形索引的网格，
+   挂在原网格同一父节点下；SkinnedMesh 要绑同一个 skeleton + 同一个 bindMatrix（否则骨骼一动就散）。
+   不登记进 S.groups、不参与拾取、不进统计；离开行 / 换行 / clearHl 时销毁。 */
+let overlays = [];
+
+function disposeOverlay(o) {
+  if (!o) return;
+  if (o.parent) o.parent.remove(o);
+  try { o.geometry?.dispose?.(); } catch { }
+  try { o.material?.dispose?.(); } catch { }
+}
+
+/** 熄掉所有连通块叠加。 */
+export function clearOverlays() {
+  for (const o of overlays) disposeOverlay(o);
+  overlays = [];
+}
+
+/** 用 indexArray 这几颗三角形给 mesh 叠一层高亮。返回叠加网格（失败返回 null）。 */
+export function overlayTris(mesh, indexArray) {
+  if (!mesh || !mesh.isMesh || !indexArray || !indexArray.length) return null;
+  const src = mesh.geometry;
+  if (!src || !mesh.parent) return null;
+  const geo = new THREE.BufferGeometry();
+  for (const name of Object.keys(src.attributes)) geo.setAttribute(name, src.attributes[name]);
+  geo.setIndex(indexArray);
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(0x000000),
+    emissive: new THREE.Color(HL_COLOR),
+    emissiveIntensity: 1,
+    transparent: true,
+    opacity: .6,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  let o;
+  if (mesh.isSkinnedMesh && mesh.skeleton) {
+    o = new THREE.SkinnedMesh(geo, mat);
+    o.frustumCulled = false;
+    o.bindMode = mesh.bindMode;
+    o.bind(mesh.skeleton, mesh.bindMatrix.clone());   // 显式传 bindMatrix：不传会重算 inverses 覆盖共享骨架
+  } else {
+    o = new THREE.Mesh(geo, mat);
+  }
+  o.matrixAutoUpdate = false;
+  o.matrix.copy(mesh.matrix);
+  o.matrixWorldNeedsUpdate = true;
+  o.userData.__dd2HlOverlay = true;
+  o.raycast = () => { };
+  o.renderOrder = 2;
+  mesh.parent.add(o);
+  overlays.push(o);
+  return o;
 }
 
 /** 熄灭（悬停离开）。 */

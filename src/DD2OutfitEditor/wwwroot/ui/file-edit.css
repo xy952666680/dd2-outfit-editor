@@ -127,6 +127,8 @@
 .fe-sub-head:hover,
 .fe-comp:hover {
     background: var(--bg-hover);
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
 }
 
 /* 眼睛：两颗图标（eye-off 默认 / .on = eye-on），用 mask 上色（currentColor 等价：改 background-color） */

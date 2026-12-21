@@ -2,6 +2,7 @@
 @inject WorkspaceState Workspace
 @inject FileEditState FileEdit
 @inject Localizer L
+@inject IJSRuntime JS
 @implements IDisposable
 
 @* 「文件修改」页：中栏 = 当前装备的网格分组树（装备 → 部位网格 → 组 → submesh → 连通块）。
@@ -277,7 +278,9 @@
     private RenderFragment RenderMesh(StyleRow row, string part, string mesh, bool sub) => @<text>
         <div class="fe-mesh">
             @{ var view = GroupViews(mesh); }
-            <div class="fe-mesh-head">
+            <div class="fe-mesh-head"
+                 @onmouseenter="() => Hover(mesh, MeshParts(view))"
+                 @onmouseleave="Leave">
                 <button type="button" class="fe-eye @(view != null && AnyVisible(mesh, CompsOfMesh(view)) ? "on" : "")"
                         data-tip="@L.T("fileEdit.eyeTip")"
                         @onclick="() => Toggle(mesh, view == null ? [] : CompsOfMesh(view))"></button>
@@ -301,7 +304,9 @@
                              @ondragstart='() => OnDragStart("group", mesh, g.Gid)'
                              @ondragend="OnDragEnd"
                              @ondragover:preventDefault
-                             @ondrop="() => OnDropGroup(mesh, g.Gid)">
+                             @ondrop="() => OnDropGroup(mesh, g.Gid)"
+                             @onmouseenter="() => Hover(mesh, GroupParts(mesh, g))"
+                             @onmouseleave="Leave">
                             <button type="button" class="fe-eye @(AnyVisible(mesh, CompsOfGroup(g)) ? "on" : "")"
                                     data-tip="@L.T("fileEdit.eyeTip")"
                                     @onclick="() => Toggle(mesh, CompsOfGroup(g))"></button>
@@ -316,7 +321,9 @@
                             <div class="fe-sub">
                                 <div class="fe-sub-head" draggable="true"
                                      @ondragstart='() => OnDragStart("sub", mesh, g.Gid, idx)'
-                                     @ondragend="OnDragEnd">
+                                     @ondragend="OnDragEnd"
+                                     @onmouseenter="() => Hover(mesh, SubParts(s))"
+                                     @onmouseleave="Leave">
                                     <button type="button" class="fe-eye @(AnyVisible(mesh, CompsOfSub(s)) ? "on" : "")"
                                             data-tip="@L.T("fileEdit.eyeTip")"
                                             @onclick="() => Toggle(mesh, CompsOfSub(s))"></button>
@@ -327,7 +334,9 @@
                                     var comp = c;
                                     <div class="fe-comp" draggable="true"
                                          @ondragstart='() => OnDragStart("comp", mesh, g.Gid, idx, comp.Id)'
-                                         @ondragend="OnDragEnd">
+                                         @ondragend="OnDragEnd"
+                                         @onmouseenter="() => Hover(mesh, CompParts(s.Source, comp.Id))"
+                                         @onmouseleave="Leave">
                                         <button type="button" class="fe-eye @(FileEdit.IsHidden(mesh, s.Source, comp.Id) ? "" : "on")"
                                                 data-tip="@L.T("fileEdit.eyeTip")"
                                                 @onclick="() => Toggle(mesh, [(s.Source, comp.Id)])"></button>
@@ -342,6 +351,59 @@
         </div>
     </text>;
 
+    // ── 3D 部位高亮（行悬停）：目标 = { mesh, parts: [{ sub: 源 submesh 下标, comps: 连通块号[] | null }] } ──
+
+    private async Task Hover(string mesh, object[] parts)
+    {
+        if (parts.Length == 0) { await Leave(); return; }
+        try { await JS.InvokeVoidAsync("__dd2Island.hoverFileEdit", new { mesh, parts }, true); }
+        catch { }
+    }
+
+    private async Task Leave()
+    {
+        try { await JS.InvokeVoidAsync("__dd2Island.hoverFileEdit", null, false); }
+        catch { }
+    }
+
+    private static object[] MeshParts(MeshGroupView? view)
+    {
+        if (view == null) return [];
+        var subs = new SortedSet<int>();
+        foreach (var g in view.Groups)
+            foreach (var sub in g.Submeshes)
+                subs.Add(sub.Source);
+        return subs.Select(sub => (object)new { sub, comps = (int[]?)null }).ToArray();
+    }
+
+    private object[] GroupParts(string mesh, GroupView group)
+    {
+        var tree = FileEdit.TreeOf(mesh);
+        var list = new List<object>();
+        foreach (var sub in group.Submeshes)
+        {
+            var full = TreeSubmesh(tree, sub.Source);
+            var whole = full != null && sub.Components.Count == full.Components.Count;
+            list.Add(new { sub = sub.Source, comps = whole ? null : (int[]?)sub.Components.Select(c => c.Id).ToArray() });
+        }
+        return [.. list];
+    }
+
+    private static object[] SubParts(SubView sub) =>
+        [new { sub = sub.Source, comps = (int[]?)null }];
+
+    private static object[] CompParts(int source, int compId) =>
+        [new { sub = source, comps = new[] { compId } }];
+
+    private static MeshTreeSubmesh? TreeSubmesh(MeshTree? tree, int source)
+    {
+        if (tree == null) return null;
+        foreach (var g in tree.Groups)
+            foreach (var s in g.Submeshes)
+                if (s.Index == source) return s;
+        return null;
+    }
+
     private void AddGroup(string mesh)
     {
         _message = "";
@@ -354,5 +416,12 @@
         Workspace.Changed -= OnChanged;
         FileEdit.Changed -= OnChanged;
         L.Changed -= OnChanged;
+        _ = ClearHoverAsync();
+    }
+
+    private async Task ClearHoverAsync()
+    {
+        try { await JS.InvokeVoidAsync("__dd2Island.hoverFileEdit", null, false); }
+        catch { }
     }
 }
