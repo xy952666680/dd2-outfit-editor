@@ -20,7 +20,7 @@ public sealed class MeshGroupDraftGroup
 /// <para>
 /// 规则（用户口径）：组拖到组 = 合并；submesh / 连通块拖到组 = 换组（目标组里同源 submesh 已有就并进去）；
 /// 连通块拖进新组 = 自动建 submesh；被拖空的 submesh 自动删除、空掉的旧组跟着删；
-/// 「新建组」先立一个空组节点当落点（空组不进计划，不写文件）。
+/// 组管理里新开的组（空组）也落盘：文件里会出现一个 0 条 submesh 的组（关掉 = 从草稿里删掉、落盘时消失）。
 /// </para>
 /// </summary>
 public sealed class MeshGroupDraft
@@ -73,7 +73,7 @@ public sealed class MeshGroupDraft
             }).ToList(),
         }).ToList();
 
-    /// <summary>计划与原始树不同（有未应用的改动）。空组不进计划，所以「只点新建组」不算改动。</summary>
+    /// <summary>计划与原始树不同（有未应用的改动）。空组也进计划，所以「组管理里开了一个新组」就算改动（应用可点）。</summary>
     public bool IsDirty
     {
         get
@@ -99,7 +99,11 @@ public sealed class MeshGroupDraft
         }
     }
 
-    /// <summary>当前草稿 → 落盘计划（空组 / 空 submesh 不进计划）。</summary>
+    /// <summary>
+    /// 当前草稿 → 落盘计划：空的 submesh 不进计划（自动删），**空组要留**——
+    /// 组管理里「开启」的组（含新开的占位组）就是要在文件里存在一个 0 条 submesh 的组，
+    /// 否则应用之后文件里没有这个 gid，编辑页也就列不出它。
+    /// </summary>
     public MeshPlan ToPlan()
     {
         var groups = new List<MeshPlanGroup>();
@@ -109,7 +113,6 @@ public sealed class MeshGroupDraft
                 .Where(s => s.Components.Count > 0)
                 .Select(s => new MeshPlanSubmesh(s.Source, s.Components.OrderBy(c => c).ToArray()))
                 .ToList();
-            if (subs.Count == 0) continue;
             groups.Add(new MeshPlanGroup(group.Gid, subs));
         }
         return new MeshPlan(groups);

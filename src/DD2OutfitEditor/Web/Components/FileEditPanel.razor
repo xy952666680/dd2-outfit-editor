@@ -271,7 +271,7 @@
         }
         _message = errors.Count > 0
             ? L.T("fileEdit.applyFailed", string.Join("; ", errors))
-            : applied > 0 ? L.T("fileEdit.appliedN", applied) : "";
+            : applied > 0 ? L.T("fileEdit.applied", applied) : "";
     }
 
     private void UndoStep(string[] meshNames)

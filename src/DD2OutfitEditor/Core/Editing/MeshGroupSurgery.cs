@@ -266,7 +266,7 @@ public static class MeshGroupSurgery
         {
             if (group.Gid is < 0 or > MaxGid) return "plan_bad_gid";
             if (!byGid.Add(group.Gid)) return "plan_dup_gid";
-            if (group.Submeshes == null || group.Submeshes.Count == 0) return "plan_empty_group";
+            if (group.Submeshes == null || group.Submeshes.Count == 0) continue;   // 空组（组管理新开的占位组）= 0 条 submesh 的组，允许落盘
             foreach (var sub in group.Submeshes)
             {
                 if (!submeshByIndex.TryGetValue(sub.Source, out var source)) return "plan_bad_source";
@@ -317,7 +317,7 @@ public static class MeshGroupSurgery
             // 读回自证用的原件三角形签名
             var before = TriangleSignature(mf);
 
-            Repack(mf, blocks, out var oldV, out var newV, out var oldF, out var newF);
+            Repack(mf, plan, blocks, out var oldV, out var newV, out var oldF, out var newF);
 
             byte[] written;
             using (var outMs = new MemoryStream())
@@ -562,7 +562,7 @@ public static class MeshGroupSurgery
     }
 
     /// <summary>整段重排：按块表顺序重写顶点缓冲（全部逐顶点数组）与索引缓冲、submesh/组偏移与计数。</summary>
-    private static void Repack(MeshFile mf, List<Block> blocks, out int oldV, out int newV, out int oldF, out int newF)
+    private static void Repack(MeshFile mf, MeshPlan plan, List<Block> blocks, out int oldV, out int newV, out int oldF, out int newF)
     {
         var mb = mf.MeshBuffer;
         oldV = mb.Positions.Length;
@@ -657,8 +657,34 @@ public static class MeshGroupSurgery
             grp.indicesCount = grp.Submeshes.Sum(s => s.indicesCount + (s.indicesCount % 2));
             lodGroups[first.Lod].Add(grp);
         }
+        // 计划里的空组（组管理新开的占位组）每个 LOD 都要有一个 0 条 submesh 的组；
+        // 各 LOD 的组顺序按计划组顺序排（空组按 gid 位置插好，不堆到末尾）。
+        var planOrder = new Dictionary<byte, int>();
+        for (var i = 0; i < plan.Groups.Count; i++) planOrder[(byte)plan.Groups[i].Gid] = i;
         for (var li = 0; li < mf.MeshData.LODs.Count; li++)
+        {
+            var have = new HashSet<byte>(lodGroups[li].Select(g => g.groupId));
+            foreach (var pg in plan.Groups)
+            {
+                if (have.Contains((byte)pg.Gid)) continue;
+                var empty = new MeshGroup(mb);
+                var sample = lodSamples[li];
+                if (sample != null)
+                {
+                    VerGrp.SetValue(empty, VerGrp.GetValue(sample)!);
+                    OffGrp.SetValue(empty, OffGrp.GetValue(sample)!);
+                }
+                empty.groupId = (byte)pg.Gid;
+                empty.submeshCount = 0;
+                empty.vertexCount = 0;
+                empty.indicesCount = 0;
+                lodGroups[li].Add(empty);
+            }
+            lodGroups[li].Sort((a, b) =>
+                planOrder.TryGetValue(a.groupId, out var ai) && planOrder.TryGetValue(b.groupId, out var bi)
+                    ? ai.CompareTo(bi) : 0);
             foreach (var g in lodGroups[li]) mf.MeshData.LODs[li].MeshGroups.Add(g);
+        }
 
         mb.Positions = pos;
         mb.NormalsTangents = nt;

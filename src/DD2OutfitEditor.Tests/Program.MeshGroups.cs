@@ -108,7 +108,8 @@ internal static partial class Program
                     new MeshPlanGroup(13, [new MeshPlanSubmesh(0, [0])]),
                     new MeshPlanGroup(13, [new MeshPlanSubmesh(0, [1]), new MeshPlanSubmesh(1, [0])]),
                 ])));
-            Eq("plan.emptyGroup", "plan_empty_group",
+            // 空组（组管理新开的占位组）现在允许落盘：0 条 submesh 的组
+            Eq("plan.emptyGroupOk", null,
                 MeshGroupSurgery.ValidatePlan(tree, new MeshPlan(
                 [
                     new MeshPlanGroup(13, [new MeshPlanSubmesh(0, [0, 1]), new MeshPlanSubmesh(1, [0])]),
@@ -161,13 +162,17 @@ internal static partial class Program
             ]),
         ]);
 
-        // 初始草稿不算改动；只立一个空组也不算（空组不进计划）
+        // 初始草稿不算改动；立一个空组就算改动（空组也进计划、要落盘）
         var draft = new MeshGroupDraft(Tree());
         Check("draft.clean", !draft.IsDirty);
         var gid = draft.NewGroup();
         Eq("draft.newGroup.gid", 0, gid);
         Eq("draft.newGroup.count", 3, draft.Groups.Count);
-        Check("draft.newGroup.notDirty", !draft.IsDirty);
+        Check("draft.newGroup.dirty", draft.IsDirty);
+        Eq("draft.plan.emptyKept", 3, draft.ToPlan().Groups.Count);
+        Check("draft.newGroup.planValid", MeshGroupSurgery.ValidatePlan(draft.Tree, draft.ToPlan()) == null);
+        draft.Restore(draft.Snapshot());
+        Check("draft.restore", draft.IsDirty);
 
         // 连通块拖进新组：自动建 submesh；源 submesh 还有剩就不删
         Check("draft.moveComp", draft.MoveComponent(13, 0, 0, 0));
@@ -246,7 +251,7 @@ internal static partial class Program
         Check("gedit.deleteEmpty.clean", !g3.IsDirty);
         Check("gedit.add", g3.ApplyGroupEdits([], [15]));
         Eq("gedit.add.sig", "13:0[0,1]|14:1[0]|15:", Sig(g3));
-        Check("gedit.add.clean", !g3.IsDirty);                          // 空组不进计划，不算改文件
+        Check("gedit.add.dirty", g3.IsDirty);                           // 空组进计划（要落盘），算改动
         Check("gedit.add.collideStay", !g3.ApplyGroupEdits([], [13]));
         Check("gedit.add.dupAdd", !g3.ApplyGroupEdits([], [15]));
         Check("gedit.combined", g3.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(13, 30, true), new MeshGroupDraft.GroupEdit(15, 15, false)], [0]));

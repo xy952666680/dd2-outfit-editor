@@ -11,7 +11,8 @@ public sealed record MeshGroupJson(int gid, int mat, float[] v, int[] i, float[]
                                    MeshSkinJson? skin = null, float[]? t2 = null);
 public sealed record MeshJson(string name, MeshGroupJson[] groups, string[] materials, float[] bbox,
                               int lodCount, int lod, string? error = null,
-                              string[]? bones = null, int[]? boneParents = null, float[]? boneRest = null);
+                              string[]? bones = null, int[]? boneParents = null, float[]? boneRest = null,
+                              int[]? gids = null);
 
 /// <summary>网格 -> 给 three.js 的扁平数据（按 viscon 组切）。</summary>
 public static class MeshReader
@@ -176,8 +177,10 @@ public static class MeshReader
         }
 
         var bbox = groups.Count == 0 ? new float[6] : [minX, minY, minZ, maxX, maxY, maxZ];
+        // 本 LOD 的组号全量（含 0 条 submesh 的空组：组管理新开的占位组只在这里出现，groups 里没几何所以没有它）
+        var groupIds = lods[lod].MeshGroups.Select(g => (int)g.groupId).Distinct().Order().ToArray();
         return new MeshJson(name, groups.ToArray(), mf.MaterialNames.ToArray(), bbox, lods.Count, lod,
-            null, boneTable?.Names, boneTable?.Parents, boneTable?.Rest);
+            null, boneTable?.Names, boneTable?.Parents, boneTable?.Rest, groupIds);
     }
 
     private sealed record BoneTable(string[] Names, int[] Parents, int[] DeformToFull, int Root, float[]? Rest);

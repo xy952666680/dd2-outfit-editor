@@ -17,6 +17,7 @@ public sealed class FileEditState : IDisposable
     private readonly WorkspaceState _workspace;
     private readonly NewAssetState _assets;
     private readonly SceneAssembler _assembler;
+    private readonly MeshLookup _lookup;
     private readonly object _gate = new();
 
     private readonly Dictionary<string, MeshTree> _trees = new(StringComparer.Ordinal);
@@ -31,12 +32,13 @@ public sealed class FileEditState : IDisposable
     /// <summary>一步改动：Before → After 两份草稿快照（撤销 / 重做按步还原）。Seq 全局递增，多网格之间按时间先后走。</summary>
     private sealed record HistoryStep(long Seq, List<MeshGroupDraftGroup> Before, List<MeshGroupDraftGroup> After);
 
-    public FileEditState(AppHost host, WorkspaceState workspace, NewAssetState assets, SceneAssembler assembler)
+    public FileEditState(AppHost host, WorkspaceState workspace, NewAssetState assets, SceneAssembler assembler, MeshLookup lookup)
     {
         _host = host;
         _workspace = workspace;
         _assets = assets;
         _assembler = assembler;
+        _lookup = lookup;
         _host.StylesChanged += OnStylesChanged;
     }
 
@@ -391,6 +393,7 @@ public sealed class FileEditState : IDisposable
             _redo.Remove(mesh);
         }
         _assembler.ClearGidCache();       // 新 gid 的可见性要靠重读网格才算得对
+        _lookup.Invalidate(mesh);         // 编辑页「部位件」的 gid 列表缓存（MeshLookup）要撤掉，不然新开的组显示不出来
         Interlocked.Increment(ref _geometryVersion);
         AppPaths.Log($"file-edit apply ok {mesh}: gids={string.Join(",", result.Gids)} new={string.Join(",", created)} notes={string.Join("; ", result.Notes)}");
         Changed?.Invoke();

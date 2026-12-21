@@ -41,6 +41,18 @@ public sealed class MeshLookup : IDisposable
         _materials.Clear();
     }
 
+    /// <summary>
+    /// 某个网格被改写后（文件修改页「应用」落盘）撤掉它的缓存：
+    /// gid 列表与「每个 gid 几条网格条目」必须重读，否则回到编辑页仍显示改之前的组。
+    /// </summary>
+    public void Invalidate(string? mesh)
+    {
+        var key = mesh?.Trim();
+        if (string.IsNullOrEmpty(key)) return;
+        _gids.TryRemove(key, out _);
+        _groupInfo.TryRemove(key, out _);
+    }
+
     public void Dispose() => _host.StylesChanged -= Clear;
 
     public Task<int[]> GidsAsync(string? mesh)
@@ -322,6 +334,9 @@ public sealed class MeshLookup : IDisposable
         var expectGroups = false;
         var expectGid = false;
         var groupDepth = 0;
+        var inGids = false;
+        var expectGids = false;
+        var gidsDepth = 0;
 
         while (true)
         {
@@ -343,13 +358,46 @@ public sealed class MeshLookup : IDisposable
                     continue;
                 }
 
+                // 顶层的 "gids"（含空组）优先于 groups[].gid
+                if (expectGids)
+                {
+                    expectGids = false;
+                    if (reader.TokenType == JsonTokenType.StartArray)
+                    {
+                        inGids = true;
+                        gidsDepth = 0;
+                    }
+                    continue;
+                }
+
+                if (inGids)
+                {
+                    switch (reader.TokenType)
+                    {
+                        case JsonTokenType.StartArray:
+                        case JsonTokenType.StartObject:
+                            gidsDepth++;
+                            break;
+                        case JsonTokenType.EndArray:
+                            if (gidsDepth == 0) inGids = false;
+                            else gidsDepth--;
+                            break;
+                        case JsonTokenType.EndObject:
+                            gidsDepth--;
+                            break;
+                        case JsonTokenType.Number when gidsDepth == 0:
+                            if (reader.TryGetInt32(out var gid)) gids.Add(gid);
+                            break;
+                    }
+                    continue;
+                }
+
                 if (!inGroups)
                 {
-                    if (reader.TokenType == JsonTokenType.PropertyName &&
-                        reader.CurrentDepth == 1 &&
-                        reader.ValueTextEquals("groups"u8))
+                    if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 1)
                     {
-                        expectGroups = true;
+                        if (reader.ValueTextEquals("groups"u8)) expectGroups = true;
+                        else if (reader.ValueTextEquals("gids"u8)) expectGids = true;
                     }
                     continue;
                 }
