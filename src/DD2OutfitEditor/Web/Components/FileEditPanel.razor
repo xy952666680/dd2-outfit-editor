@@ -30,7 +30,7 @@
             <div class="fe-actions">
                 <button type="button" class="ui-btn" data-kind="primary" disabled="@(!dirty)"
                         @onclick="() => ApplyAll(row)">@L.T("fileEdit.apply")</button>
-                <button type="button" class="ui-btn" disabled="@(!dirty)"
+                <button type="button" class="ui-btn" disabled="@(steps == 0 && !dirty)"
                         @onclick="() => DiscardAll(row)">@L.T("fileEdit.discard")</button>
             </div>
         </header>
@@ -55,6 +55,50 @@
             <button type="button" class="ui-btn" disabled="@(!canUndo)" @onclick="() => UndoStep(meshNames)">@L.T("fileEdit.undo")</button>
             <button type="button" class="ui-btn" disabled="@(!canRedo)" @onclick="() => RedoStep(meshNames)">@L.T("fileEdit.redo")</button>
         </footer>
+    }
+
+    @if (_dlgOpen)
+    {
+        <div class="na-mask">
+            <div class="na-dlg fe-gdlg">
+                <div class="na-head">
+                    <span>@L.T("fileEdit.groupManage")</span>
+                    <span class="fe-gdlg-sub">@_dlgMesh</span>
+                </div>
+                <div class="na-body">
+                    @if (_dlgRows.Count == 0)
+                    {
+                        <div class="fe-gdlg-empty">@L.T("fileEdit.dlgEmpty")</div>
+                    }
+                    @for (var i = 0; i < _dlgRows.Count; i++)
+                    {
+                        var r = _dlgRows[i];
+                        <div class="fe-grow @(r.Keep ? "" : "off")" @key="r">
+                            <div class="fe-grow-main">
+                                <button type="button" class="ui-tick fe-gtick @(r.Keep ? "on" : "")"
+                                        disabled="@r.HasSubs"
+                                        data-tip="@(r.HasSubs ? L.T("fileEdit.dlgLocked") : null)"
+                                        @onclick="() => DlgToggleKeep(r)">@(r.Keep ? "☑" : "☐")</button>
+                                <span class="fe-grow-gid">@L.T("fileEdit.group", r.NewGid)</span>
+                                <span class="fe-grow-name">@GroupName(_dlgPart, r.NewGid)@(r.IsAdd ? " · " + L.T("fileEdit.newTag") : "")</span>
+                                <span class="fe-gap"></span>
+                                <input class="ui-input fe-grow-num" type="number" min="0" max="63" data-size="sm"
+                                       value="@r.NewGid" @onchange="e => DlgSetGid(r, e)" />
+                            </div>
+                            <div class="fe-grow-subs">@(r.HasSubs ? L.T("fileEdit.dlgSubs", r.SubsText) : L.T("fileEdit.dlgNoSubs"))</div>
+                        </div>
+                    }
+                </div>
+                <div class="na-foot">
+                    <span class="na-status">@_dlgError</span>
+                    <div class="na-actions">
+                        <button type="button" class="ui-btn" @onclick="DlgAddGroup">@L.T("fileEdit.newGroup")</button>
+                        <button type="button" class="ui-btn" data-kind="cancel" @onclick="DlgCancel">@L.T("common.cancel")</button>
+                        <button type="button" class="ui-btn" data-kind="primary" @onclick="DlgConfirm">@L.T("common.ok")</button>
+                    </div>
+                </div>
+            </div>
+        </div>
     }
 </section>
 
@@ -322,7 +366,7 @@
                 <span class="fe-mesh-name" data-tip="@mesh">@mesh</span>
                 <span class="fe-mesh-part">@PartText(part)@(sub ? " · " + L.T("fileEdit.subMeshTag") : "")</span>
                 <span class="fe-gap"></span>
-                <button type="button" class="ui-btn" data-size="sm" @onclick="() => AddGroup(mesh)">@L.T("fileEdit.newGroup")</button>
+                <button type="button" class="ui-btn" data-size="sm" @onclick="() => OpenGroupDialog(mesh, part)">@L.T("fileEdit.groupManage")</button>
             </div>
 
             @if (view == null)
@@ -471,10 +515,110 @@
         return null;
     }
 
-    private void AddGroup(string mesh)
+    // ── 组管理弹窗（列出所有组：开关 = 保留 / 关闭删除（含 submesh 的锁死在开）；改组号 = 改名；确定才写进草稿、算一步） ──
+
+    private sealed class GDlgRow
     {
-        _message = "";
-        FileEdit.NewGroup(mesh);
+        public int OldGid = -1;      // -1 = 这次弹窗里新立的空组
+        public int NewGid;
+        public bool Keep = true;
+        public bool IsAdd;
+        public bool HasSubs;
+        public string SubsText = "";
+    }
+
+    private bool _dlgOpen;
+    private string _dlgMesh = "";
+    private string _dlgPart = "";
+    private string _dlgError = "";
+    private List<GDlgRow> _dlgRows = [];
+
+    private void OpenGroupDialog(string mesh, string part)
+    {
+        var view = GroupViews(mesh);
+        if (view == null) return;
+        _dlgMesh = mesh;
+        _dlgPart = part;
+        _dlgError = "";
+        _dlgRows = [];
+        foreach (var g in view.Groups)
+        {
+            var subs = g.Submeshes.Select(s => s.Source.ToString()).ToList();
+            _dlgRows.Add(new GDlgRow
+            {
+                OldGid = g.Gid,
+                NewGid = g.Gid,
+                Keep = true,
+                HasSubs = subs.Count > 0,
+                SubsText = string.Join(", ", subs),
+            });
+        }
+        _dlgOpen = true;
+    }
+
+    private void DlgToggleKeep(GDlgRow row)
+    {
+        if (row.HasSubs) return;        // 含 submesh 不得关闭
+        row.Keep = !row.Keep;
+        _dlgError = "";
+    }
+
+    private void DlgSetGid(GDlgRow row, ChangeEventArgs e)
+    {
+        _dlgError = "";
+        if (int.TryParse(e.Value?.ToString(), out var gid) && gid >= 0 && gid <= 63)
+            row.NewGid = gid;
+    }
+
+    private void DlgAddGroup()
+    {
+        _dlgError = "";
+        var used = new HashSet<int>();
+        foreach (var r in _dlgRows)
+            if (r.Keep) used.Add(r.NewGid);
+        var gid = -1;
+        for (var i = 0; i <= 63; i++)
+            if (!used.Contains(i)) { gid = i; break; }
+        if (gid < 0) return;
+        _dlgRows.Add(new GDlgRow { OldGid = -1, NewGid = gid, Keep = true, IsAdd = true, HasSubs = false });
+    }
+
+    private void DlgCancel()
+    {
+        _dlgOpen = false;
+        _dlgError = "";
+    }
+
+    private void DlgConfirm()
+    {
+        _dlgError = "";
+        var kept = _dlgRows.Where(r => r.Keep).ToList();
+        var gids = kept.Select(r => r.NewGid).ToList();
+        if (gids.Any(g => g < 0 || g > MeshGroupSurgery.MaxGid))
+        {
+            _dlgError = L.T("fileEdit.err.plan_bad_gid");
+            return;
+        }
+        if (gids.Distinct().Count() != gids.Count)
+        {
+            _dlgError = L.T("fileEdit.err.plan_dup_gid");
+            return;
+        }
+        var changed = _dlgRows.Any(r => r.IsAdd ? r.Keep : (!r.Keep || r.NewGid != r.OldGid));
+        if (changed)
+        {
+            var edits = _dlgRows.Where(r => !r.IsAdd)
+                .Select(r => new MeshGroupDraft.GroupEdit(r.OldGid, r.Keep ? r.NewGid : r.OldGid, r.Keep))
+                .ToList();
+            var adds = _dlgRows.Where(r => r.IsAdd && r.Keep).Select(r => r.NewGid).ToList();
+            if (!FileEdit.ApplyGroupEdits(_dlgMesh, edits, adds))
+            {
+                _dlgError = L.T("fileEdit.err.group_edit_failed");
+                return;
+            }
+            _message = "";
+        }
+        _dlgOpen = false;
     }
 
     public void Dispose()

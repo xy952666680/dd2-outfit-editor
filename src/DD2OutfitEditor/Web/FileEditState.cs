@@ -107,14 +107,19 @@ public sealed class FileEditState : IDisposable
         return draft;
     }
 
-    /// <summary>在树末尾立一个空组当落点；返回新 gid（-1 = 没有空号 / 读不到树）。空组不进计划，不算一步改动。</summary>
-    public int NewGroup(string mesh)
+    /// <summary>
+    /// 组管理弹窗的「确定」：改组号 / 删空组 / 新增空组一批一起应用，算一步（可撤销 / 重做）。
+    /// 校验不过（撞号、含 submesh 的组要删…）返回 false，草稿一点不动。
+    /// </summary>
+    public bool ApplyGroupEdits(string mesh, IReadOnlyList<MeshGroupDraft.GroupEdit> edits, IReadOnlyList<int> addGids)
     {
         var draft = EnsureDraft(mesh);
-        if (draft == null) return -1;
-        var gid = draft.NewGroup();
-        if (gid >= 0) Changed?.Invoke();
-        return gid;
+        if (draft == null) return false;
+        var before = draft.Snapshot();
+        if (!draft.ApplyGroupEdits(edits, addGids)) return false;
+        Record(mesh, before, draft);
+        Changed?.Invoke();
+        return true;
     }
 
     public bool MergeGroup(string mesh, int fromGid, int toGid)

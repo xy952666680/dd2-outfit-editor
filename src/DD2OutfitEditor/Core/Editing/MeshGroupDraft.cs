@@ -9,7 +9,7 @@ public sealed class MeshGroupDraftSubmesh
 
 public sealed class MeshGroupDraftGroup
 {
-    public int Gid { get; init; }
+    public int Gid { get; set; }
     public bool IsNew { get; init; }
     public List<MeshGroupDraftSubmesh> Submeshes { get; init; } = [];
 }
@@ -114,6 +114,62 @@ public sealed class MeshGroupDraft
         }
         return new MeshPlan(groups);
     }
+
+    /// <summary>
+    /// 组管理弹窗的一次「确定」：把改动一次算一步。
+    /// <para>
+    /// 规则：<c>Keep=false</c> = 关闭 / 删除该组，只允许空组（含 submesh 的组不能关）；
+    /// <c>NewGid != OldGid</c> = 改组号（改名，部位名跟着查表变）；<c>addGids</c> = 新立的空组（gid 必须空闲）。
+    /// 保留的组新组号要 0–63、互不相同、且不与未改动的组撞号；同批里互换组号（A→B、B→A）用两段改号处理。
+    /// </para>
+    /// </summary>
+    public bool ApplyGroupEdits(IReadOnlyList<GroupEdit> edits, IReadOnlyList<int> addGids)
+    {
+        if (edits.Count == 0 && addGids.Count == 0) return false;
+        if (addGids.Count == 0 && edits.All(e => e.Keep && e.NewGid == e.OldGid)) return false;   // 全是原样 = 没改
+
+        var touched = new HashSet<int>();
+        foreach (var e in edits)
+        {
+            if (!touched.Add(e.OldGid)) return false;                       // 同一个组被改两次
+            if (!Groups.Any(g => g.Gid == e.OldGid)) return false;          // 原组不存在
+            if (!e.Keep)
+            {
+                var src = Groups.First(g => g.Gid == e.OldGid);
+                if (src.Submeshes.Count > 0) return false;                  // 含 submesh 不得关闭
+            }
+            else if (e.NewGid < 0 || e.NewGid > MeshGroupSurgery.MaxGid)
+            {
+                return false;
+            }
+        }
+
+        var kept = edits.Where(e => e.Keep).ToList();
+        var finalGids = new HashSet<int>(kept.Select(e => e.NewGid));
+        if (finalGids.Count != kept.Count) return false;                    // 保留组之间撞号
+        foreach (var gid in addGids)
+        {
+            if (gid < 0 || gid > MeshGroupSurgery.MaxGid) return false;
+            if (!finalGids.Add(gid)) return false;                          // 新组与保留组 / 其他新组撞号
+        }
+        foreach (var g in Groups)
+            if (!touched.Contains(g.Gid) && finalGids.Contains(g.Gid)) return false;   // 与未改动的组撞号
+
+        var map = kept.ToDictionary(e => e.OldGid, e => e.NewGid);
+        foreach (var e in edits.Where(e => !e.Keep))
+            Groups.RemoveAll(g => g.Gid == e.OldGid);
+
+        var pending = Groups.Where(g => map.ContainsKey(g.Gid)).Select(g => (Group: g, NewGid: map[g.Gid])).ToList();
+        for (var i = 0; i < pending.Count; i++) pending[i].Group.Gid = -(i + 1);   // 先挪到哨兵号：支持同批互换
+        foreach (var (group, newGid) in pending) group.Gid = newGid;
+
+        foreach (var gid in addGids)
+            Groups.Add(new MeshGroupDraftGroup { Gid = gid, IsNew = true });
+        return true;
+    }
+
+    /// <summary>组管理弹窗里的一行改动：Keep=false 删除空组；否则把 OldGid 改成 NewGid。</summary>
+    public readonly record struct GroupEdit(int OldGid, int NewGid, bool Keep);
 
     /// <summary>本网格已占用之外的最小 gid（0–63）。</summary>
     public int NextFreeGid()

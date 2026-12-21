@@ -221,5 +221,37 @@ internal static partial class Program
         d3.Restore(snap0);
         Eq("snap.undo1", "13:0[0,1]|14:1[0]", Sig(d3));
         Check("snap.undo1.clean", !d3.IsDirty);
+
+        // 组管理（弹窗一次确定）：改名 = 改组号；关闭 = 删空组（含 submesh 不能关）；新增空组；同批互换；冲突拒绝
+        var g1 = new MeshGroupDraft(Tree());
+        Check("gedit.rename", g1.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(13, 5, true)], []));
+        Eq("gedit.rename.sig", "5:0[0,1]|14:1[0]", Sig(g1));
+        Check("gedit.rename.dirty", g1.IsDirty);
+        Check("gedit.rename.collide", !g1.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(5, 14, true)], []));
+        Check("gedit.rename.range", !g1.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(5, 64, true)], []));
+        Check("gedit.rename.missing", !g1.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(9, 10, true)], []));
+        Check("gedit.deleteNonEmpty", !g1.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(5, 5, false)], []));
+        Check("gedit.noop", !g1.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(5, 5, true), new MeshGroupDraft.GroupEdit(14, 14, true)], []));
+
+        // 同批互换组号（两段改号，不能互相踩）
+        var g2 = new MeshGroupDraft(Tree());
+        Check("gedit.swap", g2.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(13, 14, true), new MeshGroupDraft.GroupEdit(14, 13, true)], []));
+        Eq("gedit.swap.sig", "14:0[0,1]|13:1[0]", Sig(g2));
+
+        // 空组：可关闭（删除）；可新增；删除释放的组号同一批里能给别的组
+        var g3 = new MeshGroupDraft(Tree());
+        Eq("gedit.newGroup", 0, g3.NewGroup());
+        Check("gedit.deleteEmpty", g3.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(0, 0, false)], []));
+        Eq("gedit.deleteEmpty.sig", "13:0[0,1]|14:1[0]", Sig(g3));
+        Check("gedit.deleteEmpty.clean", !g3.IsDirty);
+        Check("gedit.add", g3.ApplyGroupEdits([], [15]));
+        Eq("gedit.add.sig", "13:0[0,1]|14:1[0]|15:", Sig(g3));
+        Check("gedit.add.clean", !g3.IsDirty);                          // 空组不进计划，不算改文件
+        Check("gedit.add.collideStay", !g3.ApplyGroupEdits([], [13]));
+        Check("gedit.add.dupAdd", !g3.ApplyGroupEdits([], [15]));
+        Check("gedit.combined", g3.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(13, 30, true), new MeshGroupDraft.GroupEdit(15, 15, false)], [0]));
+        Eq("gedit.combined.sig", "30:0[0,1]|14:1[0]|0:", Sig(g3));
+        Check("gedit.takeFreedGid", g3.ApplyGroupEdits([new MeshGroupDraft.GroupEdit(14, 15, true), new MeshGroupDraft.GroupEdit(0, 0, false)], []));
+        Eq("gedit.takeFreedGid.sig", "30:0[0,1]|15:1[0]", Sig(g3));
     }
 }

@@ -347,3 +347,94 @@
     margin-top: -0.5px;
     background: var(--line-hi);
 }
+
+/* 组管理弹窗（壳直接用新增网格的 .na-mask / .na-dlg / .na-head / .na-body / .na-foot） */
+.fe-gdlg {
+    width: min(var(--w-dlg-wide), calc(100vw - 2 * var(--sp-5)));
+    max-height: calc(100vh - 2 * var(--sp-5));
+}
+
+.fe-gdlg-sub {
+    margin-left: var(--sp-3);
+    color: var(--fg-off);
+    font-size: var(--fs-sm);
+    font-family: var(--font-mono);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.fe-gdlg-empty {
+    color: var(--fg-mute);
+    font-size: var(--fs-body);
+}
+
+.fe-grow {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-2) 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.fe-grow:last-child {
+    border-bottom: 0;
+}
+
+.fe-grow-main {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+    min-height: var(--h-md);
+}
+
+.fe-gtick {
+    color: var(--fg-dim);
+}
+
+.fe-gtick.on {
+    color: var(--accent);
+}
+
+.fe-gtick:disabled {
+    cursor: default;
+}
+
+.fe-grow.off .fe-grow-gid,
+.fe-grow.off .fe-grow-name {
+    color: var(--fg-off);
+    text-decoration: line-through;
+}
+
+.fe-grow-gid {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: var(--fs-body);
+    color: var(--fg);
+}
+
+.fe-grow-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--fg-dim);
+    font-size: var(--fs-sm);
+}
+
+.fe-grow-num {
+    flex: none;
+    width: 64px;
+    text-align: right;
+}
+
+.fe-grow-subs {
+    padding-left: var(--sp-5);
+    color: var(--fg-dim);
+    font-size: var(--fs-sm);
+    line-height: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
