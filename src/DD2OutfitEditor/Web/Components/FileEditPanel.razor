@@ -5,7 +5,7 @@
 @implements IDisposable
 
 @* 「文件修改」页：中栏 = 当前装备的网格分组树（装备 → 部位网格 → 组 → submesh → 连通块）。
-   左栏仍是 ListPanel；眼睛只改预览（不写文件）；拖拽先落草稿，点「应用」才手术写盘。 *@
+   左栏仍是 ListPanel；眼睛逐项改预览显隐（不写文件）；拖拽先落草稿，点顶栏「应用」才手术写盘。 *@
 <section class="fe">
     @if (Workspace.Selected is not { } row)
     {
@@ -13,13 +13,21 @@
     }
     else
     {
+        var meshes = RowMeshes(row).ToList();
+        var dirty = meshes.Any(m => FileEdit.IsDirty(m.Mesh));
+
         <header class="fe-head">
             <div class="fe-title">
                 <span class="fe-no">[@row.Number.ToString("D3")]</span>
                 <span class="fe-item" data-tip="@row.Style">@(string.IsNullOrWhiteSpace(row.Item) ? row.Style : row.Item)</span>
             </div>
             <div class="fe-meta">@row.Style · @GenderText(row.Gender)</div>
-            <div class="fe-hint">@L.T("fileEdit.hint")</div>
+            <div class="fe-actions">
+                <button type="button" class="ui-btn" data-kind="primary" disabled="@(!dirty)"
+                        @onclick="() => ApplyAll(row)">@L.T("fileEdit.apply")</button>
+                <button type="button" class="ui-btn" disabled="@(!dirty)"
+                        @onclick="() => DiscardAll(row)">@L.T("fileEdit.discard")</button>
+            </div>
         </header>
 
         <div class="fe-body">
@@ -108,6 +116,14 @@
             yield return (sub, true);
     }
 
+    /// <summary>这一行的全部网格（部位 + 主/子）。</summary>
+    private IEnumerable<(string Mesh, string Part, bool Sub)> RowMeshes(StyleRow row)
+    {
+        foreach (var (part, slots) in row.Parts)
+            foreach (var slot in MeshSlots(slots))
+                yield return (slot.Mesh, part, slot.Sub);
+    }
+
     private MeshGroupView? GroupViews(string mesh)
     {
         var draft = FileEdit.DraftOf(mesh);
@@ -164,41 +180,58 @@
         return string.IsNullOrEmpty(name) ? "" : name;
     }
 
-    private bool EyeOn(StyleRow row, string part, bool sub, string mesh, int gid)
+    // ── 眼睛：逐项预览显隐（组 → 它的全部连通块；submesh → 它自己的；连通块 → 它自己） ──
+
+    private static IEnumerable<(int Source, int Comp)> CompsOfSub(SubView sub) =>
+        sub.Components.Select(c => (sub.Source, c.Id));
+
+    private static IEnumerable<(int Source, int Comp)> CompsOfGroup(GroupView group) =>
+        group.Submeshes.SelectMany(CompsOfSub);
+
+    private static IEnumerable<(int Source, int Comp)> CompsOfMesh(MeshGroupView view) =>
+        view.Groups.SelectMany(CompsOfGroup);
+
+    private bool AnyVisible(string mesh, IEnumerable<(int Source, int Comp)> comps) =>
+        comps.Any(c => !FileEdit.IsHidden(mesh, c.Source, c.Comp));
+
+    private void Toggle(string mesh, IEnumerable<(int Source, int Comp)> comps)
     {
-        if (FileEdit.TryGetEye(mesh, gid, out var on)) return on;
-        if (!row.Parts.TryGetValue(part, out var slots)) return true;
-        return MaskView.Allows(slots[sub ? 5 : 4], gid);
+        var list = comps.ToList();
+        if (list.Count == 0) return;
+        _message = "";
+        var allHidden = list.All(c => FileEdit.IsHidden(mesh, c.Source, c.Comp));
+        FileEdit.SetHidden(mesh, list, !allHidden);
     }
 
-    private void ToggleEye(StyleRow row, string part, bool sub, string mesh, int gid)
+    // ── 顶栏 应用 / 撤销（整件装备的所有网格） ──
+
+    private void ApplyAll(StyleRow row)
+    {
+        var errors = new List<string>();
+        var applied = 0;
+        foreach (var (mesh, part, sub) in RowMeshes(row))
+        {
+            if (!FileEdit.IsDirty(mesh)) continue;
+            var error = FileEdit.Apply(mesh, part, sub);
+            if (error == null) applied++;
+            else errors.Add(mesh + ": " + ErrorText(error));
+        }
+        _message = errors.Count > 0
+            ? L.T("fileEdit.applyFailed", string.Join("; ", errors))
+            : applied > 0 ? L.T("fileEdit.appliedN", applied) : "";
+    }
+
+    private void DiscardAll(StyleRow row)
     {
         _message = "";
-        FileEdit.SetEye(mesh, gid, !EyeOn(row, part, sub, mesh, gid));
-    }
-
-    private void AddGroup(string mesh)
-    {
-        _message = "";
-        FileEdit.NewGroup(mesh);
-    }
-
-    private void DiscardMesh(string mesh)
-    {
-        _message = "";
-        FileEdit.Discard(mesh);
-    }
-
-    private void ApplyMesh(string mesh, string part, bool sub)
-    {
-        var error = FileEdit.Apply(mesh, part, sub);
-        _message = error == null
-            ? L.T("fileEdit.applied", mesh)
-            : L.T("fileEdit.applyFailed", ErrorText(error));
+        foreach (var (mesh, _, _) in RowMeshes(row))
+            FileEdit.Discard(mesh);
     }
 
     private string ErrorText(string code) =>
         L.Has("fileEdit.err." + code) ? L.T("fileEdit.err." + code) : code;
+
+    // ── 拖拽 ──
 
     private void OnDragStart(string kind, string mesh, int gid, int subIndex = -1, int compId = -1)
     {
@@ -207,7 +240,6 @@
         _dragGid = gid;
         _dragSub = subIndex;
         _dragComp = compId;
-        AppPaths.Log($"file-edit dragstart {kind} {mesh} g{gid} sub={subIndex} comp={compId}");
     }
 
     private void OnDragEnd()
@@ -221,7 +253,6 @@
 
     private void OnDropGroup(string mesh, int toGid)
     {
-        AppPaths.Log($"file-edit drop {mesh} -> g{toGid} (drag={_dragKind} from g{_dragGid} sub={_dragSub} comp={_dragComp})");
         if (_dragKind.Length == 0 || !string.Equals(_dragMesh, mesh, StringComparison.Ordinal))
         {
             OnDragEnd();
@@ -245,19 +276,17 @@
 
     private RenderFragment RenderMesh(StyleRow row, string part, string mesh, bool sub) => @<text>
         <div class="fe-mesh">
+            @{ var view = GroupViews(mesh); }
             <div class="fe-mesh-head">
+                <button type="button" class="fe-eye @(view != null && AnyVisible(mesh, CompsOfMesh(view)) ? "on" : "")"
+                        data-tip="@L.T("fileEdit.eyeTip")"
+                        @onclick="() => Toggle(mesh, view == null ? [] : CompsOfMesh(view))"></button>
                 <span class="fe-mesh-name" data-tip="@mesh">@mesh</span>
                 <span class="fe-mesh-part">@PartText(part)@(sub ? " · " + L.T("fileEdit.subMeshTag") : "")</span>
                 <span class="fe-gap"></span>
                 <button type="button" class="ui-btn" data-size="sm" @onclick="() => AddGroup(mesh)">@L.T("fileEdit.newGroup")</button>
-                @if (FileEdit.IsDirty(mesh))
-                {
-                    <button type="button" class="ui-btn" data-kind="primary" data-size="sm" @onclick="() => ApplyMesh(mesh, part, sub)">@L.T("fileEdit.apply")</button>
-                    <button type="button" class="ui-btn danger" data-size="sm" @onclick="() => DiscardMesh(mesh)">@L.T("fileEdit.discard")</button>
-                }
             </div>
 
-            @{ var view = GroupViews(mesh); }
             @if (view == null)
             {
                 <div class="fe-fail">@L.T("fileEdit.treeFailed")</div>
@@ -273,9 +302,9 @@
                              @ondragend="OnDragEnd"
                              @ondragover:preventDefault
                              @ondrop="() => OnDropGroup(mesh, g.Gid)">
-                            <button type="button" class="fe-eye @(EyeOn(row, part, sub, mesh, g.Gid) ? "on" : "")"
+                            <button type="button" class="fe-eye @(AnyVisible(mesh, CompsOfGroup(g)) ? "on" : "")"
                                     data-tip="@L.T("fileEdit.eyeTip")"
-                                    @onclick="() => ToggleEye(row, part, sub, mesh, g.Gid)">@(EyeOn(row, part, sub, mesh, g.Gid) ? "●" : "○")</button>
+                                    @onclick="() => Toggle(mesh, CompsOfGroup(g))"></button>
                             <span class="fe-gname">@L.T("fileEdit.group", g.Gid)</span>
                             <span class="fe-gtag">@GroupName(part, g.Gid)@(g.IsNew ? " · " + L.T("fileEdit.newTag") : "")</span>
                             <span class="fe-gcount">@L.T("fileEdit.subCount", g.Submeshes.Count)</span>
@@ -288,9 +317,9 @@
                                 <div class="fe-sub-head" draggable="true"
                                      @ondragstart='() => OnDragStart("sub", mesh, g.Gid, idx)'
                                      @ondragend="OnDragEnd">
-                                    <button type="button" class="fe-eye @(EyeOn(row, part, sub, mesh, g.Gid) ? "on" : "")"
+                                    <button type="button" class="fe-eye @(AnyVisible(mesh, CompsOfSub(s)) ? "on" : "")"
                                             data-tip="@L.T("fileEdit.eyeTip")"
-                                            @onclick="() => ToggleEye(row, part, sub, mesh, g.Gid)">@(EyeOn(row, part, sub, mesh, g.Gid) ? "●" : "○")</button>
+                                            @onclick="() => Toggle(mesh, CompsOfSub(s))"></button>
                                     <span class="fe-sub-name">@L.T("fileEdit.submesh", s.Source, s.MaterialName)</span>
                                 </div>
                                 @foreach (var c in s.Components)
@@ -299,10 +328,9 @@
                                     <div class="fe-comp" draggable="true"
                                          @ondragstart='() => OnDragStart("comp", mesh, g.Gid, idx, comp.Id)'
                                          @ondragend="OnDragEnd">
-                                        <button type="button" class="fe-eye @(EyeOn(row, part, sub, mesh, g.Gid) ? "on" : "")"
+                                        <button type="button" class="fe-eye @(FileEdit.IsHidden(mesh, s.Source, comp.Id) ? "" : "on")"
                                                 data-tip="@L.T("fileEdit.eyeTip")"
-                                                @onclick="() => ToggleEye(row, part, sub, mesh, g.Gid)">@(EyeOn(row, part, sub, mesh, g.Gid) ? "●" : "○")</button>
-                                        <span class="fe-comp-dot">└</span>
+                                                @onclick="() => Toggle(mesh, [(s.Source, comp.Id)])"></button>
                                         <span class="fe-comp-name">@L.T("fileEdit.comp", comp.Id, comp.Verts, comp.Tris)</span>
                                     </div>
                                 }
@@ -313,6 +341,12 @@
             }
         </div>
     </text>;
+
+    private void AddGroup(string mesh)
+    {
+        _message = "";
+        FileEdit.NewGroup(mesh);
+    }
 
     public void Dispose()
     {

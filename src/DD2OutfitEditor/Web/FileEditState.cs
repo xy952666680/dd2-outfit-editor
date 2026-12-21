@@ -22,7 +22,7 @@ public sealed class FileEditState : IDisposable
     private readonly Dictionary<string, MeshTree> _trees = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _treeSha = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MeshGroupDraft> _drafts = new(StringComparer.Ordinal);
-    private readonly Dictionary<(string Mesh, int Gid), bool> _eye = new();
+    private readonly Dictionary<string, HashSet<(int Source, int Comp)>> _hidden = new(StringComparer.Ordinal);
     private long _geometryVersion;
 
     public FileEditState(AppHost host, WorkspaceState workspace, NewAssetState assets, SceneAssembler assembler)
@@ -46,6 +46,7 @@ public sealed class FileEditState : IDisposable
             _trees.Clear();
             _treeSha.Clear();
             _drafts.Clear();
+            _hidden.Clear();
         }
         Changed?.Invoke();
     }
@@ -146,38 +147,53 @@ public sealed class FileEditState : IDisposable
         return draft != null && draft.IsDirty;
     }
 
-    // ───────────────────────────── 眼睛（只影响预览） ─────────────────────────────
+    // ───────────────────────────── 眼睛（逐项预览显隐，不落盘） ─────────────────────────────
 
-    public void SetEye(string mesh, int gid, bool visible)
+    /// <summary>这一块（源 submesh + 连通块号）当前在预览里是否被眼睛关掉了。</summary>
+    public bool IsHidden(string mesh, int source, int comp)
     {
-        lock (_gate) _eye[(mesh, gid)] = visible;
+        lock (_gate) return _hidden.TryGetValue(mesh, out var set) && set.Contains((source, comp));
+    }
+
+    /// <summary>把一批连通块（组 / submesh / 单块 / 整网格的眼睛）设为隐藏或显示；只影响 3D 预览。</summary>
+    public void SetHidden(string mesh, IEnumerable<(int Source, int Comp)> comps, bool hidden)
+    {
+        lock (_gate)
+        {
+            if (!_hidden.TryGetValue(mesh, out var set))
+            {
+                if (!hidden) return;
+                set = [];
+                _hidden[mesh] = set;
+            }
+            foreach (var comp in comps)
+            {
+                if (hidden) set.Add(comp);
+                else set.Remove(comp);
+            }
+            if (set.Count == 0) _hidden.Remove(mesh);
+        }
         Changed?.Invoke();
     }
 
-    public bool TryGetEye(string mesh, int gid, out bool visible)
-    {
-        lock (_gate) return _eye.TryGetValue((mesh, gid), out visible);
-    }
-
-    /// <summary>把眼睛的覆盖值套进假人 payload：该网格对应 gid 的 visibleByGid 换成预览值。</summary>
+    /// <summary>把眼睛的隐藏集合套进假人 payload：每个网格带一份「源 submesh → 隐藏的连通块号」。</summary>
     public MannequinPayload ApplyPreview(MannequinPayload payload)
     {
         lock (_gate)
         {
-            if (_eye.Count == 0) return payload;
+            if (_hidden.Count == 0) return payload;
             var meshes = new List<MannequinMeshPayload>(payload.Meshes.Count);
             foreach (var mesh in payload.Meshes)
             {
-                Dictionary<int, bool>? map = null;
-                foreach (var (key, value) in _eye)
+                if (!_hidden.TryGetValue(mesh.Name, out var set) || set.Count == 0)
                 {
-                    if (!string.Equals(key.Mesh, mesh.Name, StringComparison.Ordinal)) continue;
-                    map ??= mesh.VisibleByGid == null
-                        ? new Dictionary<int, bool>()
-                        : new Dictionary<int, bool>(mesh.VisibleByGid);
-                    map[key.Gid] = value;
+                    meshes.Add(mesh);
+                    continue;
                 }
-                meshes.Add(map == null ? mesh : mesh with { VisibleByGid = map });
+                var map = new Dictionary<int, int[]>();
+                foreach (var group in set.GroupBy(c => c.Source))
+                    map[group.Key] = group.Select(c => c.Comp).Distinct().OrderBy(c => c).ToArray();
+                meshes.Add(mesh with { HiddenComponents = map });
             }
             return payload with { Meshes = meshes };
         }
@@ -232,6 +248,7 @@ public sealed class FileEditState : IDisposable
             _drafts.Remove(mesh);
             _trees.Remove(mesh);
             _treeSha.Remove(mesh);
+            _hidden.Remove(mesh);          // 结构变了，旧的连通块号作废
         }
         _assembler.ClearGidCache();       // 新 gid 的可见性要靠重读网格才算得对
         Interlocked.Increment(ref _geometryVersion);

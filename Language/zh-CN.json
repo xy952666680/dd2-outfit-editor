@@ -520,6 +520,7 @@
     "slotN": "槽 {n}",
     "confirmApply": "确认执行",
     "applied": "已修改 {s} 个样式 / {n} 处引用",
+    "appliedN": "已写入 {0} 个网格",
     "run": "执行",
     "allParts": "全部部位",
     "diffTitle": "JSON 差异",

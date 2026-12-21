@@ -1,5 +1,6 @@
 /* 「文件修改」页中栏：网格分组树（装备 → 部位网格 → 组 → submesh → 连通块）。
-   颜色 / 间距 / 字号只用 tokens.css 的变量；控件外观在 controls.css。 */
+   颜色 / 间距 / 字号只用 tokens.css 的变量；控件外观在 controls.css。
+   眼睛（.fe-eye）一律排在最左同一列（距面板左 12 = .fe-body 内边距），层级靠文字缩进区分。 */
 
 .fe {
     width: 100%;
@@ -20,11 +21,12 @@
     user-select: none;
 }
 
+/* 顶栏：与编辑页 .efixed 同一套（上 18、左右 12、下 12；标题 / 副标题 / 第三行 之间 18） */
 .fe-head {
     flex: none;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
+    gap: var(--sp-4);
     padding: var(--sp-4) var(--sp-3) var(--sp-3);
     border-bottom: 1px solid var(--line);
     background: var(--bg-1);
@@ -67,11 +69,12 @@
     text-overflow: ellipsis;
 }
 
-.fe-hint {
-    padding-left: var(--sp-2);
-    color: var(--fg-off);
-    font-size: var(--fs-sm);
-    line-height: 1.35;
+/* 第三行：应用 / 撤销，左对齐 12（与标题文字的缩进无关，行从容器内边距起） */
+.fe-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    align-self: flex-start;
 }
 
 .fe-body {
@@ -88,16 +91,65 @@
 .fe-mesh {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
     min-width: 0;
 }
 
-.fe-mesh-head {
+.fe-mesh-head,
+.fe-group-head,
+.fe-sub-head,
+.fe-comp {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
     min-width: 0;
+    padding-left: 0;
+    border-radius: 4px;
+}
+
+.fe-mesh-head {
     min-height: var(--h-md);
+}
+
+.fe-group-head {
+    min-height: var(--h-md);
+    cursor: grab;
+}
+
+.fe-sub-head,
+.fe-comp {
+    min-height: var(--h-sm);
+    cursor: grab;
+}
+
+.fe-mesh-head:hover,
+.fe-group-head:hover,
+.fe-sub-head:hover,
+.fe-comp:hover {
+    background: var(--bg-hover);
+}
+
+/* 眼睛：两颗图标（eye-off 默认 / .on = eye-on），用 mask 上色（currentColor 等价：改 background-color） */
+.fe-eye {
+    flex: none;
+    width: var(--h-sm);
+    height: var(--h-sm);
+    padding: 0;
+    border: 0;
+    background-color: var(--fg-off);
+    cursor: pointer;
+    -webkit-mask: url(eye-off.svg) center / 14px 14px no-repeat;
+    mask: url(eye-off.svg) center / 14px 14px no-repeat;
+}
+
+.fe-eye.on {
+    background-color: var(--accent);
+    -webkit-mask-image: url(eye-on.svg);
+    mask-image: url(eye-on.svg);
+}
+
+.fe-eye:hover {
+    background-color: var(--fg);
 }
 
 .fe-mesh-name {
@@ -135,46 +187,12 @@
     min-width: 0;
 }
 
-.fe-group-head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-height: var(--h-md);
-    padding-left: var(--sp-2);
-    border-radius: 4px;
-    cursor: grab;
-}
-
-.fe-group-head:hover {
-    background: var(--bg-hover);
-}
-
-.fe-eye {
-    flex: none;
-    width: var(--h-sm);
-    height: var(--h-sm);
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--fg-off);
-    font-size: var(--fs-sm);
-    line-height: 1;
-    cursor: pointer;
-}
-
-.fe-eye.on {
-    color: var(--accent);
-}
-
-.fe-eye:hover {
-    color: var(--fg);
-}
-
 .fe-gname {
     flex: none;
     font-family: var(--font-mono);
     font-size: var(--fs-body);
     color: var(--fg);
+    padding-left: var(--sp-3);
 }
 
 .fe-gtag {
@@ -198,21 +216,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding-left: var(--sp-4);
-}
-
-.fe-sub-head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-height: var(--h-sm);
-    padding-left: var(--sp-2);
-    border-radius: 4px;
-    cursor: grab;
-}
-
-.fe-sub-head:hover {
-    background: var(--bg-hover);
+    padding-left: 0;
 }
 
 .fe-sub-name {
@@ -223,28 +227,7 @@
     font-family: var(--font-mono);
     font-size: var(--fs-sm);
     color: var(--fg-dim);
-}
-
-.fe-comp {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-height: var(--h-sm);
-    padding-left: var(--sp-3);
-    border-radius: 4px;
-    color: var(--fg-dim);
-    font-size: var(--fs-sm);
-    cursor: grab;
-}
-
-.fe-comp:hover {
-    background: var(--bg-hover);
-}
-
-.fe-comp-dot {
-    flex: none;
-    color: var(--fg-off);
-    font-family: var(--font-mono);
+    padding-left: var(--sp-4);
 }
 
 .fe-comp-name {
@@ -252,6 +235,9 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+    font-size: var(--fs-sm);
+    color: var(--fg-dim);
+    padding-left: var(--sp-5);
 }
 
 .fe-msg {

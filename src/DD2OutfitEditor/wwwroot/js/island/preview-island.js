@@ -68,6 +68,65 @@ function setVisibleFromMask(mesh, map) {
     : mesh.userData.__dd2BaseVisible !== false;
 }
 
+/* ===== 「文件修改」页：按连通块隐藏（眼睛，仅预览、不落盘） =====
+   只改索引缓冲：顶点缓冲不动，把被隐藏连通块的三角形滤掉；恢复时把原始索引写回。
+   连通块号必须与 C# `MeshGroupSurgery.ComponentLabels` 一致：按三角形共用顶点 union-find，
+   号从 0 起、按最小顶点号排序（两边同一套算法，实测编号逐块对得上）。 */
+function compLabelsOf(mesh) {
+  if (mesh.userData.__dd2CompLabels) {
+    const hit = mesh.userData.__dd2CompLabels;
+    if (hit.idx === (mesh.geometry?.index?.array || null)) return hit.labels;
+  }
+  const geo = mesh.geometry;
+  const idx = geo && geo.index ? geo.index.array : null;
+  const pos = geo && geo.attributes ? geo.attributes.position : null;
+  if (!idx || !pos) return null;
+  const n = pos.count;
+  const parent = new Int32Array(n);
+  for (let i = 0; i < n; i++) parent[i] = i;
+  const used = new Uint8Array(n);
+  const find = a => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+  const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[b] = a; };
+  for (let t = 0; t + 2 < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    used[a] = used[b] = used[c] = 1;
+    union(a, b); union(a, c);
+  }
+  const labels = new Int32Array(n).fill(-1);
+  const rootId = new Map();
+  let count = 0;
+  for (let v = 0; v < n; v++) {
+    if (!used[v]) continue;
+    const r = find(v);
+    let id = rootId.get(r);
+    if (id === undefined) { id = count++; rootId.set(r, id); }
+    labels[v] = id;
+  }
+  mesh.userData.__dd2CompLabels = { labels, idx: mesh.geometry?.index?.array || null };
+  return labels;
+}
+
+function applyHiddenComponents(mesh, map, subIndex) {
+  const geo = mesh.geometry;
+  if (!geo || !geo.index) return;
+  const full = mesh.userData.__dd2FullIndex || (mesh.userData.__dd2FullIndex = Array.from(geo.index.array));
+  const hidden = map && Object.prototype.hasOwnProperty.call(map, subIndex) ? map[subIndex] : null;
+  if (!hidden || !hidden.length) {
+    if (mesh.userData.__dd2IndexFiltered) { geo.setIndex(full.slice()); mesh.userData.__dd2IndexFiltered = false; }
+    return;
+  }
+  const labels = compLabelsOf(mesh);
+  if (!labels) return;
+  const drop = new Set(hidden.map(Number));
+  const out = [];
+  for (let t = 0; t + 2 < full.length; t += 3) {
+    if (drop.has(labels[full[t]])) continue;
+    out.push(full[t], full[t + 1], full[t + 2]);
+  }
+  geo.setIndex(out);
+  mesh.userData.__dd2IndexFiltered = true;
+}
+
 /* 套 userData + 按 visibleByGid 记基线；返回网格数（不含骨根 Group） */
 function decorateGroup(group, item) {
   const style = item.style ? { s: item.style } : null;
@@ -85,6 +144,8 @@ function decorateGroup(group, item) {
     // 掩码缺失 gid 时要回落到这个值（不是 true）；复用的 group 也会在这里刷新
     mesh.userData.__dd2BaseVisible = has ? !!item.visibleByGid[gid] : item.visible !== false;
     mesh.visible = mesh.userData.__dd2BaseVisible;
+    if (mesh.userData.submeshIndex != null)
+      applyHiddenComponents(mesh, item.hiddenComponents || null, mesh.userData.submeshIndex);
     count++;
   }
   return count;

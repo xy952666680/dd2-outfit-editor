@@ -234,6 +234,7 @@ export function buildGeometry(data, append = false, host = null, name = null, ch
     mesh.userData.gid = g.gid;
     mesh.userData.meshName = name || null;   // 3D 高亮按网格名找（批量里 gid 会跨样式重复）
     mesh.userData.matIdx = g.mat;
+    mesh.userData.submeshIndex = index;   // 「文件修改」页的连通块隐藏按这个下标对 /api/mesh 的 groups
     mesh.userData.sub = append;      // 子件网格：不参与鼠标拾取
     mesh.userData.__dd2BaseVisible = true;   // 装配层基线：掩码没表态时回落到它
     mesh.userData.part = buildPart;  // 同一个 gid 在 AM/BD 都有，高亮只点亮当前部位

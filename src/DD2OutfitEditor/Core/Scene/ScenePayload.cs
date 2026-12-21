@@ -38,4 +38,6 @@ public sealed record MannequinMeshPayload(
     [property: JsonPropertyName("alts")] string[] Alts,
     [property: JsonPropertyName("visibleByGid")] Dictionary<int, bool>? VisibleByGid,
     // 这条网格属于哪条路径：mannequin = 槽件（跟着开关走）/ current = 当前装备（恒显示）
-    [property: JsonPropertyName("source")] string Source = "mannequin");
+    [property: JsonPropertyName("source")] string Source = "mannequin",
+    // 「文件修改」页的眼睛：源 submesh 下标 → 要隐藏的连通块号（只影响 3D 预览，不落盘）。null = 不按连通块隐藏
+    [property: JsonPropertyName("hiddenComponents")] Dictionary<int, int[]>? HiddenComponents = null);

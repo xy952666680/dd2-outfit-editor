@@ -520,6 +520,7 @@
     "slotN": "slot {n}",
     "confirmApply": "Confirm",
     "applied": "Changed {s} styles / {n} references",
+    "appliedN": "Written {0} mesh(es)",
     "run": "Run",
     "allParts": "All parts",
     "diffTitle": "JSON diff",

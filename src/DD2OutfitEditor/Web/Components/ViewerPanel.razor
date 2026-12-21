@@ -438,6 +438,18 @@
         var showOriginal = Workspace.ShowOriginal;
         var original = showOriginal && row != null ? Workspace.OriginalOf(row) : null;
 
+        // 「文件修改」页：画这件的整件（全部位），`Focus` 置空 —— 树里列的是整件、没有「当前部位」这个焦点；
+        // 关掉假人本体时「current 全部显示」（`!focus` 分支），不会像以前那样跟着假人一起消失。
+        if (Modes.Mode == EditorMode.FileEdit)
+        {
+            if (row == null || row.Parts.Count == 0) return null;
+            var part = Workspace.Part;
+            if (string.IsNullOrEmpty(part) || part == "other" || !row.Parts.ContainsKey(part))
+                part = row.Parts.Keys.First();
+            var feSpec = EditorPreview.Build(row, null, false, part, Workspace.ShowSubMesh, null, "main", Workspace.NameOf);
+            return feSpec == null ? null : feSpec with { Focus = null };
+        }
+
         return EditorPreview.Build(
             row,
             original,

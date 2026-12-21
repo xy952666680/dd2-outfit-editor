@@ -459,6 +459,7 @@
     "slotN": "スロット {n}",
     "confirmApply": "実行する",
     "applied": "{s} スタイル / {n} 箇所を変更しました",
+    "appliedN": "{0} 件のメッシュを書き込みました",
     "run": "実行",
     "allParts": "すべての部位",
     "diffTitle": "JSON 差分",
