@@ -4,9 +4,12 @@
 @implements IDisposable
 
 <style>
-    /* 批量开启（用户拍板）：金字 + 金描边，不加底色；悬停也保持金色，别被 .tb-btn:hover 盖成绿 */
-    .batch-toggle.on,
-    .batch-toggle.on:hover:not(:disabled) {
+    /* 批量入口（用户拍板）：**常态与激活态**都是金字 + 金描边、不加底色（激活态只是文案变「退出批量」）；
+       悬停也保持金色。选择器带 .tb-btn 且 :hover 权重够高，别被 TopBar 的 .tb-btn / .tb-btn:hover 盖成绿。 */
+    .tb-btn.batch-toggle,
+    .tb-btn.batch-toggle:hover:not(:disabled),
+    .tb-btn.batch-toggle.on,
+    .tb-btn.batch-toggle.on:hover:not(:disabled) {
         box-shadow: inset 0 0 0 1px var(--warn-line);
         color: var(--warn);
     }

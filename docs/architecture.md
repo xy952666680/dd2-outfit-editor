@@ -399,7 +399,7 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
 - **可选中按钮未选中 = 灰字（`ui-tog`）**：`.ui-seg > button.ui-tog:not(.on)` 与 `.ui-btn.ui-tog:not(.on)`
   在 `controls.css` 一处写 `--fg-dim`；选中仍走 `.on` 的绿字（`--accent-fg`）+ 底 + 描边。纯动作按钮
   （全开/全关/默认/导出/还原/复位）不标 `ui-tog`，保持 `--fg` —— 别把 `.ui-seg > button` 整条改灰。
-  例外：`.batch-toggle.on` 金字金描边无底（悬停也保持金，别被 `.tb-btn:hover` 盖绿）；`.mq-npc-sort.on`
+  例外：`.tb-btn.batch-toggle`（常态 + `.on` 都是）金字金描边无底（选择器带 `.tb-btn` 且写 `:hover:not(:disabled)`，别被 TopBar 的 `.tb-btn` / `.tb-btn:hover` 盖回绿）；`.mq-npc-sort.on`
   绿字绿描边无底；`.mq-npc-row.on` 不变；男/女 `.ui-seg.mq-gender` 保持性别色。
 - **主件掩码 / 子件掩码是两份**：`Mask` = 槽位 4（`PartsEnable`），`SubMask` = 槽位 5（`SubPartsEnable`）。
   子网格单独门控——实测 `Pants_007` 的 `lg` 子件 `SubPartsEnable = 1<<33`（只有一组），
