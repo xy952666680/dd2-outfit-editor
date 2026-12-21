@@ -202,5 +202,24 @@ internal static partial class Program
         // 拖到自己组 = 不动作；非法编号 = false
         Check("draft.sameGroup.noop", !d2.MoveSubmesh(14, 0, 14));
         Check("draft.badGid.noop", !d2.MoveComponent(14, 0, 0, 99));
+
+        // 快照 / 还原（底栏「撤销 / 重做」按步回退用）：还原回哪一步就是那一步的结构
+        static string Sig(MeshGroupDraft d) => string.Join("|", d.Groups.Select(g =>
+            g.Gid + ":" + string.Join(",", g.Submeshes.Select(s =>
+                s.Source + "[" + string.Join(",", s.Components) + "]"))));
+        var d3 = new MeshGroupDraft(Tree());
+        var snap0 = d3.Snapshot();
+        Eq("snap.initial", "13:0[0,1]|14:1[0]", Sig(d3));
+        Check("snap.move1", d3.MoveComponent(13, 0, 0, 14));
+        var snap1 = d3.Snapshot();
+        Eq("snap.after1", "13:0[1]|14:1[0],0[0]", Sig(d3));
+        Check("snap.move2", d3.MoveComponent(13, 0, 1, 14));
+        Eq("snap.after2", "14:1[0],0[0,1]", Sig(d3));
+        d3.Restore(snap1);
+        Eq("snap.undo2", "13:0[1]|14:1[0],0[0]", Sig(d3));
+        Check("snap.undo2.dirty", d3.IsDirty);
+        d3.Restore(snap0);
+        Eq("snap.undo1", "13:0[0,1]|14:1[0]", Sig(d3));
+        Check("snap.undo1.clean", !d3.IsDirty);
     }
 }
