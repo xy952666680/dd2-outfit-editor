@@ -413,7 +413,7 @@
 }
 
 .fe-gcard.on .fe-gcard-gid {
-    color: var(--accent-fg);
+    color: var(--fg);
 }
 
 .fe-gcard-name {
@@ -459,7 +459,7 @@
 
 .fe-gcard-btn.on {
     box-shadow: inset 0 0 0 1px var(--accent);
-    color: var(--accent-fg);
+    color: var(--fg);
 }
 
 .fe-gcard-btn:hover:not(:disabled) {
