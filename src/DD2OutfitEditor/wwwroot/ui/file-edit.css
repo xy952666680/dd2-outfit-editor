@@ -253,3 +253,25 @@
     white-space: nowrap;
     text-overflow: ellipsis;
 }
+
+/* 底栏：顶边 12 | 行盒 24 | 底边 12；栏边 12 | 文字（超长省略）| 自动 | 按钮 | 12 | 按钮 | 12 | 栏边 */
+.fe-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+    border-top: 1px solid var(--line);
+    background: var(--bg-1);
+}
+
+.fe-bar-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--fg-dim);
+    font-size: var(--fs-sm);
+    line-height: 1;
+}

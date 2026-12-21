@@ -16,6 +16,10 @@
     {
         var meshes = RowMeshes(row).ToList();
         var dirty = meshes.Any(m => FileEdit.IsDirty(m.Mesh));
+        var meshNames = meshes.Select(m => m.Mesh).Distinct().ToArray();
+        var steps = FileEdit.StepCount(meshNames);
+        var canUndo = FileEdit.CanUndo(meshNames);
+        var canRedo = FileEdit.CanRedo(meshNames);
 
         <header class="fe-head">
             <div class="fe-title">
@@ -45,6 +49,12 @@
         {
             <div class="fe-msg">@_message</div>
         }
+
+        <footer class="fe-bar">
+            <span class="fe-bar-text">@L.T("fileEdit.steps", steps)</span>
+            <button type="button" class="ui-btn" disabled="@(!canUndo)" @onclick="() => UndoStep(meshNames)">@L.T("fileEdit.undo")</button>
+            <button type="button" class="ui-btn" disabled="@(!canRedo)" @onclick="() => RedoStep(meshNames)">@L.T("fileEdit.redo")</button>
+        </footer>
     }
 </section>
 
@@ -220,6 +230,18 @@
         _message = errors.Count > 0
             ? L.T("fileEdit.applyFailed", string.Join("; ", errors))
             : applied > 0 ? L.T("fileEdit.appliedN", applied) : "";
+    }
+
+    private void UndoStep(string[] meshNames)
+    {
+        _message = "";
+        FileEdit.UndoLast(meshNames);
+    }
+
+    private void RedoStep(string[] meshNames)
+    {
+        _message = "";
+        FileEdit.RedoLast(meshNames);
     }
 
     private void DiscardAll(StyleRow row)

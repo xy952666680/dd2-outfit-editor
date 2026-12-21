@@ -23,7 +23,13 @@ public sealed class FileEditState : IDisposable
     private readonly Dictionary<string, string> _treeSha = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MeshGroupDraft> _drafts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<(int Source, int Comp)>> _hidden = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<HistoryStep>> _undo = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<HistoryStep>> _redo = new(StringComparer.Ordinal);
+    private long _seq;
     private long _geometryVersion;
+
+    /// <summary>一步改动：Before → After 两份草稿快照（撤销 / 重做按步还原）。Seq 全局递增，多网格之间按时间先后走。</summary>
+    private sealed record HistoryStep(long Seq, List<MeshGroupDraftGroup> Before, List<MeshGroupDraftGroup> After);
 
     public FileEditState(AppHost host, WorkspaceState workspace, NewAssetState assets, SceneAssembler assembler)
     {
@@ -47,6 +53,8 @@ public sealed class FileEditState : IDisposable
             _treeSha.Clear();
             _drafts.Clear();
             _hidden.Clear();
+            _undo.Clear();
+            _redo.Clear();
         }
         Changed?.Invoke();
     }
@@ -99,7 +107,7 @@ public sealed class FileEditState : IDisposable
         return draft;
     }
 
-    /// <summary>在树末尾立一个空组当落点；返回新 gid（-1 = 没有空号 / 读不到树）。</summary>
+    /// <summary>在树末尾立一个空组当落点；返回新 gid（-1 = 没有空号 / 读不到树）。空组不进计划，不算一步改动。</summary>
     public int NewGroup(string mesh)
     {
         var draft = EnsureDraft(mesh);
@@ -112,7 +120,10 @@ public sealed class FileEditState : IDisposable
     public bool MergeGroup(string mesh, int fromGid, int toGid)
     {
         var draft = EnsureDraft(mesh);
-        if (draft == null || !draft.MergeGroup(fromGid, toGid)) return false;
+        if (draft == null) return false;
+        var before = draft.Snapshot();
+        if (!draft.MergeGroup(fromGid, toGid)) return false;
+        Record(mesh, before, draft);
         Changed?.Invoke();
         return true;
     }
@@ -120,7 +131,10 @@ public sealed class FileEditState : IDisposable
     public bool MoveSubmesh(string mesh, int fromGid, int subIndex, int toGid)
     {
         var draft = EnsureDraft(mesh);
-        if (draft == null || !draft.MoveSubmesh(fromGid, subIndex, toGid)) return false;
+        if (draft == null) return false;
+        var before = draft.Snapshot();
+        if (!draft.MoveSubmesh(fromGid, subIndex, toGid)) return false;
+        Record(mesh, before, draft);
         Changed?.Invoke();
         return true;
     }
@@ -128,16 +142,135 @@ public sealed class FileEditState : IDisposable
     public bool MoveComponent(string mesh, int fromGid, int subIndex, int componentId, int toGid)
     {
         var draft = EnsureDraft(mesh);
-        if (draft == null || !draft.MoveComponent(fromGid, subIndex, componentId, toGid)) return false;
+        if (draft == null) return false;
+        var before = draft.Snapshot();
+        if (!draft.MoveComponent(fromGid, subIndex, componentId, toGid)) return false;
+        Record(mesh, before, draft);
         Changed?.Invoke();
         return true;
     }
 
-    /// <summary>丢弃这份网格的草稿（回到原始结构）。</summary>
+    // ───────────────────────────── 步历史（底栏：修改 X 步 / 撤销 / 重做） ─────────────────────────────
+
+    private void Record(string mesh, List<MeshGroupDraftGroup> before, MeshGroupDraft draft)
+    {
+        lock (_gate)
+        {
+            if (!_undo.TryGetValue(mesh, out var list))
+            {
+                list = [];
+                _undo[mesh] = list;
+            }
+            list.Add(new HistoryStep(++_seq, before, draft.Snapshot()));
+            _redo.Remove(mesh);              // 新动作把「重做」那条线截断
+        }
+    }
+
+    private static IEnumerable<string> Norm(IEnumerable<string> meshes) =>
+        meshes.Where(m => !string.IsNullOrEmpty(m)).Distinct(StringComparer.Ordinal);
+
+    /// <summary>这一批网格里还没被撤销的改动步数（底栏「修改 X 步」）。</summary>
+    public int StepCount(IEnumerable<string> meshes)
+    {
+        lock (_gate)
+        {
+            var n = 0;
+            foreach (var mesh in Norm(meshes))
+                if (_undo.TryGetValue(mesh, out var list)) n += list.Count;
+            return n;
+        }
+    }
+
+    public bool CanUndo(IEnumerable<string> meshes)
+    {
+        lock (_gate)
+        {
+            foreach (var mesh in Norm(meshes))
+                if (_undo.TryGetValue(mesh, out var list) && list.Count > 0) return true;
+            return false;
+        }
+    }
+
+    public bool CanRedo(IEnumerable<string> meshes)
+    {
+        lock (_gate)
+        {
+            foreach (var mesh in Norm(meshes))
+                if (_redo.TryGetValue(mesh, out var list) && list.Count > 0) return true;
+            return false;
+        }
+    }
+
+    /// <summary>撤销这批网格里最近的一步（跨网格按时间先后）。</summary>
+    public bool UndoLast(IEnumerable<string> meshes)
+    {
+        lock (_gate)
+        {
+            string? pickMesh = null;
+            HistoryStep? pick = null;
+            foreach (var mesh in Norm(meshes))
+                if (_undo.TryGetValue(mesh, out var list) && list.Count > 0 && (pick == null || list[^1].Seq > pick.Seq))
+                {
+                    pick = list[^1];
+                    pickMesh = mesh;
+                }
+            if (pick == null || pickMesh == null) return false;
+            if (!_drafts.TryGetValue(pickMesh, out var draft)) return false;
+            draft.Restore(pick.Before);
+            var list2 = _undo[pickMesh];
+            list2.RemoveAt(list2.Count - 1);
+            if (list2.Count == 0) _undo.Remove(pickMesh);
+            if (!_redo.TryGetValue(pickMesh, out var redo))
+            {
+                redo = [];
+                _redo[pickMesh] = redo;
+            }
+            redo.Add(pick);
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>重做这批网格里下一步被撤销的动作（按原先后顺序）。</summary>
+    public bool RedoLast(IEnumerable<string> meshes)
+    {
+        lock (_gate)
+        {
+            string? pickMesh = null;
+            HistoryStep? pick = null;
+            foreach (var mesh in Norm(meshes))
+                if (_redo.TryGetValue(mesh, out var list) && list.Count > 0 && (pick == null || list[^1].Seq < pick.Seq))
+                {
+                    pick = list[^1];
+                    pickMesh = mesh;
+                }
+            if (pick == null || pickMesh == null) return false;
+            if (!_drafts.TryGetValue(pickMesh, out var draft)) return false;
+            draft.Restore(pick.After);
+            var rlist = _redo[pickMesh];
+            rlist.RemoveAt(rlist.Count - 1);
+            if (rlist.Count == 0) _redo.Remove(pickMesh);
+            if (!_undo.TryGetValue(pickMesh, out var undo))
+            {
+                undo = [];
+                _undo[pickMesh] = undo;
+            }
+            undo.Add(pick);
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>丢弃这份网格的草稿（回到原始结构），步历史一起清掉。</summary>
     public void Discard(string mesh)
     {
         bool removed;
-        lock (_gate) removed = _drafts.Remove(mesh);
+        lock (_gate)
+        {
+            removed = _drafts.Remove(mesh);
+            _undo.Remove(mesh);
+            _redo.Remove(mesh);
+        }
         if (removed) Changed?.Invoke();
     }
 
@@ -249,6 +382,8 @@ public sealed class FileEditState : IDisposable
             _trees.Remove(mesh);
             _treeSha.Remove(mesh);
             _hidden.Remove(mesh);          // 结构变了，旧的连通块号作废
+            _undo.Remove(mesh);            // 已落盘，步历史作废
+            _redo.Remove(mesh);
         }
         _assembler.ClearGidCache();       // 新 gid 的可见性要靠重读网格才算得对
         Interlocked.Increment(ref _geometryVersion);

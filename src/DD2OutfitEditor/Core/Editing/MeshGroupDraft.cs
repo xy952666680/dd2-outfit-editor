@@ -51,6 +51,28 @@ public sealed class MeshGroupDraft
 
     public MeshTreeSubmesh? SourceOf(int source) => _sources.GetValueOrDefault(source);
 
+    /// <summary>当前草稿的深拷贝（撤销 / 重做按步回退用）。</summary>
+    public List<MeshGroupDraftGroup> Snapshot() => CloneGroups(Groups);
+
+    /// <summary>把草稿整体换回某份快照（撤销 / 重做）。</summary>
+    public void Restore(List<MeshGroupDraftGroup> snapshot)
+    {
+        Groups.Clear();
+        Groups.AddRange(CloneGroups(snapshot));
+    }
+
+    private static List<MeshGroupDraftGroup> CloneGroups(List<MeshGroupDraftGroup> src) =>
+        src.Select(g => new MeshGroupDraftGroup
+        {
+            Gid = g.Gid,
+            IsNew = g.IsNew,
+            Submeshes = g.Submeshes.Select(s => new MeshGroupDraftSubmesh
+            {
+                Source = s.Source,
+                Components = [.. s.Components],
+            }).ToList(),
+        }).ToList();
+
     /// <summary>计划与原始树不同（有未应用的改动）。空组不进计划，所以「只点新建组」不算改动。</summary>
     public bool IsDirty
     {

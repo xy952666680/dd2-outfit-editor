@@ -24,13 +24,13 @@
     .lp-search { width: 100%; }
 
 
-    /* 底栏：上下 12、左右 18 → 外高 37 = 1(线) + 12 + 字盒12 + 12；文字落 18（R23/R24） */
+    /* 底栏：上下 18、左右 18 → 外高 49 = 1(线) + 18 + 字盒12 + 18；文字落 18（R23/R24） */
     .lp-count {
         flex: none;
         box-sizing: border-box;
         display: flex; align-items: center;
         gap: var(--sp-3);
-        padding: var(--sp-3) var(--sp-4);     /* 上下 12 左右 18：撑多高就多高，不声明高度 */
+        padding: var(--sp-4);                 /* 上下 18 左右 18：行盒 12，撑多高就多高，不声明高度 */
         border-top: 1px solid var(--line);
         color: var(--fg);
         font-size: var(--fs-body);
