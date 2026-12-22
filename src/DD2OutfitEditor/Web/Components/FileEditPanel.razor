@@ -117,6 +117,7 @@
     private string? _anchor;
     private string _selOwner = "";
     private HashSet<string>? _dragCollapsed;
+    private DotNetObjectReference<FileEditPanel>? _selfRef;
 
     private sealed class MeshGroupView
     {
@@ -146,6 +147,7 @@
 
     protected override void OnInitialized()
     {
+        _selfRef = DotNetObjectReference.Create(this);
         Workspace.Changed += OnChanged;
         FileEdit.Changed += OnChanged;
         L.Changed += OnChanged;
@@ -421,22 +423,32 @@
         }
         if (rowKeys.Count > 0 && rowKeys.All(_selected.Contains)) _dragKind = "sel";
 
-        // 拖动时全组折叠（拖的是 submesh / 连通块时，它所在的组保持展开 —— 源行被折叠掉的话 dragend 收不到，折叠态就回不来）
+        // 拖动时全组折叠：所有网格的全部组都收起来（drop 落点就是组头）。
+        // 折叠后源行会被从 DOM 拆掉 → 源节点上的 dragend 冒泡不到 document（Blazor 收不到），
+        // 所以另挂一份 JS 兜底（fileEditDragGuard）在 dragend / 松开鼠标 / Esc 后回调 OnDragGuardEnd 还原折叠。
         _dragCollapsed = new HashSet<string>(_collapsed, StringComparer.Ordinal);
-        var keep = kind is "sub" or "comp" ? "g|" + mesh + "|" + gid : null;
         if (Workspace.Selected is { } row)
         {
             foreach (var (m, _, _) in RowMeshes(row))
             {
                 var v = GroupViews(m);
                 if (v == null) continue;
-                foreach (var x in v.Groups)
-                {
-                    var key = "g|" + m + "|" + x.Gid;
-                    if (!string.Equals(key, keep, StringComparison.Ordinal)) _collapsed.Add(key);
-                }
+                foreach (var x in v.Groups) _collapsed.Add("g|" + m + "|" + x.Gid);
             }
         }
+        if (_selfRef != null)
+        {
+            try { _ = JS.InvokeVoidAsync("__dd2Island.fileEditDragGuard", _selfRef); }
+            catch { }
+        }
+    }
+
+    private void RestoreDragCollapsed()
+    {
+        if (_dragCollapsed == null) return;
+        _collapsed.Clear();
+        foreach (var k in _dragCollapsed) _collapsed.Add(k);
+        _dragCollapsed = null;
     }
 
     private void OnDragEnd()
@@ -446,12 +458,16 @@
         _dragGid = -1;
         _dragSub = -1;
         _dragComp = -1;
-        if (_dragCollapsed != null)
-        {
-            _collapsed.Clear();
-            foreach (var k in _dragCollapsed) _collapsed.Add(k);
-            _dragCollapsed = null;
-        }
+        RestoreDragCollapsed();
+    }
+
+    /// <summary>JS 兜底回调（dragend / 松开鼠标 / Esc）：只还原拖动折叠，不动拖拽状态 / 选区。</summary>
+    [JSInvokable]
+    public void OnDragGuardEnd()
+    {
+        if (_dragCollapsed == null) return;
+        RestoreDragCollapsed();
+        _ = InvokeAsync(StateHasChanged);
     }
 
     /// <summary>选区整批落到目标组（只挪同一张网格的连通块；选区键跟着改到新组）。</summary>
@@ -785,6 +801,8 @@
         Workspace.Changed -= OnChanged;
         FileEdit.Changed -= OnChanged;
         L.Changed -= OnChanged;
+        _selfRef?.Dispose();
+        _selfRef = null;
         _ = ClearHoverAsync();
     }
 

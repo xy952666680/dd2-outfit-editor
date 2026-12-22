@@ -737,6 +737,33 @@ function hoverFileEdit(target, on) {
   return whole.length + slices.length;
 }
 
+/* 「文件修改」页：拖拽时全组折叠 —— 被拖的那一行会被 Blazor 从 DOM 拆掉，
+   源节点上的 dragend 冒泡不到 document（Blazor 委托监听收不到），折叠态就回不来。
+   这里在 document 捕获阶段兜底：拖完后的第一个信号（dragend / mouseup / mousemove / Esc）回调 C#（OnDragGuardEnd）还原折叠。
+   mousemove 必须有：原生拖拽里鼠标松开不会补发 mouseup，dragend 又发在被拆掉的源节点上（实测取消拖拽就靠它兜住）。 */
+let feDragGuardOff = null;
+function fileEditDragGuard(dotNetRef) {
+  if (feDragGuardOff) feDragGuardOff();
+  let off = null;
+  const done = () => {
+    if (off) off();
+    try { dotNetRef.invokeMethodAsync('OnDragGuardEnd'); } catch (e) { /* 组件已销毁 */ }
+  };
+  const onKey = e => { if (e.key === 'Escape') done(); };
+  off = () => {
+    document.removeEventListener('dragend', done, true);
+    document.removeEventListener('mouseup', done, true);
+    document.removeEventListener('mousemove', done, true);
+    document.removeEventListener('keydown', onKey, true);
+    if (feDragGuardOff === off) feDragGuardOff = null;
+  };
+  feDragGuardOff = off;
+  document.addEventListener('dragend', done, true);
+  document.addEventListener('mouseup', done, true);
+  document.addEventListener('mousemove', done, true);
+  document.addEventListener('keydown', onKey, true);
+}
+
 function inspect() {
   const gids = new Set();
   const emissive = [];
@@ -1088,6 +1115,7 @@ window.__dd2Island = {
 
   hoverGid,
   hoverFileEdit,
+  fileEditDragGuard,
   setContext,
 
   lastError: null,

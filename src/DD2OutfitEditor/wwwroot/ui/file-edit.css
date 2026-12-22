@@ -129,25 +129,21 @@
     cursor: grab;
 }
 
-/* 悬停只给网格 / 组 / submesh 行；连通块行不做悬停特效（也不给描边和阴影） */
-.fe-mesh-head:hover,
+/* 悬停只给 组 / submesh / 连通块 行（组内行）；组件行（网格行 .fe-mesh-head）不做悬停特效 */
 .fe-group-head:not(.sel):hover,
-.fe-sub-head:not(.sel):hover {
+.fe-sub-head:not(.sel):hover,
+.fe-comp:not(.sel):hover {
     background: var(--bg-hover);
     outline: 1px solid var(--accent);
     outline-offset: -1px;
 }
 
-/* 选中态（通用：--accent-bg 底 + --accent 内描边，同 .lp-row.sel）；
-   连通块行不给描边和阴影 → 只上底色 */
+/* 选中态（组内行：组 / submesh / 连通块 一个样式，通用：--accent-bg 底 + --accent 内描边，同 .lp-row.sel） */
 .fe-group-head.sel,
-.fe-sub-head.sel {
-    background: var(--accent-bg);
-    box-shadow: inset 0 0 0 1px var(--accent);
-}
-
+.fe-sub-head.sel,
 .fe-comp.sel {
     background: var(--accent-bg);
+    box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 /* 眼睛：两颗图标（eye-off 默认 / .on = eye-on），用 mask 上色（currentColor 等价：改 background-color） */
