@@ -16,6 +16,7 @@ previews on a 3D mannequin, swaps meshes and materials, edits part masks, applie
 - **Batch replace**: swap every style referencing A over to B in one go (main parts and sub-parts).
 - **NPC costumes**: one click to put on an NPC's full outfit + hair.
 - **New meshes**: import your own `.mesh` (plus materials / chains / collision); assets and shell files ride along in the export.
+- **File Edit (mesh groups)**: switch the top bar to "File Edit" and the middle column becomes a tree: item → part meshes → groups (gid) → submeshes → connected components. Fold / unfold with guide lines; an eye toggle on every row for preview visibility only (writes nothing, doesn't touch masks); hovering a row highlights the matching part in 3D; drag & drop edits go to a draft first (group → group merges, submesh / component → group moves, dropping into a new group auto-creates a submesh, emptied submeshes are removed automatically), and nothing is written until you press "Apply" (in place for imported assets, a loose replacement for vanilla meshes; newly created gids get their mask bit enabled). "Manage groups" lists the part's own fixed group table to turn groups on / off (new groups are inserted in group-number order; empty groups are saved too); multi-select rows (click toggles, Shift = range) and drag the whole selection at once, all groups fold while dragging, auto-scroll at the top / bottom edge; footer shows "N step(s)" with Undo / Redo.
 - **Export**: only what you changed, as an FMM-ready zip. In the export dialog fill "Mod name" at the bottom (default `DD2OE` — the zip file name and the `NameAsBundle` written into every entry) and pick "Folder" → saved as `<name>.zip`.
 - **Languages**: English / 日本語 / 简体中文 (selectable in settings; the others are greyed out).
 - **Font**: one global monospace face (bundled Sarasa Mono SC, covers Latin / CJK / kana; no system fonts needed).
@@ -42,7 +43,7 @@ previews on a 3D mannequin, swaps meshes and materials, edits part masks, applie
 1. The app finds the Steam game folder automatically; if not, click "Choose DD2.exe" and pick `DD2.exe` in the game root.
 2. It installs the probe script to `reframework/autorun/dd2_outfit_probe.lua` (only this file; existing ones are not overwritten).
 3. Enter the game once (main menu / open world, wait 30 s) so the probe finishes, then back in the app press "Recheck" — it enters the main UI when done.
-4. Pick a style in the left list → edit mesh / materials / masks in the middle panel → live 3D preview on the right (hovering a part row highlights the matching mesh).
+4. Pick a style in the left list → edit mesh / materials / masks in the middle panel → live 3D preview on the right (hovering a part row highlights the matching mesh). Switch the top bar to "File Edit" to change this mesh's group structure.
 5. Bottom bar "Export" → tick the changes to export → in the dialog fill "Mod name" (letters / digits / spaces / `_ - .` only, default `DD2OE`) and click "Browse…" next to "Folder" to pick a destination folder → Export → you get `<name>.zip`.
 6. Drop the zip into FMM and enable it; the change shows up in game (MeshModEnabler must be running).
 
@@ -70,7 +71,7 @@ On first run the app creates these next to the exe: `settings.json` (settings), 
 ## Known limitations
 
 - Body / Pose features are **experimental** (off by default); their data is still being completed.
-- No UI yet for splitting mesh groups (gids).
+- File Edit changes group structure only (which connected component belongs to which group), not geometry.
 - The binary is not signed; no auto-update.
 - Data table formats may change with game updates; an adaptation or a probe re-run may be needed.
 
