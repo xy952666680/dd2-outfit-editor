@@ -12,7 +12,7 @@
     <RootNamespace>DD2OutfitEditor</RootNamespace>
     <AssemblyName>DD2OutfitEditor</AssemblyName>
     <!-- 版本号与 exe 属性（属性页「详细信息」里看到的就是这几项；正式发布用 主.次.补丁） -->
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <AssemblyTitle>DD2 Outfit Editor</AssemblyTitle>
     <Product>DD2 Outfit Editor</Product>
     <Company>xy952</Company>
