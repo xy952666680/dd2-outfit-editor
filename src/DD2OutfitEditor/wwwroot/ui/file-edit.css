@@ -115,6 +115,7 @@
 
 .fe-mesh-head {
     min-height: var(--h-md);
+    padding-right: 0;      /* 「组管理」按钮 24 高（= 行盒高）、顶行盒右边 */
 }
 
 .fe-group-head {
@@ -128,13 +129,25 @@
     cursor: grab;
 }
 
+/* 悬停只给网格 / 组 / submesh 行；连通块行不做悬停特效（也不给描边和阴影） */
 .fe-mesh-head:hover,
-.fe-group-head:hover,
-.fe-sub-head:hover,
-.fe-comp:hover {
+.fe-group-head:not(.sel):hover,
+.fe-sub-head:not(.sel):hover {
     background: var(--bg-hover);
     outline: 1px solid var(--accent);
     outline-offset: -1px;
+}
+
+/* 选中态（通用：--accent-bg 底 + --accent 内描边，同 .lp-row.sel）；
+   连通块行不给描边和阴影 → 只上底色 */
+.fe-group-head.sel,
+.fe-sub-head.sel {
+    background: var(--accent-bg);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.fe-comp.sel {
+    background: var(--accent-bg);
 }
 
 /* 眼睛：两颗图标（eye-off 默认 / .on = eye-on），用 mask 上色（currentColor 等价：改 background-color） */

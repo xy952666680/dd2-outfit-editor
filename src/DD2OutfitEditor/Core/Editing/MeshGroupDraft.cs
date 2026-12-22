@@ -244,6 +244,32 @@ public sealed class MeshGroupDraft
         return true;
     }
 
+    /// <summary>
+    /// 多选一起拖：一批连通块一起挪进目标组（高亮选区一次性拖动）。
+    /// 已经在目标组里的、找不到的跳过；挪空的源 submesh 自动删、空掉的旧组跟着删；
+    /// 一条都没挪动返回 false（不算一步）。
+    /// </summary>
+    public bool MoveComponents(IReadOnlyList<(int FromGid, int Source, int Comp)> comps, int toGid)
+    {
+        if (comps.Count == 0) return false;
+        var to = Groups.FirstOrDefault(g => g.Gid == toGid);
+        if (to == null) return false;
+        var moved = 0;
+        foreach (var (fromGid, source, comp) in comps)
+        {
+            if (fromGid == toGid) continue;
+            var from = Groups.FirstOrDefault(g => g.Gid == fromGid);
+            if (from == null) continue;
+            var sub = from.Submeshes.FirstOrDefault(s => s.Source == source);
+            if (sub == null || !sub.Components.Remove(comp)) continue;
+            if (sub.Components.Count == 0) from.Submeshes.Remove(sub);
+            if (from.Submeshes.Count == 0 && !from.IsNew) Groups.Remove(from);
+            Absorb(to, new MeshGroupDraftSubmesh { Source = source, Components = [comp] });
+            moved++;
+        }
+        return moved > 0;
+    }
+
     /// <summary>把一条（来自别的组的）submesh 并进目标组：同源 submesh 已存在就拼连通块，否则追加一条。</summary>
     private static void Absorb(MeshGroupDraftGroup to, MeshGroupDraftSubmesh sub)
     {

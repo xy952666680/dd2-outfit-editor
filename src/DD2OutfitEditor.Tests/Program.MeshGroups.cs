@@ -270,5 +270,21 @@ internal static partial class Program
         var g5 = new MeshGroupDraft(Tree());
         Check("gedit.add.multi", g5.ApplyGroupEdits([], [20, 5]));
         Eq("gedit.add.multi.sig", "5:|13:0[0,1]|14:1[0]|20:", Sig(g5));
+
+        // 多选一起挪（高亮选项一次性拖动）：一批连通块一次进目标组；同组的 / 重复的 / 目标不存在的跳过
+        var m1 = new MeshGroupDraft(Tree());
+        Check("draft.multiMove", m1.MoveComponents([(13, 0, 0), (14, 1, 0)], 14));
+        Eq("draft.multiMove.sig", "13:0[1]|14:1[0],0[0]", Sig(m1));
+        var m2 = new MeshGroupDraft(Tree());
+        Check("draft.multiMove.whole", m2.MoveComponents([(13, 0, 0), (13, 0, 1)], 14));
+        Eq("draft.multiMove.whole.sig", "14:1[0],0[0,1]", Sig(m2));
+        var m3 = new MeshGroupDraft(Tree());
+        Check("draft.multiMove.sameGid", !m3.MoveComponents([(13, 0, 0), (13, 0, 1)], 13));
+        Eq("draft.multiMove.sameGid.sig", "13:0[0,1]|14:1[0]", Sig(m3));
+        Check("draft.multiMove.empty", !m3.MoveComponents([], 14));
+        Check("draft.multiMove.dup", m3.MoveComponents([(13, 0, 0), (13, 0, 0)], 14));
+        Eq("draft.multiMove.dup.sig", "13:0[1]|14:1[0],0[0]", Sig(m3));
+        Check("draft.multiMove.noTarget", !m3.MoveComponents([(14, 1, 0)], 99));
+        Eq("draft.multiMove.noTarget.sig", "13:0[1]|14:1[0],0[0]", Sig(m3));
     }
 }

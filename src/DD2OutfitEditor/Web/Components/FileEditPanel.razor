@@ -111,6 +111,13 @@
     private int _dragSub = -1;
     private int _dragComp = -1;
 
+    // 选区：键 mesh|gid|source|comp；点一行 = 切换（这页的选择本身就是 Ctrl 式多选，不用按 Ctrl）；
+    // Shift+点 = 从锚点到这一行的范围（按当前可见树序）；拖选区里任一行 = 整批一起挪
+    private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
+    private string? _anchor;
+    private string _selOwner = "";
+    private HashSet<string>? _dragCollapsed;
+
     private sealed class MeshGroupView
     {
         public List<GroupView> Groups { get; } = [];
@@ -147,6 +154,14 @@
     private void OnChanged()
     {
         if (_disposed) return;
+        var sel = Workspace.Selected;
+        var owner = sel == null ? "" : sel.Style + "|" + sel.Gender;
+        if (!string.Equals(owner, _selOwner, StringComparison.Ordinal))
+        {
+            _selOwner = owner;
+            _selected.Clear();
+            _anchor = null;
+        }
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -256,6 +271,93 @@
         FileEdit.SetHidden(mesh, list, !allHidden);
     }
 
+    // ── 选区（点 = 切换多选；Shift = 范围；拖选区任一行 = 整批一起挪） ──
+
+    private static string SelKey(string mesh, int gid, int source, int comp) =>
+        mesh + "|" + gid + "|" + source + "|" + comp;
+
+    private bool IsSel(string mesh, int gid, int source, int comp) =>
+        _selected.Contains(SelKey(mesh, gid, source, comp));
+
+    /// <summary>组行「全选」态：组里全部连通块都在选区里（空组不算）。</summary>
+    private bool GroupSel(string mesh, GroupView g)
+    {
+        var comps = CompsOfGroup(g).ToList();
+        return comps.Count > 0 && comps.All(c => IsSel(mesh, g.Gid, c.Source, c.Comp));
+    }
+
+    /// <summary>submesh 行「全选」态：它自己的连通块全在选区里。</summary>
+    private bool SubSel(string mesh, int gid, SubView s)
+    {
+        var comps = CompsOfSub(s).ToList();
+        return comps.Count > 0 && comps.All(c => IsSel(mesh, gid, c.Source, c.Comp));
+    }
+
+    private static List<string> GroupKeys(string mesh, int gid, GroupView g) =>
+        CompsOfGroup(g).Select(c => SelKey(mesh, gid, c.Source, c.Comp)).ToList();
+
+    private static List<string> SubKeys(string mesh, int gid, SubView s) =>
+        CompsOfSub(s).Select(c => SelKey(mesh, gid, c.Source, c.Comp)).ToList();
+
+    /// <summary>当前可见树序里的全部可选行（组 / submesh / 连通块），每行带上它代表的连通块键 —— Shift 范围选按它算。</summary>
+    private List<(string RowKey, List<string> Comps)> FlatRows()
+    {
+        var list = new List<(string RowKey, List<string> Comps)>();
+        if (Workspace.Selected is not { } row) return list;
+        foreach (var (_, slots) in row.Parts)
+        {
+            foreach (var slot in MeshSlots(slots))
+            {
+                var mesh = slot.Mesh;
+                if (IsClosed("m|" + mesh)) continue;
+                var view = GroupViews(mesh);
+                if (view == null) continue;
+                foreach (var g in view.Groups)
+                {
+                    var gKey = "g|" + mesh + "|" + g.Gid;
+                    list.Add((gKey, GroupKeys(mesh, g.Gid, g)));
+                    if (IsClosed(gKey)) continue;
+                    for (var si = 0; si < g.Submeshes.Count; si++)
+                    {
+                        var s = g.Submeshes[si];
+                        var sKey = "s|" + mesh + "|" + g.Gid + "|" + si;
+                        list.Add((sKey, SubKeys(mesh, g.Gid, s)));
+                        if (IsClosed(sKey)) continue;
+                        foreach (var c in s.Components)
+                            list.Add(("c|" + mesh + "|" + g.Gid + "|" + s.Source + "|" + c.Id,
+                                [SelKey(mesh, g.Gid, s.Source, c.Id)]));
+                    }
+                }
+            }
+        }
+        return list;
+    }
+
+    /// <summary>点一行：Shift = 锚点到这行的范围（替换选区）；否则切换这行代表的连通块。锚点 = 最近一次点击的行。</summary>
+    private void ClickRow(string rowKey, List<string> comps, MouseEventArgs e)
+    {
+        _message = "";
+        if (e.ShiftKey && _anchor != null)
+        {
+            var flat = FlatRows();
+            var a = flat.FindIndex(r => r.RowKey == _anchor);
+            var b = flat.FindIndex(r => r.RowKey == rowKey);
+            if (a >= 0 && b >= 0)
+            {
+                _selected.Clear();
+                for (var i = Math.Min(a, b); i <= Math.Max(a, b); i++)
+                    foreach (var k in flat[i].Comps) _selected.Add(k);
+                return;
+            }
+        }
+        // 点 = 切换（这页的选择本身就是 Ctrl 式多选模式，不用按 Ctrl）
+        if (comps.Count > 0 && comps.All(_selected.Contains))
+            foreach (var k in comps) _selected.Remove(k);
+        else
+            foreach (var k in comps) _selected.Add(k);
+        _anchor = rowKey;
+    }
+
     // ── 顶栏 应用 / 撤销（整件装备的所有网格） ──
 
     private void ApplyAll(StyleRow row)
@@ -305,6 +407,36 @@
         _dragGid = gid;
         _dragSub = subIndex;
         _dragComp = compId;
+
+        // 这一行的连通块全在选区里 → 拖整个选区（高亮选项一次性拖动）；没选中的行还是老行为
+        var g = GroupViews(mesh)?.Groups.FirstOrDefault(x => x.Gid == gid);
+        List<string> rowKeys = [];
+        if (g != null)
+        {
+            if (kind == "group") rowKeys = GroupKeys(mesh, gid, g);
+            else if (kind == "sub" && subIndex >= 0 && subIndex < g.Submeshes.Count)
+                rowKeys = SubKeys(mesh, gid, g.Submeshes[subIndex]);
+            else if (kind == "comp" && subIndex >= 0 && subIndex < g.Submeshes.Count)
+                rowKeys = [SelKey(mesh, gid, g.Submeshes[subIndex].Source, compId)];
+        }
+        if (rowKeys.Count > 0 && rowKeys.All(_selected.Contains)) _dragKind = "sel";
+
+        // 拖动时全组折叠（拖的是 submesh / 连通块时，它所在的组保持展开 —— 源行被折叠掉的话 dragend 收不到，折叠态就回不来）
+        _dragCollapsed = new HashSet<string>(_collapsed, StringComparer.Ordinal);
+        var keep = kind is "sub" or "comp" ? "g|" + mesh + "|" + gid : null;
+        if (Workspace.Selected is { } row)
+        {
+            foreach (var (m, _, _) in RowMeshes(row))
+            {
+                var v = GroupViews(m);
+                if (v == null) continue;
+                foreach (var x in v.Groups)
+                {
+                    var key = "g|" + m + "|" + x.Gid;
+                    if (!string.Equals(key, keep, StringComparison.Ordinal)) _collapsed.Add(key);
+                }
+            }
+        }
     }
 
     private void OnDragEnd()
@@ -314,6 +446,34 @@
         _dragGid = -1;
         _dragSub = -1;
         _dragComp = -1;
+        if (_dragCollapsed != null)
+        {
+            _collapsed.Clear();
+            foreach (var k in _dragCollapsed) _collapsed.Add(k);
+            _dragCollapsed = null;
+        }
+    }
+
+    /// <summary>选区整批落到目标组（只挪同一张网格的连通块；选区键跟着改到新组）。</summary>
+    private void DropSelection(string mesh, int toGid)
+    {
+        var comps = new List<(int FromGid, int Source, int Comp)>();
+        foreach (var k in _selected)
+        {
+            var parts = k.Split('|');
+            if (parts.Length != 4 || !string.Equals(parts[0], mesh, StringComparison.Ordinal)) continue;
+            if (!int.TryParse(parts[1], out var g) || !int.TryParse(parts[2], out var src) || !int.TryParse(parts[3], out var comp)) continue;
+            comps.Add((g, src, comp));
+        }
+        if (comps.Count == 0) return;
+        if (!FileEdit.MoveComponents(mesh, comps, toGid)) return;
+        foreach (var c in comps)
+        {
+            if (c.FromGid == toGid) continue;
+            _selected.Remove(SelKey(mesh, c.FromGid, c.Source, c.Comp));
+            _selected.Add(SelKey(mesh, toGid, c.Source, c.Comp));
+        }
+        _anchor = null;
     }
 
     private void OnDropGroup(string mesh, int toGid)
@@ -334,6 +494,9 @@
                 break;
             case "comp":
                 FileEdit.MoveComponent(mesh, _dragGid, _dragSub, _dragComp, toGid);
+                break;
+            case "sel":
+                DropSelection(mesh, toGid);
                 break;
         }
         OnDragEnd();
@@ -364,7 +527,7 @@
                 <span class="fe-mesh-name" data-tip="@mesh">@mesh</span>
                 <span class="fe-mesh-part">@PartText(part)@(sub ? " · " + L.T("fileEdit.subMeshTag") : "")</span>
                 <span class="fe-gap"></span>
-                <button type="button" class="ui-btn" data-size="sm" @onclick="() => OpenGroupDialog(mesh, part)">@L.T("fileEdit.groupManage")</button>
+                <button type="button" class="ui-btn" @onclick="() => OpenGroupDialog(mesh, part)">@L.T("fileEdit.groupManage")</button>
             </div>
 
             @if (view == null)
@@ -380,21 +543,24 @@
                     var gKey = "g|" + mesh + "|" + g.Gid;
                     var gClosed = IsClosed(gKey);
                     <div class="fe-group" @key='mesh + "|" + g.Gid'>
-                        <div class="fe-group-head" draggable="true"
+                        <div class="fe-group-head @(GroupSel(mesh, g) ? "sel" : "")" draggable="true"
                              @ondragstart='() => OnDragStart("group", mesh, g.Gid)'
                              @ondragend="OnDragEnd"
                              @ondragover:preventDefault
                              @ondrop="() => OnDropGroup(mesh, g.Gid)"
+                             @onclick='e => ClickRow("g|" + mesh + "|" + g.Gid, GroupKeys(mesh, g.Gid, g), e)'
                              @onmouseenter="() => Hover(mesh, GroupParts(mesh, g))"
                              @onmouseleave="Leave">
                             <button type="button" class="fe-eye @(AnyVisible(mesh, CompsOfGroup(g)) ? "on" : "")"
                                     data-tip="@L.T("fileEdit.eyeTip")"
+                                    @onclick:stopPropagation="true"
                                     @onclick="() => Toggle(mesh, CompsOfGroup(g))"></button>
                             <span class="fe-g @(gLast ? "e" : "ec")"></span>
                             @if (g.Submeshes.Count > 0)
                             {
                                 <button type="button" class="fe-chev @(gClosed ? "closed" : "")"
                                         data-tip="@L.T("fileEdit.foldTip")"
+                                        @onclick:stopPropagation="true"
                                         @onclick="() => ToggleCollapse(gKey)"></button>
                             }
                             <span class="fe-gname">@L.T("fileEdit.group", g.Gid)</span>
@@ -411,13 +577,15 @@
                                 var sKey = "s|" + mesh + "|" + g.Gid + "|" + idx;
                                 var sClosed = IsClosed(sKey);
                                 <div class="fe-sub">
-                                    <div class="fe-sub-head" draggable="true"
+                                    <div class="fe-sub-head @(SubSel(mesh, g.Gid, s) ? "sel" : "")" draggable="true"
                                          @ondragstart='() => OnDragStart("sub", mesh, g.Gid, idx)'
                                          @ondragend="OnDragEnd"
+                                         @onclick='e => ClickRow("s|" + mesh + "|" + g.Gid + "|" + idx, SubKeys(mesh, g.Gid, s), e)'
                                          @onmouseenter="() => Hover(mesh, SubParts(s))"
                                          @onmouseleave="Leave">
                                         <button type="button" class="fe-eye @(AnyVisible(mesh, CompsOfSub(s)) ? "on" : "")"
                                                 data-tip="@L.T("fileEdit.eyeTip")"
+                                                @onclick:stopPropagation="true"
                                                 @onclick="() => Toggle(mesh, CompsOfSub(s))"></button>
                                         <span class="fe-g @(gLast ? "" : "v")"></span>
                                         <span class="fe-g @(sLast ? "e" : "ec")"></span>
@@ -425,6 +593,7 @@
                                         {
                                             <button type="button" class="fe-chev @(sClosed ? "closed" : "")"
                                                     data-tip="@L.T("fileEdit.foldTip")"
+                                                    @onclick:stopPropagation="true"
                                                     @onclick="() => ToggleCollapse(sKey)"></button>
                                         }
                                         <span class="fe-sub-name">@L.T("fileEdit.submesh", s.Source, s.MaterialName)</span>
@@ -435,13 +604,15 @@
                                         {
                                             var comp = s.Components[ci];
                                             var cLast = ci == s.Components.Count - 1;
-                                            <div class="fe-comp" draggable="true"
+                                            <div class="fe-comp @(IsSel(mesh, g.Gid, s.Source, comp.Id) ? "sel" : "")" draggable="true"
                                                  @ondragstart='() => OnDragStart("comp", mesh, g.Gid, idx, comp.Id)'
                                                  @ondragend="OnDragEnd"
+                                                 @onclick='e => ClickRow("c|" + mesh + "|" + g.Gid + "|" + s.Source + "|" + comp.Id, [SelKey(mesh, g.Gid, s.Source, comp.Id)], e)'
                                                  @onmouseenter="() => Hover(mesh, CompParts(s.Source, comp.Id))"
                                                  @onmouseleave="Leave">
                                                 <button type="button" class="fe-eye @(FileEdit.IsHidden(mesh, s.Source, comp.Id) ? "" : "on")"
                                                         data-tip="@L.T("fileEdit.eyeTip")"
+                                                        @onclick:stopPropagation="true"
                                                         @onclick="() => Toggle(mesh, [(s.Source, comp.Id)])"></button>
                                                 <span class="fe-g @(gLast ? "" : "v")"></span>
                                                 <span class="fe-g @(sLast ? "" : "v")"></span>

@@ -157,6 +157,18 @@ public sealed class FileEditState : IDisposable
         return true;
     }
 
+    /// <summary>多选一起拖：一批连通块一起挪进目标组，算一步（可撤销 / 重做）。</summary>
+    public bool MoveComponents(string mesh, IReadOnlyList<(int FromGid, int Source, int Comp)> comps, int toGid)
+    {
+        var draft = EnsureDraft(mesh);
+        if (draft == null) return false;
+        var before = draft.Snapshot();
+        if (!draft.MoveComponents(comps, toGid)) return false;
+        Record(mesh, before, draft);
+        Changed?.Invoke();
+        return true;
+    }
+
     // ───────────────────────────── 步历史（底栏：修改 X 步 / 撤销 / 重做） ─────────────────────────────
 
     private void Record(string mesh, List<MeshGroupDraftGroup> before, MeshGroupDraft draft)
