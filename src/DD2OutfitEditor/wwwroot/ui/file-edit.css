@@ -95,6 +95,8 @@
     min-width: 0;
 }
 
+/* 行盒走全局规则：左右边距 12 由 .fe-body padding 给，盒内与内容边距 6 = 行 padding 0 6
+   （眼睛落行盒左 + 6；「组管理」按钮落行盒右 − 6，不再压在行盒右边上） */
 .fe-mesh-head,
 .fe-group-head,
 .fe-sub-head,
@@ -103,7 +105,7 @@
     align-items: center;
     gap: var(--sp-2);
     min-width: 0;
-    padding-left: 0;
+    padding: 0 var(--sp-2);
     border-radius: 4px;
 }
 
