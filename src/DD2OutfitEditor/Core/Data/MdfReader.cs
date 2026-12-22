@@ -9,7 +9,13 @@ public sealed record MdfDetail(float[] tiling, float rotation, float baseScale, 
     float normalBlend, float roughnessBlend, float metallic, float metallicMode, float cavity,
     float colorIntensity, float colorMode, float colorInvert);
 
-public sealed record MdfMaterial(string name, string mmtr, MdfTexture[] textures, MdfColor? baseColor, MdfPattern? pattern = null, MdfDetail? detail = null);
+/* ATOC / MSKM 各自的「用哪套 UV」开关（Character_Detail 材质参数，W 形同 DetailMap_UseSecondaryUV）。
+   2026-12-22 抓帧 PS_GBuffer（pants_523/537，PS 605 反汇编）实证：shader 把 ATOC 采两次（uv0/uv1），
+   B 通道（occlusion）按 slot 56c0（= OcclusionMap_UseSecondaryUV）线性插值，G 通道按 slot 56c1（= CavityMap_UseSecondaryUV）。 */
+public sealed record MdfUvSwitches(float occlUseSecondaryUV, float cavityUseSecondaryUV, float maskUseSecondaryUV);
+
+public sealed record MdfMaterial(string name, string mmtr, MdfTexture[] textures, MdfColor? baseColor, MdfPattern? pattern = null, MdfDetail? detail = null,
+    MdfUvSwitches? uvSwitches = null);
 /* Character_Pattern 模板的花纹字段（语义由 Nsight 抓帧钉死）：
    tiling = <scaleU, scaleV, offsetU, offsetV>（乘数），rotation 单位是「圈」（shader 里 ×2π），
    useALBC / useAlphaTest / useSecondaryUV 是开关，alphaTestRef 是阈值；
@@ -140,6 +146,17 @@ public static class MdfReader
             One("Detail_Cavity"), One("DetailColorIntensity"), One("DetailColorMode"), One("DetailColorInvert"));
     }
 
+    /* ATOC/MSKM 的 UseSecondaryUV 开关（不依赖 DetailMap 参数是否存在：独立读）。全 0 → null（不塞进 JSON）。 */
+    static MdfUvSwitches? ReadUvSwitches(object material)
+    {
+        float One(string n) => ReadParam(material, n) is { Length: > 0 } v ? v[0] : 0f;
+        var occl = One("OcclusionMap_UseSecondaryUV");
+        var cav = One("CavityMap_UseSecondaryUV");
+        var mask = One("MaskMap_UseSecondaryUV");
+        if (occl == 0f && cav == 0f && mask == 0f) return null;
+        return new MdfUvSwitches(occl, cav, mask);
+    }
+
     static string Str(object? v)
     {
         if (v == null) return "";
@@ -167,7 +184,7 @@ public static class MdfReader
             var tex = m.Textures
                 .Select(t => new MdfTexture(t.texType, t.texPath))
                 .ToArray();
-            list.Add(new MdfMaterial(m.Header.matName, m.Header.mmtrPath, tex, ReadBaseColor(m), ReadPattern(m), ReadDetail(m)));
+            list.Add(new MdfMaterial(m.Header.matName, m.Header.mmtrPath, tex, ReadBaseColor(m), ReadPattern(m), ReadDetail(m), ReadUvSwitches(m)));
         }
         return new MdfJson(name, list.ToArray());
     }

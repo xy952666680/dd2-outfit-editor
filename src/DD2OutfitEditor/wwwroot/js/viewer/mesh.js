@@ -849,8 +849,11 @@ async function applyMaterialsOnce(meshes, meshData, mdfName, opts = {}) {
         const detEntry = m.detail ? tex('DetailMap') : null;
         const dt = detEntry && !isNullTexPath(detEntry.path) ? await loadTex(detEntry.path, false) : null;
         if (!mt || !mesh.material) return;
-        applyMaskMap(mesh.material, mt, rt, at);
-        if (dt) applyDetail(mesh.material, dt, m.detail, !!(mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.uv1));
+        const hasUv1 = !!(mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.uv1);
+        // AO 的 UV 开关在 mdf 参数里（OcclusionMap_UseSecondaryUV=1 → 用 uv1 采 ATOC，和游戏 lerp(uv0,uv1,开关) 一致）
+        const atocUv1 = ((m.uvSwitches && m.uvSwitches.occlUseSecondaryUV) || 0) > 0.5 && hasUv1;
+        applyMaskMap(mesh.material, mt, rt, at, atocUv1);
+        if (dt) applyDetail(mesh.material, dt, m.detail, hasUv1);
       })());
     }
   }
@@ -937,7 +940,7 @@ function installSurfacePatch(mat) {
     const decl = ['#include <common>'];
     if (c.maskTex) decl.push('uniform sampler2D maskMap;');
     if (c.roTex) decl.push('uniform sampler2D roMap;');
-    if (c.atocTex) decl.push('uniform sampler2D dd2Atoc;');
+    if (c.atocTex) decl.push('uniform sampler2D dd2Atoc;', 'varying vec2 vDd2AOuv;');
     if (c.detailTex) decl.push('uniform sampler2D dd2DetTex;', 'uniform vec4 dd2DetP;', 'uniform vec4 dd2DetP2;', 'varying vec2 vDd2DetUv;');
     if (c.patMask) {
       decl.push('uniform sampler2D dd2PatAlbc;', 'uniform sampler2D dd2PatMask;', 'uniform mat3 dd2PatXf;',
@@ -946,6 +949,19 @@ function installSurfacePatch(mat) {
     shader.uniforms.maskMap = { value: c.maskTex || null };
     shader.uniforms.roMap = { value: c.roTex || null };
     if (c.atocTex) shader.uniforms.dd2Atoc = { value: c.atocTex };
+    const vsDecl = [];
+    const vsBegin = [];
+    // ATOC 的采样 UV：按 mdf 的 OcclusionMap_UseSecondaryUV 在 uv0/uv1 之间插值
+    // （2026-12-22 抓帧 PS_GBuffer 反汇编实证：ATOC 采两次，B 通道按 slot 56c0 lerp —— 与游戏的 lerp(uv0, uv1, 开关) 同型）
+    if (c.atocTex) {
+      shader.uniforms.dd2AOuv1 = { value: c.atocUv1 ? 1 : 0 };
+      vsDecl.push('uniform float dd2AOuv1;', 'varying vec2 vDd2AOuv;');
+      vsBegin.push('#ifdef USE_UV1',
+        'vDd2AOuv = mix( uv, uv1, step( 0.5, dd2AOuv1 ) );',
+        '#else',
+        'vDd2AOuv = uv;',
+        '#endif');
+    }
     if (c.detailTex) {
       shader.uniforms.dd2DetTex = { value: c.detailTex };
       shader.uniforms.dd2DetXf = { value: c.detXf };
@@ -953,15 +969,17 @@ function installSurfacePatch(mat) {
       shader.uniforms.dd2DetP = { value: c.detP };    // x=Detail_NormalBlend y=Detail_RoughnessBlend z=cosθ w=sinθ
       shader.uniforms.dd2DetP2 = { value: c.detP2 };  // x=DetailColorIntensity y=DetailColorMode z=DetailColorInvert w=Detail_Cavity
       // 注意：three 在 define USE_UV1 时自己会声明 attribute vec2 uv1（重复声明会 'uv1' : redefinition 编译失败）
+      vsDecl.push('uniform mat3 dd2DetXf;', 'uniform float dd2DetUseUv1;', 'varying vec2 vDd2DetUv;');
+      vsBegin.push('#ifdef USE_UV1',
+        'vDd2DetUv = ( dd2DetXf * vec3( mix( uv, uv1, step( 0.5, dd2DetUseUv1 ) ), 1.0 ) ).xy;',
+        '#else',
+        'vDd2DetUv = ( dd2DetXf * vec3( uv, 1.0 ) ).xy;',
+        '#endif');
+    }
+    if (vsDecl.length) {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', ['#include <common>', 'uniform mat3 dd2DetXf;',
-          'uniform float dd2DetUseUv1;', 'varying vec2 vDd2DetUv;'].join(NL))
-        .replace('#include <begin_vertex>', ['#include <begin_vertex>',
-          '#ifdef USE_UV1',
-          'vDd2DetUv = ( dd2DetXf * vec3( mix( uv, uv1, step( 0.5, dd2DetUseUv1 ) ), 1.0 ) ).xy;',
-          '#else',
-          'vDd2DetUv = ( dd2DetXf * vec3( uv, 1.0 ) ).xy;',
-          '#endif'].join(NL));
+        .replace('#include <common>', ['#include <common>', ...vsDecl].join(NL))
+        .replace('#include <begin_vertex>', ['#include <begin_vertex>', ...vsBegin].join(NL));
     }
     if (c.patMask) {
       shader.uniforms.dd2PatAlbc = { value: c.patAlbc };
@@ -1066,11 +1084,12 @@ function installSurfacePatch(mat) {
         '#endif');
     }
     fs = fs.replace('#include <metalnessmap_fragment>', metal.join(NL));
-    // AO/遮蔽：PS 722 里 ATOC.b（Occlusion）进 Color3.z（%1242→%2781→%3845），乘到间接光上（近似 three aoMap 的做法）
+    // AO/遮蔽：ATOC.b → GBuffer Color3.z（PS 722/571 抓帧）；采样 UV 按 OcclusionMap_UseSecondaryUV 在 uv0/uv1 间 lerp
+    // （2026-12-22 PS_GBuffer 反汇编：ATOC 采两次，B 通道按 slot 56c0 插值）。乘到间接光上是近似做法。
     if (c.atocTex) {
       fs = fs.replace('#include <aomap_fragment>', ['#include <aomap_fragment>',
         '{',
-        '  float dd2AO = texture2D( dd2Atoc, vUv ).b;',
+        '  float dd2AO = texture2D( dd2Atoc, vDd2AOuv ).b;',
         '  reflectedLight.indirectDiffuse *= dd2AO;',
         '  reflectedLight.indirectSpecular *= dd2AO;',
         '}'].join(NL));
@@ -1103,18 +1122,21 @@ export function applyDetail(material, detTex, det, hasUv1) {
   installSurfacePatch(material);
 }
 
-export function applyMaskMap(material, maskTex, roTex, atocTex) {
+export function applyMaskMap(material, maskTex, roTex, atocTex, atocUv1 = false) {
   // MaskMap/法线粗糙图只在 shader uniform 里使用，记到 userData 供缓存引用保护收集
   material.userData = material.userData || {};
   material.userData.__dd2MaskTex = maskTex || null;
   material.userData.__dd2RoTex = roTex || null;
   material.metalness = 1.0;   // 普通件由 MSKM.r 调制（花纹件由 applyPatternOverlay 的公式覆盖）
   material.roughness = 1.0;   // 由 NRMR.a（原误用 .b）调制
-  material.defines = Object.assign({}, material.defines, { USE_UV: '' });
+  const defs = { USE_UV: '' };
+  if (atocUv1) defs.USE_UV1 = '';   // AO 走 uv1 时要在顶点着色器里读 uv1
+  material.defines = Object.assign({}, material.defines, defs);
   const cfg = surfaceCfg(material);
   cfg.maskTex = maskTex || null;
   cfg.roTex = roTex || null;
   cfg.atocTex = atocTex || null;
+  cfg.atocUv1 = atocUv1 ? 1 : 0;
   installSurfacePatch(material);
 }
 
