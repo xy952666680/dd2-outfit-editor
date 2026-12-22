@@ -217,6 +217,7 @@ public sealed class NewAssetState
             ApplyToHost();   // 索引里别留着已删掉的网格
         }
         AppPaths.Log($"New asset removed: {name} (id {id})");
+        _workspace.UnregisterExtraName(name);   // 名字↔哈希也撤掉：否则该名字仍被当成「已知资产」，悬空引用检查会漏
         Changed?.Invoke();
         return new RemoveResult(true, null, 0);
     }

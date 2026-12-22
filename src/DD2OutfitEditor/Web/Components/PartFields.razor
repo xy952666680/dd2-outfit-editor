@@ -3,6 +3,7 @@
 @inject WorkspaceState Workspace
 @inject MeshLookup MeshLookup
 @inject AppHost Host
+@inject NewAssetState Assets
 @inject IJSRuntime JS
 @inject Localizer L
 @implements IDisposable
@@ -345,6 +346,7 @@
     {
         Host.SettingsChanged += OnSettingsChanged;
         Workspace.Changed += OnWorkspaceChanged;
+        Assets.Changed += OnAssetsChanged;   // 导入/删除资产后重算候选：删除时不重绘，下拉里还留着已删的名字
         L.Changed += OnLanguageChanged;
         _materialsGeneration = Host.LoadGeneration;
         SyncMaskText();
@@ -481,6 +483,12 @@
                 return;
         }
         StateHasChanged();
+    }
+
+    private void OnAssetsChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnLanguageChanged()
@@ -879,6 +887,7 @@
         _disposed = true;
         Workspace.Changed -= OnWorkspaceChanged;
         Host.SettingsChanged -= OnSettingsChanged;
+        Assets.Changed -= OnAssetsChanged;
         L.Changed -= OnLanguageChanged;
         _copyCts?.Cancel();
         _copyCts?.Dispose();

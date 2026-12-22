@@ -41,6 +41,31 @@ public sealed partial class WorkspaceState
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// 摘掉一个「导入独有的」名字（资产被删除后）：正反两张表一起撤，否则 <see cref="NameOf"/> 还能把它解析出来，
+    /// <see cref="IsKnownAssetValue"/> 因此以为资产还在 —— 出包的悬空引用检查会漏掉它。
+    /// 原版资源表本来就有的名字不撤：pak（或散文件）里还能读到同名网格，就说明这个名字不是导入给的。
+    /// </summary>
+    public void UnregisterExtraName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var key = name.Trim();
+        if (_host.Files.Read(key, "mesh") != null) return;
+        var hash = StylesBuilder.HashName(key).ToString(CultureInfo.InvariantCulture);
+        lock (_gate)
+        {
+            var cur = Volatile.Read(ref _names);
+            if (!cur.TryGetValue(hash, out var mapped) || !string.Equals(mapped, key, StringComparison.Ordinal)) return;
+            var names = new Dictionary<string, string>(cur, StringComparer.Ordinal);
+            names.Remove(hash);
+            var ids = new Dictionary<string, string>(Volatile.Read(ref _ids), StringComparer.Ordinal);
+            ids.Remove(key);
+            Volatile.Write(ref _names, names);
+            Volatile.Write(ref _ids, ids);
+        }
+        Changed?.Invoke();
+    }
+
     public IReadOnlyList<string> MeshCandidates(string part, string? category = null)
     {
         StyleRow? row;

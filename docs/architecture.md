@@ -1086,6 +1086,9 @@ id = `HashName(名字)`，而名字和编号都会被复用 —— 「注销 900
 1. **编号占用 = 散文件索引 ∪ 登记表所有名字**（含缺失的）。`NewAssetService` 的撞名判据**两处都看**：
    只看索引的话，目录被外面一删，索引里查不到 → 同名文件直接复用那个号 → id 撞车。
 2. **注销先算引用**：`NewAssetState.Remove` 有引用就回 `asset_in_use` + 数量，一个字节都不删。
+   注销成功后要顺手把名字从 `WorkspaceState` 的名字↔哈希表摘掉（`UnregisterExtraName`；pak/散文件还能读到同名网格的不摘），
+   否则 `IsKnownAssetValue` 仍把它当已知资产、出包悬空检查会漏；`PartFields` 的网格下拉订阅了 `NewAssetState.Changed`
+   才会在删完立刻重绘（`Workspace.Changed` 只在导入时经 `RegisterExtraName` 发，不订阅的话下拉里会一直留着已删的名字）。
 3. **恢复只校验特征**：用户自己选 `.mesh` → `fp` 对不上回 `restore_fp_mismatch`（不落盘）；
    对得上就用**原名字**重建四件套（id 不变，旧引用立刻重新有着落），落地后再算一次 fp 兜住「重建改了字节」。
 4. **出包前两道闸**（`Pack`，都不产包）：差异里 `*MeshID` 的值 `IsKnownAssetValue` 为 false → `asset_missing`；
