@@ -656,7 +656,12 @@ public sealed class NewAssetState
 
             if (original != null)
             {
-                next = original with { Gids = gids, Files = [rel] };
+                // 只更新 Gids —— Files 绝不能截成 [rel]：资产条目靠 Files 决定进包哪些文件，
+                // 少了 pfb 壳 / prefab 登记 / mdf2 / clsp → 游戏里这个 mesh id 查不到（整部位不渲染）。
+                var files = original.Files.Contains(rel, StringComparer.Ordinal)
+                    ? original.Files
+                    : [.. original.Files, rel];
+                next = original with { Gids = gids, Files = files };
             }
             else
             {
@@ -708,8 +713,47 @@ public sealed class NewAssetState
     {
         _registered = true;
         FixLegacyShells();
+        HealTruncatedFiles();
         BackfillRegistry();
         ApplyToHost();
+    }
+
+    /// <summary>
+    /// 修被截断的 <c>asset.json</c> 的 <c>Files</c>：旧版 <see cref="WriteMesh"/> 把 Files 写成了只有网格一条
+    /// （原版 7 个文件的资产 → 打包只带 .mesh，缺 pfb 壳 / prefab 登记 / mdf2 / clsp → 游戏里整部位不渲染）。
+    /// 磁盘上还在的文件补回 Files（asset.json 自身不算）；幂等。
+    /// </summary>
+    private void HealTruncatedFiles()
+    {
+        List<NewAssetManifest> list;
+        lock (_gate) list = LoadLocked().ToList();
+        var healed = 0;
+        foreach (var manifest in list)
+        {
+            if (manifest.Missing) continue;
+            var dir = Path.Combine(RootDir, manifest.Name);
+            if (!Directory.Exists(dir)) continue;
+            var have = new HashSet<string>(manifest.Files, StringComparer.Ordinal);
+            var missing = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+                .Select(f => Path.GetRelativePath(dir, f).Replace('\\', '/'))
+                .Where(rel => !string.Equals(rel, "asset.json", StringComparison.OrdinalIgnoreCase))
+                .Where(rel => !have.Contains(rel))
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            if (missing.Count == 0) continue;
+            var next = manifest with { Files = [.. manifest.Files, .. missing] };
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(next, NewAssetManifest.Json));
+                healed++;
+                AppPaths.Log($"asset manifest files healed: {manifest.Name} +{missing.Count} [{string.Join(", ", missing)}]");
+            }
+            catch (Exception e)
+            {
+                AppPaths.Log($"asset manifest heal failed {manifest.Name}: {e.Message}");
+            }
+        }
+        if (healed > 0) _manifests = null;
     }
 
     /// <summary>

@@ -1046,6 +1046,7 @@ ActionBar.ExportPackAsync → NewAssetState.Pack(dir, entries, modName)
   （`ReferencedByExport`），就把它接进 `picked`。替换件 = 原名 + 原版条目路径的松散覆盖（不造壳、不写 prefab 登记、
   样式行 id 不动），`asset.json` 里 `Replace: true`（`NewAssetDialog` 的已添加列表把它滤掉）；首次改前原件备份在
   `data/backups/mesh-group/<网格名>.mesh.orig`。
+- **改已导入资产（`WriteMesh` 命中已有清单）只许更新 `Gids`，`Files` 原样保留**：`Files` 决定资产条目进包哪些文件（natives 网格 + mdf2 + clsp + 三个 pfb 壳 + `reframework/data/MeshModEnabler/prefabs/<Catalog>/<名>.json`），截成 `[网格]` → 包里缺 prefab 登记 → 游戏按id查不到该 mesh → **整部位不渲染（进游戏不显示）**。旧版截断过的清单由 `HealTruncatedFiles`（`RegisterImported` 里、`FixLegacyShells` 之后）按磁盘补回，日志 `asset manifest files healed: <名> +N [...]`。
 - 包结构固定（唯一实现 `FmmBundle`）：每样式 / 每资产一个**顶层**子目录（`modinfo.ini` + database JSON 或资产文件），
   **没有根条目文件夹**（旧 `DD2OE/` 已删）；每条 `modinfo.ini` 写 `NameAsBundle=<MOD名>`（FMM 据此把平铺的条目归成一个 bundle）、不写 `AddonFor`；zip 包名 = MOD 名（`Settings.ModName`，默认 `FmmBundle.DefaultName`）；**zip 根上不放 `modinfo.ini`，子项也不许塞进父目录**（FMM 只扫一层）；条目路径一律 `/`。
 - **打包原子**：先写同目录临时文件（`AtomicFile.TempPathOf`）再改名，失败丢弃、不留半截 zip（FMM 会把半包当真包装）。
