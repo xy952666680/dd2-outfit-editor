@@ -731,7 +731,7 @@ JS 侧 `setBodyPoseEnabled` 只是闸（`bodyPoseEnabled=false` 时 `setBodyValu
 滚动条走全局 18 槽（左 6 透明 + 条 12）挤内容不压内容。
 交互：同时只开一个（`Opening` 静态事件，每个实例 `Dispose` 里退订）；打开后焦点进搜索框（无搜索框则在当前高亮行）；
 ↑/↓ 走可选项（跳过禁用项）、Enter 选中（行上原生点击；搜索框里由 `OnSearchKeyDown` 调 Pick）、Esc 关并把焦点还给触发框；
-关着且焦点在触发框上按 ↑↓ = **直接切到相邻可选项（不开层）**：跳过禁用项、到界停住不循环，当前值不在候选里时 ↓ 落第一个可选项 / ↑ 落最后一个可选项——「下一个是谁」只有 `Core/Editing/SelectNav.cs` 的 `Step` 一处实现（组件只把按键意图交进来）；值真变了才回调 `ValueChanged`；`LabelOf(null)` 当 `""`（空槽显示第一项「-」，与原生一致）；
+关着且焦点在触发框上按 ↑↓ = **直接切到相邻可选项（不开层）**：跳过禁用项、到界停住不循环，当前值不在候选里时 ↓ 落第一个可选项 / ↑ 落最后一个可选项——「下一个是谁」只有 `Core/Editing/SelectNav.cs` 的 `Step` 一处实现（组件只把按键意图交进来）；**焦点留在触发框（`button`）上没法不滚**：`__dd2Drop` 挂一条 document 级 keydown，目标是 `.ui-select` 内且不是输入控件时对 ↑/↓ `preventDefault`（只吞默认动作、不转 `StepRow`；搜索框是输入控件不拦）；值真变了才回调 `ValueChanged`；`LabelOf(null)` 当 `""`（空槽显示第一项「-」，与原生一致）；
 按钮宽度由隐藏的 `.ui-select-size`（最宽候选文案）撑住，换选项框不会跟着字变宽变窄。
 
 `--ui-lint`（`Core/UiLint.cs`，12 条规则）是这条边界的机器化：

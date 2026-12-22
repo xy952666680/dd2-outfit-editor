@@ -261,6 +261,18 @@
                 cur = null;
             }
 
+            // 关着时焦点在触发框（button）上：↑/↓ 归下拉「直接切值」，得吞掉浏览器对 button 方向键的默认滚动
+            // （否则按一下就把最近的滚动区 / 页面滚走）。搜索框是输入控件（不影响光标 / 打字），不拦；
+            // 只吞默认动作、不转 StepRow —— 切值仍由组件的 OnKeyDown 做。
+            document.addEventListener('keydown', function (e) {
+                if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+                if (e.ctrlKey || e.altKey || e.metaKey) return;
+                var t = e.target;
+                if (!t || !t.closest || !t.closest('.ui-select')) return;
+                if (t.closest('input, textarea, [contenteditable="true"], [contenteditable=""]')) return;
+                e.preventDefault();
+            });
+
             return {
                 open: function (root, anchor, pop, dotNet, token) {
                     detach();
