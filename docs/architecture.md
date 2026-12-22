@@ -731,7 +731,7 @@ JS 侧 `setBodyPoseEnabled` 只是闸（`bodyPoseEnabled=false` 时 `setBodyValu
 滚动条走全局 18 槽（左 6 透明 + 条 12）挤内容不压内容。
 交互：同时只开一个（`Opening` 静态事件，每个实例 `Dispose` 里退订）；打开后焦点进搜索框（无搜索框则在当前高亮行）；
 ↑/↓ 走可选项（跳过禁用项）、Enter 选中（行上原生点击；搜索框里由 `OnSearchKeyDown` 调 Pick）、Esc 关并把焦点还给触发框；
-关着且焦点在触发框上按 ↑↓ = 开层并先落到相邻候选；值真变了才回调 `ValueChanged`；`LabelOf(null)` 当 `""`（空槽显示第一项「-」，与原生一致）；
+关着且焦点在触发框上按 ↑↓ = **直接切到相邻可选项（不开层）**：跳过禁用项、到界停住不循环，当前值不在候选里时 ↓ 落第一个可选项 / ↑ 落最后一个可选项——「下一个是谁」只有 `Core/Editing/SelectNav.cs` 的 `Step` 一处实现（组件只把按键意图交进来）；值真变了才回调 `ValueChanged`；`LabelOf(null)` 当 `""`（空槽显示第一项「-」，与原生一致）；
 按钮宽度由隐藏的 `.ui-select-size`（最宽候选文案）撑住，换选项框不会跟着字变宽变窄。
 
 `--ui-lint`（`Core/UiLint.cs`，12 条规则）是这条边界的机器化：
@@ -764,7 +764,7 @@ thumb 用 `background-clip: padding-box` + `border-left: 6 transparent` 裁出�
 
 **列表键盘导航只有一份**（`App.razor` 的 `__dd2Keys` = 键委托、`__dd2List` = 滚动、`__dd2Drop` = 下拉弹层定位，三份都不进 `wwwroot/js`）：
 document 上挂**一个** keydown 委托，只认 ↑/↓，且**焦点在 `input` / `textarea` / 可编辑元素上时一律装死**；
-焦点在自绘下拉（`.ui-select`，触发框或弹层）里、或弹层开着（`.ui-select.open`）时也不接管——↑/↓ 归下拉自己走候选（关着按 ↑↓ 开层、开着按 ↑↓ 换高亮、Enter 选中、Esc 关）；
+焦点在自绘下拉（`.ui-select`，触发框或弹层）里、或弹层开着（`.ui-select.open`）时也不接管——↑/↓ 归下拉自己走候选（关着按 ↑↓ 直接切值、开着按 ↑↓ 换高亮、Enter 选中、Esc 关）；
 弹窗开着（`.ex-mask` / `.ui-mask` / `.cask` / `[role=dialog]`）同样不接管。
 委托用 `owner` 记「现在谁在听」：编辑页左栏 `attach("list", …)`、批量两栏 `attach("batch", …)`，
 `detach(name)` 只清自己那一份（进出批量时两个组件的卸载顺序不定，按名字退订才不会把新主人踢掉）。
@@ -1184,7 +1184,7 @@ src/DD2OutfitEditor/
 │  │                NpcTable · CompanionReader · StylesBuilder · PartShells
 │  │                IPakArchive / RslibPakArchive（pak 读取插座，REE-Lib 只在这一个文件里）
 │  ├─ Model/        StyleRow/PartSlots · StyleFeed(StyleSnapshot) · MaskView · NameTable
-│  ├─ Editing/      WorkspaceState（8 个 partial：核心 / Lookup / Editing / Mask / Extra / Locks / Persistence / Export）· EditStore · StyleDiff · ExtraFields · StyleFilter · FilterScope · BatchReplace · ListNav
+│  ├─ Editing/      WorkspaceState（8 个 partial：核心 / Lookup / Editing / Mask / Extra / Locks / Persistence / Export）· EditStore · StyleDiff · ExtraFields · StyleFilter · FilterScope · BatchReplace · ListNav · SelectNav
 │  ├─ Preview/      PreviewSpec（一份数据：网格 + 每件掩码 + 焦点；`PreviewPair.Sub` = 子件与主件同名不叠，两页共用）· EditorPreview（编辑页策略）· BatchPreview（批量页策略）
 │  │                OverrideKeys（覆盖键 `分类|部位`，SceneAssembler 与 PartTable 共用这一份）
 │  ├─ Scene/        SceneAssembler · ScenePayload · Fixtures · Body/Pose/Mot 目录 · RestPose
@@ -1455,7 +1455,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | 鼠标滑过分组列表，中栏自己乱滚 | ④ `highlight.js` 的 `scrollIntoView` × ⑤ 行悬停入口 | 只有 3D 指着模型那一路 `scroll=true`。判据：行悬停 `scrollTop` 不变；3D 拾取会滚到那一行且 `.ho` 落上 |
 | 点了「原始」外观没变 / 换件装备后还停在原件 | ② `WorkspaceState.ShowOriginal` × ③ `EditorPreview.Build` | 切原始 = 整件喂 `OriginalOf(row)` 那行、掩码也取原件（正在编的 `maskRaw` 不参与）；换选装备 / 重载 / 还原后自动收回 false。判据：`inspectPayload()` 里该部位网格名回到槽位 0 的那个名字（不是改后那个） |
 | 同名替换类 mod 点「原始」看不出差别 | ① `GameFiles` 的 `natives/` 覆盖 × ② 槽位差异 | 散文件把同名的原版文件顶掉了，「原始外观」读到的还是新版文件。这种件只能靠关掉「加载MOD」再对照，不是按钮坏了 |
-| 按 ↑/↓ 列表不动 / 一动把下拉框也翻了 | ⑤ `App.razor` 的 `__dd2Keys` 键委托 × ② `ListNav.Step`（批量再经 `BatchSession.StepItem`） | 键只在焦点**不在**输入类控件上时才转给组件的 `StepRow`。判据：焦点在 body 上按 ↓ 选中行进一格并滚进视口（实测编辑页 `scrollTop` 0→853、选中行在框内；批量左栏 `[001] 钢铁头盔 → [202] 士兵头盔`、勾选数恒为 0，右栏 `[001] → [210]` 只走勾选行、勾选数恒为 2）；焦点在网格下拉上按 ↑ 只动下拉自己（关着按 ↑↓ 开层、开层后按 ↑↓ 换高亮、Enter 选中），`.lp-row.sel` 不动（`__dd2Keys` 见 `.ui-select` 就 return） |
+| 按 ↑/↓ 列表不动 / 一动把下拉框也翻了 | ⑤ `App.razor` 的 `__dd2Keys` 键委托 × ② `ListNav.Step`（批量再经 `BatchSession.StepItem`） | 键只在焦点**不在**输入类控件上时才转给组件的 `StepRow`。判据：焦点在 body 上按 ↓ 选中行进一格并滚进视口（实测编辑页 `scrollTop` 0→853、选中行在框内；批量左栏 `[001] 钢铁头盔 → [202] 士兵头盔`、勾选数恒为 0，右栏 `[001] → [210]` 只走勾选行、勾选数恒为 2）；焦点在网格下拉上按 ↑ 只动下拉自己（关着按 ↑↓ 直接切值、开层后按 ↑↓ 换高亮、Enter 选中），`.lp-row.sel` 不动（`__dd2Keys` 见 `.ui-select` 就 return） |
 | 批量里原组件 / 目标组件不能直接上下切、反而滑到装备列表 | ⑤ 键委托 × ② `BatchSession.StepItem` 的路由 | 键跟着 `Batch.Focus` 走：`Source` / `Target` → `StepComponent` 直接在候选里换（**不展开弹层**），`Item` → 行两栏，弹层开着优先候选；焦点没设到组件框时别指望它。判据：进批量（默认焦点=源框）按 ↓ → 源框从「选择原组件」变 `helm_001_f · 3`、弹层数 0、行高亮 0；点目标框再 ↓ → 目标框 `helm_001_f → helm_002_f`、源框不动、3D 变 `helm_002_f:current`；点行后 ↓ 走行、勾选数不变 |
 | 头发糊脸 / 一撮横在脸前 / 辫子朝上，**每次启动或换发型顺序不同结果也不同** | ③ `character.js` 的骨树跨 push 复用 × 换件后同名骨（`Hair_A_0` 等）rest 不同 | 骨树原来只在性别变化时重建，换发型后旧骨留在树里，新件的同名骨被「复用」成旧件的休息姿势 → 顶点跟错骨。现在 `showMannequin` 记上场网格名集合（`lastMeshKey`），集合一变 `character.reset()` 整树重建。判据：连换发型时 `inspectSkeleton().bones` 不再一路涨（修前 394→433、`conflictRest` 8→37；修后 `hair_026` 稳定 424、`conflictRest` 回 8）。链黑匣子（`chain drift`）为空说明不是物理 |
 | 选了 NPC 之后内衣槽还是空的 | ⑤ `MannequinPanel` 的 NPC 行 × ② `MannequinState.ApplyCostume` | **是设计，不是数据缺**：NPC 套装不应用内衣（`CostumeSkipCategories`），套完内衣槽恒为空，连先前手动选的也清掉。判据：payload 里 `body_000_*` + 该 NPC 的 tops/pants/mantle… 都在，但没有任何 `underwear_*`；而表里 1649/1655 套确实带 `_UnderwearStyle`（1647 个能解析到 `Underwear_000/001`） |

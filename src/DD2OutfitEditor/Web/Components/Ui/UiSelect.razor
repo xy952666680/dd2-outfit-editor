@@ -200,8 +200,8 @@
         Open();
     }
 
-    /// <summary>打开候选层（调用方：点触发框 / 关着的时候按 ↑↓）。</summary>
-    private void Open(int delta = 0)
+    /// <summary>打开候选层（唯一调用方：点触发框）。</summary>
+    private void Open()
     {
         if (Disabled || _open) return;
         Opening?.Invoke(this);
@@ -209,7 +209,6 @@
         _hi = 0;
         RebuildVisible();
         _hi = InitialHi();
-        if (delta != 0) MoveHi(delta);
         _token = System.Threading.Interlocked.Increment(ref s_token);
         _open = true;
         _jsOpen = false;
@@ -247,13 +246,30 @@
         if (changed) await ValueChanged.InvokeAsync(option.Value);
     }
 
+    /// <summary>
+    /// 关着时 ↑/↓ 直接切值：相邻可选项（跳过禁用、到界停住不循环），**不开层**；值真变了才回调。
+    /// 「下一个是谁」只有 <see cref="SelectNav.Step"/> 一处实现。
+    /// </summary>
+    private async Task StepValueAsync(int delta)
+    {
+        if (Disabled) return;
+        var options = Options ?? Array.Empty<SelectOption>();
+        var items = new List<(string Value, bool Disabled)>(options.Count);
+        foreach (var option in options) items.Add((option.Value, option.Disabled));
+        var next = SelectNav.Step(items, Value, delta);
+        if (next < 0) return;
+        var value = options[next].Value;
+        if (string.Equals(value, Value ?? "", StringComparison.Ordinal)) return;
+        await ValueChanged.InvokeAsync(value);
+    }
+
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
         if (!_open)
         {
-            // 焦点在触发框（关着）上按 ↑/↓：开层并先落到相邻候选（同原生下拉的键盘手感）
+            // 关着时按 ↑/↓ 直接切到相邻可选项（不开层，同原生下拉的手感）
             if (e.Key == "ArrowDown" || e.Key == "ArrowUp")
-                Open(e.Key == "ArrowUp" ? -1 : 1);
+                await StepValueAsync(e.Key == "ArrowUp" ? -1 : 1);
             return;
         }
         switch (e.Key)

@@ -44,6 +44,7 @@ internal static partial class Program
         EditsVersion();
         SlotTable();
         ListNavSteps();
+        SelectNavSteps();
         BatchNavSpaces();
         Arch();
         MaskBits();

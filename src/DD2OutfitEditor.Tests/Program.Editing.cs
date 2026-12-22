@@ -291,6 +291,37 @@ internal static partial class Program
         Eq("listnav.single（只有一条时不动）", 0, ListNav.Step(0, 1, 1));
     }
 
+    // ---- 自绘下拉关着时的 ↑/↓ 直接切值：跳过禁用、到界停住不循环、值不在候选里从两端进 ----
+    private static void SelectNavSteps()
+    {
+        static (string Value, bool Disabled)[] Opts(params object[] items) =>
+            items.Select(x => x is (string v, bool d) ? (v, d) : ((string)x, false)).ToArray();
+
+        var opts = Opts("a", "b", "c", "d");
+
+        Eq("selectnav.down", 1, SelectNav.Step(opts, "a", 1));
+        Eq("selectnav.up", 1, SelectNav.Step(opts, "c", -1));
+        Eq("selectnav.bottom.stops（末项再按 ↓ 停住）", SelectNav.None, SelectNav.Step(opts, "d", 1));
+        Eq("selectnav.top.stops（首项再按 ↑ 停住）", SelectNav.None, SelectNav.Step(opts, "a", -1));
+        Eq("selectnav.empty", SelectNav.None, SelectNav.Step([], "a", 1));
+
+        // 跳过禁用项（b 禁止 → a ↓ 落 c，c ↑ 落 a）
+        var withOff = Opts("a", ("b", true), "c");
+        Eq("selectnav.skip.disabled.down", 2, SelectNav.Step(withOff, "a", 1));
+        Eq("selectnav.skip.disabled.up", 0, SelectNav.Step(withOff, "c", -1));
+
+        // 当前值不在候选里（含 null/空串）：↓ 落第一个可选项、↑ 落最后一个可选项（都是跳禁用后的）
+        var edgeOff = Opts(("a", true), "b", "c", ("d", true));
+        Eq("selectnav.missing.down", 1, SelectNav.Step(edgeOff, "zzz", 1));
+        Eq("selectnav.missing.up", 2, SelectNav.Step(edgeOff, "zzz", -1));
+        Eq("selectnav.null.down", 1, SelectNav.Step(edgeOff, null, 1));
+        Eq("selectnav.allDisabled", SelectNav.None, SelectNav.Step(Opts(("a", true), ("b", true)), "a", 1));
+
+        // 空串是「不穿」那一项的真实 Value，不能被当成「没有值」
+        var withNone = Opts("", "a", "b");
+        Eq("selectnav.blankValue.down", 1, SelectNav.Step(withNone, "", 1));
+    }
+
     // ---- 批量两栏的键盘导航空间：左栏 = 全部行，右栏 = 只走勾选过的行 ----------------
     // 「下一个是谁」仍由 ListNav.Step 算；这里只锁「哪些行能被走到」这一条（右栏本来就只画勾选行）。
     private static void BatchNavSpaces()
