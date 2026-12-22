@@ -477,6 +477,7 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   （`pants_516_wl_f` 两腿各占 u `0..1` / `1..2`，贴图只有 512×1024 一列；`pants_007_lg_f` v 到 -6.7、`helm_001_f` v -3.3..4.4），
   three.js 默认 ClampToEdge 会把越界部分拉成贴图边缘那一列，看上去就是「有一只袜子被横向拉伸成一条色带」。
   `__dd2Island.texStats()` 给读数：`calls / unresolved / retries / retryOk`。
+  **贴图取高清那份**：pak 里每张贴图有两份——低清（`Character/...`，如 537 ALBD 128×256）与高清（`streaming/...`，512×1024 / 1024×2048），游戏的 High 档用的就是 streaming 那份（游戏目录 config.ini：`TextureQuality=High`、`StreamingTextureQuality=High`、`StreamingTextureBufferSize=_03_00`）。`GameFiles.Load` 去重同名同 kind 时由 `PickDupWinner` 裁决：tex 有 streaming 路径就选它，其余照旧走 `PreferKitOverCh`（_kit 优先）；不裁决的话命中哪份取决于 pak 扫描顺序（曾出现 ALBD 低清、ATOC 高清混着用，3D 里靴子发糊）。
   曾经的第二份（`viewer/mannequin.js:applyTexToMeshes`）少了 `BaseColor`，于是批量里换「同贴图不同配色」的材质
   在假人上一点反应都没有 —— 已删除，由 `A10-js-material-exit` 防复发。
 - **可见性一个出口**：`island/preview-island.js:setVisibleFromMask(mesh, map)`。掩码里**明确给了** gid → 按掩码；

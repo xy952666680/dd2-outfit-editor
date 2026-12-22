@@ -447,12 +447,12 @@ public sealed partial class GameFiles
                     var kind = m.Groups[2].Value.ToLowerInvariant();
                     var key = (name, kind);
                     var cur = new FileRef(name, entry.Path, kind, pak, entry);
-                    // 同名多份：登记成「有冲突」，胜者按 _kit 优先（壳缺失时的第二层兜底）
+                    // 同名多份：登记成「有冲突」，胜者按 streaming 优先（贴图高清版，游戏的 High 档用它），其余按 _kit 优先（壳缺失时的第二层兜底）
                     if (_byKey.TryGetValue(key, out var prev)
                         && !string.Equals(prev.Path, entry.Path, StringComparison.OrdinalIgnoreCase))
                     {
                         _dupKeys.Add(key);
-                        var keep = PartShells.PreferKitOverCh(prev.Path, entry.Path);
+                        var keep = PickDupWinner(kind, prev.Path, entry.Path);
                         _byKey[key] = string.Equals(keep, prev.Path, StringComparison.OrdinalIgnoreCase) ? prev : cur;
                     }
                     else _byKey[key] = cur;
@@ -473,6 +473,23 @@ public sealed partial class GameFiles
 
         AppPaths.Log($"Index done: {_byKey.Count} unique files ({added} entries) / {paks.Length} paks / loose {looseCount} / {sw.ElapsedMilliseconds}ms");
         return _byKey.Count;
+    }
+
+    /// <summary>
+    /// 同名多份的胜者（pak 扫描顺序不定，必须显式裁决）：
+    /// 贴图（kind == "tex"）有 <c>streaming/</c> 那份就用它——那是高清版（如 537 ALBD 128×256 vs 512×1024），
+    /// 游戏的 High 档（config.ini 的 TextureQuality / StreamingTextureQuality）用的就是它；
+    /// 其余情况沿用 <see cref="PartShells.PreferKitOverCh"/>（_kit 优先于 ch）。
+    /// </summary>
+    private static string PickDupWinner(string kind, string a, string b)
+    {
+        if (kind == "tex")
+        {
+            var aS = a.Contains("streaming/", StringComparison.OrdinalIgnoreCase);
+            var bS = b.Contains("streaming/", StringComparison.OrdinalIgnoreCase);
+            if (aS != bS) return aS ? a : b;
+        }
+        return PartShells.PreferKitOverCh(a, b);
     }
 
     /// <summary>
