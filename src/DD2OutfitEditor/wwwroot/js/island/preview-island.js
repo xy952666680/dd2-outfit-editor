@@ -745,6 +745,32 @@ let feDragGuardOff = null;
 function fileEditDragGuard(dotNetRef) {
   if (feDragGuardOff) feDragGuardOff();
   let off = null;
+
+  // 拖拽时贴边自动滚动：鼠标进 .fe-body 顶/底感应区就按帧滚（越靠边越快）
+  const EDGE = 24;          // 感应区 = 行高（顶/底各 24）
+  const MAX_STEP = 18;      // 每帧最多滚 18px
+  let raf = 0;
+  let point = null;
+  const tick = () => {
+    raf = 0;
+    if (!point) return;
+    const box = document.querySelector('.fe-body');
+    if (!box) return;
+    const b = box.getBoundingClientRect();
+    if (point.x < b.left || point.x > b.right) return;
+    let v = 0;
+    if (point.y < b.top + EDGE) v = -(1 - Math.max(0, point.y - b.top) / EDGE);
+    else if (point.y > b.bottom - EDGE) v = 1 - Math.max(0, b.bottom - point.y) / EDGE;
+    else return;
+    const before = box.scrollTop;
+    box.scrollTop = before + Math.sign(v) * Math.max(2, Math.abs(v) * MAX_STEP);
+    if (box.scrollTop !== before) raf = requestAnimationFrame(tick);
+  };
+  const onDragOver = e => {
+    point = { x: e.clientX, y: e.clientY };
+    if (!raf) raf = requestAnimationFrame(tick);
+  };
+
   const done = () => {
     if (off) off();
     try { dotNetRef.invokeMethodAsync('OnDragGuardEnd'); } catch (e) { /* 组件已销毁 */ }
@@ -755,6 +781,9 @@ function fileEditDragGuard(dotNetRef) {
     document.removeEventListener('mouseup', done, true);
     document.removeEventListener('mousemove', done, true);
     document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('dragover', onDragOver, true);
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    point = null;
     if (feDragGuardOff === off) feDragGuardOff = null;
   };
   feDragGuardOff = off;
@@ -762,6 +791,7 @@ function fileEditDragGuard(dotNetRef) {
   document.addEventListener('mouseup', done, true);
   document.addEventListener('mousemove', done, true);
   document.addEventListener('keydown', onKey, true);
+  document.addEventListener('dragover', onDragOver, true);
 }
 
 function inspect() {
