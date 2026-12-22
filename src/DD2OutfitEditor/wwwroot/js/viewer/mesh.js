@@ -850,9 +850,14 @@ async function applyMaterialsOnce(meshes, meshData, mdfName, opts = {}) {
         const dt = detEntry && !isNullTexPath(detEntry.path) ? await loadTex(detEntry.path, false) : null;
         if (!mt || !mesh.material) return;
         const hasUv1 = !!(mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.uv1);
-        // AO 的 UV 开关在 mdf 参数里（OcclusionMap_UseSecondaryUV=1 → 用 uv1 采 ATOC，和游戏 lerp(uv0,uv1,开关) 一致）
-        const atocUv1 = ((m.uvSwitches && m.uvSwitches.occlUseSecondaryUV) || 0) > 0.5 && hasUv1;
-        applyMaskMap(mesh.material, mt, rt, at, atocUv1);
+        // 采样 UV 开关在 mdf 参数里（Occlusion/Cavity/MaskMap_UseSecondaryUV）：与游戏 lerp(uv0, uv1, 开关) 一致
+        const sw = m.uvSwitches || {};
+        applyMaskMap(mesh.material, mt, rt, at, {
+          occlUv1: (sw.occlUseSecondaryUV || 0) > 0.5 && hasUv1,
+          cavUv1: (sw.cavityUseSecondaryUV || 0) > 0.5 && hasUv1,
+          maskUv1: (sw.maskUseSecondaryUV || 0) > 0.5 && hasUv1,
+          specRefl: m.specularReflectance === undefined || m.specularReflectance === null ? 1 : m.specularReflectance,
+        });
         if (dt) applyDetail(mesh.material, dt, m.detail, hasUv1);
       })());
     }
@@ -933,14 +938,15 @@ function installSurfacePatch(mat) {
   mat.customProgramCacheKey = () => {
     const c = surfaceCfg(mat);
     return 'dd2:' + (c.maskTex ? 'M' : '') + (c.roTex ? 'R' : '') + (c.patMask ? 'P' : '')
-      + (c.atocTex ? 'A' : '') + (c.patCfg && c.patCfg.useAlphaTest ? 'T' : '') + (c.detailTex ? 'D' : '') + (c.detailTex && c.detUseUv1 ? '1' : '') + (c.patMask && c.patBase ? 'B' : '');
+      + (c.atocTex ? 'A' : '') + (c.patCfg && c.patCfg.useAlphaTest ? 'T' : '') + (c.detailTex ? 'D' : '') + (c.detailTex && c.detUseUv1 ? '1' : '') + (c.patMask && c.patBase ? 'B' : '')
+      + (c.atocUv1 ? 'o' : '') + (c.cavUv1 ? 'c' : '') + (c.maskUv1 ? 'm' : '');
   };
   mat.onBeforeCompile = (shader) => {
     const c = surfaceCfg(mat);
     const decl = ['#include <common>'];
-    if (c.maskTex) decl.push('uniform sampler2D maskMap;');
+    if (c.maskTex) decl.push('uniform sampler2D maskMap;', 'varying vec2 vDd2MaskUv;');
     if (c.roTex) decl.push('uniform sampler2D roMap;');
-    if (c.atocTex) decl.push('uniform sampler2D dd2Atoc;', 'varying vec2 vDd2AOuv;');
+    if (c.atocTex) decl.push('uniform sampler2D dd2Atoc;', 'uniform float dd2SpecRefl;', 'varying vec2 vDd2AOuv;', 'varying vec2 vDd2CavUv;');
     if (c.detailTex) decl.push('uniform sampler2D dd2DetTex;', 'uniform vec4 dd2DetP;', 'uniform vec4 dd2DetP2;', 'varying vec2 vDd2DetUv;');
     if (c.patMask) {
       decl.push('uniform sampler2D dd2PatAlbc;', 'uniform sampler2D dd2PatMask;', 'uniform mat3 dd2PatXf;',
@@ -948,18 +954,34 @@ function installSurfacePatch(mat) {
     }
     shader.uniforms.maskMap = { value: c.maskTex || null };
     shader.uniforms.roMap = { value: c.roTex || null };
-    if (c.atocTex) shader.uniforms.dd2Atoc = { value: c.atocTex };
+    if (c.atocTex) {
+      shader.uniforms.dd2Atoc = { value: c.atocTex };
+      shader.uniforms.dd2SpecRefl = { value: c.specRefl === undefined ? 1 : c.specRefl };
+    }
     const vsDecl = [];
     const vsBegin = [];
-    // ATOC 的采样 UV：按 mdf 的 OcclusionMap_UseSecondaryUV 在 uv0/uv1 之间插值
-    // （2026-12-22 抓帧 PS_GBuffer 反汇编实证：ATOC 采两次，B 通道按 slot 56c0 lerp —— 与游戏的 lerp(uv0, uv1, 开关) 同型）
+    // ATOC 的采样 UV：按 mdf 的 Occlusion/CavityMap_UseSecondaryUV 在 uv0/uv1 之间插值
+    // （2026-12-22 抓帧 PS_GBuffer 反汇编实证：ATOC 采两次，B 通道按 slot 56c0 lerp、G 通道按 slot 56c1 lerp）
     if (c.atocTex) {
       shader.uniforms.dd2AOuv1 = { value: c.atocUv1 ? 1 : 0 };
-      vsDecl.push('uniform float dd2AOuv1;', 'varying vec2 vDd2AOuv;');
+      shader.uniforms.dd2CavUv1 = { value: c.cavUv1 ? 1 : 0 };
+      vsDecl.push('uniform float dd2AOuv1;', 'uniform float dd2CavUv1;', 'varying vec2 vDd2AOuv;', 'varying vec2 vDd2CavUv;');
       vsBegin.push('#ifdef USE_UV1',
         'vDd2AOuv = mix( uv, uv1, step( 0.5, dd2AOuv1 ) );',
+        'vDd2CavUv = mix( uv, uv1, step( 0.5, dd2CavUv1 ) );',
         '#else',
         'vDd2AOuv = uv;',
+        'vDd2CavUv = uv;',
+        '#endif');
+    }
+    // MSKM（掩码）的采样 UV：按 MaskMap_UseSecondaryUV 在 uv0/uv1 间插值
+    if (c.maskTex) {
+      shader.uniforms.dd2MaskUv1 = { value: c.maskUv1 ? 1 : 0 };
+      vsDecl.push('uniform float dd2MaskUv1;', 'varying vec2 vDd2MaskUv;');
+      vsBegin.push('#ifdef USE_UV1',
+        'vDd2MaskUv = mix( uv, uv1, step( 0.5, dd2MaskUv1 ) );',
+        '#else',
+        'vDd2MaskUv = uv;',
         '#endif');
     }
     if (c.detailTex) {
@@ -1047,7 +1069,7 @@ function installSurfacePatch(mat) {
     }
 
     const rough = ['float roughnessFactor = roughness;'];
-    if (c.maskTex) rough.push('vec4 maskTexel = texture2D( maskMap, vUv );');
+    if (c.maskTex) rough.push('vec4 maskTexel = texture2D( maskMap, vDd2MaskUv );');
     if (c.detailTex && c.roTex && !c.patMask) {
       // 571：q = DetailMap.a（0.5 中心，0..1），t=sat(NRMR.a)，rough = mix(q, term(t,q), Detail_RoughnessBlend) × Roughness
       rough.push(
@@ -1094,6 +1116,16 @@ function installSurfacePatch(mat) {
         '  reflectedLight.indirectSpecular *= dd2AO;',
         '}'].join(NL));
     }
+    // ATOC.g = specular reflectance 通道（× SpecularReflectance 参数 slot58c0），按 CavityMap_UseSecondaryUV（56c1）做 uv0/uv1 插值，
+    // 进介电 F0（MeshStandardMaterial 里 specularColor = mix(vec3(0.04), albedo, metalness)）
+    if (c.atocTex) {
+      fs = fs.replace('#include <lights_physical_fragment>', ['#include <lights_physical_fragment>', '{',
+        '  float dd2Cav = clamp( texture2D( dd2Atoc, vDd2CavUv ).g, 0.0, 1.0 ) * clamp( dd2SpecRefl, 0.0, 1.0 );',
+        '#ifndef USE_SPECULAR',
+        '  material.specularColor = mix( vec3( 0.04 ) * dd2Cav, diffuseColor.rgb, metalnessFactor );',
+        '#endif',
+        '}'].join(NL));
+    }
     shader.fragmentShader = fs;
   };
   mat.needsUpdate = true;
@@ -1122,7 +1154,7 @@ export function applyDetail(material, detTex, det, hasUv1) {
   installSurfacePatch(material);
 }
 
-export function applyMaskMap(material, maskTex, roTex, atocTex, atocUv1 = false) {
+export function applyMaskMap(material, maskTex, roTex, atocTex, uvSw = {}) {
   // MaskMap/法线粗糙图只在 shader uniform 里使用，记到 userData 供缓存引用保护收集
   material.userData = material.userData || {};
   material.userData.__dd2MaskTex = maskTex || null;
@@ -1130,13 +1162,17 @@ export function applyMaskMap(material, maskTex, roTex, atocTex, atocUv1 = false)
   material.metalness = 1.0;   // 普通件由 MSKM.r 调制（花纹件由 applyPatternOverlay 的公式覆盖）
   material.roughness = 1.0;   // 由 NRMR.a（原误用 .b）调制
   const defs = { USE_UV: '' };
-  if (atocUv1) defs.USE_UV1 = '';   // AO 走 uv1 时要在顶点着色器里读 uv1
+  // 任何一张图走 uv1（Occlusion/Cavity/MaskMap_UseSecondaryUV）都要在顶点着色器里读 uv1
+  if (uvSw.occlUv1 || uvSw.cavUv1 || uvSw.maskUv1) defs.USE_UV1 = '';
   material.defines = Object.assign({}, material.defines, defs);
   const cfg = surfaceCfg(material);
   cfg.maskTex = maskTex || null;
   cfg.roTex = roTex || null;
   cfg.atocTex = atocTex || null;
-  cfg.atocUv1 = atocUv1 ? 1 : 0;
+  cfg.atocUv1 = uvSw.occlUv1 ? 1 : 0;
+  cfg.cavUv1 = uvSw.cavUv1 ? 1 : 0;
+  cfg.maskUv1 = uvSw.maskUv1 ? 1 : 0;
+  cfg.specRefl = uvSw.specRefl === undefined ? 1 : uvSw.specRefl;
   installSurfacePatch(material);
 }
 

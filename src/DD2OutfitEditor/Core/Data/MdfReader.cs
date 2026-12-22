@@ -15,7 +15,7 @@ public sealed record MdfDetail(float[] tiling, float rotation, float baseScale, 
 public sealed record MdfUvSwitches(float occlUseSecondaryUV, float cavityUseSecondaryUV, float maskUseSecondaryUV);
 
 public sealed record MdfMaterial(string name, string mmtr, MdfTexture[] textures, MdfColor? baseColor, MdfPattern? pattern = null, MdfDetail? detail = null,
-    MdfUvSwitches? uvSwitches = null);
+    MdfUvSwitches? uvSwitches = null, float? specularReflectance = null);
 /* Character_Pattern 模板的花纹字段（语义由 Nsight 抓帧钉死）：
    tiling = <scaleU, scaleV, offsetU, offsetV>（乘数），rotation 单位是「圈」（shader 里 ×2π），
    useALBC / useAlphaTest / useSecondaryUV 是开关，alphaTestRef 是阈值；
@@ -157,6 +157,10 @@ public static class MdfReader
         return new MdfUvSwitches(occl, cav, mask);
     }
 
+    /* SpecularReflectance（slot 58c0，F0 乘数；Character_Detail 的 ATOC.g 乘在它上面）。参数缺席 → null。 */
+    static float? ReadSpecularReflectance(object material)
+        => ReadParam(material, "SpecularReflectance") is { Length: > 0 } v ? v[0] : null;
+
     static string Str(object? v)
     {
         if (v == null) return "";
@@ -184,7 +188,7 @@ public static class MdfReader
             var tex = m.Textures
                 .Select(t => new MdfTexture(t.texType, t.texPath))
                 .ToArray();
-            list.Add(new MdfMaterial(m.Header.matName, m.Header.mmtrPath, tex, ReadBaseColor(m), ReadPattern(m), ReadDetail(m), ReadUvSwitches(m)));
+            list.Add(new MdfMaterial(m.Header.matName, m.Header.mmtrPath, tex, ReadBaseColor(m), ReadPattern(m), ReadDetail(m), ReadUvSwitches(m), ReadSpecularReflectance(m)));
         }
         return new MdfJson(name, list.ToArray());
     }
