@@ -517,8 +517,7 @@
     "err.plan_bad_component": "連結成分の番号が無効",
     "err.plan_dup_component": "同じ連結成分が2回入っています",
     "err.plan_missing_component": "計画に入っていない連結成分があります",
-    "err.lod_submesh_count_mismatch": "LOD 間で submesh 数が一致しません",
-    "err.lod_submesh_material_mismatch": "LOD 間でマテリアルが一致しません"
+    "err.lod_submesh_unmatched": "LOD 間で submesh を対応付けできません"
   },
   "lang": {
     "zhCN": "简体中文",

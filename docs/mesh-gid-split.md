@@ -181,9 +181,11 @@ foreach (var x in f) x.SetValue(newGroup, x.GetValue(donor));
 | `PartFields` 分组区 | 「拆分组…」按钮 + 小弹窗（选区摘要、目标 gid：现有空号/新建号自动取未用最小号、平面切开关）；完成后刷新 gid 列表；**自动置新 gid 掩码位**。 |
 | 门禁 | Core 纯函数测试：合成网格 round-trip（拆→合还原几何签名一致）；`docs/architecture.md` 补条目。 |
 
-边界：**多 LOD / shadow**（`lodCount>1` 时每个 LOD 的同名 gid 都要同样规则各做一遍；对 `lodCount>1` 的网格把同一规则套到每个 LOD
-的同 gid 组上——连通块按各 LOD 自己的几何算，再按「选中的块在 LOD0 的标识」或包围盒对应到 LOD1；两 LOD 的 submesh 组成可能不同，
-要逐 LOD 校验。前面两件都是 `lodCount=1`，还没踩过 LOD1）；同一个 submesh 内跨平面连通块 → 报错而不是切；
+边界：**多 LOD / shadow**（`lodCount>1` 时每个 LOD 的同名 gid 都要同样规则各做一遍；LODk 的 submesh **不能按下标配 LOD0**：
+实测 `tops_621_bd_f` LOD0 14 条 / LOD1 13 条（Group 20 的扣子小件粗模删掉了，Group 0 两条顺序还反了），抽样 162 张双 LOD 装备网格里
+46 张条数不同、28 张条数相同但组内顺序不同、1 张（`tops_042_bd_f`）同一 submesh 的 materialIndex 在两个 LOD 不同（材质名表相同）——
+所以按 `MatchLodSubmeshes` 在**同 gid 内按几何**（包围盒中心 + 对角线长）配对，粗模没有的那条在本 LOD 不给几何，
+粗模比 LOD0 多或出现 LOD0 没有的组号才拒写 `lod_submesh_unmatched`）；同一个 submesh 内跨平面连通块 → 报错而不是切；
 合并组顺手做；游戏内还没实测（REE-Lib 读写 + 编辑器读回通过）。
 
 工作量：约 1–2 天（Core 半天 + API/选区交互 + 弹窗/掩码）；可分两期：先「连通块点击」+ 新 gid，后加平面切与合并。

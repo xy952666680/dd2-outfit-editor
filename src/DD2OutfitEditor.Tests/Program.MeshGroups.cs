@@ -62,6 +62,52 @@ internal static partial class Program
             Eq("lodmap.two.b", 1, map3[1]);
         }
 
+        // ---- LOD submesh 配对：按组 + 几何，不按下标（实机 tops_621_bd_f：LOD0 14 条 / LOD1 13 条）----
+        {
+            static string Sig(int[] m) => string.Join(",", m);
+            var same = MeshGroupSurgery.MatchLodSubmeshes(
+                [new LodSubmeshShape(0, new Vector3(0, 0, 0), 1f), new LodSubmeshShape(0, new Vector3(1, 0, 0), 1f), new LodSubmeshShape(10, new Vector3(0, 0, 0), 2f)],
+                [new LodSubmeshShape(0, new Vector3(0, 0, 0), 1f), new LodSubmeshShape(0, new Vector3(1, 0, 0), 1f), new LodSubmeshShape(10, new Vector3(0, 0, 0), 2f)]);
+            Eq("lodmatch.identity.err", null, same.Error);
+            Eq("lodmatch.identity", "0,1,2", Sig(same.LodToSource));
+
+            // 组内顺序不同（tops_621_bd_f 的 Group 0：LOD0 Buckle→Belt，LOD1 Belt→Buckle）
+            var swapped = MeshGroupSurgery.MatchLodSubmeshes(
+                [new LodSubmeshShape(0, new Vector3(0, 0, 0), 1f), new LodSubmeshShape(0, new Vector3(1, 0, 0), 1f)],
+                [new LodSubmeshShape(0, new Vector3(1, 0, 0), 1f), new LodSubmeshShape(0, new Vector3(0, 0, 0), 1f)]);
+            Eq("lodmatch.swap.err", null, swapped.Error);
+            Eq("lodmatch.swap", "1,0", Sig(swapped.LodToSource));
+
+            // 粗模删掉小件（tops_621_bd_f 的 Group 20：LOD0 Shoulder+Buckle，LOD1 只剩 Shoulder）
+            var dropped = MeshGroupSurgery.MatchLodSubmeshes(
+                [new LodSubmeshShape(20, new Vector3(0, 0, 0), 0.3f), new LodSubmeshShape(20, new Vector3(0.2f, 0.1f, 0), 0.05f)],
+                [new LodSubmeshShape(20, new Vector3(0.01f, 0, 0), 0.29f)]);
+            Eq("lodmatch.drop.err", null, dropped.Error);
+            Eq("lodmatch.drop", "0", Sig(dropped.LodToSource));
+
+            // 小件在前、大件在后：粗模那一条要配到后一条（2 → 下标 1），没配上的 LOD0 不出现
+            var dropped2 = MeshGroupSurgery.MatchLodSubmeshes(
+                [new LodSubmeshShape(20, new Vector3(0.2f, 0.1f, 0), 0.05f), new LodSubmeshShape(20, new Vector3(0, 0, 0), 0.3f)],
+                [new LodSubmeshShape(20, new Vector3(0.01f, 0, 0), 0.29f)]);
+            Eq("lodmatch.drop.first", "1", Sig(dropped2.LodToSource));
+
+            // 空 submesh（Size < 0）不抢配对
+            var empty = MeshGroupSurgery.MatchLodSubmeshes(
+                [new LodSubmeshShape(0, Vector3.Zero, -1f), new LodSubmeshShape(0, new Vector3(5, 0, 0), 1f)],
+                [new LodSubmeshShape(0, new Vector3(5, 0.01f, 0), 1f)]);
+            Eq("lodmatch.emptySub", "1", Sig(empty.LodToSource));
+
+            // 粗模比 LOD0 多 / 出现 LOD0 没有的组号 → 拒写（不丢几何）
+            var more = MeshGroupSurgery.MatchLodSubmeshes(
+                [new LodSubmeshShape(10, new Vector3(0, 0, 0), 1f)],
+                [new LodSubmeshShape(10, new Vector3(0, 0, 0), 1f), new LodSubmeshShape(10, new Vector3(1, 0, 0), 1f)]);
+            Eq("lodmatch.more", "lod_submesh_unmatched", more.Error);
+            var badGid = MeshGroupSurgery.MatchLodSubmeshes(
+                [new LodSubmeshShape(10, new Vector3(0, 0, 0), 1f)],
+                [new LodSubmeshShape(11, new Vector3(0, 0, 0), 1f)]);
+            Eq("lodmatch.badGid", "lod_submesh_unmatched", badGid.Error);
+        }
+
         // ---- 计划校验 ----
         {
             var tree = new MeshTree(1, ["m0", "m1", "m2"],

@@ -578,8 +578,7 @@
     "err.plan_bad_component": "Invalid component id",
     "err.plan_dup_component": "Component placed twice",
     "err.plan_missing_component": "A component is missing from the plan",
-    "err.lod_submesh_count_mismatch": "Submesh count differs across LODs",
-    "err.lod_submesh_material_mismatch": "Material differs across LODs"
+    "err.lod_submesh_unmatched": "Submesh could not be matched across LODs"
   },
   "lang": {
     "zhCN": "简体中文",

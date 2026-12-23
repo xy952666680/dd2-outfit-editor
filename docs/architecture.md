@@ -180,7 +180,7 @@ PartSlots { MeshId, SkinId, SubMeshId, SubSkinId, PartsEnable, SubPartsEnable,
 | `ExtraFields` | 额外字段（掩码 / 枚举）的字段定义与分组 |
 | `StyleFilter` | 唯一筛选谓词：`StyleFilterState(Category, Part, Gender)` + `MatchRow`（网格）/ `MatchRef`（批量扫描） |
 | `BatchReplace` / `BatchSession` | 批量：源/目标、命中集、计划、执行；`BatchSession.State.cs` 存状态、`BatchSession.Request.cs` 收请求（都在 `Web/Batch/` 下，都是 `BatchSession` 的 partial） |
-| `MeshGroupSurgery` | 网格分组手术（「文件修改」页的落盘核心）：`ReadTree(bytes, path)` 读 LOD0 的组 → submesh → 连通块（三角形共用顶点 union-find，号按最小顶点号排）；`Apply(bytes, path, plan)` 按目标树整段重排顶点/索引缓冲并重建组与 submesh（拆/并/换组/删空 submesh 都是同一次重排）；多 LOD 时 LODk 连通块按「质心最近三角形投票」多数归边映射到 LOD0 连通块；写后读回，三角形位置签名多重集必须逐条相同才交字节。纯逻辑 `ComponentLabels` / `MapCoarseComponents` / `ValidatePlan` 有测试断言（`comp.*` / `lodmap.*` / `plan.*`） |
+| `MeshGroupSurgery` | 网格分组手术（「文件修改」页的落盘核心）：`ReadTree(bytes, path)` 读 LOD0 的组 → submesh → 连通块（三角形共用顶点 union-find，号按最小顶点号排）；`Apply(bytes, path, plan)` 按目标树整段重排顶点/索引缓冲并重建组与 submesh（拆/并/换组/删空 submesh 都是同一次重排）；多 LOD 时先按组 + 几何把 LODk 的 submesh 配到 LOD0（`MatchLodSubmeshes` / `LodSubmeshShape`：同 gid 内按包围盒中心 + 对角线长配，粗模删掉的小件记 -1、本 LOD 不给几何；材质号不参与；粗模比 LOD0 多或出现 LOD0 没有的组号才回 `lod_submesh_unmatched`），再把 LODk 连通块按「质心最近三角形投票」多数归边映射到 LOD0 连通块；写后读回，三角形位置签名多重集必须逐条相同才交字节。纯逻辑 `ComponentLabels` / `MapCoarseComponents` / `ValidatePlan` / `MatchLodSubmeshes` 有测试断言（`comp.*` / `lodmap.*` / `plan.*` / `lodmatch.*`） |
 
 ### 流程
 
@@ -1097,8 +1097,8 @@ id = `HashName(名字)`，而名字和编号都会被复用 —— 「注销 900
    REE-Lib 0.8.2 的 `MeshFile.SaveAs` 是**重序列化**（实测），能增删 `MeshGroup` → 拆组/合并组都可做；
    数据事实、两次实拆读数（`pants_9000_wl_f` 3→5 组、`tops_9004_wb_f` G0 拆上衣/下衣）与待做功能的落点
    见 `docs/mesh-gid-split.md`（手册）。**手术实现已落地**在 `src/DD2OutfitEditor/Core/Editing/MeshGroupSurgery.cs`：
-   读树（LOD0 组 → submesh → 连通块）+ 计划校验 + 整段缓冲重排（多 LOD 同规则；LODk 连通块按质心最近三角形投票
-   映射回 LOD0 连通块；写完读回验三角形位置签名）。外部改了 `.mesh` 必须同步 `asset.json` 的 `Gids` 与 `index.json`
+   读树（LOD0 组 → submesh → 连通块）+ 计划校验 + 整段缓冲重排（多 LOD 同规则；LODk 的 submesh 先按组 + 几何配到 LOD0、
+   再按质心最近三角形投票把连通块映射回 LOD0 连通块；写完读回验三角形位置签名）。外部改了 `.mesh` 必须同步 `asset.json` 的 `Gids` 与 `index.json`
    的 `fp`（否则打包回 `asset_stale`），并重启编辑器才看到新 gid。
 6. **跨槽引用在导出时自动转出新资产**（`NewAssetState.RetargetCrossSlot`，在 `Pack` 最前面）：
    差异里某个 `*MeshID` 槽位的值指向一件导入资产、但那个槽位不是它登记的位置（例：`tops_9000_wb_f` 被写进

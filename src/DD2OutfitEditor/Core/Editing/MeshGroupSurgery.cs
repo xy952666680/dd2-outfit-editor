@@ -33,6 +33,13 @@ public sealed record MeshPlanGroup(int Gid, IReadOnlyList<MeshPlanSubmesh> Subme
 /// </summary>
 public sealed record MeshPlan(IReadOnlyList<MeshPlanGroup> Groups);
 
+/// <summary>
+/// LODk ⇄ LOD0 的 submesh 配对摘要：所属组号 + 包围盒中心 + 包围盒对角线长（<c>Size &lt; 0</c> = 空 submesh）。
+/// 低 LOD 会删掉小件 submesh、组内顺序也会变（实测 <c>tops_621_bd_f</c>：LOD0 14 条 / LOD1 13 条），
+/// 所以只能按组 + 几何配，不能按下标配。
+/// </summary>
+public sealed record LodSubmeshShape(int Gid, Vector3 Center, float Size);
+
 public sealed record MeshSurgeryResult(byte[]? Bytes, string? Error, IReadOnlyList<int> Gids, IReadOnlyList<string> Notes)
 {
     public static MeshSurgeryResult Fail(string error, IReadOnlyList<string>? notes = null) =>
@@ -247,6 +254,101 @@ public static class MeshGroupSurgery
         return (map, purity);
     }
 
+    // ───────────────────────────── LOD submesh 配对 ─────────────────────────────
+
+    /// <summary>
+    /// 把粗 LOD 的 submesh 配到 LOD0 的源 submesh（**不按下标**）：
+    /// 只在同一组号（gid）内配；组内按几何配（包围盒中心距离 + 对角线长差最小优先，代价相同偏向同下标以保持旧行为）。
+    /// 返回 <c>LodToSource[j] = LOD0 的扁平下标</c>，<c>-1</c> 表示粗模把这条删掉了（没几何）。
+    /// 粗 LOD 在同一组里比 LOD0 还多、或出现 LOD0 没有的组号 → <c>lod_submesh_unmatched</c>（拒写，不丢几何）。
+    /// 材质号不参与配对：实测 <c>tops_042_bd_f</c> 的 LOD1 把同一条 submesh 指到别的 materialIndex（材质名表相同）。
+    /// </summary>
+    public static (int[] LodToSource, string? Error) MatchLodSubmeshes(
+        IReadOnlyList<LodSubmeshShape> lod0, IReadOnlyList<LodSubmeshShape> lodk)
+    {
+        var result = new int[lodk.Count];
+        Array.Fill(result, -1);
+        var byGid0 = new Dictionary<int, List<int>>();
+        for (var i = 0; i < lod0.Count; i++)
+        {
+            if (!byGid0.TryGetValue(lod0[i].Gid, out var list)) byGid0[lod0[i].Gid] = list = new List<int>();
+            list.Add(i);
+        }
+        var byGidK = new Dictionary<int, List<int>>();
+        for (var j = 0; j < lodk.Count; j++)
+        {
+            if (!byGidK.TryGetValue(lodk[j].Gid, out var list)) byGidK[lodk[j].Gid] = list = new List<int>();
+            list.Add(j);
+        }
+        foreach (var (gid, listK) in byGidK)
+        {
+            if (!byGid0.TryGetValue(gid, out var list0)) return (result, "lod_submesh_unmatched");
+            if (listK.Count > list0.Count) return (result, "lod_submesh_unmatched");
+            var pairs = new List<(float Cost, int I, int J)>();
+            foreach (var i in list0)
+                foreach (var j in listK)
+                    pairs.Add((ShapeCost(lod0[i], lodk[j]), i, j));
+            pairs.Sort((a, b) =>
+            {
+                var c = a.Cost.CompareTo(b.Cost);
+                if (c != 0) return c;
+                c = Math.Abs(a.I - a.J).CompareTo(Math.Abs(b.I - b.J));
+                if (c != 0) return c;
+                c = a.I.CompareTo(b.I);
+                return c != 0 ? c : a.J.CompareTo(b.J);
+            });
+            var used0 = new HashSet<int>();
+            var left = listK.Count;
+            foreach (var (_, i, j) in pairs)
+            {
+                if (left == 0) break;
+                if (result[j] >= 0 || used0.Contains(i)) continue;
+                result[j] = i;
+                used0.Add(i);
+                left--;
+            }
+        }
+        return (result, null);
+    }
+
+    private static float ShapeCost(LodSubmeshShape a, LodSubmeshShape b)
+    {
+        if (a.Size < 0 || b.Size < 0) return float.MaxValue - 1;   // 空 submesh 不抢配对
+        return Vector3.Distance(a.Center, b.Center) + Math.Abs(a.Size - b.Size);
+    }
+
+    /// <summary>把本 LOD 的组表摊平成 submesh 列表 + 每条的形状摘要（顺序与 <c>SelectMany(Submeshes)</c> 一致）。</summary>
+    private static List<LodSubmeshShape> DescribeSubmeshes(
+        IReadOnlyList<MeshGroup> groups, MeshBuffer mb, out List<Submesh> flat)
+    {
+        flat = new List<Submesh>();
+        var shapes = new List<LodSubmeshShape>();
+        foreach (var group in groups)
+        {
+            foreach (var sub in group.Submeshes)
+            {
+                flat.Add(sub);
+                shapes.Add(ShapeOf(sub, group.groupId, mb));
+            }
+        }
+        return shapes;
+    }
+
+    private static LodSubmeshShape ShapeOf(Submesh sub, int gid, MeshBuffer mb)
+    {
+        var n = sub.vertCount;
+        if (n <= 0) return new LodSubmeshShape(gid, Vector3.Zero, -1f);
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+        for (var k = 0; k < n; k++)
+        {
+            var p = mb.Positions[sub.vertsIndexOffset + k];
+            min = Vector3.Min(min, p);
+            max = Vector3.Max(max, p);
+        }
+        return new LodSubmeshShape(gid, (min + max) / 2f, Vector3.Distance(min, max));
+    }
+
     // ───────────────────────────── 计划校验 ─────────────────────────────
 
     /// <summary>计划校验：要么返回 null（合法），要么返回错误码（语言包翻译）。</summary>
@@ -370,26 +472,35 @@ public static class MeshGroupSurgery
             if (!knownGids.Contains(g.Gid)) newGids.Add(g.Gid);
 
         var mb = mf.MeshBuffer;
+        var lod0Groups = mf.MeshData.LODs[0].MeshGroups;
+        var lod0Shapes = DescribeSubmeshes(lod0Groups, mb, out var lod0Flat);
         for (var li = 0; li < mf.MeshData.LODs.Count; li++)
         {
             var lod = mf.MeshData.LODs[li];
-            var flat = lod.MeshGroups.SelectMany(g => g.Submeshes).ToList();
-            var lod0Flat = mf.MeshData.LODs[0].MeshGroups.SelectMany(g => g.Submeshes).ToList();
-            if (flat.Count != lod0Flat.Count)
+            var shapes = DescribeSubmeshes(lod.MeshGroups, mb, out var flat);
+            // 本 LOD 第 j 条 submesh 配到 LOD0 的第几条（-1 = 粗模里没有这条；不按下标：低模会删小件、组内顺序也会变）
+            int[] toSource;
+            if (li == 0)
             {
-                notes.Add("lod_submesh_count_mismatch");
-                return (false, []);
+                toSource = new int[flat.Count];
+                for (var i = 0; i < toSource.Length; i++) toSource[i] = i;
             }
-            for (var i = 0; i < flat.Count; i++)
+            else
             {
-                if (flat[i].materialIndex != lod0Flat[i].materialIndex)
+                var (lodMap, mapError) = MatchLodSubmeshes(lod0Shapes, shapes);
+                if (mapError != null)
                 {
-                    notes.Add("lod_submesh_material_mismatch");
+                    notes.Add(mapError);
                     return (false, []);
                 }
+                toSource = lodMap;
+                var differs = flat.Count != lod0Flat.Count;
+                for (var j = 0; !differs && j < toSource.Length; j++) differs = toSource[j] != j;
+                if (differs)
+                    notes.Add($"lod{li} submesh map: {flat.Count}/{lod0Flat.Count} subs, by shape [{string.Join(",", toSource)}]");
             }
 
-            // 本 LOD 每条源 submesh 的三角形（局部号）与连通块标签
+            // 本 LOD 每条 submesh 的三角形（局部号）与连通块标签
             var tris = new int[flat.Count][];
             var labels = new int[flat.Count][];
             var compCount = new int[flat.Count];
@@ -411,18 +522,24 @@ public static class MeshGroupSurgery
             }
             else
             {
+                // 源下标 → 本 LOD 下标（粗模没这条就是 -1）
+                var lodIndexOf = new int[lod0Flat.Count];
+                Array.Fill(lodIndexOf, -1);
+                for (var j = 0; j < toSource.Length; j++)
+                    if (toSource[j] >= 0) lodIndexOf[toSource[j]] = j;
+
                 // 每条源 submesh：LODk 连通块 → LOD0 连通块（质心最近票）
                 var maps = new int[flat.Count][];
                 var purities = new float[flat.Count][];
-                for (var i = 0; i < flat.Count; i++)
+                for (var j = 0; j < flat.Count; j++)
                 {
-                    var (fineCen, fineComp, fineCount) = TriCentroids(mb, lod0Flat[i]);
-                    var (coarseCen, coarseComp, _) = TriCentroids(mb, flat[i]);
-                    var coarseTriCount = new int[compCount[i]];
+                    var (fineCen, fineComp, fineCount) = TriCentroids(mb, lod0Flat[toSource[j]]);
+                    var (coarseCen, coarseComp, _) = TriCentroids(mb, flat[j]);
+                    var coarseTriCount = new int[compCount[j]];
                     foreach (var cc in coarseComp) coarseTriCount[cc]++;
-                    var (map, purity) = MapCoarseComponents(fineCen, fineComp, fineCount, coarseCen, coarseComp, compCount[i]);
-                    maps[i] = map;
-                    purities[i] = purity;
+                    var (map, purity) = MapCoarseComponents(fineCen, fineComp, fineCount, coarseCen, coarseComp, compCount[j]);
+                    maps[j] = map;
+                    purities[j] = purity;
                     var low = 0;
                     var worst = 1f;
                     for (var c = 0; c < purity.Length; c++)
@@ -431,17 +548,19 @@ public static class MeshGroupSurgery
                         low++;
                         if (purity[c] < worst) worst = purity[c];
                     }
-                    if (low > 0) notes.Add($"lod{li} sub{i}: {low} coarse comp(s) mapped by majority vote, worst purity {worst:F2}");
+                    if (low > 0) notes.Add($"lod{li} sub{j}: {low} coarse comp(s) mapped by majority vote, worst purity {worst:F2}");
                 }
                 foreach (var group in plan.Groups)
                 {
                     foreach (var ps in group.Submeshes)
                     {
+                        var j = lodIndexOf[ps.Source];
+                        if (j < 0) continue;                   // 粗模把这条源 submesh 删掉了：本 LOD 不给它几何
                         var set = new HashSet<int>();
-                        for (var c = 0; c < compCount[ps.Source]; c++)
-                            if (ps.Components.Contains(maps[ps.Source][c])) set.Add(c);
+                        for (var c = 0; c < compCount[j]; c++)
+                            if (ps.Components.Contains(maps[j][c])) set.Add(c);
                         if (set.Count == 0) continue;          // 这条子块在本 LOD 没对应几何（粗模被简化掉了）
-                        lodCompSet.Add((group.Gid, ps, flat[ps.Source], ps.Source, set));
+                        lodCompSet.Add((group.Gid, ps, flat[j], j, set));
                     }
                 }
             }

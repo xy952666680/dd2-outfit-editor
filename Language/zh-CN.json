@@ -578,8 +578,7 @@
     "err.plan_bad_component": "连通块编号无效",
     "err.plan_dup_component": "同一连通块被放了两次",
     "err.plan_missing_component": "有连通块没被放进计划",
-    "err.lod_submesh_count_mismatch": "多 LOD 的 submesh 条数对不上",
-    "err.lod_submesh_material_mismatch": "多 LOD 的材质对不上"
+    "err.lod_submesh_unmatched": "多 LOD 的 submesh 配不上对"
   },
   "lang": {
     "zhCN": "简体中文",
