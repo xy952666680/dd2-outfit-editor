@@ -4,49 +4,119 @@
 
 This is a pure-AI project and may have plenty of bugs. The author knows nothing and just messes around. 😛
 
-An **outfit / appearance editor** for *Dragon's Dogma 2*: edit without touching game memory — it reads your own local game data, previews on a 3D mannequin, swaps meshes and materials, edits part masks, applies NPC costumes, and exports a zip that installs with Fluffy Mod Manager.
+An **outfit / appearance editor** for *Dragon's Dogma 2*
+
+Edit NPC equipment and gear styles locally, preview offline. Swap meshes and materials, change component masks, alter NPC outfits, and finally export a zip for Fluffy Mod Manager.
 
 Making mods should be simple and fun — hope more people find joy in modding. 💕
 
+## Languages
+
+The program itself supports the 14 languages the game itself supports; currently only Chinese, Japanese and English are adapted. Translations other than Chinese are not guaranteed accurate. 😛
+
+**NPC names and gear names** follow the **game's install language** — this is not something the app can change. Please set the game language option on the relevant Steam page yourself.
+
 ## Features
 
-- **Style list**: all 1,813 gear styles in the game, filter by category / part / gender, with search.
-- **3D preview**: live mannequin preview (LMB rotate · wheel zoom · RMB pan), with texture toggle, lighting and accessory physics.
-- **Edit gear**: six parts per style (tops / pants / helm / cloak / facewear / underwear) — mesh, submesh, material table and mask group.
-- **Materials**: candidates sorted by how often they pair with this mesh; option to show only full-hit matches (nothing missing).
-- **Batch replace**: swap every style referencing A over to B in one go (main parts and sub-parts).
-- **NPC costumes**: one click to put on an NPC's full outfit + hair.
-- **New meshes**: import your own `.mesh` (plus materials / chains / collision); assets and shell files ride along in the export.
-- **File Edit (mesh groups)**: switch the top bar to "File Edit" and the middle column becomes a tree: item → part meshes → groups (gid) → submeshes → connected components. Fold / unfold with guide lines; an eye toggle on every row for preview visibility only (writes nothing, doesn't touch masks); hovering a row highlights the matching part in 3D; drag & drop edits go to a draft first (group → group merges, submesh / component → group moves, dropping into a new group auto-creates a submesh, emptied submeshes are removed automatically), and nothing is written until you press "Apply" (in place for imported assets, a loose replacement for vanilla meshes; newly created gids get their mask bit enabled). "Manage groups" lists the part's own fixed group table to turn groups on / off (new groups are inserted in group-number order; empty groups are saved too); multi-select rows (click toggles, Shift = range) and drag the whole selection at once, all groups fold while dragging, auto-scroll at the top / bottom edge; footer shows "N step(s)" with Undo / Redo.
-- **Export**: only what you changed, as an FMM-ready zip. In the export dialog fill "Mod name" at the bottom (default `DD2OE` — the zip file name and the `NameAsBundle` written into every entry) and pick "Folder" → saved as `<name>.zip`.
-- **Languages**: English / 日本語 / 简体中文 (selectable in settings; the others are untranslated). Translations other than Chinese are not guaranteed accurate. 😛
-- **Font**: one global monospace face (bundled Sarasa Mono SC, covers Latin / CJK / kana; no system fonts needed).
-- **Body / Pose** (half-finished): off by default, enable in settings.
+- **Style list**: all gear styles in the game, filter by category / part / gender, supports search.
+- **3D preview**: live mannequin preview (LMB rotate · wheel zoom · RMB pan), supports texture toggle, lighting, accessory physics.
+- **Edit gear**: supports tops / pants / helm / mantle / facewear; can swap mesh, sub mesh, material table, mask groups.
+- **Materials**: automatically matches all materials that fit the current mesh for replacement. Can filter fully matching materials.
+- **Batch replace**: batch-replace all styles referencing A with B (main parts / sub parts both supported).
+- **Change NPC outfits**: view and edit the equipment presets of all NPCs.
+- **Mesh manager**: import custom `.mesh` (+ material / chain / collision); manage imported, modified and auto-generated meshes.
+- **Mesh Edit**: reassign component groups.
+- **Body / Pose** (half-finished): off by default, can be enabled in settings.
 
 ## Requirements
 
 | Item | Requirement |
 |---|---|
-| OS | Windows 10 / 11 x64 |
-| Runtime | .NET 10 is bundled (single-file, self-contained); needs **Microsoft Edge WebView2 Runtime** (included in Win11, usually present on Win10) |
+| OS | Windows 10 / 11 64-bit |
+| Runtime | **.NET 10** (self-contained); **Microsoft Edge WebView2 Runtime** (included with Win11, usually present on Win10) |
 | Game | *Dragon's Dogma 2* Steam version, **tested on game version 4.2.0.0** (other versions unverified) |
-| Prerequisite | **REFramework** installed in the game folder (`reframework/` folder exists) |
-| For mods to work | **MeshModEnabler** (REFramework plugin) installed in game; export zip installed with **Fluffy Mod Manager (FMM)** |
+| Prerequisite | **REFramework** |
+| For mods to work | **MeshModEnabler** (REFramework plugin) |
+| Mod install | **Fluffy Mod Manager** (optional) |
 
 ## Installation
 
-1. Extract the release package to any folder.
+1. Extract the files to any folder.
 2. Run `DD2OutfitEditor.exe`.
-   - The exe is currently **not code-signed**; Windows may show "Windows protected your PC" → click "More info → Run anyway".
+   - The program is currently **not code-signed**; a warning may pop up when running it.
 
 ## First run
 
-1. The app finds the Steam game folder automatically; if not, click "Choose DD2.exe" and pick `DD2.exe` in the game root.
-2. It installs the probe script to `reframework/autorun/dd2_outfit_probe.lua`.
-3. Enter the game once so it captures the gear style table and NPC names, then back in the app press "Recheck" — it enters the main UI when done.
-4. Pick a style in the left list → edit mesh / materials / masks in the middle panel → live 3D preview on the right (hovering a part row highlights the matching mesh). Switch the top bar to "File Edit" to change this mesh's group structure.
-5. Bottom bar "Export" → tick the changes to export → in the dialog fill "Mod name" (letters / digits / spaces / `_ - .` only, default `DD2OE`) and click "Browse…" next to "Folder" to pick a destination folder → Export → you get `<name>.zip`.
-6. Drop the zip into FMM and enable it; the change shows up in game (MeshModEnabler required).
+1. On first launch, the tool automatically detects the system language and matches it; if matching fails, the UI defaults to English, and it can be changed later in settings.
+2. After launch, the tool automatically searches the Steam library for the game folder; if that fails, click **"Choose DD2.exe"** to pick `DD2.exe` in the game root folder.
+3. After locating the game it checks for **REFramework**; if not detected, you need to install it manually.
+4. After REFramework is detected, the program installs a Lua script into the game folder to capture the style data table and NPC names.
+5. At this point, enter the game and wait a moment to capture the gear style table and NPC names. After entering the game, go back to the program and click **"Recheck"**; after loading the data, the program deletes the script and unlocks the UI.
+
+## Guide
+
+- **Gear style editing**
+
+  Gear style editing is mainly about editing the style of a single piece of gear. Here we take **Fur Legmail** (`pants_006`) as an example for a sexy-mod showcase.
+
+  1. Filter/search for the gear to edit in the left list, click to select it.
+  2. Switch the part to edit at the top of the middle column, and make the corresponding edits in the middle of the middle column. Pants are split into three parts: **LG** / **WL** / **Other**.
+  3. **LG** is the leg part; the mesh is `pants_006_lg_f`. In Part groups, turn off groups and leave only `G32`/`G33` as decoration. Pick `pants_901_lg_f` as the Sub mesh to swap in the boot style. Below Part groups, switch to **Sub** to toggle groups for the sub part just added: turn off `G0`/`G1`, leaving only the boots.
+  4. **WL** is the waist part; replace `pants_001_wl_f` with `pants_018_wl_f` to complete the key sexy edit. Choose material `pants_908_wl_f_01` to match the style. Pick `pants_004_wl_f` as the Sub mesh, switch to the **Sub** mask and leave only `G13` on. The **Fur Legmail** edit is now complete.
+  5. **Other** is currently occlusion settings, used to change this gear's show / hide control over parts of other gear. This is mainly used for mantles, tops, helms, etc. For example, **Preacher's Robe** (`tops_003`) occludes the **LG** and **WL** of pants separately: while this gear is worn, the related groups of that pants component are force-disabled and cannot be shown, so when editing gear you need to adjust the occlusion settings. For example, if you turn the robe into underwear, you have to turn off all the occlusion settings against pants.
+  6. In the 3D preview: while editing styles, hiding the mannequin previews only the **current component** (e.g. **LG**, **WL**); showing the mannequin previews the **current outfit**.
+  7. All edits need a click on **"Save"** at the top to be saved to disk. Exporting does not save edit traces.
+
+- **Batch style replace**
+
+  This function is mainly for batch-replacing a specific mesh on multiple gear pieces. Here we batch-replace `pants_001_wl_f` with `pants_011_wl_f` on some gear.
+
+  1. Click **Batch replace** in the upper right corner of the app to enter the batch edit page.
+  2. In the source component, double-click the box or click the dropdown button to pick `pants_001_wl_f`; all gear referencing this component is listed below. A single click previews that component.
+  3. In the left list, pick the gear to replace; clicking previews that gear. Here only **225**/**255**/**273** (item numbers) are replaced: tick the checkbox to the left of each item and the right list shows all ticked items in sync.
+  4. Pick `pants_011_wl_f` in the target component the same way as the source.
+  5. In the target component's list you can click to preview the replaced look, and toggle groups and swap materials for the replaced component individually.
+  6. When everything is set, click **Run** to start the batch replace job.
+  7. After exiting batch replace, all operations are reflected in the style list.
+  8. In batch replace, regardless of the 3D preset's mannequin visibility, only the current outfit is shown; only the source component and target component show components.
+
+- **Mesh regrouping**
+
+  This function is mainly for splitting meshes inside the same group, or merging several groups. Here we take `tops_621_bd_f` as an example and split the **long hem** / **short hem** / **front hem** of its `G30` into three groups so they can be hidden separately.
+
+  1. Enter the **Mesh Edit** tab from the top menu bar.
+  2. Pick any outfit in the left list that has `tops_621_bd_f`, e.g. `tops_2381`.
+  3. Locate `tops_621_bd_f` in the middle column; you can hide and fold other parts.
+  4. Open **Groups** on the right side of the `tops_621_bd_f` row and turn on two groups inside — here **G31** / **G32**.
+  5. In group G30 there is only `submesh 6`, with 7 connected components under it; you can see **1** / **2** / **4** form the long hem. Select these three so they are highlighted, hold the mouse and drag them to the **G31** group. 5 / 6 form the front hem; select both and drag them to the **G32** group. That splits **G30** into 3 groups.
+  6. If you slip up during the operation, the bottom status bar has Undo and Redo.
+  7. When done, click the **Apply** button at the top of the middle column to apply the change.
+  8. Go back to the **MME Edit** page and you can see **G31** and **G32** appear in that component's group list — the edit is complete.
+
+- **NPC outfit changes**
+
+  Directly edit the default gear of in-game NPCs.
+
+  1. Enter the **NPC Outfits** tab from the top menu bar.
+  2. Pick the NPC to edit in the left list.
+  3. Change the selected NPC's default gear in the middle column.
+  4. The "Replace NPC outfit" section below lets you pick an NPC and copy its gear configuration onto the target NPC; after picking a suitable NPC, click.
+  5. All applies need a click on **"Use outfit"** to take effect. If you want the change saved, click the **"Save"** button in the top bar.
+
+- **Mesh manager**
+
+  You can import `.mesh` files you made or other authors made (importing another author's MOD and publishing it requires their permission). Supports single-file import and MOD package batch import. This is also where **imported meshes**, **modified meshes** and **auto-generated meshes** are managed (auto-generated meshes are the files created automatically during **cross-outfit replacement**).
+
+- **Export**
+
+  There are currently two kinds of export: current-outfit export, which exports a single json file; and global gear export, which exports a zip package suitable for installing with **Fluffy Mod Manager**, or you can extract and install manually.
+
+  1. At the bottom of the middle column of the **MME Edit** page there are the corresponding export buttons.
+  2. Current-outfit export directly exports the current outfit's json config.
+  3. Global gear export enters the export settings.
+  4. The export settings list all modified gear; tick the outfit styles to export as needed, or export all.
+  5. Mod name is the name of the exported zip and also the MOD name shown in **Fluffy Mod Manager**.
+  6. Folder is the export directory.
 
 ## Files
 
@@ -59,23 +129,19 @@ LICENSE                     project license (MIT)
 THIRD-PARTY-NOTICES.md      third-party components and licenses
 ```
 
-On first run the app creates these next to the exe: `settings.json` (settings), `prefs.json` (3D view preferences), `data/` (your edits, `edits.json` …) and `logs/` (`app.log`). **Keeping them across upgrades preserves your edits**.
-
 ## Data & privacy
 
-- **Offline**: the path list, type library and probes ship with the package; the app only accesses local files and the local `127.0.0.1` service.
-- Only reads your own game `.pak` / loose files; edits are written only to `data/edits.json` in the app folder.
-- Probes are read-only dumps (Lua scripts, they do not write game memory); export writes only to the folder you picked (`<name>.zip`).
+- **Fully offline**: no network activity.
+- **Does not modify external files**: the tool's output is only a single json or zip package. It does not modify any other external files.
 
 ## Known issues
 
 - Body / Pose features are broken, hard to fix, won't fix. 😛
 - Some animations look wrong.
-- The binary is not signed; no auto-update.
-- Data table formats may change with game updates; an adaptation or a probe re-run may be needed.
-- Style data and NPC names use the game's install language.
+- The program is not signed.
+- Data table formats may change after game updates; only the current version is supported.
 - The preview is an approximation of the in-game look, not exact.
-- File Edit changes group structure only (which connected component belongs to which group), not geometry.
+- The File Edit page only changes group structure (which connected component is in which group), not geometry.
 - No tutorial — just click around. 😛
 
 ## Third-party components
@@ -111,6 +177,8 @@ Non-English users are advised to install [REF-IME](https://github.com/Monkeysama
 ## Future plans
 
 - Fixes and improvements.
+- Change NPC equipment presets. (the flow works, UI under review)
+- Add more mesh grouping methods.
 - Material replacement. (maybe)
 - Pak packaging.
 - Fix body / pose. (very hard, almost given up) 😛
