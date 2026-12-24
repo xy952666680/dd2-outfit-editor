@@ -13,7 +13,7 @@
     "resetAll": "Reset all",
     "resetAllAsk": "Reset the changes of all {n} styles back to the original values? This clears every edit (cannot be undone).",
     "resetAllConfirm": "Reset everything",
-    "newAsset": "New mesh",
+    "newAsset": "Mesh manager",
     "pack": "Pack FMM",
     "apply": "Apply",
     "search": "Search style / no. / name",
@@ -285,7 +285,7 @@
     "openMmeDirMissing": "MeshModEnabler/database does not exist yet in the game folder."
   },
   "newAsset": {
-    "title": "New mesh",
+    "title": "Mesh manager",
     "mesh": "Mesh file (.mesh)",
     "mdf": "Material file (optional)",
     "chain": "Chain file (optional)",
@@ -533,9 +533,9 @@
   },
     "mode": {
     "mme": "MME Edit",
-    "file": "File Edit",
+    "file": "Mesh Edit",
     "mmeTip": "MME editing: outfits, materials, masks, mannequin",
-    "fileTip": "File editing: mesh groups (drag to regroup / new group / components, Apply writes)",
+    "fileTip": "Mesh editing: mesh groups (drag to regroup / new group / components, Apply writes)",
     "npc": "NPC Outfits",
     "npcTip": "NPC outfits: edit NPC preset gear, clone sets, export (Apply records)"
   },

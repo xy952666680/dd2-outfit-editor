@@ -2,10 +2,10 @@
 
 > 状态：**手工验证已通过 2 次（2026-12-15 / 12-16）**；手术核心已实现为 `Core/Editing/MeshGroupSurgery.cs`
 > （`ReadTree` / `ValidatePlan` / `Apply`：整段缓冲重排，多 LOD 同规则，写后读回验三角形签名；离线对着
-> `tops_007_am_f` 验过：拆 submesh + 跨组搬 submesh + 删空组，`12` 组、两 LOD 同步）。界面入口在「文件修改」页。
+> `tops_007_am_f` 验过：拆 submesh + 跨组搬 submesh + 删空组，`12` 组、两 LOD 同步）。界面入口在「网格修改」页。
 > 本文是这条线的唯一现役手册：概念、`.mesh` 数据事实、REE-Lib 写能力、两种改法 + 参考代码、两次实做读数、
 > 验收手法、写回后的编辑器侧善后、以及做成功能时的落点与门禁。
-> 现役结论的真身在 `docs/architecture.md` §8（网格 / 新增网格）；本文是它的展开。
+> 现役结论的真身在 `docs/architecture.md` §8（网格 / 网格管理）；本文是它的展开。
 
 ## 1. 三个概念别混
 
@@ -27,7 +27,7 @@ gid（组号）      ← 文件里 MeshGroup.groupId，0–63，就是掩码位�
 
 ## 2. 为什么会有这件事
 
-「新增网格」流程（`NewAssetService.Build`）是把外部 `.mesh` **原样**收成四件套；`MeshReader.GroupIds` 只读文件里
+「网格管理」流程（`NewAssetService.Build`）是把外部 `.mesh` **原样**收成四件套；`MeshReader.GroupIds` 只读文件里
 已有的 gid（写进 `asset.json` 的 `Gids`），**一个字都不改文件**。要把一个分组拆成两个（或把几个合成一个），必须动
 `.mesh` 里的 `MeshGroup` 表。两次需求：
 

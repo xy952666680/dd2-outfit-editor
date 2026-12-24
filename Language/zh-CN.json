@@ -13,7 +13,7 @@
     "resetAll": "恢复全部",
     "resetAllAsk": "把全部 {n} 个样式的改动恢复成原始值？这会清空所有修改（不可撤销）。",
     "resetAllConfirm": "全部恢复",
-    "newAsset": "新增网格",
+    "newAsset": "网格管理",
     "pack": "打包 FMM",
     "apply": "应用",
     "search": "搜索样式 / 编号 / 名称",
@@ -285,7 +285,7 @@
     "openMmeDirMissing": "游戏目录里还没有 MeshModEnabler/database（先在游戏里用 MME 装一个 JSON，或检查游戏目录设置）"
   },
   "newAsset": {
-    "title": "新增网格",
+    "title": "网格管理",
     "mesh": "网格文件（.mesh）",
     "mdf": "材质文件（可选）",
     "chain": "链条文件（可选）",
@@ -533,9 +533,9 @@
   },
     "mode": {
     "mme": "MME 编辑",
-    "file": "文件修改",
+    "file": "网格修改",
     "mmeTip": "MME 编辑：换装 / 材质 / 掩码 / 假人",
-    "fileTip": "文件修改：网格分组（拖拽改组 / 新建组 / 连通块，点「应用」写盘）",
+    "fileTip": "网格修改：网格分组（拖拽改组 / 新建组 / 连通块，点「应用」写盘）",
     "npc": "NPC 套装",
     "npcTip": "NPC 套装：改 NPC 预设装备 / 克隆套装 / 导出（点「应用」才记录）"
   },
