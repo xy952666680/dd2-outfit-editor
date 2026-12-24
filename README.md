@@ -100,7 +100,7 @@ The program itself supports the 14 languages the game itself supports; currently
   1. Enter the **NPC Outfits** tab from the top menu bar.
   2. Pick the NPC to edit in the left list.
   3. Change the selected NPC's default gear in the middle column.
-  4. The "Replace NPC outfit" section below lets you pick an NPC and copy its gear configuration onto the target NPC; after picking a suitable NPC, click.
+  4. The "Replace NPC outfit" section below lets you pick an NPC and copy its gear configuration onto the target NPC; after picking a suitable NPC, click **"Use outfit"**.
   5. All applies need a click on **"Use outfit"** to take effect. If you want the change saved, click the **"Save"** button in the top bar.
 
 - **Mesh manager**
@@ -141,7 +141,7 @@ THIRD-PARTY-NOTICES.md      third-party components and licenses
 - The program is not signed.
 - Data table formats may change after game updates; only the current version is supported.
 - The preview is an approximation of the in-game look, not exact.
-- The File Edit page only changes group structure (which connected component is in which group), not geometry.
+- The Mesh Edit page only changes group structure (which connected component is in which group), not geometry.
 - No tutorial — just click around. 😛
 
 ## Third-party components
@@ -177,7 +177,6 @@ Non-English users are advised to install [REF-IME](https://github.com/Monkeysama
 ## Future plans
 
 - Fixes and improvements.
-- Change NPC equipment presets. (the flow works, UI under review)
 - Add more mesh grouping methods.
 - Material replacement. (maybe)
 - Pak packaging.
