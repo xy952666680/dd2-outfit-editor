@@ -13,7 +13,8 @@
         <div class="np-filters">
             <UiSelect Value="@(_gender ?? "")" ValueChanged="OnGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
             <UiSelect Value="@(_species ?? "")" ValueChanged="OnSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
-            <UiSelect Value="@(_sort == NpcSort.Name ? "name" : "")" ValueChanged="OnSort" Options="SortOptions()" Tip="@L.T("npc.sortTip")" />
+            <button type="button" class="mq-npc-sort @(_sort == NpcSort.Name ? "on" : "")"
+                    data-tip="@L.T("npc.sortTip")" @onclick="ToggleSort">@SortLabel</button>
         </div>
         <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
                data-tip="@L.T("npc.searchTip")"
@@ -108,9 +109,12 @@
         Rebuild();
     }
 
-    private void OnSort(string? value)
+    private string SortLabel => L.T(_sort == NpcSort.Name ? "npc.sortName" : "npc.sortDefault");
+
+    /// <summary>排序两态开关（默认 ⇄ 首字母），与角色面板 NPC 列表那颗同一个口径。</summary>
+    private void ToggleSort()
     {
-        _sort = value == "name" ? NpcSort.Name : NpcSort.Default;
+        _sort = _sort == NpcSort.Name ? NpcSort.Default : NpcSort.Name;
         Rebuild();
     }
 
@@ -132,12 +136,6 @@
         new("", L.T("mq.speciesAny")),
         new("Human", L.T("npc.species.Human")),
         new("Beastman", L.T("npc.species.Beastman")),
-    ];
-
-    private IReadOnlyList<SelectOption> SortOptions() =>
-    [
-        new("", L.T("npc.sortDefault")),
-        new("name", L.T("npc.sortName")),
     ];
 
     public void Dispose()
