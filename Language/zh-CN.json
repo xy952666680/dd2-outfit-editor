@@ -673,7 +673,6 @@
     "gearList": "装备列表",
     "setTip": "选第几套（下面的装备列表跟着换）",
     "setN": "套装 {0}",
-    "setCount": "{0} 套",
     "clone": "替换NPC套装",
     "cloneNpcTip": "选来源 NPC（把这个 NPC 的那一套换到当前 NPC 当前这套）",
     "cloneSetTip": "选来源 NPC 的第几套",

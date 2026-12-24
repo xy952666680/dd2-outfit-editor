@@ -60,18 +60,15 @@
             <div class="np-cfilters">
                 <UiSelect Value="@(_cloneGender ?? "")" ValueChanged="OnCloneGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
                 <UiSelect Value="@(_cloneSpecies ?? "")" ValueChanged="OnCloneSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
-                <UiSelect Value="@(_cloneSets?.ToString() ?? "")" ValueChanged="OnCloneSets" Options="CloneSetsOptions()" Tip="@L.T("mq.costume")" />
+                <UiSelect Value="@_sourceCostume.ToString()" ValueChanged="OnSourceCostumeChanged"
+                          Options="SourceCostumeOptions()" Disabled="@(_sourceNpcId == 0)"
+                          Tip="@L.T("npcPreset.cloneSetTip")" />
                 <UiSelect Value="@(_cloneSort == NpcSort.Name ? "name" : "")" ValueChanged="OnCloneSort" Options="SortOptions()" Tip="@L.T("npc.sortTip")" />
             </div>
             <div class="np-row">
                 <UiSelect Class="np-pick" Value="@(_sourceNpcId == 0 ? "" : _sourceNpcId.ToString())"
                           ValueChanged="OnSourceNpcChanged" Options="SourceNpcOptions()"
                           Tip="@L.T("npcPreset.cloneNpcTip")" />
-            </div>
-            <div class="np-row">
-                <UiSelect Class="np-pick" Value="@_sourceCostume.ToString()"
-                          ValueChanged="OnSourceCostumeChanged" Options="SourceCostumeOptions()"
-                          Disabled="@(_sourceNpcId == 0)" Tip="@L.T("npcPreset.cloneSetTip")" />
             </div>
             <div class="np-row">
                 <button type="button" class="ui-btn" data-kind="primary"
@@ -86,10 +83,10 @@
     private bool _disposed;
     private uint _sourceNpcId;
     private int _sourceCostume;
-    // 克隆区筛选行（性别 / 种族 / 套数 / 排序）：只影响来源 NPC 下拉的候选，不改已选中的来源
+    // 克隆区筛选行（性别 / 种族 / 套装 / 排序）：前两段只影响来源 NPC 下拉的候选，不改已选中的来源；
+    // 套装 = 选完来源 NPC 后选他那几套（不是筛选），排序只影响候选顺序
     private string? _cloneGender;
     private string? _cloneSpecies;
-    private int? _cloneSets;
     private NpcSort _cloneSort;
 
     private bool CanClone =>
@@ -169,15 +166,6 @@
         new("name", L.T("npc.sortName")),
     ];
 
-    /// <summary>套数筛选的选项：只列表里真实出现过的套数（1 / 2 / 3 / 6 …）。</summary>
-    private IReadOnlyList<SelectOption> CloneSetsOptions()
-    {
-        var list = new List<SelectOption> { new("", L.T("mq.costume")) };
-        foreach (var n in Host.Npcs.Entries.Select(e => e.Costumes.Count).Where(n => n > 0).Distinct().OrderBy(n => n))
-            list.Add(new SelectOption(n.ToString(System.Globalization.CultureInfo.InvariantCulture), L.T("npcPreset.setCount", n)));
-        return list;
-    }
-
     private void OnCloneGender(string? value)
     {
         _cloneGender = string.IsNullOrEmpty(value) ? null : value;
@@ -188,21 +176,16 @@
         _cloneSpecies = string.IsNullOrEmpty(value) ? null : value;
     }
 
-    private void OnCloneSets(string? value)
-    {
-        _cloneSets = int.TryParse(value, out var n) && n > 0 ? n : null;
-    }
-
     private void OnCloneSort(string? value)
     {
         _cloneSort = value == "name" ? NpcSort.Name : NpcSort.Default;
     }
 
-    /// <summary>克隆区来源 NPC 的候选：经 <see cref="NpcFilter.Apply"/>（性别 / 种族 / 套数 / 排序），
+    /// <summary>克隆区来源 NPC 的候选：经 <see cref="NpcFilter.Apply"/>（性别 / 种族 / 排序），
     /// 已选中的来源被筛掉也照样列出来（框里不空白）。</summary>
     private IReadOnlyList<SelectOption> SourceNpcOptions()
     {
-        var query = new NpcQuery(_cloneGender, _cloneSpecies, "", _cloneSort, _cloneSets);
+        var query = new NpcQuery(_cloneGender, _cloneSpecies, "", _cloneSort);
         var entries = NpcFilter.Apply(Host.Npcs.Entries, query, L.CurrentLanguage);
         var list = new List<SelectOption>(entries.Count + 1)
         {
