@@ -9,8 +9,8 @@ public enum NpcSort
     Name,
 }
 
-/// <summary>NPC 列表这一格的状态：性别 / 种族筛选（`null` = 不筛）、搜索串、排序方式。</summary>
-public readonly record struct NpcQuery(string? Gender, string? Species, string Search, NpcSort Sort)
+/// <summary>NPC 列表这一格的状态：性别 / 种族筛选（`null` = 不筛）、搜索串、排序方式、是否只看已改。</summary>
+public readonly record struct NpcQuery(string? Gender, string? Species, string Search, NpcSort Sort, bool EditedOnly = false)
 {
     public static NpcQuery All => new(null, null, "", NpcSort.Default);
 }
@@ -23,21 +23,24 @@ public readonly record struct NpcQuery(string? Gender, string? Species, string S
 ///    永远不参与搜索——编号、性别、种族、套数都不搜。空搜索 = 全匹配（照常显示全部）。
 /// 2. **首字母排序排真名**，用**当前界面语言**的排序规则（zh-CN 出拼音序、en 出字母序）；
 ///    没名字的整批排在最后，彼此保持**原始顺序**。
-/// 3. 筛选只影响候选，**不改已选中的那个 NPC**（筛掉了也照样显示他，身上的套装不动）。
+/// 3. 筛选只影响候选，**不改已选中的那个 NPC**（筛掉了也照样显示他，身上的套装不动）；
+///    「只看已改」的已改集合由调用方给（`NpcPresetState.EditedIds`），判定在这一个函数里。
 /// 读不到性别 / 种族的 NPC（`null`）在按该字段筛选时**不命中**——未知不等于匹配。
 /// </summary>
 public static class NpcFilter
 {
-    public static IReadOnlyList<NpcEntry> Apply(IEnumerable<NpcEntry> source, NpcQuery query, string? language = null)
+    public static IReadOnlyList<NpcEntry> Apply(IEnumerable<NpcEntry> source, NpcQuery query, string? language = null,
+        IReadOnlySet<uint>? editedIds = null)
     {
         var term = query.Search?.Trim() ?? "";
 
-        // 1) 性别 / 种族筛选 + 2) 搜索（只认真名：编号不算名字，没名字的一律不命中）
+        // 1) 性别 / 种族筛选 + 只看已改 + 2) 搜索（只认真名：编号不算名字，没名字的一律不命中）
         var list = new List<NpcEntry>();
         foreach (var npc in source)
         {
             if (query.Gender != null && !string.Equals(npc.Gender, query.Gender, StringComparison.Ordinal)) continue;
             if (query.Species != null && !string.Equals(npc.Species, query.Species, StringComparison.Ordinal)) continue;
+            if (query.EditedOnly && (editedIds == null || !editedIds.Contains(npc.Id))) continue;
             if (term.Length > 0 && (!npc.HasName || npc.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0)) continue;
             list.Add(npc);
         }

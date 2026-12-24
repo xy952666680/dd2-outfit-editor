@@ -128,6 +128,8 @@
     "empty": "No matching styles",
     "edited": "{n} edited",
     "editedBadge": "edited",
+    "editedOnly": "Edited",
+    "editedOnlyTip": "Show edited only (click again for all)",
     "lockTip": "This item is modified by a mod — read-only (the mod's JSON overrides exported JSON in-game)",
     "title": "Style list",
     "search": "Search style / item name",

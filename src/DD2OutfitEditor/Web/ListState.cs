@@ -15,6 +15,9 @@ public sealed class ListState
     public string Gender { get; set; } = "";
     public string Search { get; set; } = "";
 
+    /// <summary>只看已改（左栏「已改」开关）：选中时列表只留已改项。</summary>
+    public bool EditedOnly { get; set; }
+
     /// <summary>列表滚动位置（px）。由 JS 滚动监听回写，组件重建后恢复。</summary>
     public double ScrollTop { get; set; }
 }

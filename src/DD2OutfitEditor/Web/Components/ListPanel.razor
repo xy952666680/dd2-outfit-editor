@@ -13,10 +13,14 @@
 <section class="lp">
     <header class="lp-head">
         <div class="lp-title">@L.T("list.title")</div>
-        <UiFilterBar Class="lp-filters"
-                     ShowCategory ShowGender Equal="false"
-                     Scope="@ListScope"
-                     FieldChanged="OnFilterField" />
+        <div class="lp-frow">
+            <UiFilterBar Class="lp-filters"
+                         ShowCategory ShowGender Equal="false"
+                         Scope="@ListScope"
+                         FieldChanged="OnFilterField" />
+            <button type="button" class="mq-npc-sort lp-editedonly @(View.EditedOnly ? "on" : "")"
+                    data-tip="@L.T("list.editedOnlyTip")" @onclick="ToggleEditedOnly">@L.T("list.editedOnly")</button>
+        </div>
         <input class="ui-input lp-search" type="search" placeholder="@L.T("list.search")"
                value="@View.Search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
                @onchange="OnSearchCommitted" @onblur="OnSearchBlur" />
@@ -113,6 +117,8 @@
             var locksChanged = Workspace.LocksVersion != _locksVersion;
             if (count == _editedCount && !selectedChanged && !locksChanged) return;
 
+            // 「只看已改」开着时，改动集合变了列表就要跟着重筛
+            if (count != _editedCount && View.EditedOnly) RebuildFilter();
             _editedCount = count;
             _locksVersion = Workspace.LocksVersion;
             StateHasChanged();
@@ -182,7 +188,8 @@
         // 谓词只有一份：Core/StyleFilter（与批量扫描同一套语义）；
         // 生效值（假人锁性别之后）也只从 FilterScope 取，组件里不再写 Mannequin.Gender ?? …
         var filter = ListScope.Value;
-        var rows = _snapshot.Rows.Where(row => StyleFilter.MatchRow(row, filter));
+        var rows = _snapshot.Rows.Where(row =>
+            StyleFilter.MatchRow(row, filter) && StyleFilter.MatchEdited(View.EditedOnly, Workspace.IsEdited(row)));
 
         var search = View.Search.Trim();
         if (search.Length > 0)
@@ -253,6 +260,13 @@
             default:
                 return;
         }
+        RebuildFilter();
+    }
+
+    /// <summary>左栏「已改」开关：选中 = 只看已改项（值存 <see cref="ListState"/>，跨组件重建仍在）。</summary>
+    private void ToggleEditedOnly()
+    {
+        View.EditedOnly = !View.EditedOnly;
         RebuildFilter();
     }
 

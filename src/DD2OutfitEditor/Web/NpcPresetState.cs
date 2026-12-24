@@ -298,6 +298,9 @@ public sealed class NpcPresetState : IDisposable
     /// <summary>这个 NPC 有任意一套已应用改动（左栏行上的「已改」徽标）。</summary>
     public bool IsEdited(uint npcId) { lock (_gate) return _applied.ContainsKey(npcId); }
 
+    /// <summary>已改的 NPC id 集合（左栏「已改」开关筛选用，喂 NpcFilter.Apply 的 editedIds）。</summary>
+    public IReadOnlySet<uint> EditedIds { get { lock (_gate) return _applied.Keys.ToHashSet(); } }
+
     /// <summary>导出弹窗 NPC 列的候选行（每个已应用改动的 (NPC, 套) 一行，按整表顺序 + 套号）。</summary>
     public IReadOnlyList<NpcExportRow> ExportRows()
     {

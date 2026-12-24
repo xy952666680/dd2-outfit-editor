@@ -373,6 +373,18 @@ internal static partial class Program
         Eq("npcSort.cultureFallback", 5, Pick(null, null, "", NpcSort.Name, "xx-unsupported").Count);
         Eq("npcQuery.all", 5, NpcFilter.Apply(pool, NpcQuery.All).Count);
 
+        // 「只看已改」：已改集合由调用方给（NpcPresetState.EditedIds），与性别/种族/搜索叠加
+        var editedIds = new HashSet<uint> { 1, 2 };
+        Eq("npcFilter.editedOnly", 2,
+            NpcFilter.Apply(pool, new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true), null, editedIds).Count);
+        Eq("npcFilter.editedOnly.plusGender", 1,
+            NpcFilter.Apply(pool, new NpcQuery("Female", null, "", NpcSort.Default, EditedOnly: true), null, editedIds).Count);
+        Eq("npcFilter.editedOnly.offIgnoresSet", 5,
+            NpcFilter.Apply(pool, new NpcQuery(null, null, "", NpcSort.Default), null, editedIds).Count);
+        Eq("npcFilter.editedOnly.noSet", 0,
+            NpcFilter.Apply(pool, new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true)).Count);
+        Check("styleFilter.editedOnly", StyleFilter.MatchEdited(true, true) && !StyleFilter.MatchEdited(true, false) && StyleFilter.MatchEdited(false, false));
+
         // 名字内容就是编号（ch300936）的不算真名
         Eq("npcCodeName.ch", true, NpcTable.IsCodeName("ch300936"));
         Eq("npcCodeName.upper", true, NpcTable.IsCodeName("CH1234"));

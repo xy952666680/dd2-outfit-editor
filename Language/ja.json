@@ -123,6 +123,8 @@
     "empty": "該当するスタイルなし",
     "edited": "{n} 件変更",
     "editedBadge": "変更",
+    "editedOnly": "変更",
+    "editedOnlyTip": "変更済みのみ表示（もう一度で全部）",
     "lockTip": "この装備は MOD で変更済み — 読み取り専用（ゲーム内では MOD の JSON が優先されます）",
     "title": "スタイル一覧",
     "search": "スタイル名 / アイテム名で検索",

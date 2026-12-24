@@ -1,6 +1,19 @@
 /* 「NPC 套装」页：左栏筛选行（性别 / 种族 两个下拉 + 排序两态按钮 `.mq-npc-sort`，三段均分，间距 12）+ 中栏 NPC 预设编辑面板。
    颜色 / 间距 / 字号只用 tokens.css 的变量；控件外观在 controls.css（UiSelect / ui-btn）。 */
 
+/* 左栏筛选行：性别 / 种族 / 排序 三段均分（`.np-filters`）+ 右侧「已改」开关，选择区 : 开关 = 2 : 1 */
+.np-frow {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: var(--sp-3);
+    align-items: center;
+    min-width: 0;
+}
+
+.np-frow > .np-filters { min-width: 0; }
+
+.np-frow > .mq-npc-sort { min-width: 0; width: 100%; }
+
 /* 左栏筛选行：三段均分、间距 12；第三格是 `.mq-npc-sort` 按钮（占满格宽，同 UiSelect 的宽口径） */
 .np-filters {
     display: grid;

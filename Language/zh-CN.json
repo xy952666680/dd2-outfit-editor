@@ -128,6 +128,8 @@
     "empty": "没有匹配的样式",
     "edited": "已改 {n}",
     "editedBadge": "已改",
+    "editedOnly": "已改",
+    "editedOnlyTip": "只看已改过的项（再点一次看全部）",
     "lockTip": "这件装备已被 MOD 修改，编辑器里只读（游戏内 MOD 的 JSON 会盖住导出结果）",
     "title": "样式列表",
     "search": "搜索样式名 / 物品名",

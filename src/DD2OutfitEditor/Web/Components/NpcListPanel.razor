@@ -10,11 +10,15 @@
 <section class="lp">
     <header class="lp-head">
         <div class="lp-title">@L.T("npcPreset.listTitle")</div>
-        <div class="np-filters">
-            <UiSelect Value="@(_gender ?? "")" ValueChanged="OnGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
-            <UiSelect Value="@(_species ?? "")" ValueChanged="OnSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
-            <button type="button" class="mq-npc-sort @(_sort == NpcSort.Name ? "on" : "")"
-                    data-tip="@L.T("npc.sortTip")" @onclick="ToggleSort">@SortLabel</button>
+        <div class="np-frow">
+            <div class="np-filters">
+                <UiSelect Value="@(_gender ?? "")" ValueChanged="OnGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
+                <UiSelect Value="@(_species ?? "")" ValueChanged="OnSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
+                <button type="button" class="mq-npc-sort @(_sort == NpcSort.Name ? "on" : "")"
+                        data-tip="@L.T("npc.sortTip")" @onclick="ToggleSort">@SortLabel</button>
+            </div>
+            <button type="button" class="mq-npc-sort @(_editedOnly ? "on" : "")"
+                    data-tip="@L.T("list.editedOnlyTip")" @onclick="ToggleEditedOnly">@L.T("list.editedOnly")</button>
         </div>
         <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
                data-tip="@L.T("npc.searchTip")"
@@ -63,6 +67,8 @@
     private string? _species;
     private string _search = "";
     private NpcSort _sort;
+    /// <summary>只看已改（左栏「已改」开关）：选中时列表只留已改的 NPC。</summary>
+    private bool _editedOnly;
     private List<NpcEntry> _rows = [];
 
     /// <summary>左下角统计按「套」计（不是按 NPC）：共多少套 / 当前筛选后多少套 / 已改多少套。</summary>
@@ -80,7 +86,8 @@
     protected override void OnParametersSet() => Rebuild();
 
     private void Rebuild() =>
-        _rows = NpcFilter.Apply(Host.Npcs.Entries, new NpcQuery(_gender, _species, _search, _sort), L.CurrentLanguage).ToList();
+        _rows = NpcFilter.Apply(Host.Npcs.Entries, new NpcQuery(_gender, _species, _search, _sort, _editedOnly),
+            L.CurrentLanguage, Preset.EditedIds).ToList();
 
     private void OnChanged()
     {
@@ -106,6 +113,12 @@
     private void OnSpecies(string? value)
     {
         _species = string.IsNullOrEmpty(value) ? null : value;
+        Rebuild();
+    }
+
+    private void ToggleEditedOnly()
+    {
+        _editedOnly = !_editedOnly;
         Rebuild();
     }
 
