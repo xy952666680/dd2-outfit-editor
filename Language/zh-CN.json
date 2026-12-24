@@ -677,6 +677,8 @@
     "cloneNpcTip": "选来源 NPC（把这个 NPC 的那一套换到当前 NPC 当前这套）",
     "cloneSetTip": "选来源 NPC 的第几套",
     "pickNpc": "选择 NPC…",
+    "preview": "切换预览",
+    "previewTip": "切换预览：按下时假人穿克隆来源 NPC 的外观，弹起时穿当前 NPC 的外观",
     "err.npc_table_missing": "读不到游戏里的 NPC 表（EditDataTable_Npc.user.3）",
     "err.npc_apply_failed": "NPC 表写回失败",
     "err.nothing_to_edit": "没有可应用的 NPC 改动",

@@ -677,6 +677,8 @@
     "cloneNpcTip": "Source NPC (copy that NPC set into the current NPC current set)",
     "cloneSetTip": "Which set of the source NPC",
     "pickNpc": "Pick an NPC…",
+    "preview": "Preview source",
+    "previewTip": "Preview: while on the mannequin wears the clone source NPC look; off = the current NPC look",
     "err.npc_table_missing": "Cannot read the game NPC table (EditDataTable_Npc.user.3)",
     "err.npc_apply_failed": "NPC table write-back failed",
     "err.nothing_to_edit": "No NPC changes to apply",

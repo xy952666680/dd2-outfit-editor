@@ -5,7 +5,7 @@
 @implements IDisposable
 
 @* 「NPC 套装」页中栏：当前 NPC 的预设编辑。
-   第 1 行 NPC 名 · 第 2 行 代号 · 性别 · 种族 · 第 3 行 应用 / 取消；
+   第 1 行 NPC 名 · 第 2 行 代号 · 性别 · 种族 · 第 3 行 应用 / 切换预览 / 取消；
    装备列表（标签一行 + 选择框一行，上下两行）：套装选择框 + 五部位（头盔/面饰/披风/上衣/裤子）选择框；
    分界线 → NPC 克隆（标题 / NPC 选择框 / 套装选择框 + 应用）。
    改动先落草稿（假人五槽同步），点「应用」才记录；「取消」回上次应用后的状态。 *@
@@ -27,6 +27,10 @@
                 <button type="button" class="ui-btn" data-kind="primary"
                         disabled="@(!Preset.HasDraftChanges)"
                         @onclick="() => Preset.Apply()">@L.T("fileEdit.apply")</button>
+                <button type="button" class="ui-btn ui-tog @(Preset.PreviewSource ? "on" : "")"
+                        disabled="@(!Preset.HasCloneSource)"
+                        data-tip="@L.T("npcPreset.previewTip")"
+                        @onclick="() => Preset.TogglePreviewSource()">@L.T("npcPreset.preview")</button>
                 <button type="button" class="ui-btn" data-kind="cancel"
                         @onclick="() => Preset.Cancel()">@L.T("common.cancel")</button>
             </div>
@@ -97,6 +101,8 @@
 
     protected override void OnInitialized()
     {
+        _sourceNpcId = Preset.CloneNpcId;
+        _sourceCostume = Preset.CloneCostumeIndex;
         Preset.Changed += OnChanged;
         Host.StylesChanged += OnChanged;
         Host.Npcs.Loaded += OnChanged;
@@ -213,6 +219,7 @@
     {
         _sourceNpcId = uint.TryParse(value, out var id) ? id : 0;
         _sourceCostume = 0;
+        Preset.SetCloneSource(_sourceNpcId, 0);
     }
 
     private IReadOnlyList<SelectOption> SourceCostumeOptions()
@@ -226,7 +233,11 @@
 
     private void OnSourceCostumeChanged(string? value)
     {
-        if (int.TryParse(value, out var index)) _sourceCostume = index;
+        if (int.TryParse(value, out var index))
+        {
+            _sourceCostume = index;
+            Preset.SetCloneSource(_sourceNpcId, index);
+        }
     }
 
     private void CloneApply()

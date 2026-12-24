@@ -616,6 +616,8 @@
     "cloneNpcTip": "元の NPC を選択（その NPC のセットを現在の NPC のセットへ）",
     "cloneSetTip": "元 NPC のセット番号",
     "pickNpc": "NPC を選択…",
+    "preview": "プレビュー切替",
+    "previewTip": "プレビュー：オンでクローン元 NPC の見た目、オフで現在の NPC の見た目を表示",
     "err.npc_table_missing": "ゲームの NPC テーブル（EditDataTable_Npc.user.3）を読めません",
     "err.npc_apply_failed": "NPC テーブルの書き戻しに失敗しました",
     "err.nothing_to_edit": "適用する NPC 変更がありません",
