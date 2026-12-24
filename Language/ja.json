@@ -612,6 +612,7 @@
     "gearList": "装備一覧",
     "setTip": "編集するセット番号（下の一覧が切り替わります）",
     "setN": "セット {0}",
+    "setCount": "{0} セット",
     "clone": "NPC 衣装を置き換え",
     "cloneNpcTip": "元の NPC を選択（その NPC のセットを現在の NPC のセットへ）",
     "cloneSetTip": "元 NPC のセット番号",

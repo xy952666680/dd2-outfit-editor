@@ -373,6 +373,18 @@ internal static partial class Program
         Eq("npcSort.cultureFallback", 5, Pick(null, null, "", NpcSort.Name, "xx-unsupported").Count);
         Eq("npcQuery.all", 5, NpcFilter.Apply(pool, NpcQuery.All).Count);
 
+        // 套数筛选：套数 == 该值（克隆区筛选行第 3 段）；null = 不筛
+        var setsPool = new[]
+        {
+            new NpcEntry("甲", 11, null, [new NpcCostume(0, new Dictionary<string, uint>())], "Male", "Human"),
+            new NpcEntry("乙", 12, null, [new NpcCostume(0, new Dictionary<string, uint>()), new NpcCostume(1, new Dictionary<string, uint>())], "Female", "Human"),
+        };
+        Eq("npcFilter.setsOneCount", 1, NpcFilter.Apply(setsPool, new NpcQuery(null, null, "", NpcSort.Default, 1)).Count);
+        Eq("npcFilter.setsOneName", "甲", NpcFilter.Apply(setsPool, new NpcQuery(null, null, "", NpcSort.Default, 1))[0].Name);
+        Eq("npcFilter.setsTwoCount", 1, NpcFilter.Apply(setsPool, new NpcQuery(null, null, "", NpcSort.Default, 2)).Count);
+        Eq("npcFilter.setsTwoName", "乙", NpcFilter.Apply(setsPool, new NpcQuery(null, null, "", NpcSort.Default, 2))[0].Name);
+        Eq("npcFilter.setsNull", 2, NpcFilter.Apply(setsPool, new NpcQuery(null, null, "", NpcSort.Default, null)).Count);
+
         // 名字内容就是编号（ch300936）的不算真名
         Eq("npcCodeName.ch", true, NpcTable.IsCodeName("ch300936"));
         Eq("npcCodeName.upper", true, NpcTable.IsCodeName("CH1234"));

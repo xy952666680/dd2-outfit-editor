@@ -7,7 +7,8 @@ namespace DD2OutfitEditor.Web;
 /// <para>
 /// 口径（用户定）：中栏一切改动先落**草稿**、不记录；点「应用」才把草稿记成**已应用改动**
 /// （导出弹窗的 NPC 列表里就有这个 NPC、左下角修改计数 +1）；「取消」= 草稿回到上次「应用」后的状态
-/// （没应用过就回原表）。克隆那块的「应用」直接记录（= 把来源 NPC 所选那套的五格写进当前 NPC 当前这套并落成已应用改动）。
+/// （没应用过就回原表）。克隆那块的「应用」**只把来源 NPC 所选那套的五格替换进草稿**（假人同步），
+/// 不记录、不能取代中栏顶部的「应用」——要进导出列表还得再点顶部「应用」。
 /// **背包、内衣两槽不显示、不克隆、不改**。3D 假人五槽跟着草稿走（每次变化都经 <see cref="MannequinState.ApplyNpcPreset"/> 同步）。
 /// </para>
 /// </summary>
@@ -177,7 +178,8 @@ public sealed class NpcPresetState : IDisposable
 
     /// <summary>
     /// 克隆（克隆那块的「应用」）：把来源 NPC 的第 <paramref name="sourceCostumeIndex"/> 套（0 起）五个槽
-    /// 写进当前 NPC 当前的套，并直接记成已应用改动（草稿同步成这份值）。
+    /// 替换进当前 NPC 当前套的**草稿**（假人同步）。**不记录、不调 <see cref="Apply"/>**——
+    /// 操作要进导出列表，还得再点中栏顶部的「应用」。
     /// </summary>
     public bool ApplyClone(uint sourceNpcId, int sourceCostumeIndex)
     {
@@ -195,10 +197,9 @@ public sealed class NpcPresetState : IDisposable
             if (_selectedId != target.Id || _draft == null) return false;
             foreach (var (category, name) in map) _draft[category] = name;
         }
-        var recorded = Apply();
         SyncMannequin();
-        if (!recorded) Changed?.Invoke();   // 克隆出来的值与当前完全相同：没记改动，但画面/草稿照旧
-        return recorded;
+        Changed?.Invoke();
+        return true;
     }
 
     // ── 已应用改动的计数 / 导出 ──────────────────────────────────────────────

@@ -673,6 +673,7 @@
     "gearList": "Equipment",
     "setTip": "Which set to edit (the list below follows)",
     "setN": "Set {0}",
+    "setCount": "{0} set(s)",
     "clone": "Replace NPC outfit",
     "cloneNpcTip": "Source NPC (copy that NPC set into the current NPC current set)",
     "cloneSetTip": "Which set of the source NPC",

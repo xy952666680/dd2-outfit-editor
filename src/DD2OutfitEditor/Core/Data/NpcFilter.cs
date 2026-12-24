@@ -9,8 +9,8 @@ public enum NpcSort
     Name,
 }
 
-/// <summary>NPC 列表这一格的状态：性别 / 种族筛选（`null` = 不筛）、搜索串、排序方式。</summary>
-public readonly record struct NpcQuery(string? Gender, string? Species, string Search, NpcSort Sort)
+/// <summary>NPC 列表这一格的状态：性别 / 种族 / 套数筛选（`null` = 不筛）、搜索串、排序方式。</summary>
+public readonly record struct NpcQuery(string? Gender, string? Species, string Search, NpcSort Sort, int? Costumes = null)
 {
     public static NpcQuery All => new(null, null, "", NpcSort.Default);
 }
@@ -19,6 +19,7 @@ public readonly record struct NpcQuery(string? Gender, string? Species, string S
 /// NPC 列表的「筛选 → 搜索 → 排序」：**唯一判定处**，razor 里不许再写 `Where` / `OrderBy`。
 ///
 /// 三条规矩（用户口径）：
+/// 0. **套数筛选**（`Costumes != null`）= 只留「套数 == 该值」的 NPC（克隆区筛选行的第 3 段）。
 /// 1. **搜索只搜真名**：`NpcEntry.HasName == false` 的那种（名字表抓不到、界面显示 `ch300936` 的）
 ///    永远不参与搜索——编号、性别、种族、套数都不搜。空搜索 = 全匹配（照常显示全部）。
 /// 2. **首字母排序排真名**，用**当前界面语言**的排序规则（zh-CN 出拼音序、en 出字母序）；
@@ -38,6 +39,7 @@ public static class NpcFilter
         {
             if (query.Gender != null && !string.Equals(npc.Gender, query.Gender, StringComparison.Ordinal)) continue;
             if (query.Species != null && !string.Equals(npc.Species, query.Species, StringComparison.Ordinal)) continue;
+            if (query.Costumes is { } sets && npc.Costumes.Count != sets) continue;
             if (term.Length > 0 && (!npc.HasName || npc.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0)) continue;
             list.Add(npc);
         }
