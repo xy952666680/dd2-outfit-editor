@@ -47,6 +47,17 @@ internal static partial class Program
             // 无名称的行也能收藏（金色仍斜体只是 UI 样式）
             Check("fav.noItemName", fav.Toggle(other) && fav.IsFavorite(other));
 
+            // NPC 收藏：同一份 Items（键 npc:<id>），按 NPC 置顶
+            var n1 = new NpcEntry("甲", 1001, null, []);
+            var n2 = new NpcEntry("乙", 1002, null, []);
+            Eq("fav.npcKey", "npc:1001", FavoritesStore.KeyOfNpc(n1));
+            Check("fav.npcToggle", fav.ToggleNpc(n1) && fav.IsFavoriteNpc(n1) && !fav.IsFavoriteNpc(n2));
+            var npcPinned = fav.PinNpcs(new[] { n2, n1 }).Select(e => e.Id).ToList();
+            Eq("fav.npcPinFirst", 1001u, npcPinned[0]);
+            Eq("fav.npcPinStable", 1002u, npcPinned[1]);
+            var reloadedNpc = new FavoritesStore(path);
+            Check("fav.npcRoundTrip", reloadedNpc.IsFavoriteNpc(n1) && !reloadedNpc.IsFavoriteNpc(n2));
+
             // 坏文件：当空表，不崩
             var broken = Path.Combine(root, "broken.json");
             File.WriteAllText(broken, "{ not json");

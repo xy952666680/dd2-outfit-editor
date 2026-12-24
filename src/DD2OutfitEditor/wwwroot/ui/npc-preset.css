@@ -75,6 +75,8 @@
     font-size: var(--fs-md);
     font-weight: 700;
 }
+/* 收藏的 NPC：名字金色（--warn） */
+.np-name.fav { color: var(--warn); }
 
 .np-meta {
     padding-left: var(--sp-2);

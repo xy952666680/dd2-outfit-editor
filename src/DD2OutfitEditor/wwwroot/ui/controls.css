@@ -140,6 +140,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+/* 收藏：候选行与框里选中的那个字都画金色（--warn）；置顶顺序由调用方经 FavoritesStore.Pin 排好 */
+.ui-select-label.fav { color: var(--warn); }
+.ui-select-row.fav .ui-select-rowlabel { color: var(--warn); }
 .ui-select-empty {
     display: flex;
     align-items: center;
@@ -293,6 +296,16 @@
 .ui-btn[data-kind="cancel"] { background: var(--bg-raise); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
 .ui-btn[data-kind="cancel"]:hover:not(:disabled) { background: var(--bg-hover); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
 .ui-btn[data-size="sm"] { height: var(--h-sm); padding: 0 6px; font-size: var(--fs-sm); }
+
+/* 收藏按钮（编辑页 / NPC 套装页标题行共用）：未选中 = 绿框灰字（.ui-btn 默认框 + .ui-tog 灰字），
+   选中 = 金框金字、不填底色；贴标题行最右（margin-left:auto 把同一行的其它项留在左边） */
+.ui-btn.ui-fav { flex: none; margin-left: auto; }
+.ui-btn.ui-fav.on,
+.ui-btn.ui-fav.on:hover:not(:disabled) {
+    background: var(--bg-1);
+    color: var(--warn);
+    box-shadow: inset 0 0 0 1px var(--warn-line);
+}
 
 /* 复选标记（☑ / ☐ 字形，替代原生 checkbox）：新增网格的选择树 + 批量两列的勾选共用这一份 */
 .ui-tick {

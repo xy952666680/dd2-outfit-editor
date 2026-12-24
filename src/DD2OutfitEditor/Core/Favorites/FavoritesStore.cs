@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace DD2OutfitEditor.Core;
@@ -39,7 +40,12 @@ public sealed class FavoritesStore
     /// <summary>收藏键只有这一处：`样式|性别`（与 edits.json / 锁表的行键同格式）。</summary>
     public static string KeyOf(StyleRow row) => row.Style + "|" + row.Gender;
 
+    /// <summary>NPC 收藏键：`npc:` + 角色 id（与 `样式|性别` 键空间不会撞）。</summary>
+    public static string KeyOfNpc(NpcEntry npc) => "npc:" + npc.Id.ToString(CultureInfo.InvariantCulture);
+
     public bool IsFavorite(StyleRow row) => Contains(KeyOf(row));
+
+    public bool IsFavoriteNpc(NpcEntry npc) => Contains(KeyOfNpc(npc));
 
     public bool Contains(string key)
     {
@@ -52,9 +58,13 @@ public sealed class FavoritesStore
     }
 
     /// <summary>切换收藏并立即落盘；返回切换后的状态（true = 现在已收藏）。</summary>
-    public bool Toggle(StyleRow row)
+    public bool Toggle(StyleRow row) => ToggleKey(KeyOf(row));
+
+    /// <summary>切换 NPC 收藏并立即落盘；返回切换后的状态。</summary>
+    public bool ToggleNpc(NpcEntry npc) => ToggleKey(KeyOfNpc(npc));
+
+    private bool ToggleKey(string key)
     {
-        var key = KeyOf(row);
         bool nowFavorite;
         lock (_gate)
         {
@@ -73,23 +83,29 @@ public sealed class FavoritesStore
         return nowFavorite;
     }
 
-    /// <summary>收藏置顶：收藏行在前、其余在后，两组各自保持传入顺序（稳定排序，不改其它排序规则）。</summary>
-    public List<StyleRow> Pin(IEnumerable<StyleRow> rows)
+    /// <summary>收藏置顶（通用）：按 <paramref name="keyOf"/> 取键，收藏在前、其余在后，两组各自保持传入顺序。</summary>
+    public List<T> Pin<T>(IEnumerable<T> items, Func<T, string> keyOf)
     {
-        var source = rows as IList<StyleRow> ?? rows.ToList();
+        var source = items as IList<T> ?? items.ToList();
         HashSet<string> favorites;
         lock (_gate) favorites = new HashSet<string>(_keys, StringComparer.Ordinal);
 
-        var pinned = new List<StyleRow>(source.Count);
-        var rest = new List<StyleRow>(source.Count);
-        foreach (var row in source)
+        var pinned = new List<T>(source.Count);
+        var rest = new List<T>(source.Count);
+        foreach (var item in source)
         {
-            if (favorites.Contains(KeyOf(row))) pinned.Add(row);
-            else rest.Add(row);
+            if (favorites.Contains(keyOf(item))) pinned.Add(item);
+            else rest.Add(item);
         }
         pinned.AddRange(rest);
         return pinned;
     }
+
+    /// <summary>装备行收藏置顶（稳定排序，不改其它排序规则）。</summary>
+    public List<StyleRow> Pin(IEnumerable<StyleRow> rows) => Pin(rows, KeyOf);
+
+    /// <summary>NPC 行收藏置顶（稳定排序）。</summary>
+    public List<NpcEntry> PinNpcs(IEnumerable<NpcEntry> entries) => Pin(entries, KeyOfNpc);
 
     private void Load()
     {

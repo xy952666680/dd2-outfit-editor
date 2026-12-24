@@ -15,7 +15,7 @@
             aria-haspopup="listbox"
             aria-expanded="@(_open ? "true" : "false")"
             @onclick="ToggleAsync">
-        <span class="ui-select-label">@LabelOf(Value)</span>
+        <span class="ui-select-label @(SelectedIsFavorite ? "fav" : "")">@LabelOf(Value)</span>
         @* 看不见的「最宽一项」：框宽按最宽候选撑住，换选项时框不会跟着字变宽变窄 *@
         <span class="ui-select-size" aria-hidden="true">@_widest</span>
     </button>
@@ -34,7 +34,7 @@
                 {
                     var index = i;
                     var option = _visible[i];
-                    <button type="button" class="ui-select-row @(index == _hi ? "hi" : "")"
+                    <button type="button" class="ui-select-row @(index == _hi ? "hi" : "") @(option.Favorite ? "fav" : "")"
                             role="option"
                             aria-selected="@(string.Equals(option.Value, Value, StringComparison.Ordinal) ? "true" : "false")"
                             disabled="@option.Disabled"
@@ -165,6 +165,18 @@
             _visible = list;
         }
         if (_hi >= _visible.Count) _hi = Math.Max(0, _visible.Count - 1);
+    }
+
+    private bool SelectedIsFavorite
+    {
+        get
+        {
+            var key = Value ?? "";
+            var options = Options ?? Array.Empty<SelectOption>();
+            foreach (var option in options)
+                if (option.Favorite && string.Equals(option.Value, key, StringComparison.Ordinal)) return true;
+            return false;
+        }
     }
 
     private string LabelOf(string? value)

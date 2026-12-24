@@ -206,7 +206,9 @@
 （设置开关 / 加载MOD / 角色行「编辑」）；纯动作按钮（全开 / 全关 / 默认 / 导出 / 还原 / 复位）不标，保持 `--fg`。
 例外：男/女分段保持性别色；批量入口 `.tb-btn.batch-toggle`（常态「批量组件替换」与激活态「退出批量」都是）= 金字 `--warn` + 金描边、不加底色；
 NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行 `.mq-npc-row.on` 不变；
-编辑页收藏按钮 `.e-fav`：未选中绿框灰字（`--line` + `--fg-dim`），选中金框金字（`--warn-line` + `--warn`、不加底色）；收藏行名称金 `--warn`（无名称行保持斜体）；
+编辑页 / NPC 套装页标题行收藏按钮 `.ui-fav`（`controls.css`）：未选中绿框灰字（`--line` + `--fg-dim`），选中金框金字（`--warn-line` + `--warn`、不加底色），贴标题行最右；
+收藏行名称金 `--warn`（编辑页/网格修改页/NPC 套装标题/左栏/NPC 候选中 `.fav`；无名称行保持斜体）；
+`UiSelect` 收藏项：候选行 `.ui-select-row.fav` 与框里当前值 `.ui-select-label.fav` 金色 `--warn`（置顶由调用方 `FavoritesStore.Pin` 排好）；
 字段面板布料开关的琥珀「改过」色已去掉（同未选中灰字 / 选中绿字）。
 
 `<link>` 顺序固定，`tokens.css` 必须第一：`tokens → controls → parts → batch → lists → new-asset → npc`

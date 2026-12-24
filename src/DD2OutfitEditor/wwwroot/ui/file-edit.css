@@ -58,6 +58,8 @@
     font-size: var(--fs-md);
     font-weight: 700;
 }
+/* 收藏行：中间名变金（--warn）；无名称行照样式（不加斜体） */
+.fe-item.fav { color: var(--warn); }
 
 .fe-meta {
     padding-left: var(--sp-2);

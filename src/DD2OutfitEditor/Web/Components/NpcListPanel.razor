@@ -2,6 +2,7 @@
 @using Microsoft.AspNetCore.Components.Web.Virtualization
 @inject AppHost Host
 @inject NpcPresetState Preset
+@inject FavoritesStore Favorites
 @inject Localizer L
 @implements IDisposable
 
@@ -28,7 +29,7 @@
     <div class="lp-list">
         <Virtualize Items="_rows" Context="npc" ItemSize="31" OverscanCount="8">
             <ItemContent>
-                <div class="lp-row np-rowitem @(Preset.SelectedId == npc.Id ? "sel" : "")" @key="npc.Id"
+                <div class="lp-row np-rowitem @(Preset.SelectedId == npc.Id ? "sel" : "") @(Favorites.IsFavoriteNpc(npc) ? "fav" : "")" @key="npc.Id"
                      @onclick="() => Pick(npc)">
                     <span class="lp-name @(npc.HasName ? "" : "noitem")"
                           data-tip="@npc.Name">@RowLabel(npc)</span>
@@ -80,14 +81,15 @@
     {
         Preset.Changed += OnChanged;
         Host.Npcs.Loaded += OnChanged;
+        Favorites.Changed += OnChanged;
         L.Changed += OnChanged;
     }
 
     protected override void OnParametersSet() => Rebuild();
 
     private void Rebuild() =>
-        _rows = NpcFilter.Apply(Host.Npcs.Entries, new NpcQuery(_gender, _species, _search, _sort, _editedOnly),
-            L.CurrentLanguage, Preset.EditedIds).ToList();
+        _rows = Favorites.PinNpcs(NpcFilter.Apply(Host.Npcs.Entries, new NpcQuery(_gender, _species, _search, _sort, _editedOnly),
+            L.CurrentLanguage, Preset.EditedIds));
 
     private void OnChanged()
     {
@@ -156,6 +158,7 @@
         _disposed = true;
         Preset.Changed -= OnChanged;
         Host.Npcs.Loaded -= OnChanged;
+        Favorites.Changed -= OnChanged;
         L.Changed -= OnChanged;
     }
 }

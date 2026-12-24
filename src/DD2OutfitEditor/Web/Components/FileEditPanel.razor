@@ -1,6 +1,7 @@
 @using DD2OutfitEditor.Core
 @inject WorkspaceState Workspace
 @inject FileEditState FileEdit
+@inject FavoritesStore Favorites
 @inject Localizer L
 @inject IJSRuntime JS
 @implements IDisposable
@@ -24,7 +25,7 @@
         <header class="fe-head">
             <div class="fe-title">
                 <span class="fe-no">[@row.Number.ToString("D3")]</span>
-                <span class="fe-item" data-tip="@row.Style">@(string.IsNullOrWhiteSpace(row.Item) ? row.Style : row.Item)</span>
+                <span class="fe-item @(Favorites.IsFavorite(row) ? "fav" : "")" data-tip="@row.Style">@(string.IsNullOrWhiteSpace(row.Item) ? row.Style : row.Item)</span>
             </div>
             <div class="fe-meta">@row.Style · @GenderText(row.Gender)</div>
             <div class="fe-actions">
@@ -150,6 +151,7 @@
         _selfRef = DotNetObjectReference.Create(this);
         Workspace.Changed += OnChanged;
         FileEdit.Changed += OnChanged;
+        Favorites.Changed += OnChanged;
         L.Changed += OnChanged;
     }
 
@@ -800,6 +802,7 @@
         _disposed = true;
         Workspace.Changed -= OnChanged;
         FileEdit.Changed -= OnChanged;
+        Favorites.Changed -= OnChanged;
         L.Changed -= OnChanged;
         _selfRef?.Dispose();
         _selfRef = null;

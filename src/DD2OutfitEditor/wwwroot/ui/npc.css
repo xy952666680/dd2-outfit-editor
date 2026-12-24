@@ -125,6 +125,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+/* 收藏的 NPC：候选行与选中的那个名字都画金色（--warn） */
+.mq-npc-row.fav .mq-npc-id,
+.mq-npc-pick .mq-npc-id.fav { color: var(--warn); }
 .mq-npc-meta { flex: none; color: var(--fg-dim); }
 .mq-npc-row.on .mq-npc-meta,
 .mq-npc-pick.open .mq-npc-meta { color: var(--accent-fg); }

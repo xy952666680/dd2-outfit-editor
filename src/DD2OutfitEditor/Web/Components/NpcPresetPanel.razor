@@ -1,6 +1,7 @@
 @using DD2OutfitEditor.Core
 @inject AppHost Host
 @inject NpcPresetState Preset
+@inject FavoritesStore Favorites
 @inject Localizer L
 @implements IDisposable
 
@@ -20,7 +21,11 @@
         var costumes = npc.Costumes.Count;
         <header class="np-head">
             <div class="np-title">
-                <span class="np-name" data-tip="@npc.Name">@npc.Name</span>
+                <span class="np-name @(Favorites.IsFavoriteNpc(npc) ? "fav" : "")" data-tip="@npc.Name">@npc.Name</span>
+                <button type="button" data-size="sm"
+                        class="ui-btn ui-tog ui-fav @(Favorites.IsFavoriteNpc(npc) ? "on" : "")"
+                        data-tip="@(Favorites.IsFavoriteNpc(npc) ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
+                        @onclick="() => ToggleFavorite(npc)">@(Favorites.IsFavoriteNpc(npc) ? L.T("npcPreset.favOn") : L.T("npcPreset.fav"))</button>
             </div>
             <div class="np-meta">@MetaLine(npc)</div>
             <div class="np-actions">
@@ -105,10 +110,13 @@
         _sourceNpcId = Preset.CloneNpcId;
         _sourceCostume = Preset.CloneCostumeIndex;
         Preset.Changed += OnChanged;
+        Favorites.Changed += OnChanged;
         Host.StylesChanged += OnChanged;
         Host.Npcs.Loaded += OnChanged;
         L.Changed += OnChanged;
     }
+
+    private void ToggleFavorite(NpcEntry npc) => Favorites.ToggleNpc(npc);
 
     private void OnChanged()
     {
@@ -143,9 +151,9 @@
     {
         var list = new List<SelectOption> { new("", L.T("mq.none")) };
         var seen = string.IsNullOrEmpty(current);
-        foreach (var row in Preset.Candidates(category))
+        foreach (var row in Favorites.Pin(Preset.Candidates(category)))
         {
-            list.Add(new SelectOption(row.Style, row.DisplayText));
+            list.Add(new SelectOption(row.Style, row.DisplayText, Favorite: Favorites.IsFavorite(row)));
             if (string.Equals(row.Style, current, StringComparison.Ordinal)) seen = true;
         }
         // 当前值不在候选里（性别对不上 / 样式表里没有）：原样列出来，别让框变空白
@@ -190,7 +198,7 @@
     private IReadOnlyList<SelectOption> SourceNpcOptions()
     {
         var query = new NpcQuery(_cloneGender, _cloneSpecies, "", _cloneSort);
-        var entries = NpcFilter.Apply(Host.Npcs.Entries, query, L.CurrentLanguage);
+        var entries = Favorites.PinNpcs(NpcFilter.Apply(Host.Npcs.Entries, query, L.CurrentLanguage));
         var list = new List<SelectOption>(entries.Count + 1)
         {
             new("", L.T("npcPreset.pickNpc")),
@@ -209,9 +217,9 @@
         return list;
     }
 
-    private static SelectOption NpcLabel(NpcEntry entry) =>
+    private SelectOption NpcLabel(NpcEntry entry) =>
         new(entry.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            $"{entry.Name} ({entry.Costumes.Count})");
+            $"{entry.Name} ({entry.Costumes.Count})", Favorite: Favorites.IsFavoriteNpc(entry));
 
     private void OnSourceNpcChanged(string? value)
     {
@@ -248,6 +256,7 @@
     {
         _disposed = true;
         Preset.Changed -= OnChanged;
+        Favorites.Changed -= OnChanged;
         Host.StylesChanged -= OnChanged;
         Host.Npcs.Loaded -= OnChanged;
         L.Changed -= OnChanged;

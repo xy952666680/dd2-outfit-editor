@@ -3,6 +3,7 @@
 @inject WorkspaceState Workspace
 @inject Localizer L
 @inject AppHost Host
+@inject FavoritesStore Favorites
 @inject IJSRuntime JS
 @implements IDisposable
 
@@ -263,7 +264,7 @@
         <button type="button" class="mq-npc-pick @(_npcOpen ? "open" : "")"
                 data-tip="@(CurrentNpc?.Name ?? L.T("mq.none"))"
                 @onclick="ToggleNpcPicker">
-            <span class="mq-npc-id">@(CurrentNpc?.Name ?? L.T("mq.none"))</span>
+            <span class="mq-npc-id @(CurrentNpc != null && Favorites.IsFavoriteNpc(CurrentNpc) ? "fav" : "")">@(CurrentNpc?.Name ?? L.T("mq.none"))</span>
             <span class="mq-npc-meta">@MetaOf(CurrentNpc)</span>
         </button>
     </div>
@@ -286,7 +287,7 @@
                 </button>
                 @foreach (var npc in NpcRows)
                 {
-                    <button type="button" class="mq-npc-row @(npc.Name == _npcName ? "on" : "")"
+                    <button type="button" class="mq-npc-row @(npc.Name == _npcName ? "on" : "") @(Favorites.IsFavoriteNpc(npc) ? "fav" : "")"
                             @onclick="() => PickNpc(npc)">
                         <span class="mq-npc-id">@npc.Name@(npc.Costumes.Count > 1 ? $" ({npc.Costumes.Count})" : "")</span>
                         <span class="mq-npc-meta">@MetaOf(npc)</span>
@@ -430,6 +431,7 @@
         Mannequin.Changed += OnMannequinChanged;
         Workspace.Changed += OnWorkspaceChanged;
         Batch.Changed += OnWorkspaceChanged;      // 进/出批量页：「编辑」按钮的禁用状态要跟着变
+        Favorites.Changed += OnMannequinChanged;  // 收藏变了：NPC 候选取序 / 名称金色 / 装备下拉跟着重算
         L.Changed += OnLanguageChanged;
         Host.SettingsChanged += OnSettingsChanged; // 设置弹窗里切体型/姿势开关 → 页签跟着锁/解锁
         Host.Npcs.Loaded += OnNpcsLoaded;          // NPC 表在 LoadGame 同一轮载入里读，读完补一次渲染（A14：同文件退订）
@@ -536,12 +538,13 @@
             ? null
             : Host.Npcs.Entries.FirstOrDefault(e => string.Equals(e.Name, _npcName, StringComparison.Ordinal));
 
-    /// <summary>NPC 列表的行 = 全表经「筛选 → 搜索 → 排序」，判定只在 `NpcFilter`（这里不写 Where / OrderBy）。</summary>
+    /// <summary>NPC 列表的行 = 全表经「筛选 → 搜索 → 排序」，判定只在 `NpcFilter`（这里不写 Where / OrderBy）；
+    /// 收藏项经 <see cref="FavoritesStore.PinNpcs"/> 置顶（稳定排序）。</summary>
     private IReadOnlyList<NpcEntry> NpcRows =>
-        NpcFilter.Apply(
+        Favorites.PinNpcs(NpcFilter.Apply(
             Host.Npcs.Entries,
             new NpcQuery(_npcGender, _npcSpecies, _npcSearch, _npcSort),
-            L.CurrentLanguage);
+            L.CurrentLanguage));
 
     /// <summary>排序按钮的文字：显示**当前**排序（两态，和 `.on` 同步）。</summary>
     private string SortLabel => L.T(_npcSort == NpcSort.Name ? "npc.sortName" : "npc.sortDefault");
@@ -580,8 +583,8 @@
     private IReadOnlyList<SelectOption> SlotOptions(string category)
     {
         var list = new List<SelectOption> { new("", L.T("mq.none")) };
-        foreach (var style in Mannequin.SlotStyles(category))
-            list.Add(new SelectOption(style.Style, StyleText(style)));
+        foreach (var style in Favorites.Pin(Mannequin.SlotStyles(category)))
+            list.Add(new SelectOption(style.Style, StyleText(style), Favorite: Favorites.IsFavorite(style)));
         return list;
     }
 
@@ -827,6 +830,7 @@
         Mannequin.Changed -= OnMannequinChanged;
         Batch.Changed -= OnWorkspaceChanged;
         Workspace.Changed -= OnWorkspaceChanged;
+        Favorites.Changed -= OnMannequinChanged;
         L.Changed -= OnLanguageChanged;
         Host.SettingsChanged -= OnSettingsChanged;
         Host.Npcs.Loaded -= OnNpcsLoaded;
