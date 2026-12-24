@@ -99,7 +99,7 @@
     gap: var(--sp-3);
 }
 
-/* 行：左右 12（margin-left 12 + padding 0 6，同文件修改页行盒口径），标签与控件之间 12 */
+/* 单向行（克隆区）：左右 12（margin-left 12 + padding 0 6，同文件修改页行盒口径），标签与控件之间 12 */
 .np-row {
     display: flex;
     align-items: center;
@@ -110,28 +110,33 @@
     padding: 0 var(--sp-2);
 }
 
-.np-label {
-    flex: none;
-    min-width: 96px;
-    white-space: nowrap;
-    color: var(--fg);
-    font-size: var(--fs-body);
-    line-height: 1;
-}
-
-/* 装备列表那一行：标签在左、套装按钮贴右 */
-.np-headrow {
-    justify-content: space-between;
-}
-
 .np-row > .np-pick {
     flex: 1 1 0;
     min-width: 0;
 }
 
-.np-headrow > .np-set {
-    flex: 0 1 40%;
+/* 装备列表字段：标签一行、选择框一行（上下两行，同 PartFields 的 .pf-field 口径），框占满整行 */
+.np-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
     min-width: 0;
+    margin-left: var(--sp-3);
+    padding: 0 var(--sp-2);
+}
+
+.np-field > .np-pick {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+}
+
+.np-label {
+    flex: none;
+    white-space: nowrap;
+    color: var(--fg);
+    font-size: var(--fs-body);
+    line-height: 1;
 }
 
 /* 分界线：装备列表 / NPC 克隆 之间 */

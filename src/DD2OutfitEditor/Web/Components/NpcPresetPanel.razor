@@ -6,7 +6,7 @@
 
 @* 「NPC 套装」页中栏：当前 NPC 的预设编辑。
    第 1 行 NPC 名 · 第 2 行 代号 · 性别 · 种族 · 第 3 行 应用 / 取消；
-   装备列表行（左「装备列表」/ 右 套装按钮）→ 五部位（头盔/面饰/披风/上衣/裤子）各一行下拉；
+   装备列表（标签一行 + 选择框一行，上下两行）：套装选择框 + 五部位（头盔/面饰/披风/上衣/裤子）选择框；
    分界线 → NPC 克隆（标题 / NPC 选择框 / 套装选择框 + 应用）。
    改动先落草稿（假人五槽同步），点「应用」才记录；「取消」回上次应用后的状态。 *@
 <section class="np">
@@ -33,9 +33,9 @@
         </header>
 
         <div class="np-body">
-            <div class="np-row np-headrow">
+            <div class="np-field">
                 <span class="np-label">@L.T("npcPreset.gearList")</span>
-                <UiSelect Class="np-set" Value="@Preset.CostumeIndex.ToString()"
+                <UiSelect Class="np-pick" Value="@Preset.CostumeIndex.ToString()"
                           ValueChanged="OnCostumeChanged" Options="CostumeOptions(costumes)"
                           Disabled="@(costumes <= 1)" Tip="@L.T("npcPreset.setTip")" />
             </div>
@@ -43,7 +43,7 @@
             {
                 var cat = category;
                 var catLabel = L.T("cat." + cat);
-                <div class="np-row">
+                <div class="np-field">
                     <span class="np-label">@catLabel</span>
                     <UiSelect Class="np-pick" Value="@(slots.GetValueOrDefault(cat) ?? "")"
                               ValueChanged="value => Preset.SetSlot(cat, value)"
@@ -143,7 +143,9 @@
             new("", L.T("npcPreset.pickNpc")),
         };
         foreach (var entry in Host.Npcs.Entries)
-            list.Add(new SelectOption(entry.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), entry.Name));
+            list.Add(new SelectOption(
+                entry.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                $"{entry.Name} ({entry.Costumes.Count})"));
         return list;
     }
 
