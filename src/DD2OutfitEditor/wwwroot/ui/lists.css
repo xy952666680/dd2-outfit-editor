@@ -19,12 +19,12 @@
     }
     /* 标题文字落在 18 = 12(块) + 6(块内) */
     .lp-title { font-size: var(--fs-md); font-weight: 700; letter-spacing: .2px; line-height: 1; padding-left: var(--sp-2); }
-    /* 筛选行：选择框区 : 已改开关 = 2 : 1（栅格 2fr/1fr 是精确两比一；开关复用 .mq-npc-sort 两态按钮） */
-    .lp-frow { display: grid; grid-template-columns: 2fr 1fr; gap: var(--sp-3); align-items: center; min-width: 0; }
     /* 筛选条本身的长相在 UiFilterBar，这里只负责宽度 */
-    .lp-frow > .lp-filters { min-width: 0; width: auto; }
-    .lp-frow > .lp-editedonly { min-width: 0; width: 100%; }
-    .lp-search { width: 100%; }
+    .lp-filters { width: 100%; }
+    /* 搜索行：物品/NPC 搜索框 : 已改开关 = 2 : 1（栅格 2fr/1fr 是精确两比一；开关复用 .mq-npc-sort 两态按钮） */
+    .lp-srow { display: grid; grid-template-columns: 2fr 1fr; gap: var(--sp-3); align-items: center; min-width: 0; }
+    .lp-srow > .lp-search { min-width: 0; width: 100%; }
+    .lp-srow > .lp-editedonly { min-width: 0; width: 100%; }
 
 
     /* 底栏：上下 18、左右 18 → 外高 49 = 1(线) + 18 + 字盒12 + 18；文字落 18（R23/R24） */

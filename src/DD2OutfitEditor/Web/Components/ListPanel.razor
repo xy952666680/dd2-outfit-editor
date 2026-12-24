@@ -13,17 +13,17 @@
 <section class="lp">
     <header class="lp-head">
         <div class="lp-title">@L.T("list.title")</div>
-        <div class="lp-frow">
-            <UiFilterBar Class="lp-filters"
-                         ShowCategory ShowGender Equal="false"
-                         Scope="@ListScope"
-                         FieldChanged="OnFilterField" />
+        <UiFilterBar Class="lp-filters"
+                     ShowCategory ShowGender Equal="false"
+                     Scope="@ListScope"
+                     FieldChanged="OnFilterField" />
+        <div class="lp-srow">
+            <input class="ui-input lp-search" type="search" placeholder="@L.T("list.search")"
+                   value="@View.Search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
+                   @onchange="OnSearchCommitted" @onblur="OnSearchBlur" />
             <button type="button" class="mq-npc-sort lp-editedonly @(View.EditedOnly ? "on" : "")"
                     data-tip="@L.T("list.editedOnlyTip")" @onclick="ToggleEditedOnly">@L.T("list.editedOnly")</button>
         </div>
-        <input class="ui-input lp-search" type="search" placeholder="@L.T("list.search")"
-               value="@View.Search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
-               @onchange="OnSearchCommitted" @onblur="OnSearchBlur" />
     </header>
 
     <div class="lp-list" @ref="_listRef">

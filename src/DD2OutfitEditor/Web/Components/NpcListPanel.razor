@@ -10,19 +10,19 @@
 <section class="lp">
     <header class="lp-head">
         <div class="lp-title">@L.T("npcPreset.listTitle")</div>
-        <div class="np-frow">
-            <div class="np-filters">
-                <UiSelect Value="@(_gender ?? "")" ValueChanged="OnGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
-                <UiSelect Value="@(_species ?? "")" ValueChanged="OnSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
-                <button type="button" class="mq-npc-sort @(_sort == NpcSort.Name ? "on" : "")"
-                        data-tip="@L.T("npc.sortTip")" @onclick="ToggleSort">@SortLabel</button>
-            </div>
-            <button type="button" class="mq-npc-sort @(_editedOnly ? "on" : "")"
+        <div class="np-filters">
+            <UiSelect Value="@(_gender ?? "")" ValueChanged="OnGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
+            <UiSelect Value="@(_species ?? "")" ValueChanged="OnSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
+            <button type="button" class="mq-npc-sort @(_sort == NpcSort.Name ? "on" : "")"
+                    data-tip="@L.T("npc.sortTip")" @onclick="ToggleSort">@SortLabel</button>
+        </div>
+        <div class="lp-srow">
+            <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
+                   data-tip="@L.T("npc.searchTip")"
+                   value="@_search" @oninput="OnSearchInput" spellcheck="false" />
+            <button type="button" class="mq-npc-sort lp-editedonly @(_editedOnly ? "on" : "")"
                     data-tip="@L.T("list.editedOnlyTip")" @onclick="ToggleEditedOnly">@L.T("list.editedOnly")</button>
         </div>
-        <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
-               data-tip="@L.T("npc.searchTip")"
-               value="@_search" @oninput="OnSearchInput" spellcheck="false" />
     </header>
 
     <div class="lp-list">
