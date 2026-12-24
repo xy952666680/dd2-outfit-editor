@@ -1,0 +1,147 @@
+/* 「NPC 套装」页：左栏筛选行（性别 / 种族 / 排序 三段均分，间距 12）+ 中栏 NPC 预设编辑面板。
+   颜色 / 间距 / 字号只用 tokens.css 的变量；控件外观在 controls.css（UiSelect / ui-btn）。 */
+
+/* 左栏筛选行：三段均分、间距 12 */
+.np-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--sp-3);
+}
+
+/* 左栏列表：没有匹配时的提示 */
+.np-nomatch {
+    padding: var(--sp-3);
+    color: var(--fg-mute);
+    font-size: var(--fs-body);
+    text-align: center;
+}
+
+/* 左栏 NPC 行：没有编号列（名称 | 徽标 | 性别 三列） */
+.lp-row.np-rowitem {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+/* 中栏面板骨架（与文件修改页 .fe 同一套尺寸） */
+.np {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-panel);
+    color: var(--fg);
+}
+
+.np-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--fg-mute);
+    user-select: none;
+}
+
+.np-head {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+    padding: var(--sp-4) var(--sp-3) var(--sp-3);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-1);
+}
+
+.np-title {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-width: 0;
+    height: var(--sp-4);
+    line-height: 1;
+    padding-left: var(--sp-2);
+}
+
+.np-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--fs-md);
+    font-weight: 700;
+}
+
+.np-meta {
+    padding-left: var(--sp-2);
+    color: var(--fg-dim);
+    font-size: var(--fs-body);
+    line-height: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.np-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    align-self: flex-start;
+}
+
+.np-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: var(--sp-3) 0;
+    margin-right: var(--sp-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+}
+
+/* 行：左右 12（margin-left 12 + padding 0 6，同文件修改页行盒口径），标签与控件之间 12 */
+.np-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-height: var(--h-md);
+    min-width: 0;
+    margin-left: var(--sp-3);
+    padding: 0 var(--sp-2);
+}
+
+.np-label {
+    flex: none;
+    min-width: 96px;
+    white-space: nowrap;
+    color: var(--fg);
+    font-size: var(--fs-body);
+    line-height: 1;
+}
+
+/* 装备列表那一行：标签在左、套装按钮贴右 */
+.np-headrow {
+    justify-content: space-between;
+}
+
+.np-row > .np-pick {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.np-headrow > .np-set {
+    flex: 0 1 40%;
+    min-width: 0;
+}
+
+/* 分界线：装备列表 / NPC 克隆 之间 */
+.np-divider {
+    flex: none;
+    height: 1px;
+    margin: var(--sp-1) var(--sp-3);
+    background: var(--line);
+}
+
+.np-clone-title .np-label {
+    color: var(--fg-dim);
+}

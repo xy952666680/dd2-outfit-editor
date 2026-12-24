@@ -43,6 +43,8 @@ public static class FmmBundle
     public const string AssetsPrefix = "b1.";
     public const string ScriptsTitle = "Scripts";
     public const string AssetsTitle = "Assets";
+    /// <summary>NPC 预设条目（顶层文件夹，单条）：写回后的整张 <c>EditDataTable_Npc.user.3</c>（松散覆盖）。带 C0. 前缀排在 a*/b* 之后。</summary>
+    public const string NpcFolder = "C0.NpcPresets";
 
     /// <summary>条目在 FMM 里显示的名字（也等于它的文件夹名）：<c>a1.[006] pants_006 F</c>。</summary>
     public static string ItemName(bool script, string title) => (script ? ScriptsPrefix : AssetsPrefix) + title;
@@ -94,22 +96,32 @@ public static class FmmBundle
 
     /// <summary>
     /// 拼出整包：<c>a0.Scripts</c> 标签、<c>a1.&lt;脚本&gt;</c> 条目、<c>b0.Assets</c> 标签、<c>b1.&lt;资产&gt;</c> 条目，
+    /// 以及（给了 <paramref name="npcTable"/> 时）<c>C0.NpcPresets</c> 单条（<c>modinfo.ini</c> + 整张 NPC 表）；
     /// 全部是 zip 顶层文件夹（没有根条目文件夹），每条 modinfo.ini 都带 <c>NameAsBundle=&lt;MOD名&gt;</c>。
-    /// 两边都空时返回空列表（调用方据此报「没有东西可打包」）。
+    /// 全空时返回空列表（调用方据此报「没有东西可打包」）。
     /// </summary>
     public static IReadOnlyList<PackBinFile> Build(
         IEnumerable<BundleItem> scripts,
         IEnumerable<BundleItem> assets,
-        string? modName = null)
+        string? modName = null,
+        byte[]? npcTable = null)
     {
         var bundle = NormalizeName(modName);
         var scriptList = scripts.OrderBy(i => i.Number).ThenBy(i => i.Id, StringComparer.Ordinal).ToList();
         var assetList = assets.OrderBy(i => i.Number).ThenBy(i => i.Id, StringComparer.Ordinal).ToList();
+        var hasNpc = npcTable is { Length: > 0 };
         var files = new List<PackBinFile>();
-        if (scriptList.Count == 0 && assetList.Count == 0) return files;
+        if (scriptList.Count == 0 && assetList.Count == 0 && !hasNpc) return files;
 
         AddGroup(files, ScriptsFolder, ScriptsTitle, scriptList, script: true, bundle);
         AddGroup(files, AssetsFolder, AssetsTitle, assetList, script: false, bundle);
+        if (hasNpc)
+        {
+            // NPC 是一张总表：不管选了几个 NPC，包里都只有这一条（写回后的整表）
+            files.Add(new PackBinFile(NpcFolder, "modinfo.ini",
+                Encoding.UTF8.GetBytes(ModInfoText(NpcFolder, bundle, "NPC preset table override."))));
+            files.Add(new PackBinFile(NpcFolder, NpcTable.TablePath, npcTable!));
+        }
         return files;
     }
 

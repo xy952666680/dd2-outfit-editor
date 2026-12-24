@@ -3,12 +3,14 @@
 @inject Localizer L
 @implements IDisposable
 
-@* 两段互斥：文件修改 | MME 编辑。批量是 MME 内部的状态，界面段仍显示 MME 编辑。 *@
+@* 三段互斥：文件修改 | MME 编辑 | NPC 套装。批量是 MME 内部的状态，界面段仍显示 MME 编辑。 *@
 <div class="ui-seg">
     <button type="button" class="ui-tog @(Modes.Mode == EditorMode.FileEdit ? "on" : "")"
             data-tip="@L.T("mode.fileTip")" @onclick="ToFile">@L.T("mode.file")</button>
-    <button type="button" class="ui-tog @(Modes.Mode != EditorMode.FileEdit ? "on" : "")"
+    <button type="button" class="ui-tog @(Modes.Mode is EditorMode.Mme or EditorMode.Batch ? "on" : "")"
             data-tip="@L.T("mode.mmeTip")" @onclick="ToMme">@L.T("mode.mme")</button>
+    <button type="button" class="ui-tog @(Modes.Mode == EditorMode.Npc ? "on" : "")"
+            data-tip="@L.T("mode.npcTip")" @onclick="ToNpc">@L.T("mode.npc")</button>
 </div>
 
 <!-- 外观走 controls.css 的 .ui-seg，与中栏页签同一套 -->
@@ -28,6 +30,13 @@
     {
         if (Batch.Active) Batch.Exit();
         Modes.Switch(EditorMode.FileEdit);
+    }
+
+    /// <summary>进 NPC 套装（预设编辑）：批量开着先退批量，再把模式切过去。</summary>
+    private void ToNpc()
+    {
+        if (Batch.Active) Batch.Exit();
+        Modes.Switch(EditorMode.Npc);
     }
 
     protected override void OnInitialized()

@@ -60,6 +60,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<BatchSession>();
         builder.Services.AddSingleton<NewAssetState>();
         builder.Services.AddSingleton<FileEditState>();
+        builder.Services.AddSingleton<NpcPresetState>();
 
         var app = builder.Build();
 

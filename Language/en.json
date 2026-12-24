@@ -533,7 +533,9 @@
     "mme": "MME Edit",
     "file": "File Edit",
     "mmeTip": "MME editing: outfits, materials, masks, mannequin",
-    "fileTip": "File editing: mesh groups (drag to regroup / new group / components, Apply writes)"
+    "fileTip": "File editing: mesh groups (drag to regroup / new group / components, Apply writes)",
+    "npc": "NPC Outfits",
+    "npcTip": "NPC outfits: edit NPC preset gear, clone sets, export (Apply records)"
   },
   "fileEdit": {
     "empty": "Select an item on the left first",
@@ -641,7 +643,10 @@
     "modName": "Mod name:",
     "dir": "Folder:",
     "pickDir": "Browse…",
-    "badName": "Mod name may only use English letters, digits, spaces and _ - ."
+    "badName": "Mod name may only use English letters, digits, spaces and _ - .",
+    "equip": "Equipment",
+    "npc": "NPC",
+    "noNpc": "No modified NPCs"
   },
   "npc": {
     "gender": {
@@ -658,6 +663,31 @@
     "sortName": "A-Z",
     "sortTip": "Sort by name (current language), unnamed last",
     "noMatch": "No name matches"
+  },
+  "npcPreset": {
+    "listTitle": "NPC list",
+    "listSummary": "Total NPCs: {total} · Shown: {shown}",
+    "editedCount": "Edited: {n}",
+    "notReady": "NPC data not ready / loading",
+    "empty": "Select an NPC on the left",
+    "gearList": "Equipment",
+    "setTip": "Which set to edit (the list below follows)",
+    "setN": "Set {0}",
+    "clone": "Replace NPC outfit",
+    "cloneNpcTip": "Source NPC (copy that NPC set into the current NPC current set)",
+    "cloneSetTip": "Which set of the source NPC",
+    "pickNpc": "Pick an NPC…",
+    "err.npc_table_missing": "Cannot read the game NPC table (EditDataTable_Npc.user.3)",
+    "err.npc_apply_failed": "NPC table write-back failed",
+    "err.nothing_to_edit": "No NPC changes to apply",
+    "err.rsz_library_missing": "RSZ type library missing (res/rsz/rsz_template.json.gz)",
+    "err.table_read_failed": "Failed to parse the NPC table",
+    "err.npc_not_found": "NPC not found in the table",
+    "err.costume_out_of_range": "Set number out of range",
+    "err.unknown_category": "Unknown category",
+    "err.field_not_found": "Field not found in the NPC table",
+    "err.locate_mismatch": "Failed to locate the field (aborted, nothing written)",
+    "err.verify_failed": "Read-back verification failed (aborted, nothing written)"
   },
   "select": {
     "search": "Search…",

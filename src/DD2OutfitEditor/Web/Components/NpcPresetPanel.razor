@@ -1,0 +1,184 @@
+@using DD2OutfitEditor.Core
+@inject AppHost Host
+@inject NpcPresetState Preset
+@inject Localizer L
+@implements IDisposable
+
+@* 「NPC 套装」页中栏：当前 NPC 的预设编辑。
+   第 1 行 NPC 名 · 第 2 行 代号 · 性别 · 种族 · 第 3 行 应用 / 取消；
+   装备列表行（左「装备列表」/ 右 套装按钮）→ 五部位（头盔/面饰/披风/上衣/裤子）各一行下拉；
+   分界线 → NPC 克隆（标题 / NPC 选择框 / 套装选择框 + 应用）。
+   改动先落草稿（假人五槽同步），点「应用」才记录；「取消」回上次应用后的状态。 *@
+<section class="np">
+    @if (Preset.Selected is not { } npc)
+    {
+        <div class="np-empty">@L.T("npcPreset.empty")</div>
+    }
+    else
+    {
+        var slots = Preset.Slots;
+        var costumes = npc.Costumes.Count;
+        <header class="np-head">
+            <div class="np-title">
+                <span class="np-name" data-tip="@npc.Name">@npc.Name</span>
+            </div>
+            <div class="np-meta">@MetaLine(npc)</div>
+            <div class="np-actions">
+                <button type="button" class="ui-btn" data-kind="primary"
+                        disabled="@(!Preset.HasDraftChanges)"
+                        @onclick="() => Preset.Apply()">@L.T("fileEdit.apply")</button>
+                <button type="button" class="ui-btn" data-kind="cancel"
+                        @onclick="() => Preset.Cancel()">@L.T("common.cancel")</button>
+            </div>
+        </header>
+
+        <div class="np-body">
+            <div class="np-row np-headrow">
+                <span class="np-label">@L.T("npcPreset.gearList")</span>
+                <UiSelect Class="np-set" Value="@Preset.CostumeIndex.ToString()"
+                          ValueChanged="OnCostumeChanged" Options="CostumeOptions(costumes)"
+                          Disabled="@(costumes <= 1)" Tip="@L.T("npcPreset.setTip")" />
+            </div>
+            @foreach (var category in MannequinState.NpcPresetCategories)
+            {
+                var cat = category;
+                var catLabel = L.T("cat." + cat);
+                <div class="np-row">
+                    <span class="np-label">@catLabel</span>
+                    <UiSelect Class="np-pick" Value="@(slots.GetValueOrDefault(cat) ?? "")"
+                              ValueChanged="value => Preset.SetSlot(cat, value)"
+                              Options="SlotOptions(cat, slots.GetValueOrDefault(cat))"
+                              Tip="@catLabel" />
+                </div>
+            }
+
+            <div class="np-divider" role="separator"></div>
+
+            <div class="np-row np-clone-title">
+                <span class="np-label">@L.T("npcPreset.clone")</span>
+            </div>
+            <div class="np-row">
+                <UiSelect Class="np-pick" Value="@(_sourceNpcId == 0 ? "" : _sourceNpcId.ToString())"
+                          ValueChanged="OnSourceNpcChanged" Options="SourceNpcOptions()"
+                          Tip="@L.T("npcPreset.cloneNpcTip")" />
+            </div>
+            <div class="np-row">
+                <UiSelect Class="np-pick" Value="@_sourceCostume.ToString()"
+                          ValueChanged="OnSourceCostumeChanged" Options="SourceCostumeOptions()"
+                          Disabled="@(_sourceNpcId == 0)" Tip="@L.T("npcPreset.cloneSetTip")" />
+                <button type="button" class="ui-btn" data-kind="primary"
+                        disabled="@(!CanClone)" @onclick="CloneApply">@L.T("fileEdit.apply")</button>
+            </div>
+        </div>
+    }
+    <ActionBar />
+</section>
+
+@code {
+    private bool _disposed;
+    private uint _sourceNpcId;
+    private int _sourceCostume;
+
+    private bool CanClone =>
+        Preset.Selected != null && _sourceNpcId != 0 &&
+        Preset.Selected.Id != _sourceNpcId &&
+        Host.Npcs.Entries.FirstOrDefault(e => e.Id == _sourceNpcId) is { } src &&
+        _sourceCostume >= 0 && _sourceCostume < src.Costumes.Count;
+
+    protected override void OnInitialized()
+    {
+        Preset.Changed += OnChanged;
+        Host.StylesChanged += OnChanged;
+        Host.Npcs.Loaded += OnChanged;
+        L.Changed += OnChanged;
+    }
+
+    private void OnChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>第 2 行：代号 · 性别 · 种族（缺项跳过，不写占位符）。</summary>
+    private string MetaLine(NpcEntry npc)
+    {
+        var parts = new List<string>(3) { npc.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        if (!string.IsNullOrEmpty(npc.Gender)) parts.Add(L.T("npc.gender." + npc.Gender));
+        if (!string.IsNullOrEmpty(npc.Species)) parts.Add(L.T("npc.species." + npc.Species));
+        return string.Join(" · ", parts);
+    }
+
+    private IReadOnlyList<SelectOption> CostumeOptions(int count)
+    {
+        var list = new List<SelectOption>(Math.Max(count, 1));
+        for (var i = 0; i < count; i++) list.Add(new SelectOption(i.ToString(), L.T("npcPreset.setN", i + 1)));
+        if (list.Count == 0) list.Add(new SelectOption("0", L.T("mq.none")));
+        return list;
+    }
+
+    private void OnCostumeChanged(string? value)
+    {
+        if (int.TryParse(value, out var index)) Preset.SelectCostume(index);
+    }
+
+    /// <summary>某个分类的候选：第一项「-」= 不穿，其后按当前 NPC 性别列该分类全部样式（编号序）。</summary>
+    private IReadOnlyList<SelectOption> SlotOptions(string category, string? current)
+    {
+        var list = new List<SelectOption> { new("", L.T("mq.none")) };
+        var seen = string.IsNullOrEmpty(current);
+        foreach (var row in Preset.Candidates(category))
+        {
+            list.Add(new SelectOption(row.Style, row.DisplayText));
+            if (string.Equals(row.Style, current, StringComparison.Ordinal)) seen = true;
+        }
+        // 当前值不在候选里（性别对不上 / 样式表里没有）：原样列出来，别让框变空白
+        if (!seen) list.Insert(1, new SelectOption(current!, current!));
+        return list;
+    }
+
+    private IReadOnlyList<SelectOption> SourceNpcOptions()
+    {
+        var list = new List<SelectOption>(Host.Npcs.Entries.Count + 1)
+        {
+            new("", L.T("npcPreset.pickNpc")),
+        };
+        foreach (var entry in Host.Npcs.Entries)
+            list.Add(new SelectOption(entry.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), entry.Name));
+        return list;
+    }
+
+    private void OnSourceNpcChanged(string? value)
+    {
+        _sourceNpcId = uint.TryParse(value, out var id) ? id : 0;
+        _sourceCostume = 0;
+    }
+
+    private IReadOnlyList<SelectOption> SourceCostumeOptions()
+    {
+        var src = _sourceNpcId == 0 ? null : Host.Npcs.Entries.FirstOrDefault(e => e.Id == _sourceNpcId);
+        if (src == null || src.Costumes.Count == 0) return [new SelectOption("0", L.T("mq.none"))];
+        var list = new List<SelectOption>(src.Costumes.Count);
+        for (var i = 0; i < src.Costumes.Count; i++) list.Add(new SelectOption(i.ToString(), L.T("npcPreset.setN", i + 1)));
+        return list;
+    }
+
+    private void OnSourceCostumeChanged(string? value)
+    {
+        if (int.TryParse(value, out var index)) _sourceCostume = index;
+    }
+
+    private void CloneApply()
+    {
+        if (_sourceNpcId == 0) return;
+        Preset.ApplyClone(_sourceNpcId, _sourceCostume);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Preset.Changed -= OnChanged;
+        Host.StylesChanged -= OnChanged;
+        Host.Npcs.Loaded -= OnChanged;
+        L.Changed -= OnChanged;
+    }
+}

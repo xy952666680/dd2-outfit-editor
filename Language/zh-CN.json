@@ -533,7 +533,9 @@
     "mme": "MME 编辑",
     "file": "文件修改",
     "mmeTip": "MME 编辑：换装 / 材质 / 掩码 / 假人",
-    "fileTip": "文件修改：网格分组（拖拽改组 / 新建组 / 连通块，点「应用」写盘）"
+    "fileTip": "文件修改：网格分组（拖拽改组 / 新建组 / 连通块，点「应用」写盘）",
+    "npc": "NPC 套装",
+    "npcTip": "NPC 套装：改 NPC 预设装备 / 克隆套装 / 导出（点「应用」才记录）"
   },
   "fileEdit": {
     "empty": "先在左边选一件装备",
@@ -641,7 +643,10 @@
     "modName": "包名：",
     "dir": "目录：",
     "pickDir": "选择",
-    "badName": "包名只能用英文、数字、空格和 _ - ."
+    "badName": "包名只能用英文、数字、空格和 _ - .",
+    "equip": "装备",
+    "npc": "NPC",
+    "noNpc": "没有修改过的 NPC"
   },
   "npc": {
     "gender": {
@@ -658,6 +663,31 @@
     "sortName": "首字母",
     "sortTip": "按当前语言的名字排序，没名字的排最后",
     "noMatch": "没有匹配的名字"
+  },
+  "npcPreset": {
+    "listTitle": "NPC 列表",
+    "listSummary": "共 {total} 个 NPC · 当前 {shown} 个",
+    "editedCount": "已改 {n} 个",
+    "notReady": "NPC 数据未就绪 / 正在载入",
+    "empty": "先在左边选一个 NPC",
+    "gearList": "装备列表",
+    "setTip": "选第几套（下面的装备列表跟着换）",
+    "setN": "套装 {0}",
+    "clone": "替换NPC套装",
+    "cloneNpcTip": "选来源 NPC（把这个 NPC 的那一套换到当前 NPC 当前这套）",
+    "cloneSetTip": "选来源 NPC 的第几套",
+    "pickNpc": "选择 NPC…",
+    "err.npc_table_missing": "读不到游戏里的 NPC 表（EditDataTable_Npc.user.3）",
+    "err.npc_apply_failed": "NPC 表写回失败",
+    "err.nothing_to_edit": "没有可应用的 NPC 改动",
+    "err.rsz_library_missing": "缺少 REE-Lib 类型库（res/rsz/rsz_template.json.gz）",
+    "err.table_read_failed": "NPC 表解析失败",
+    "err.npc_not_found": "表里找不到这个 NPC",
+    "err.costume_out_of_range": "套装号超出范围",
+    "err.unknown_category": "未知的部位分类",
+    "err.field_not_found": "NPC 表里找不到这个字段",
+    "err.locate_mismatch": "定位字段偏移失败（已中止，未写出）",
+    "err.verify_failed": "写回后校验不通过（已中止，未写出）"
   },
   "select": {
     "search": "搜索…",

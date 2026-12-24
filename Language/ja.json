@@ -472,7 +472,9 @@
     "mme": "MME 編集",
     "file": "ファイル編集",
     "mmeTip": "MME 編集：装備・素材・マスク・マネキン",
-    "fileTip": "ファイル編集：メッシュグループ（ドラッグで再編 / 新規グループ / 連結成分、適用で書き込み）"
+    "fileTip": "ファイル編集：メッシュグループ（ドラッグで再編 / 新規グループ / 連結成分、適用で書き込み）",
+    "npc": "NPC 衣装",
+    "npcTip": "NPC 衣装：NPC のプリセット装備を編集 / セット複製 / エクスポート（適用で記録）"
   },
   "fileEdit": {
     "empty": "左で装備を選んでください",
@@ -571,6 +573,20 @@
     "text": "終了前に未保存の編集を edits.json に書き込みますか？",
     "remember": "今後表示しない"
   },
+  "export": {
+    "title": "エクスポート",
+    "count": "合計 {0} 件",
+    "selected": "{0} 件選択",
+    "exportN": "{0} 件をエクスポート",
+    "all": "すべてエクスポート",
+    "modName": "MOD 名：",
+    "dir": "フォルダ：",
+    "pickDir": "選択",
+    "badName": "MOD 名は英数字・スペース・_ - . のみ使用できます",
+    "equip": "装備",
+    "npc": "NPC",
+    "noNpc": "変更された NPC はありません"
+  },
   "npc": {
     "gender": {
       "Male": "男性",
@@ -586,6 +602,31 @@
     "sortName": "名前順",
     "sortTip": "現在の言語の名前順で並べる（名前なしは最後）",
     "noMatch": "一致する名前がありません"
+  },
+  "npcPreset": {
+    "listTitle": "NPC 一覧",
+    "listSummary": "NPC 計 {total} · 表示 {shown}",
+    "editedCount": "変更 {n}",
+    "notReady": "NPC データ準備中",
+    "empty": "左の一覧から NPC を選択してください",
+    "gearList": "装備一覧",
+    "setTip": "編集するセット番号（下の一覧が切り替わります）",
+    "setN": "セット {0}",
+    "clone": "NPC 衣装を置き換え",
+    "cloneNpcTip": "元の NPC を選択（その NPC のセットを現在の NPC のセットへ）",
+    "cloneSetTip": "元 NPC のセット番号",
+    "pickNpc": "NPC を選択…",
+    "err.npc_table_missing": "ゲームの NPC テーブル（EditDataTable_Npc.user.3）を読めません",
+    "err.npc_apply_failed": "NPC テーブルの書き戻しに失敗しました",
+    "err.nothing_to_edit": "適用する NPC 変更がありません",
+    "err.rsz_library_missing": "RSZ 型ライブラリがありません（res/rsz/rsz_template.json.gz）",
+    "err.table_read_failed": "NPC テーブルの解析に失敗しました",
+    "err.npc_not_found": "テーブルに NPC が見つかりません",
+    "err.costume_out_of_range": "セット番号が範囲外です",
+    "err.unknown_category": "不明な部位分類です",
+    "err.field_not_found": "NPC テーブルに該当フィールドがありません",
+    "err.locate_mismatch": "フィールド位置の特定に失敗しました（中止、書き込みなし）",
+    "err.verify_failed": "書き戻し後の検証に失敗しました（中止、書き込みなし）"
   },
   "select": {
     "search": "検索…",

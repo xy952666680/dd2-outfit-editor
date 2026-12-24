@@ -1,0 +1,150 @@
+@using DD2OutfitEditor.Core
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@inject AppHost Host
+@inject NpcPresetState Preset
+@inject Localizer L
+@implements IDisposable
+
+@* 「NPC 套装」页左栏：NPC 列表。骨架与样式列表（ListPanel）完全同一套，只是数据源换成 NPC、
+   筛选行换成 性别 / 种族 / 排序（三段均分、间距 12），底部统计换成 NPC 统计 + 修改计数。 *@
+<section class="lp">
+    <header class="lp-head">
+        <div class="lp-title">@L.T("npcPreset.listTitle")</div>
+        <div class="np-filters">
+            <UiSelect Value="@(_gender ?? "")" ValueChanged="OnGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
+            <UiSelect Value="@(_species ?? "")" ValueChanged="OnSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
+            <UiSelect Value="@(_sort == NpcSort.Name ? "name" : "")" ValueChanged="OnSort" Options="SortOptions()" Tip="@L.T("npc.sortTip")" />
+        </div>
+        <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
+               data-tip="@L.T("npc.searchTip")"
+               value="@_search" @oninput="OnSearchInput" spellcheck="false" />
+    </header>
+
+    <div class="lp-list">
+        <Virtualize Items="_rows" Context="npc" ItemSize="31" OverscanCount="8">
+            <ItemContent>
+                <div class="lp-row np-rowitem @(Preset.SelectedId == npc.Id ? "sel" : "")" @key="npc.Id"
+                     @onclick="() => Pick(npc)">
+                    <span class="lp-name @(npc.HasName ? "" : "noitem")"
+                          data-tip="@npc.Name">@RowLabel(npc)</span>
+                    <div class="lp-badges">
+                        @if (Preset.IsEdited(npc.Id))
+                        {
+                            <span class="lp-edited">@L.T("list.editedBadge")</span>
+                        }
+                    </div>
+                    <span class="lp-gender @(npc.Gender == "Female" ? "f" : npc.Gender == "Male" ? "m" : "")">@GenderText(npc)</span>
+                </div>
+            </ItemContent>
+        </Virtualize>
+        @if (_rows.Count == 0 && Total > 0)
+        {
+            <div class="np-nomatch">@L.T("npc.noMatch")</div>
+        }
+    </div>
+
+    <div class="lp-count">
+        @if (Total == 0)
+        {
+            <span>@L.T("npcPreset.notReady")</span>
+        }
+        else
+        {
+            <span>@L.T("npcPreset.listSummary", Total, _rows.Count)</span>
+            @if (Preset.EditedCount > 0)
+            {
+                <span class="lp-edited-count">@L.T("npcPreset.editedCount", Preset.EditedCount)</span>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    private bool _disposed;
+    private string? _gender;
+    private string? _species;
+    private string _search = "";
+    private NpcSort _sort;
+    private List<NpcEntry> _rows = [];
+
+    private int Total => Host.Npcs.Entries.Count;
+
+    protected override void OnInitialized()
+    {
+        Preset.Changed += OnChanged;
+        Host.Npcs.Loaded += OnChanged;
+        L.Changed += OnChanged;
+    }
+
+    protected override void OnParametersSet() => Rebuild();
+
+    private void Rebuild() =>
+        _rows = NpcFilter.Apply(Host.Npcs.Entries, new NpcQuery(_gender, _species, _search, _sort), L.CurrentLanguage).ToList();
+
+    private void OnChanged()
+    {
+        if (_disposed) return;
+        Rebuild();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private string RowLabel(NpcEntry npc) =>
+        npc.Costumes.Count > 1 ? $"{npc.Name} ({npc.Costumes.Count})" : npc.Name;
+
+    private string GenderText(NpcEntry npc) =>
+        string.IsNullOrEmpty(npc.Gender) ? "" : L.T("npc.gender." + npc.Gender);
+
+    private void Pick(NpcEntry npc) => Preset.Select(npc.Id);
+
+    private void OnGender(string? value)
+    {
+        _gender = string.IsNullOrEmpty(value) ? null : value;
+        Rebuild();
+    }
+
+    private void OnSpecies(string? value)
+    {
+        _species = string.IsNullOrEmpty(value) ? null : value;
+        Rebuild();
+    }
+
+    private void OnSort(string? value)
+    {
+        _sort = value == "name" ? NpcSort.Name : NpcSort.Default;
+        Rebuild();
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        _search = e.Value?.ToString() ?? "";
+        Rebuild();
+    }
+
+    private IReadOnlyList<SelectOption> GenderOptions() =>
+    [
+        new("", L.T("mq.genderAny")),
+        new("Male", L.T("npc.gender.Male")),
+        new("Female", L.T("npc.gender.Female")),
+    ];
+
+    private IReadOnlyList<SelectOption> SpeciesOptions() =>
+    [
+        new("", L.T("mq.speciesAny")),
+        new("Human", L.T("npc.species.Human")),
+        new("Beastman", L.T("npc.species.Beastman")),
+    ];
+
+    private IReadOnlyList<SelectOption> SortOptions() =>
+    [
+        new("", L.T("npc.sortDefault")),
+        new("name", L.T("npc.sortName")),
+    ];
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Preset.Changed -= OnChanged;
+        Host.Npcs.Loaded -= OnChanged;
+        L.Changed -= OnChanged;
+    }
+}

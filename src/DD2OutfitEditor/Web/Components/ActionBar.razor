@@ -1,8 +1,10 @@
 @inject WorkspaceState Workspace
+@inject EditorModeState Modes
 @inject AppHost Host
 @inject MeshLookup MeshLookup
 @inject IJSRuntime JS
 @inject NewAssetState NewAssets
+@inject NpcPresetState NpcPreset
 @inject Localizer L
 @implements IDisposable
 
@@ -43,11 +45,13 @@
 
 @if (_exportOpen)
 {
-    <ExportDialog Entries="_exportEntries"
+    <ExportDialog Entries="_exportEntries" NpcRows="_exportNpcRows"
                   OnExport="ExportPackAsync" OnCancel="CloseExportDialog" />
 }
 
 <div class="ab">
+    @if (Modes.Mode != EditorMode.Npc)
+    {
     <div class="ab-row">
         <span class="ab-label">@L.T("action.local")</span>
         <div class="ui-seg">
@@ -60,10 +64,11 @@
                     @onclick="ResetCurrent">@L.T("action.resetShort")</button>
         </div>
     </div>
+    }
     <div class="ab-row">
         <span class="ab-label">@L.T("action.global")</span>
         <div class="ui-seg">
-            <button type="button" disabled="@(EditedCount <= 0 || _exporting)" data-tip="@L.T("action.exportMod")"
+            <button type="button" disabled="@((EditedCount <= 0 && NpcPreset.EditedCount <= 0) || _exporting)" data-tip="@L.T("action.exportMod")"
                     @onclick="OpenExportDialog">@L.T("action.exportShort")</button>
             <button type="button" disabled="@(EditedCount <= 0 || _exporting)" data-tip="@L.T("action.reset")"
                     @onclick="() => _confirmResetAll = true">@(L.T("action.resetShort") + " (" + EditedCount + ")")</button>
@@ -96,6 +101,7 @@
     /// <summary>导出弹窗：打开时把有改动的条目取一份快照（弹窗里再按跨性别开关分组）。</summary>
     private bool _exportOpen;
     private IReadOnlyList<ExportEntry> _exportEntries = [];
+    private IReadOnlyList<NpcExportRow> _exportNpcRows = [];
     private bool _confirmResetAll;
     private string _hintKey = "";
     private object?[] _hintArgs = [];
@@ -123,6 +129,8 @@
     protected override void OnInitialized()
     {
         Workspace.Changed += OnWorkspaceChanged;
+        NpcPreset.Changed += OnWorkspaceChanged;
+        Modes.Changed += OnWorkspaceChanged;
         L.Changed += OnLanguageChanged;
     }
 
@@ -180,7 +188,8 @@
     private void OpenExportDialog()
     {
         _exportEntries = Workspace.ExportEntries();
-        if (_exportEntries.Count == 0)
+        _exportNpcRows = NpcPreset.ExportRows();
+        if (_exportEntries.Count == 0 && _exportNpcRows.Count == 0)
         {
             SetHint("action.noChanges");
             return;
@@ -191,11 +200,11 @@
 
     private void CloseExportDialog() => _exportOpen = false;
 
-    /// <summary>导出弹窗交过来的：选中的条目 + 弹窗里填的 MOD 名（= zip 包名 / 每条 modinfo.ini 的 NameAsBundle）+ 导出目录。</summary>
+    /// <summary>导出弹窗交过来的：选中的样式条目 + 选中的 NPC + MOD 名 + 导出目录。NPC 的表补丁在后台线程里打。</summary>
     private async Task ExportPackAsync(ExportDialog.ExportRequest req)
     {
         if (_exporting) return;
-        if (req.Entries.Count == 0)
+        if (req.Entries.Count == 0 && req.NpcIds.Count == 0)
         {
             SetHint("action.noChanges");
             return;
@@ -217,15 +226,30 @@
             }
             var name = FmmBundle.NormalizeName(req.ModName);
 
-            var result = await Task.Run(() => NewAssets.Pack(dir, req.Entries, name));
+            var result = await Task.Run(() =>
+            {
+                byte[]? npcTable = null;
+                if (req.NpcIds.Count > 0)
+                {
+                    var source = Host.Files.ProbePath(NpcTable.TablePath)?.data;
+                    if (source == null) return new PackResult(null, "npc_table_missing", 0, 0);
+                    var applied = NpcPresetEdit.Apply(source, NpcPreset.EditsFor(req.NpcIds));
+                    if (applied.Error != null || applied.Bytes == null)
+                        return new PackResult(null, applied.Error ?? "npc_apply_failed", 0, 0);
+                    npcTable = applied.Bytes;
+                }
+                return NewAssets.Pack(dir, req.Entries, name, npcTable);
+            });
             if (result.path == null)
             {
-                SetHint("pack.failed", result.error ?? L.T("common.unknownError"));
+                var error = result.error ?? L.T("common.unknownError");
+                if (L.Has("npcPreset.err." + error)) SetHint("npcPreset.err." + error);
+                else SetHint("pack.failed", error);
                 return;
             }
 
             Host.UpdateSettings(s => { s.ModsDir = dir; s.ModName = name; });
-            SetHint("action.exportedPack", req.Entries.Count, result.path);
+            SetHint("action.exportedPack", req.Entries.Count + req.NpcIds.Count, result.path);
             _exportOpen = false;      // 导出成功就收掉弹窗（提示留在 ActionBar 上）
         }
         catch (Exception e)
@@ -294,6 +318,8 @@
     {
         _disposed = true;
         Workspace.Changed -= OnWorkspaceChanged;
+        NpcPreset.Changed -= OnWorkspaceChanged;
+        Modes.Changed -= OnWorkspaceChanged;
         L.Changed -= OnLanguageChanged;
     }
 }

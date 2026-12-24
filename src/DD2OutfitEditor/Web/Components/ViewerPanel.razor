@@ -433,6 +433,9 @@
     {
         if (Batch.Active) return Batch.Preview;
 
+        // 「NPC 套装」页：3D 只看假人自己的槽（中栏草稿同步进来的五槽），不画「当前装备」那一条
+        if (Modes.Mode == EditorMode.Npc) return null;
+
         var row = Workspace.Selected;
         // 「看原始外观」= 整件换回原件槽位；选择本身在 `EditorPreview.Build` 里，这里只递两行数据。
         var showOriginal = Workspace.ShowOriginal;

@@ -280,7 +280,7 @@ public sealed class NewAssetState
     /// 顶层开关项——先是<b>脚本</b>（本次改动的样式差异 JSON，按样式编号排）+ 后是<b>模型</b>（新增网格，按资产编号排）。
     /// 资产文件从磁盘读（data/imports/&lt;名字&gt;/），脚本来自 <see cref="WorkspaceState.ExportEntries"/>。
     /// </summary>
-    public PackResult Pack(string modsDir, IEnumerable<ExportEntry> scripts, string? modName = null)
+    public PackResult Pack(string modsDir, IEnumerable<ExportEntry> scripts, string? modName = null, byte[]? npcTable = null)
     {
         modName = FmmBundle.NormalizeName(modName);
         // 包名不合法就直接拦（非 ASCII 会进 NameAsBundle / zip 名 → 游戏与 FMM 都读不了）；不替用户改
@@ -367,7 +367,7 @@ public sealed class NewAssetState
                 [(ExportService.JsonPathOf(entry.Row), System.Text.Encoding.UTF8.GetBytes(json))]));
         }
 
-        if (picked.Count == 0 && scriptItems.Count == 0) return new PackResult(null, "nothing_to_pack", 0, 0);
+        if (picked.Count == 0 && scriptItems.Count == 0 && npcTable is not { Length: > 0 }) return new PackResult(null, "nothing_to_pack", 0, 0);
 
         var items = new List<FmmBundle.BundleItem>(list.Count);
         foreach (var manifest in picked)
@@ -391,7 +391,7 @@ public sealed class NewAssetState
                 files));
         }
 
-        return Packer.PackBinary(modsDir, modName, FmmBundle.Build(scriptItems, items, modName));
+        return Packer.PackBinary(modsDir, modName, FmmBundle.Build(scriptItems, items, modName, npcTable));
     }
 
     /// <summary>

@@ -298,6 +298,50 @@ public sealed class MannequinState
         return changed;
     }
 
+    /// <summary>「NPC 套装」页中栏能编辑的五个槽（顺序 = 界面行序：头盔 / 面饰 / 披风 / 上衣 / 裤子）；背包、内衣被忽略（不列、不克隆）。</summary>
+    public static readonly string[] NpcPresetCategories = ["Helm", "Facewear", "Mantle", "Tops", "Pants"];
+
+    /// <summary>
+    /// 「NPC 套装」页的假人同步：把性别、发型与那五个槽直接设成中栏那一套（其余槽 = 背包/内衣清空），
+    /// **不碰 `Workspace.Selected`**（与 <see cref="SetSlot"/> 的区别：那里会顺手选中样式行）。
+    /// 槽值按当前性别查行（`WorkspaceState.RowOf`），查不到/性别未知就置空 = 不穿，不猜。
+    /// </summary>
+    public bool ApplyNpcPreset(string? gender, string? hair, IReadOnlyDictionary<string, string?> slots)
+    {
+        if (gender is not ("M" or "F")) gender = null;
+        var changed = false;
+        lock (_gate)
+        {
+            if (gender != null && !string.Equals(_gender, gender, StringComparison.Ordinal))
+            {
+                _gender = gender;
+                changed = true;
+            }
+            var g = _gender;
+            foreach (var category in Categories)
+            {
+                string? next = null;
+                if (NpcPresetCategories.Contains(category, StringComparer.Ordinal) && g != null &&
+                    slots.TryGetValue(category, out var name) && !string.IsNullOrWhiteSpace(name))
+                {
+                    var row = _workspace.RowOf(name!, g);
+                    if (row != null && string.Equals(row.Category, category, StringComparison.Ordinal)) next = name;
+                }
+                if (string.Equals(_slots[category], next, StringComparison.Ordinal)) continue;
+                _slots[category] = next;
+                changed = true;
+            }
+            // 头发：同 ApplyCostume——有就设，空 = 不改（没配头发不猜）
+            if (!string.IsNullOrWhiteSpace(hair) && !string.Equals(_hair, hair, StringComparison.Ordinal))
+            {
+                _hair = hair;
+                changed = true;
+            }
+        }
+        if (changed) Changed?.Invoke();
+        return changed;
+    }
+
     /// <summary>清空身上所有装备（重置装备）。</summary>
     public void ResetSlots()
     {

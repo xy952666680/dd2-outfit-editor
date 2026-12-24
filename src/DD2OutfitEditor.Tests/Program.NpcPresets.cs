@@ -84,18 +84,26 @@ internal static partial class Program
         var eBad = NpcPresetEdit.Apply([1, 2, 3], [Edit(1001, 1, ("Tops", "Tops_010"))]);
         Eq("npcPreset.err.badTable", NpcPresetEdit.ErrReadFailed, eBad.Error);
 
-        // 预设包：一个资产条目 b1.NpcPresets，里面是整张表（路径与 NpcTable.TablePath 同一份）
+        // 预设包：顶层一个条目 C0.NpcPresets（modinfo.ini + 整张表；不管几个 NPC 都只这一条）
         var packFiles = NpcPresetPack.Build(r1.Bytes!, "MyMod");
         var names = packFiles.Select(Packed).ToList();
-        Check("npcPack.group", names.Contains(FmmBundle.LabelFolder(false) + "/modinfo.ini"), string.Join(" | ", names));
-        Check("npcPack.item", names.Contains(FmmBundle.ItemFolder(false, NpcPresetPack.ItemTitle) + "/modinfo.ini"), string.Join(" | ", names));
-        Check("npcPack.table", names.Contains(FmmBundle.ItemFolder(false, NpcPresetPack.ItemTitle) + "/" + NpcTable.TablePath), string.Join(" | ", names));
-        Eq("npcPack.fileCount", 3, names.Count);
+        Check("npcPack.item", names.Contains(FmmBundle.NpcFolder + "/modinfo.ini"), string.Join(" | ", names));
+        Check("npcPack.table", names.Contains(FmmBundle.NpcFolder + "/" + NpcTable.TablePath), string.Join(" | ", names));
+        Eq("npcPack.fileCount", 2, names.Count);
         var inis = packFiles.Where(f => f.path == "modinfo.ini").ToList();
-        Check("npcPack.modinfo-ascii", inis.Count == 2 && inis.All(f => f.content.All(b => b < 0x80)));
+        Check("npcPack.modinfo-ascii", inis.Count == 1 && inis.All(f => f.content.All(b => b < 0x80)));
         Check("npcPack.modinfo.bundle", inis.All(f => System.Text.Encoding.UTF8.GetString(f.content).Contains("NameAsBundle=MyMod", StringComparison.Ordinal)));
         var tableFile = packFiles.First(f => f.path == NpcTable.TablePath);
         Check("npcPack.bytes", tableFile.content.SequenceEqual(r1.Bytes!));
+
+        // 同一个 zip 里和样式行包并存：a0/a1 在前、C0.NpcPresets 最后
+        var combined = FmmBundle.Build(
+            [new FmmBundle.BundleItem(1, "Tops.001.F", "[001] Tops_001 F", "1 field(s) changed", [("reframework/data/x.json", new byte[] { 1, 2 })])],
+            [], "MyMod", r1.Bytes!).Select(Packed).ToList();
+        Check("npcPack.combined.c0", combined.Contains(FmmBundle.NpcFolder + "/" + NpcTable.TablePath), string.Join(" | ", combined));
+        Check("npcPack.combined.order",
+            combined.IndexOf(FmmBundle.ItemFolder(true, "[001] Tops_001 F") + "/modinfo.ini") <
+            combined.IndexOf(FmmBundle.NpcFolder + "/modinfo.ini"), string.Join(" | ", combined));
 
         // 真打一次 zip 再读回条目名
         var dir = Path.Combine(Path.GetTempPath(), "dd2oe-npcpack-" + Guid.NewGuid().ToString("N"));
@@ -109,8 +117,8 @@ internal static partial class Program
             {
                 using var zip = System.IO.Compression.ZipFile.OpenRead(packed.path);
                 var entries = zip.Entries.Select(e => e.FullName).ToList();
-                Check("npcPack.zip.table", entries.Contains(FmmBundle.ItemFolder(false, NpcPresetPack.ItemTitle) + "/" + NpcTable.TablePath), string.Join(";", entries));
-                Eq("npcPack.zip.entryCount", 3, entries.Count);
+                Check("npcPack.zip.table", entries.Contains(FmmBundle.NpcFolder + "/" + NpcTable.TablePath), string.Join(";", entries));
+                Eq("npcPack.zip.entryCount", 2, entries.Count);
             }
             Eq("npcPack.zip.missingDir", "mods_dir_not_found", NpcPresetPack.Pack(Path.Combine(dir, "nope"), r1.Bytes!, "x").error);
         }

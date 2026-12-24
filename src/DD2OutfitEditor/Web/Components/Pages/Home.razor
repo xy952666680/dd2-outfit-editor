@@ -57,6 +57,10 @@
         {
             <BatchPanel IsSource="true" />
         }
+        else if (Modes.Mode == EditorMode.Npc)
+        {
+            <NpcListPanel />
+        }
         else
         {
             <ListPanel />
@@ -71,6 +75,10 @@
         else if (Modes.Mode == EditorMode.FileEdit)
         {
             <FileEditPanel />
+        }
+        else if (Modes.Mode == EditorMode.Npc)
+        {
+            <NpcPresetPanel />
         }
         else
         {
@@ -92,7 +100,8 @@
 
     protected override void OnInitialized()
     {
-        Batch.Changed += OnBatchChanged;
+        Batch.Changed += OnBatchChanged;
+
         Modes.Changed += OnBatchChanged;
         L.Changed += OnLanguageChanged;
     }
@@ -137,7 +146,8 @@
     public void Dispose()
     {
         _disposed = true;
-        Batch.Changed -= OnBatchChanged;
+        Batch.Changed -= OnBatchChanged;
+
         Modes.Changed -= OnBatchChanged;
         L.Changed -= OnLanguageChanged;
         _colRef?.Dispose();

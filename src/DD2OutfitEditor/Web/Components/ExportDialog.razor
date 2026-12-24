@@ -4,7 +4,7 @@
 @implements IDisposable
 
 <style>
-    /* 弹窗：盖在三栏上的一层浮罩，卡片宽度 400（与设计稿一致） */
+    /* 弹窗：盖在三栏上的一层浮罩，卡片宽度 = 两列（--w-dlg × 2，用户定「宽度 X2」） */
     .ex-mask {
         position: fixed;
         inset: 0;
@@ -16,7 +16,7 @@
     }
     .ex-dlg {
         position: relative;   /* ::after 整窗描边挂在这上面 */
-        width: min(var(--w-dlg), calc(100vw - 2 * var(--sp-5)));
+        width: min(calc(var(--w-dlg) * 2), calc(100vw - 2 * var(--sp-5)));
         display: flex;
         flex-direction: column;
         border: 0;
@@ -52,9 +52,27 @@
         background: var(--bg-panel-head);
     }
     .ex-title { font-size: var(--fs-md); line-height: 1; }
-    /* 标题行右侧：全选 + 男女筛选（分段按钮同角色面板 .ui-seg.mq-gender） */
+    /* 列头右侧：全选 + 男女筛选（分段按钮同角色面板 .ui-seg.mq-gender） */
     .ex-headr { display: flex; align-items: center; gap: var(--sp-2); }
     .ex-sub { margin-left: var(--sp-2); color: var(--fg-dim); font-size: var(--fs-body); }
+
+    /* 两列：左 = 装备（样式行），右 = NPC。中间一条竖分界线。 */
+    .ex-cols { display: flex; align-items: stretch; }
+    .ex-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+    .ex-col + .ex-col { border-left: 1px solid var(--line); }
+    .ex-colhead {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        height: var(--h-dlg-head);
+        padding: 0 var(--sp-3) 0 var(--sp-4);
+        border-bottom: 1px solid var(--line);
+        background: var(--bg-panel-head);
+    }
+    .ex-coltitle { font-size: var(--fs-body); font-weight: 700; line-height: 1; white-space: nowrap; }
+    .ex-colcount { margin-right: auto; color: var(--fg-dim); font-size: var(--fs-body); line-height: 1; white-space: nowrap; }
+    .ex-npc-empty { padding: var(--sp-3) var(--sp-4); color: var(--fg-mute); font-size: var(--fs-body); }
 
     /* 列表：固定 10 行高（行 24 + 行间 6 = 30 → 306），超出才出滚动条。 */
     .ex-list {
@@ -86,6 +104,8 @@
     }
     .ex-row:hover { background: var(--bg-hover); }
     .ex-row.sel { background: var(--accent-bg); }
+    /* NPC 行没有编号列：名称 | 性别 */
+    .ex-row.np-npcrow { grid-template-columns: minmax(0, 1fr) auto; }
     .ex-num { color: var(--fg-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .ex-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .ex-name.noitem { color: var(--fg-off); font-style: italic; }
@@ -142,34 +162,78 @@
 <div class="ex-mask" @onclick="Cancel">
     <div class="ex-dlg" role="dialog" aria-label="@L.T("export.title")" @onclick:stopPropagation="true">
         <div class="ex-head">
-            <span class="ex-title">@L.T("export.title")<span class="ex-sub">@L.T("export.count", _view.Count)</span></span>
-            <span class="ex-headr">
-                <button type="button" class="ui-btn" disabled="@(_view.Count == 0 || _busy)" @onclick="ToggleAll">
-                    @L.T(AllSelected ? "batch.noneSel" : "batch.allSel")
-                </button>
-                <div class="ui-seg mq-gender">
-                    <button type="button" class="ui-tog @(_gender.Length == 0 ? "on" : "")" @onclick='() => SetGender("")'>@L.T("gender.all")</button>
-                    <button type="button" class="gf @(_gender == "F" ? "on" : "")" @onclick='() => SetGender("F")'>@L.T("gender.F")</button>
-                    <button type="button" class="gm @(_gender == "M" ? "on" : "")" @onclick='() => SetGender("M")'>@L.T("gender.M")</button>
-                </div>
-            </span>
+            <span class="ex-title">@L.T("export.title")<span class="ex-sub">@L.T("export.count", _rows.Count + _npcRows.Count)</span></span>
         </div>
 
-        <div class="ex-list">
-            @foreach (var row in _view)
-            {
-                var on = _selected.Contains(row.Key);
-                <div class="ex-row @(on ? "sel" : "")" @onclick="() => Toggle(row.Key)">
-                    <span class="ex-num">[@row.Number.ToString("D3")]</span>
-                    <span class="ex-name @(row.HasItem ? "" : "noitem")">@row.Label</span>
-                    <span class="ex-g">
-                        @foreach (var g in row.Genders)
-                        {
-                            <span class="@(g == "F" ? "f" : "m")">@L.T(g == "F" ? "gender.F" : "gender.M")</span>
-                        }
+        <div class="ex-cols">
+            <section class="ex-col">
+                <div class="ex-colhead">
+                    <span class="ex-coltitle">@L.T("export.equip")</span>
+                    <span class="ex-colcount">@L.T("export.count", _view.Count)</span>
+                    <span class="ex-headr">
+                        <button type="button" class="ui-btn" disabled="@(_view.Count == 0 || _busy)" @onclick="ToggleAll">
+                            @L.T(AllSelected ? "batch.noneSel" : "batch.allSel")
+                        </button>
+                        <div class="ui-seg mq-gender">
+                            <button type="button" class="ui-tog @(_gender.Length == 0 ? "on" : "")" @onclick='() => SetGender("")'>@L.T("gender.all")</button>
+                            <button type="button" class="gf @(_gender == "F" ? "on" : "")" @onclick='() => SetGender("F")'>@L.T("gender.F")</button>
+                            <button type="button" class="gm @(_gender == "M" ? "on" : "")" @onclick='() => SetGender("M")'>@L.T("gender.M")</button>
+                        </div>
                     </span>
                 </div>
-            }
+                <div class="ex-list">
+                    @foreach (var row in _view)
+                    {
+                        var on = _selected.Contains(row.Key);
+                        <div class="ex-row @(on ? "sel" : "")" @onclick="() => Toggle(row.Key)">
+                            <span class="ex-num">[@row.Number.ToString("D3")]</span>
+                            <span class="ex-name @(row.HasItem ? "" : "noitem")">@row.Label</span>
+                            <span class="ex-g">
+                                @foreach (var g in row.Genders)
+                                {
+                                    <span class="@(g == "F" ? "f" : "m")">@L.T(g == "F" ? "gender.F" : "gender.M")</span>
+                                }
+                            </span>
+                        </div>
+                    }
+                </div>
+            </section>
+
+            <section class="ex-col">
+                <div class="ex-colhead">
+                    <span class="ex-coltitle">@L.T("export.npc")</span>
+                    <span class="ex-colcount">@L.T("export.count", _npcView.Count)</span>
+                    <span class="ex-headr">
+                        <button type="button" class="ui-btn" disabled="@(_npcView.Count == 0 || _busy)" @onclick="ToggleAllNpc">
+                            @L.T(NpcAllSelected ? "batch.noneSel" : "batch.allSel")
+                        </button>
+                        <div class="ui-seg mq-gender">
+                            <button type="button" class="ui-tog @(_npcGender.Length == 0 ? "on" : "")" @onclick='() => SetNpcGender("")'>@L.T("gender.all")</button>
+                            <button type="button" class="gf @(_npcGender == "F" ? "on" : "")" @onclick='() => SetNpcGender("F")'>@L.T("gender.F")</button>
+                            <button type="button" class="gm @(_npcGender == "M" ? "on" : "")" @onclick='() => SetNpcGender("M")'>@L.T("gender.M")</button>
+                        </div>
+                    </span>
+                </div>
+                <div class="ex-list">
+                    @foreach (var row in _npcView)
+                    {
+                        var on = _npcSelected.Contains(row.NpcId);
+                        <div class="ex-row np-npcrow @(on ? "sel" : "")" @onclick="() => ToggleNpc(row.NpcId)">
+                            <span class="ex-name">@row.Name</span>
+                            <span class="ex-g">
+                                @if (!string.IsNullOrEmpty(row.GenderCode))
+                                {
+                                    <span class="@(row.GenderCode == "F" ? "f" : "m")">@L.T(row.GenderCode == "F" ? "gender.F" : "gender.M")</span>
+                                }
+                            </span>
+                        </div>
+                    }
+                    @if (_npcView.Count == 0)
+                    {
+                        <div class="ex-npc-empty">@L.T("export.noNpc")</div>
+                    }
+                </div>
+            </section>
         </div>
 
         <div class="ex-foot">
@@ -190,14 +254,14 @@
             </div>
 
             <div class="ex-footrow">
-                <span class="ex-hint">@L.T("export.selected", _selected.Count)</span>
+                <span class="ex-hint">@L.T("export.selected", SelectedCount)</span>
                 <span class="ex-actions">
                     <button type="button" class="ui-btn" data-kind="primary"
-                            disabled="@(_selected.Count == 0 || _busy || _dirMissing || _nameBad)"
+                            disabled="@(SelectedCount == 0 || _busy || _dirMissing || _nameBad)"
                             data-tip="@_blockTip"
-                            @onclick="ExportSelectedAsync">@L.T("export.exportN", _selected.Count)</button>
+                            @onclick="ExportSelectedAsync">@L.T("export.exportN", SelectedCount)</button>
                     <button type="button" class="ui-btn"
-                            disabled="@(_rows.Count == 0 || _busy || _dirMissing || _nameBad)"
+                            disabled="@((_rows.Count == 0 && _npcRows.Count == 0) || _busy || _dirMissing || _nameBad)"
                             data-tip="@_blockTip"
                             @onclick="ExportAllAsync">@L.T("export.all")</button>
                     <button type="button" class="ui-btn" data-kind="cancel" disabled="@_busy" @onclick="Cancel">@L.T("common.cancel")</button>
@@ -208,22 +272,33 @@
 </div>
 
 @code {
-    /// <summary>弹窗交回去的一份导出请求：选中的条目 + 弹窗里填的 MOD 名（= 包名 / NameAsBundle）+ 导出目录。</summary>
-    public sealed record ExportRequest(IReadOnlyList<ExportEntry> Entries, string ModName, string Dir);
+    /// <summary>弹窗交回去的一份导出请求：选中的样式条目 + 选中的 NPC id + 弹窗里填的 MOD 名（= 包名 / NameAsBundle）+ 导出目录。</summary>
+    public sealed record ExportRequest(IReadOnlyList<ExportEntry> Entries, IReadOnlyList<uint> NpcIds, string ModName, string Dir);
 
     /// <summary>全部有改动的样式（`WorkspaceState.ExportEntries()` 的结果）。</summary>
     [Parameter, EditorRequired] public IReadOnlyList<ExportEntry> Entries { get; set; } = [];
 
-    /// <summary>点导出：把选中的条目 + MOD 名 + 目录交回去（落盘逻辑在调用方）。</summary>
+    /// <summary>全部有已应用改动的 NPC（`NpcPresetState.ExportRows()` 的结果）——NPC 列的行。</summary>
+    [Parameter] public IReadOnlyList<NpcExportRow> NpcRows { get; set; } = [];
+
+    /// <summary>点导出：把选中的条目 / NPC + MOD 名 + 目录交回去（落盘逻辑在调用方）。</summary>
     [Parameter] public EventCallback<ExportRequest> OnExport { get; set; }
 
     [Parameter] public EventCallback OnCancel { get; set; }
 
+    // 左列（装备）：选中键「样式|性别」+ 男女筛选
     private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
     private IReadOnlyList<ExportRow> _rows = [];
     /// <summary>当前筛选后可见的行（男女筛选："" = 全部 / "F" / "M"）。全选只作用于这里。</summary>
     private IReadOnlyList<ExportRow> _view = [];
     private string _gender = "";
+
+    // 右列（NPC）：选中 id + 男女筛选（口径与左列完全一致）
+    private readonly HashSet<uint> _npcSelected = [];
+    private IReadOnlyList<NpcExportRow> _npcRows = [];
+    private IReadOnlyList<NpcExportRow> _npcView = [];
+    private string _npcGender = "";
+
     private bool _busy;
     private string _modName = FmmBundle.DefaultName;
     private string _dir = "";
@@ -232,6 +307,8 @@
     /// <summary>包名有违规字符（不替用户改，只提示 + 禁用导出；校验口径在 `FmmBundle.IsValidName`）。</summary>
     private bool _nameBad => !FmmBundle.IsValidName(_modName);
     private string _blockTip => _nameBad ? L.T("export.badName") : _dirMissing ? L.T("action.noExportDir") : "";
+
+    private int SelectedCount => _selected.Count + _npcSelected.Count;
 
     protected override void OnInitialized()
     {
@@ -250,11 +327,22 @@
         _selected.Clear();
         foreach (var row in _rows)
             if (previous.Contains(row.Key)) _selected.Add(row.Key);
+
+        var previousNpc = new HashSet<uint>(_npcSelected);
+        _npcRows = NpcRows;
+        _npcSelected.Clear();
+        foreach (var row in _npcRows)
+            if (previousNpc.Contains(row.NpcId)) _npcSelected.Add(row.NpcId);
+
         RebuildView();
+        RebuildNpcView();
     }
 
     private void RebuildView() =>
         _view = _gender.Length == 0 ? _rows : _rows.Where(r => r.Genders.Contains(_gender)).ToList();
+
+    private void RebuildNpcView() =>
+        _npcView = _npcGender.Length == 0 ? _npcRows : _npcRows.Where(r => r.GenderCode == _npcGender).ToList();
 
     /// <summary>切换男女筛选（只影响列表显示与「全选」的作用范围，不动已勾选的东西）。</summary>
     private void SetGender(string gender)
@@ -264,18 +352,33 @@
         RebuildView();
     }
 
+    private void SetNpcGender(string gender)
+    {
+        if (_npcGender == gender) return;
+        _npcGender = gender;
+        RebuildNpcView();
+    }
+
     /// <summary>当前筛选下整列都选中了 → 按钮变成「全不选」。</summary>
     private bool AllSelected => _view.Count > 0 && _view.All(r => _selected.Contains(r.Key));
+
+    private bool NpcAllSelected => _npcView.Count > 0 && _npcView.All(r => _npcSelected.Contains(r.NpcId));
 
     private void Toggle(string key)
     {
         if (!_selected.Remove(key)) _selected.Add(key);
     }
 
+    private void ToggleNpc(uint npcId)
+    {
+        if (!_npcSelected.Remove(npcId)) _npcSelected.Add(npcId);
+    }
+
     /// <summary>
     /// 全选 / 全不选。全选只作用于当前筛选后的可见项（用户口径：「全选只筛选后的所有项」）；
     /// 全不选则清掉**全部**已选（包括被筛掉、看不见的那些）——
     /// 否则「全部下全选 16 项 → 切到男 → 全不选」后女的 8 项还勾着、又看不见、取消不掉（用户反馈的就是这个）。
+    /// NPC 列同一套口径（<see cref="ToggleAllNpc"/>）。
     /// </summary>
     private void ToggleAll()
     {
@@ -283,6 +386,14 @@
             _selected.Clear();
         else
             foreach (var row in _view) _selected.Add(row.Key);
+    }
+
+    private void ToggleAllNpc()
+    {
+        if (NpcAllSelected)
+            _npcSelected.Clear();
+        else
+            foreach (var row in _npcView) _npcSelected.Add(row.NpcId);
     }
 
     /// <summary>选导出目录：走宿主的原生「选择文件夹」对话框（纯浏览器里没有 → 保持原值）。</summary>
@@ -305,19 +416,20 @@
         var picked = _rows.Where(row => _selected.Contains(row.Key))
             .SelectMany(row => row.Entries)
             .ToArray();
-        return DispatchAsync(picked);
+        var npcs = _npcRows.Where(row => _npcSelected.Contains(row.NpcId)).Select(row => row.NpcId).ToArray();
+        return DispatchAsync(picked, npcs);
     }
 
-    private Task ExportAllAsync() => DispatchAsync(Entries.ToArray());
+    private Task ExportAllAsync() => DispatchAsync(Entries.ToArray(), _npcRows.Select(row => row.NpcId).ToArray());
 
-    private async Task DispatchAsync(IReadOnlyList<ExportEntry> entries)
+    private async Task DispatchAsync(IReadOnlyList<ExportEntry> entries, IReadOnlyList<uint> npcIds)
     {
-        if (entries.Count == 0 || _busy) return;
+        if ((entries.Count == 0 && npcIds.Count == 0) || _busy) return;
         _busy = true;
         try
         {
             if (_nameBad) return;   // 按钮已禁用；这里再挡一次（Enter 之类）
-            await OnExport.InvokeAsync(new ExportRequest(entries, _modName.Trim(), _dir.Trim()));
+            await OnExport.InvokeAsync(new ExportRequest(entries, npcIds, _modName.Trim(), _dir.Trim()));
         }
         finally
         {
@@ -327,5 +439,9 @@
 
     private Task Cancel() => _busy ? Task.CompletedTask : OnCancel.InvokeAsync();
 
-    public void Dispose() => _selected.Clear();
+    public void Dispose()
+    {
+        _selected.Clear();
+        _npcSelected.Clear();
+    }
 }
