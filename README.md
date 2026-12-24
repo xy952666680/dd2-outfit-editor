@@ -27,6 +27,7 @@ The program itself supports the 14 languages the game itself supports; currently
 - **Mesh manager**: import custom `.mesh` (+ material / chain / collision); manage imported, modified and auto-generated meshes.
 - **Mesh Edit**: reassign component groups.
 - **Body / Pose** (half-finished): off by default, can be enabled in settings.
+- **Favorites**: highlight favorite gear and NPCs; favorited items are pinned to the top of the lists.
 
 ## Requirements
 
