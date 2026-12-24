@@ -6,7 +6,7 @@
 @implements IDisposable
 
 @* 「NPC 套装」页左栏：NPC 列表。骨架与样式列表（ListPanel）完全同一套，只是数据源换成 NPC、
-   筛选行换成 性别 / 种族 / 排序（三段均分、间距 12），底部统计换成 NPC 统计 + 修改计数。 *@
+   筛选行换成 性别 / 种族 / 排序（三段均分、间距 12），底部统计按「套」计（共 N 套 · 当前 M 套 · 已改 K 套）。 *@
 <section class="lp">
     <header class="lp-head">
         <div class="lp-title">@L.T("npcPreset.listTitle")</div>
@@ -50,11 +50,8 @@
         }
         else
         {
-            <span>@L.T("npcPreset.listSummary", Total, _rows.Count)</span>
-            @if (Preset.EditedCount > 0)
-            {
-                <span class="lp-edited-count">@L.T("npcPreset.editedCount", Preset.EditedCount)</span>
-            }
+            <span>@L.T("npcPreset.listSummary", Total, ShownSets)</span>
+            <span class="lp-edited-count">@L.T("npcPreset.editedCount", Preset.EditedCount)</span>
         }
     </div>
 </section>
@@ -67,7 +64,10 @@
     private NpcSort _sort;
     private List<NpcEntry> _rows = [];
 
-    private int Total => Host.Npcs.Entries.Count;
+    /// <summary>左下角统计按「套」计（不是按 NPC）：共多少套 / 当前筛选后多少套 / 已改多少套。</summary>
+    private int Total => Host.Npcs.Entries.Sum(e => e.Costumes.Count);
+
+    private int ShownSets => _rows.Sum(e => e.Costumes.Count);
 
     protected override void OnInitialized()
     {

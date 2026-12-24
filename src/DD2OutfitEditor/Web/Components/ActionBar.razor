@@ -200,11 +200,11 @@
 
     private void CloseExportDialog() => _exportOpen = false;
 
-    /// <summary>导出弹窗交过来的：选中的样式条目 + 选中的 NPC + MOD 名 + 导出目录。NPC 的表补丁在后台线程里打。</summary>
+    /// <summary>导出弹窗交过来的：选中的样式条目 + 选中的 (NPC, 套) 行 + MOD 名 + 导出目录。NPC 的表补丁在后台线程里打。</summary>
     private async Task ExportPackAsync(ExportDialog.ExportRequest req)
     {
         if (_exporting) return;
-        if (req.Entries.Count == 0 && req.NpcIds.Count == 0)
+        if (req.Entries.Count == 0 && req.NpcRows.Count == 0)
         {
             SetHint("action.noChanges");
             return;
@@ -229,11 +229,11 @@
             var result = await Task.Run(() =>
             {
                 byte[]? npcTable = null;
-                if (req.NpcIds.Count > 0)
+                if (req.NpcRows.Count > 0)
                 {
                     var source = Host.Files.ProbePath(NpcTable.TablePath)?.data;
                     if (source == null) return new PackResult(null, "npc_table_missing", 0, 0);
-                    var applied = NpcPresetEdit.Apply(source, NpcPreset.EditsFor(req.NpcIds));
+                    var applied = NpcPresetEdit.Apply(source, NpcPreset.EditsFor(req.NpcRows));
                     if (applied.Error != null || applied.Bytes == null)
                         return new PackResult(null, applied.Error ?? "npc_apply_failed", 0, 0);
                     npcTable = applied.Bytes;
@@ -249,7 +249,7 @@
             }
 
             Host.UpdateSettings(s => { s.ModsDir = dir; s.ModName = name; });
-            SetHint("action.exportedPack", req.Entries.Count + req.NpcIds.Count, result.path);
+            SetHint("action.exportedPack", req.Entries.Count + req.NpcRows.Count, result.path);
             _exportOpen = false;      // 导出成功就收掉弹窗（提示留在 ActionBar 上）
         }
         catch (Exception e)

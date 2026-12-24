@@ -3,13 +3,14 @@ using DD2OutfitEditor.Core;
 namespace DD2OutfitEditor.Web;
 
 /// <summary>
-/// 「NPC 套装」页的会话态（单例）：选中的 NPC、当前套装号、中栏草稿（五个槽位）、已应用的待导出改动、导出列表行。
+/// 「NPC 套装」页的会话态（单例）：选中的 NPC、当前套装号、按 (NPC, 套) 存的草稿、已应用的待导出改动、导出列表行。
 /// <para>
-/// 口径（用户定）：中栏一切改动先落**草稿**、不记录；点「应用」才把草稿记成**已应用改动**
-/// （导出弹窗的 NPC 列表里就有这个 NPC、左下角修改计数 +1）；「取消」= 草稿回到上次「应用」后的状态
-/// （没应用过就回原表）。克隆那块的「应用」**只把来源 NPC 所选那套的五格替换进草稿**（假人同步），
+/// 口径（用户定）：进这一页后所有改动都**暂存**（草稿按 NPC + 套各存一份），切换 NPC / 切换套装不丢操作；
+/// 点「应用」把**全部**草稿一次性记成**已应用改动**（导出弹窗里每个改过的套一行、左下角「已改 N 套」+1）；
+/// 「取消」= 只把**当前这套**草稿回到上次「应用」后的状态（别的 NPC / 套的草稿不动）。
+/// 克隆那块的「套用」**只把来源 NPC 所选那套的五格替换进当前草稿**（假人同步），
 /// 不记录、不能取代中栏顶部的「应用」——要进导出列表还得再点顶部「应用」。
-/// **背包、内衣两槽不显示、不克隆、不改**。3D 假人五槽跟着草稿走（每次变化都经 <see cref="MannequinState.ApplyNpcPreset"/> 同步）。
+/// **背包、内衣两槽不显示、不克隆、不改**。3D 假人五槽跟着当前草稿走（每次变化都经 <see cref="MannequinState.ApplyNpcPreset"/> 同步）。
 /// </para>
 /// </summary>
 public sealed class NpcPresetState : IDisposable
@@ -31,7 +32,9 @@ public sealed class NpcPresetState : IDisposable
 
     private uint _selectedId;       // 0 = 没选
     private int _costumeIndex;      // 0 起
-    private Dictionary<string, string?>? _draft;   // 当前 NPC 当前套的草稿（5 个分类；null = 不穿）
+
+    // 草稿：npcId → 套下标 → 五分类样式名（null = 不穿）。按 (NPC, 套) 各存一份，切 NPC / 切套都不丢。
+    private readonly Dictionary<uint, Dictionary<int, Dictionary<string, string?>>> _drafts = new();
 
     // 已应用改动：npcId → 套下标 → 分类 → 样式名（null = 不穿）；只存与原表不同的格
     private readonly Dictionary<uint, Dictionary<int, Dictionary<string, string?>>> _applied = new();
@@ -63,9 +66,10 @@ public sealed class NpcPresetState : IDisposable
         get
         {
             lock (_gate)
-                return _draft == null
-                    ? new Dictionary<string, string?>(StringComparer.Ordinal)
-                    : new Dictionary<string, string?>(_draft, StringComparer.Ordinal);
+            {
+                if (_selectedId == 0) return new Dictionary<string, string?>(StringComparer.Ordinal);
+                return new Dictionary<string, string?>(DraftLocked(_selectedId, _costumeIndex), StringComparer.Ordinal);
+            }
         }
     }
 
@@ -115,36 +119,42 @@ public sealed class NpcPresetState : IDisposable
         Changed?.Invoke();
     }
 
-    /// <summary>草稿与「上次应用后」的状态不同（「应用」可点）。</summary>
+    /// <summary>任意 NPC / 任意套有未应用改动（「应用」可点）。</summary>
     public bool HasDraftChanges
     {
         get
         {
-            uint id; int idx; Dictionary<string, string?>? draft;
-            lock (_gate) { id = _selectedId; idx = _costumeIndex; draft = _draft; }
-            if (id == 0 || draft == null) return false;
-            var baseline = Baseline(id, idx, withApplied: true);
-            foreach (var c in MannequinState.NpcPresetCategories)
-                if (!string.Equals(draft.GetValueOrDefault(c), baseline.GetValueOrDefault(c), StringComparison.Ordinal)) return true;
-            return false;
+            lock (_gate)
+            {
+                foreach (var (id, bySet) in _drafts)
+                    foreach (var (idx, draft) in bySet)
+                    {
+                        var baseline = Baseline(id, idx, withApplied: true);
+                        foreach (var c in MannequinState.NpcPresetCategories)
+                            if (!string.Equals(draft.GetValueOrDefault(c), baseline.GetValueOrDefault(c), StringComparison.Ordinal))
+                                return true;
+                    }
+                return false;
+            }
         }
     }
 
-    /// <summary>选中一个 NPC（0 / 表里没有 = 不选）：套号回第 1 套，草稿 = 已应用/原表，假人同步。</summary>
+    /// <summary>选中一个 NPC（0 / 表里没有 = 不选）：套号回第 1 套，切到它自己的草稿（不丢别的 NPC 的暂存），假人同步。</summary>
     public void Select(uint npcId)
     {
+        var exists = npcId != 0 && _host.Npcs.Entries.Any(e => e.Id == npcId);
         lock (_gate)
         {
             if (_selectedId == npcId) return;
             _selectedId = npcId;
             _costumeIndex = 0;
+            if (exists) DraftLocked(npcId, 0);
         }
-        ReloadDraftFromBaseline();
         SyncMannequin();
         Changed?.Invoke();
     }
 
-    /// <summary>切换当前编辑的套装（0 起，自动夹到范围内）；草稿重新载入，假人同步。</summary>
+    /// <summary>切换当前编辑的套装（0 起，自动夹到范围内）：切到那一套自己的草稿（不丢别的套的暂存），假人同步。</summary>
     public void SelectCostume(int index)
     {
         var npc = Selected;
@@ -154,21 +164,22 @@ public sealed class NpcPresetState : IDisposable
         {
             if (_costumeIndex == index) return;
             _costumeIndex = index;
+            DraftLocked(npc.Id, index);
         }
-        ReloadDraftFromBaseline();
         SyncMannequin();
         Changed?.Invoke();
     }
 
-    /// <summary>改草稿里的一个槽（空串 / null = 不穿）。只认 <see cref="MannequinState.NpcPresetCategories"/> 里的五个分类。</summary>
+    /// <summary>改当前草稿里的一个槽（空串 / null = 不穿）。只认 <see cref="MannequinState.NpcPresetCategories"/> 里的五个分类。</summary>
     public void SetSlot(string category, string? styleName)
     {
         if (!MannequinState.NpcPresetCategories.Contains(category, StringComparer.Ordinal)) return;
         var name = string.IsNullOrWhiteSpace(styleName) ? null : styleName!.Trim();
         lock (_gate)
         {
-            if (_selectedId == 0 || _draft == null) return;
-            _draft[category] = name;
+            if (_selectedId == 0) return;
+            var draft = DraftLocked(_selectedId, _costumeIndex);
+            draft[category] = name;
         }
         SyncMannequin();
         Changed?.Invoke();
@@ -187,48 +198,62 @@ public sealed class NpcPresetState : IDisposable
             .ToArray();
     }
 
-    /// <summary>「应用」：把草稿里与原表不同的格记成已应用改动（草稿没改动回 false、什么都不记）。</summary>
+    /// <summary>「应用」：把**全部** (NPC, 套) 的草稿一次性提交进已应用改动（草稿没改动回 false、什么都不记）。
+    /// 提交后草稿清空（重新选该套时按「原表 + 已应用」起）。</summary>
     public bool Apply()
     {
-        uint id; int idx; Dictionary<string, string?>? draft;
-        lock (_gate) { id = _selectedId; idx = _costumeIndex; draft = _draft == null ? null : new Dictionary<string, string?>(_draft, StringComparer.Ordinal); }
-        if (id == 0 || draft == null) return false;
-        var original = Baseline(id, idx, withApplied: false);
         var changed = false;
         lock (_gate)
         {
-            if (!_applied.TryGetValue(id, out var bySet)) _applied[id] = bySet = new();
-            if (!bySet.TryGetValue(idx, out var over)) bySet[idx] = over = new(StringComparer.Ordinal);
-            foreach (var c in MannequinState.NpcPresetCategories)
+            foreach (var id in _drafts.Keys.ToArray())
             {
-                var value = draft.GetValueOrDefault(c);
-                if (string.Equals(value, original.GetValueOrDefault(c), StringComparison.Ordinal))
+                var byDraft = _drafts[id];
+                foreach (var idx in byDraft.Keys.ToArray())
                 {
-                    if (over.Remove(c)) changed = true;
-                }
-                else if (!over.TryGetValue(c, out var cur) || !string.Equals(cur, value, StringComparison.Ordinal))
-                {
-                    over[c] = value;
-                    changed = true;
+                    var draft = byDraft[idx];
+                    var original = Baseline(id, idx, withApplied: false);
+                    if (!_applied.TryGetValue(id, out var bySet)) _applied[id] = bySet = new();
+                    if (!bySet.TryGetValue(idx, out var over)) bySet[idx] = over = new(StringComparer.Ordinal);
+                    foreach (var c in MannequinState.NpcPresetCategories)
+                    {
+                        var value = draft.GetValueOrDefault(c);
+                        if (string.Equals(value, original.GetValueOrDefault(c), StringComparison.Ordinal))
+                        {
+                            if (over.Remove(c)) changed = true;
+                        }
+                        else if (!over.TryGetValue(c, out var cur) || !string.Equals(cur, value, StringComparison.Ordinal))
+                        {
+                            over[c] = value;
+                            changed = true;
+                        }
+                    }
+                    if (over.Count == 0) bySet.Remove(idx);
+                    if (bySet.Count == 0) _applied.Remove(id);
                 }
             }
-            if (over.Count == 0) bySet.Remove(idx);
-            if (bySet.Count == 0) _applied.Remove(id);
+            _drafts.Clear();
         }
         if (changed) Changed?.Invoke();
         return changed;
     }
 
-    /// <summary>「取消」：草稿回到上次「应用」后的状态（没应用过回原表）；已应用的改动不动。假人同步。</summary>
+    /// <summary>「取消」：只把**当前这套**的草稿回到上次「应用」后的状态（没应用过回原表）；别的 NPC / 套的草稿与已应用改动都不动。</summary>
     public void Cancel()
     {
-        ReloadDraftFromBaseline();
+        lock (_gate)
+        {
+            if (_selectedId != 0 && _drafts.TryGetValue(_selectedId, out var bySet))
+            {
+                bySet.Remove(_costumeIndex);
+                if (bySet.Count == 0) _drafts.Remove(_selectedId);
+            }
+        }
         SyncMannequin();
         Changed?.Invoke();
     }
 
     /// <summary>
-    /// 克隆（克隆那块的「应用」）：把来源 NPC 的第 <paramref name="sourceCostumeIndex"/> 套（0 起）五个槽
+    /// 克隆（克隆那块的「套用」）：把来源 NPC 的第 <paramref name="sourceCostumeIndex"/> 套（0 起）五个槽
     /// 替换进当前 NPC 当前套的**草稿**（假人同步）。**不记录、不调 <see cref="Apply"/>**——
     /// 操作要进导出列表，还得再点中栏顶部的「应用」。
     /// </summary>
@@ -245,8 +270,9 @@ public sealed class NpcPresetState : IDisposable
 
         lock (_gate)
         {
-            if (_selectedId != target.Id || _draft == null) return false;
-            foreach (var (category, name) in map) _draft[category] = name;
+            if (_selectedId != target.Id) return false;
+            var draft = DraftLocked(target.Id, targetIdx);
+            foreach (var (category, name) in map) draft[category] = name;
         }
         SyncMannequin();
         Changed?.Invoke();
@@ -255,41 +281,70 @@ public sealed class NpcPresetState : IDisposable
 
     // ── 已应用改动的计数 / 导出 ──────────────────────────────────────────────
 
-    /// <summary>有已应用改动的 NPC 个数（左下角修改计数 + 导出按钮的可用判据）。</summary>
-    public int EditedCount { get { lock (_gate) return _applied.Count; } }
-
-    public bool IsEdited(uint npcId) { lock (_gate) return _applied.ContainsKey(npcId); }
-
-    /// <summary>导出弹窗 NPC 列的候选行（每个已修改 NPC 一行，按整表顺序）。</summary>
-    public IReadOnlyList<NpcExportRow> ExportRows()
+    /// <summary>已改的套数（按 (NPC, 套) 计：左下角「已改 N 套」+ 导出按钮的可用判据）。</summary>
+    public int EditedCount
     {
-        HashSet<uint> ids;
-        lock (_gate) ids = _applied.Keys.ToHashSet();
-        if (ids.Count == 0) return [];
-        return _host.Npcs.Entries
-            .Where(e => ids.Contains(e.Id))
-            .Select(e => new NpcExportRow(e.Id, e.Name, MannequinState.GenderCode(e.Gender), e.Costumes.Count))
-            .ToArray();
+        get
+        {
+            lock (_gate)
+            {
+                var n = 0;
+                foreach (var bySet in _applied.Values) n += bySet.Count;
+                return n;
+            }
+        }
     }
 
-    /// <summary>把选中的 NPC id 集合翻成 <see cref="NpcPresetEdit.Apply"/> 吃的改动表（套号 1 起）。</summary>
-    public IReadOnlyList<NpcEdit> EditsFor(IEnumerable<uint> npcIds)
+    /// <summary>这个 NPC 有任意一套已应用改动（左栏行上的「已改」徽标）。</summary>
+    public bool IsEdited(uint npcId) { lock (_gate) return _applied.ContainsKey(npcId); }
+
+    /// <summary>导出弹窗 NPC 列的候选行（每个已应用改动的 (NPC, 套) 一行，按整表顺序 + 套号）。</summary>
+    public IReadOnlyList<NpcExportRow> ExportRows()
+    {
+        lock (_gate)
+        {
+            if (_applied.Count == 0) return [];
+            var list = new List<NpcExportRow>();
+            foreach (var entry in _host.Npcs.Entries)
+            {
+                if (!_applied.TryGetValue(entry.Id, out var bySet)) continue;
+                var gender = MannequinState.GenderCode(entry.Gender);
+                foreach (var idx in bySet.Keys.OrderBy(k => k))
+                    list.Add(new NpcExportRow(entry.Id, idx, entry.Name, gender));
+            }
+            return list;
+        }
+    }
+
+    /// <summary>把导出弹窗里勾选的 (NPC, 套) 行走翻成 <see cref="NpcPresetEdit.Apply"/> 吃的改动表（套号 1 起）。</summary>
+    public IReadOnlyList<NpcEdit> EditsFor(IEnumerable<NpcExportRow> picks)
     {
         var list = new List<NpcEdit>();
         lock (_gate)
         {
-            foreach (var id in npcIds.Distinct())
+            foreach (var pick in picks.Distinct())
             {
-                if (!_applied.TryGetValue(id, out var bySet)) continue;
-                foreach (var (idx, over) in bySet.OrderBy(kv => kv.Key))
-                    if (over.Count > 0)
-                        list.Add(new NpcEdit(id, idx + 1, over.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal)));
+                if (!_applied.TryGetValue(pick.NpcId, out var bySet)) continue;
+                if (!bySet.TryGetValue(pick.CostumeIndex, out var over) || over.Count == 0) continue;
+                list.Add(new NpcEdit(pick.NpcId, pick.CostumeIndex + 1, over.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal)));
             }
         }
         return list;
     }
 
     // ── 内部 ─────────────────────────────────────────────────────────────────
+
+    /// <summary>某 (NPC, 套) 的草稿（没有就按「原表 + 已应用」起一份）。调用方须持锁（内部会再入 <see cref="_gate"/>，Monitor 可重入）。</summary>
+    private Dictionary<string, string?> DraftLocked(uint npcId, int costumeIndex)
+    {
+        if (!_drafts.TryGetValue(npcId, out var bySet)) _drafts[npcId] = bySet = new();
+        if (!bySet.TryGetValue(costumeIndex, out var draft))
+        {
+            draft = Baseline(npcId, costumeIndex, withApplied: true);
+            bySet[costumeIndex] = draft;
+        }
+        return draft;
+    }
 
     /// <summary>某 NPC 某套的解析值（样式名；解不出来的格为 null）。失败回 false。</summary>
     private bool TryResolveCostume(NpcEntry npc, int costumeIndex, out Dictionary<string, string?> map)
@@ -324,14 +379,6 @@ public sealed class NpcPresetState : IDisposable
         return map;
     }
 
-    private void ReloadDraftFromBaseline()
-    {
-        uint id; int idx;
-        lock (_gate) { id = _selectedId; idx = _costumeIndex; }
-        var fresh = id == 0 ? null : Baseline(id, idx, withApplied: true);
-        lock (_gate) _draft = fresh;
-    }
-
     /// <summary>把假人五槽（+ 性别 + 发型）同步成中栏草稿；「切换预览」按下时改穿克隆来源 NPC 的外观。</summary>
     private void SyncMannequin()
     {
@@ -353,22 +400,21 @@ public sealed class NpcPresetState : IDisposable
 
     private void OnTableLoaded()
     {
-        uint id;
-        lock (_gate) id = _selectedId;
-        if (id != 0 && _host.Npcs.Entries.All(e => e.Id != id))
+        lock (_gate)
         {
-            lock (_gate) { _selectedId = 0; _costumeIndex = 0; _draft = null; }
+            if (_selectedId != 0 && _host.Npcs.Entries.All(e => e.Id != _selectedId))
+            {
+                _selectedId = 0;
+                _costumeIndex = 0;
+            }
+            _drafts.Clear();   // 表重读：草稿按新基线重建（已应用的那些格保留）
         }
-        else
-        {
-            ReloadDraftFromBaseline();
-            SyncMannequin();
-        }
+        SyncMannequin();
         Changed?.Invoke();
     }
 
     public void Dispose() => _host.Npcs.Loaded -= OnTableLoaded;
 }
 
-/// <summary>导出弹窗 NPC 列的一行：已修改的 NPC（<see cref="GenderCode"/> 是假人性别码 "F"/"M"/null，用于男女筛选）。</summary>
-public sealed record NpcExportRow(uint NpcId, string Name, string? GenderCode, int CostumeCount);
+/// <summary>导出弹窗 NPC 列的一行：某个已修改 NPC 的某一套（<see cref="GenderCode"/> 是假人性别码 "F"/"M"/null，用于男女筛选）。</summary>
+public sealed record NpcExportRow(uint NpcId, int CostumeIndex, string Name, string? GenderCode);
