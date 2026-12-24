@@ -43,8 +43,6 @@ The program itself supports the 14 languages the game itself supports; currently
 
 **Download:** [latest release](https://github.com/xy952666680/dd2-outfit-editor/releases/latest) (`DD2OutfitEditor-<version>-win-x64.zip`).
 
-This repository holds **source code only** — there is no `.exe` in the source tree; the built program is attached to each release.
-
 1. Extract the files to any folder.
 2. Run `DD2OutfitEditor.exe`.
    - The program is currently **not code-signed**; a warning may pop up when running it.
