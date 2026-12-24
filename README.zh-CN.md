@@ -41,6 +41,10 @@
 
 ## 安装
 
+**下载：** [最新发布版](https://github.com/xy952666680/dd2-outfit-editor/releases/latest)（`DD2OutfitEditor-<版本>-win-x64.zip`）。
+
+本仓库只存放**源码** —— 源码树里没有 `.exe`，编译好的程序在每次 Release 的附件里。
+
 1. 解压文件到任意目录。
 2. 运行 `DD2OutfitEditor.exe`。
    - 本程序目前**未做代码签名**，运行时可能会弹警告。
