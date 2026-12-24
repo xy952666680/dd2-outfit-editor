@@ -10,8 +10,12 @@ cd "$ROOT"
 # 判据是「这个 dotnet 报得出 SDK」，不是「PATH 里有没有 dotnet」——否则 build 会以
 # "No .NET SDKs were found" 失败，看起来像代码坏了。
 if [ -x "$HOME/.dotnet/dotnet" ] && ! dotnet --list-sdks 2>/dev/null | grep -q .; then
-  export DOTNET_ROOT="$HOME/.dotnet"
-  export PATH="$DOTNET_ROOT:$PATH"
+  # 原生 exe（apphost / dotnet.exe）不认 MSYS 路径：DOTNET_ROOT 必须给 C:/... 形式，否则 Debug exe
+  # 会弹「You must install or update .NET」；PATH 仍用 POSIX 形式让 bash 找得到 dotnet。
+  _dotnet_root="$HOME/.dotnet"
+  if command -v cygpath >/dev/null 2>&1; then _dotnet_root="$(cygpath -m "$HOME/.dotnet")"; fi
+  export DOTNET_ROOT="$_dotnet_root"
+  export PATH="$HOME/.dotnet:$PATH"
 fi
 
 echo "== 1/7 build"

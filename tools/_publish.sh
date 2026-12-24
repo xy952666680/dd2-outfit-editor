@@ -11,8 +11,11 @@
 pub_ensure_dotnet() {
   # 本机 SDK 装在 $HOME/.dotnet；PATH 里可能只有运行时。判据是「这个 dotnet 报得出 SDK」
   if [ -x "$HOME/.dotnet/dotnet" ] && ! dotnet --list-sdks 2>/dev/null | grep -q .; then
-    export DOTNET_ROOT="$HOME/.dotnet"
-    export PATH="$DOTNET_ROOT:$PATH"
+    # 原生 exe 不认 MSYS 路径（/c/...）：DOTNET_ROOT 用 C:/... 形式；PATH 仍用 POSIX 让 bash 找得到 dotnet
+    _dotnet_root="$HOME/.dotnet"
+    if command -v cygpath >/dev/null 2>&1; then _dotnet_root="$(cygpath -m "$HOME/.dotnet")"; fi
+    export DOTNET_ROOT="$_dotnet_root"
+    export PATH="$HOME/.dotnet:$PATH"
   fi
 }
 
