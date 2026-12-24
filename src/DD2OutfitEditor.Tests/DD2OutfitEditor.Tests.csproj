@@ -16,4 +16,16 @@
     <ProjectReference Include="..\DD2OutfitEditor\DD2OutfitEditor.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- NPC 预设测试要离线造一张迷你 EditDataTable_Npc.user.3（REE-Lib UserFile 写）+ 读回 -->
+    <Reference Include="REE-Lib">
+      <HintPath>..\..\libs\REE-Lib.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="ZstdSharp">
+      <HintPath>..\..\libs\ZstdSharp.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
 </Project>

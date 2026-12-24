@@ -32,6 +32,27 @@ public sealed class NpcTable
     /// <summary>NPC 那张表在 pak 里的路径（`ch000` = 人形；兽人在 `ch220/EditDataTable_Master`）。</summary>
     public const string TablePath = "natives/STM/AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3";
 
+    /// <summary>每个 NPC 一条的 RSZ 类名（`_CharacterID` / `_Costumes` / `_Appearances` 所在）。</summary>
+    public const string DataClassName = "app.charaedit.ch000.EditDataTable.Data";
+
+    /// <summary>
+    /// 把一份 `EditDataTable_Npc.user.3` 的字节解析成 REE-Lib 的 <see cref="UserFile"/>（`FileVersion = 3`）。
+    /// 读不了（<c>Read()</c> 回 false）回 null，不抛出 null 以外的兜底。读表（<see cref="Read"/>）与写回
+    /// （<c>NpcPresetEdit</c>）共用这一处；返回的 UserFile 握着底层 MemoryStream（不 Dispose，随对象回收——
+    /// 写回要拿 <c>RSZ.FileHandler</c> 复放定位偏移，关了就不行）。
+    /// **只用于解析 / 定位**：别拿它的 <c>WriteTo</c> 整份写回——那会把实例信息表的类 CRC 换成内置
+    /// 类型库那份（与当前游戏文件对不上），见 <c>NpcPresetEdit</c>。
+    /// </summary>
+    public static UserFile? ReadTable(byte[] bytes, RszParser parser)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(parser);
+        var ms = new MemoryStream(bytes, writable: false);
+        var fh = new FileHandler(ms, "EditDataTable_Npc.user") { FileVersion = 3 };
+        var user = new UserFile(new RszFileOption(GameName.dd2, parser), fh);
+        return user.Read() ? user : null;
+    }
+
     /// <summary>CostumeData 的字段 → 样式分类。顺序即下拉里的顺序。</summary>
     public static readonly (string Field, string Category)[] SlotFields =
     [
@@ -94,10 +115,8 @@ public sealed class NpcTable
         var list = new List<NpcEntry>();
         try
         {
-            using var ms = new MemoryStream(hit.Value.data, writable: false);
-            using var fh = new FileHandler(ms, "EditDataTable_Npc.user") { FileVersion = 3 };
-            var user = new UserFile(new RszFileOption(GameName.dd2, parser), fh);
-            if (!user.Read())
+            var user = ReadTable(hit.Value.data, parser);
+            if (user == null)
             {
                 AppPaths.Log("npc: REE-Lib 读不了 " + TablePath);
                 return [];
@@ -105,7 +124,7 @@ public sealed class NpcTable
 
             foreach (var inst in user.RSZ.InstanceList)
             {
-                if (inst.RszClass?.name != "app.charaedit.ch000.EditDataTable.Data") continue;
+                if (inst.RszClass?.name != DataClassName) continue;
 
                 uint id = 0;
                 string? hairOf = null;
@@ -199,7 +218,7 @@ public sealed class NpcTable
     }
 
     /// <summary>按字段名取一个无符号整数；字段不在 / 值为 null 就回 0。</summary>
-    private static uint UIntField(RszInstance row, string field)
+    public static uint UIntField(RszInstance row, string field)
     {
         var at = Array.FindIndex(row.Fields, f => f.name == field);
         if (at < 0 || at >= row.Values.Length || row.Values[at] is not { } raw) return 0;

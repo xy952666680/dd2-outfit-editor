@@ -181,6 +181,7 @@ PartSlots { MeshId, SkinId, SubMeshId, SubSkinId, PartsEnable, SubPartsEnable,
 | `StyleFilter` | 唯一筛选谓词：`StyleFilterState(Category, Part, Gender)` + `MatchRow`（网格）/ `MatchRef`（批量扫描） |
 | `BatchReplace` / `BatchSession` | 批量：源/目标、命中集、计划、执行；`BatchSession.State.cs` 存状态、`BatchSession.Request.cs` 收请求（都在 `Web/Batch/` 下，都是 `BatchSession` 的 partial） |
 | `MeshGroupSurgery` | 网格分组手术（「文件修改」页的落盘核心）：`ReadTree(bytes, path)` 读 LOD0 的组 → submesh → 连通块（三角形共用顶点 union-find，号按最小顶点号排）；`Apply(bytes, path, plan)` 按目标树整段重排顶点/索引缓冲并重建组与 submesh（拆/并/换组/删空 submesh 都是同一次重排）；多 LOD 时先按组 + 几何把 LODk 的 submesh 配到 LOD0（`MatchLodSubmeshes` / `LodSubmeshShape`：同 gid 内按包围盒中心 + 对角线长配，粗模删掉的小件记 -1、本 LOD 不给几何；材质号不参与；粗模比 LOD0 多或出现 LOD0 没有的组号才回 `lod_submesh_unmatched`），再把 LODk 连通块按「质心最近三角形投票」多数归边映射到 LOD0 连通块；写后读回，三角形位置签名多重集必须逐条相同才交字节。纯逻辑 `ComponentLabels` / `MapCoarseComponents` / `ValidatePlan` / `MatchLodSubmeshes` 有测试断言（`comp.*` / `lodmap.*` / `plan.*` / `lodmatch.*`） |
+| `NpcPresetEdit` | NPC 预设写回（`Core/Editing/NpcPresetEdit.cs`，纯逻辑）：`Apply(original, edits)` → 把 `EditDataTable_Npc.user.3` 里目标 NPC 目标套的分类字段（`NpcEdit(NpcId, CostumeIndex(1 起), Styles：分类→样式名，null/空 = 不穿写 0)`，分类名 = `NpcTable.SlotFields` 的 `Category`，值 = `StylesBuilder.HashName`）**就地改 4 字节**。定位：`NpcTable.ReadTable` 解析后按 `InstanceList` 顺序复放 `ReadRszField` 取字段的绝对文件偏移（要求 `Index == position`）→ 该处 4 字节必须等于解析出的旧值 → 只改这 4 字节 → 读回重解析，逐格等于「原值 + 计划改动」才交字节。错误码 `nothing_to_edit` / `rsz_library_missing` / `table_read_failed` / `npc_not_found` / `costume_out_of_range` / `unknown_category` / `field_not_found` / `locate_mismatch` / `verify_failed`；新值 == 旧值算没改（`Changed` 不计数，全没改就回原样字节）。**不许改成 `UserFile.WriteTo` 整份写回**：那会把实例信息表的类 CRC 换成内置类型库那份（`CostumeData` / `AppearanceData` / `EditDataTable.Data` 等 19/20 个类对不上，数据负载本身逐字节相同），进游戏全身乱（实测）；就地补丁不碰 CRC / 头部，实测游戏认（科洛维丝两套 `Tops_2104`/`Tops_2065` → `Tops_001` 后衣服变了）。测试断言 `npcPreset.*`（离线迷你表 fixture：读回 / 单字段 / 两套 / 两分类 / 清空 / no-op / 各错误码） |
 
 ### 流程
 
@@ -281,6 +282,7 @@ record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
 - `ResetAll()` 是**全局**还原（所有样式回原件），不是「撤销上一批」。
 - 掩码是 64 位，解析用 `TryParseMask`，别自己 `Convert.ToUInt64`。
 - `FlushEdits()` 旧实现在 catch 里 `return true`，磁盘满/权限错也报「已保存」；现在失败返回 false 且保留 `_dirty`。
+- **NPC 表（`EditDataTable_Npc.user.3`）只许就地补丁、不许 REE-Lib 整份写回**：`UserFile.WriteTo` 把实例信息表（76904 条 `typeId + crc`）的 CRC 列换成内置类型库那份——随包 `res/rsz/rsz_template.json.gz` 与上游 `REE-Lib-Resources` 的 dd2 库同一份、比当前游戏旧，`app.charaedit.ch000` 那 20 个类里 19 个 CRC 对不上（如 `CostumeData` 文件 4085488696 vs 库 2033464192）；数据负载 5.19 MB 重写后与原文件逐字节相同（只差补丁的 8 字节），所以「读回一致」拦不住——进游戏症状是**全身衣服乱**。就地 4 字节补丁不碰 CRC、头部只差 REE-Lib 对齐的 4 字节也不碰，实测游戏读松散文件生效（`DD2PakBridge.log` 的 `loose: natives/STM/AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`）。要整份写回得先把那 20 个类的 `crc` 改成游戏文件里的值（或等上游出新库），且旧安装的 `data/rsz_template.json` 缓存会盖过换了的新 gz（`BundledGz.EnsureExtracted` 的 `LooksValid` 不看版本）
 
 ---
 
@@ -988,6 +990,7 @@ pak 文件名都没变，签名不会失配，缓存会一直停在被覆盖前�
 | `ExportService` | `SerializeDiff`（唯一序列化口径）、`DefaultJsonName`、`JsonPathOf`、`FolderOf`、`ModInfo`、`BuildPackFiles`（每样式先 `modinfo.ini` 再 database JSON）、`PackFmm` |
 | `Packer` | `Pack(modsDir, name, files)` → 先写同目录临时文件（`AtomicFile.TempPathOf`），整包成功后 `AtomicFile.Commit` 改名（失败 `Discard`），重名自动 `_2`；`FolderOf(cat,no,gender)` = `{cat}.{no:000}.{gender}`；`ModInfo(folder, style, gender, changed)`；`PackFile(folder, path, content)` |
 | `FmmBundle` | 包形状：`Build(scripts, assets, modName)` → `PackBinFile[]`——`a0.Scripts/` + `a1.<条目>/`、`b0.Assets/` + `b1.<条目>/`；**没有根条目文件夹**（旧 `DD2OE/` 已删），全部平铺在 zip 根，每条 `modinfo.ini` 带 `NameAsBundle=<MOD名>`（FMM 按它归成一个 bundle）、不写 `AddonFor`；文件夹名 = `Name=`，顺序靠 `a0. < a1. < b0. < b1.` 前缀压；默认名 `FmmBundle.DefaultName`（`DD2OE`），zip 包名同 MOD 名 |
+| `NpcPresetPack` | NPC 预设包（`Core/Export/NpcPresetPack.cs`）：`Build(tableBytes, modName)` / `Pack(modsDir, tableBytes, modName)` → 复用 `FmmBundle` 只出一个资产条目 `b1.NpcPresets`（`modinfo.ini` + 写回后的整张 `EditDataTable_Npc.user.3`，路径复用 `NpcTable.TablePath`），`PackBinary` 写 `<MOD名>.zip`；与样式行 MME JSON 包分开。游戏按松散文件读它（实测 `loose:` 行有它、衣服变了）；整表覆盖会顶掉别的改同表的 mod。断言 `npcPack.*`（条目清单 / modinfo 全 ASCII / 字节一致 / 真打 zip 读回 / 目录不存在回 `mods_dir_not_found`） |
 | `LogExporter` | 导出日志打包（排障） |
 | `IShellBuilder` / `RszShellBuilder` | 壳生成插座：`IsReady` + `Rebuild(template, payload)`；唯一实现 `RszShellBuilder` 转手 `PfbBuilder`（背面是 REE-Lib 类型库），`NewAssetService.Build` 是唯一调用方——不 ready 直接回 `pfb_library_missing`，**绝不出坏包**；换实现时调用方一行不用改，测试能注入假实现 |
 
@@ -1184,12 +1187,12 @@ src/DD2OutfitEditor/
 │  │                NpcTable · CompanionReader · StylesBuilder · PartShells
 │  │                IPakArchive / RslibPakArchive（pak 读取插座，REE-Lib 只在这一个文件里）
 │  ├─ Model/        StyleRow/PartSlots · StyleFeed(StyleSnapshot) · MaskView · NameTable
-│  ├─ Editing/      WorkspaceState（8 个 partial：核心 / Lookup / Editing / Mask / Extra / Locks / Persistence / Export）· EditStore · StyleDiff · ExtraFields · StyleFilter · FilterScope · BatchReplace · ListNav · SelectNav
+│  ├─ Editing/      WorkspaceState（8 个 partial：核心 / Lookup / Editing / Mask / Extra / Locks / Persistence / Export）· EditStore · StyleDiff · ExtraFields · StyleFilter · FilterScope · BatchReplace · ListNav · SelectNav · NpcPresetEdit
 │  ├─ Preview/      PreviewSpec（一份数据：网格 + 每件掩码 + 焦点；`PreviewPair.Sub` = 子件与主件同名不叠，两页共用）· EditorPreview（编辑页策略）· BatchPreview（批量页策略）
 │  │                OverrideKeys（覆盖键 `分类|部位`，SceneAssembler 与 PartTable 共用这一份）
 │  ├─ Scene/        SceneAssembler · ScenePayload · Fixtures · Body/Pose/Mot 目录 · RestPose
 │  ├─ Export/       ExportService · Packer · LogExporter
-│  │                PfbBuilder（零件壳）· IShellBuilder / RszShellBuilder（壳生成插座）· NewAssetService（新增网格四件套）· FmmBundle（FMM 包形状：条目全部平铺在 zip 根，分组靠 `NameAsBundle=<MOD名>`，无根条目）
+│  │                PfbBuilder（零件壳）· IShellBuilder / RszShellBuilder（壳生成插座）· NewAssetService（新增网格四件套）· FmmBundle（FMM 包形状：条目全部平铺在 zip 根，分组靠 `NameAsBundle=<MOD名>`，无根条目）· NpcPresetPack（NPC 预设包：b1.NpcPresets 整表覆盖）
 │  │                AssetRegistry（导入资产登记表：id ↔ 内容特征 sha256，见 §9.1）
 │  ├─ Import/       ModPackageReader（读 MOD 包 → 分类/部位/原项目树）
 │  ├─ Localization/ Localizer · LanguageDetect
