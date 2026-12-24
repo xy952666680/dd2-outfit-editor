@@ -4,6 +4,7 @@
 @inject WorkspaceState Workspace
 @inject MannequinState Mannequin
 @inject ListState View
+@inject FavoritesStore Favorites
 @inject Localizer L
 @inject IJSRuntime JS
 @implements IDisposable
@@ -30,7 +31,7 @@
         <Virtualize Items="_filtered" Context="row" ItemSize="31" OverscanCount="8">
             <ItemContent>
                 @{ var locked = Workspace.IsLocked(row); }
-                <div class="lp-row @(ReferenceEquals(_selected, row) ? "sel" : "") @(locked ? "locked" : "")"
+                <div class="lp-row @(ReferenceEquals(_selected, row) ? "sel" : "") @(locked ? "locked" : "") @(Favorites.IsFavorite(row) ? "fav" : "")"
                      @key="row" @onclick="() => Select(row)">
                     <span class="lp-num">[@row.Number.ToString("D3")]</span>
                     <span class="lp-name @(row.HasItem ? "" : "noitem")" data-tip="@row.DisplayTip"
@@ -98,6 +99,7 @@
         Mannequin.Changed += OnMannequinChanged;
         Feed.Changed += OnFeedChanged;
         Workspace.Changed += OnWorkspaceChanged;
+        Favorites.Changed += OnFavoritesChanged;
         L.Changed += OnLanguageChanged;
         _snapshot = Feed.Current;
         _editedCount = Workspace.EditedCount;
@@ -121,6 +123,18 @@
             if (count != _editedCount && View.EditedOnly) RebuildFilter();
             _editedCount = count;
             _locksVersion = Workspace.LocksVersion;
+            StateHasChanged();
+        });
+    }
+
+    private void OnFavoritesChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            // 收藏会改变置顶顺序：重筛一遍（筛选结果不变，只是重排）
+            RebuildFilter();
             StateHasChanged();
         });
     }
@@ -199,7 +213,8 @@
                 row.Item.Contains(search, StringComparison.OrdinalIgnoreCase));
         }
 
-        _filtered = rows.ToList();
+        // 筛选/搜索之后再置顶：收藏行排最前，其余保持原顺序（规则只有 FavoritesStore.Pin 一份）
+        _filtered = Favorites.Pin(rows);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -390,6 +405,7 @@
         Mannequin.Changed -= OnMannequinChanged;
         Feed.Changed -= OnFeedChanged;
         Workspace.Changed -= OnWorkspaceChanged;
+        Favorites.Changed -= OnFavoritesChanged;
         L.Changed -= OnLanguageChanged;
     }
 }

@@ -668,6 +668,7 @@ C# push（ViewerPanel.PushAsync）→ __dd2Island.show / showMannequin / setMask
 （例：罗德里克只有男版 `Tops_2163` / `Pants_2063`；不切性别 → 「女假人 + 男 NPC」整套空，看着像「这个 NPC 没有装备」）；
 **六个分类**（`CostumeCategories` = 去掉内衣）一次落到装备槽，**套装里没给的分类置空（不穿）**，然后**清空左侧「当前装备」的选中态**（`Workspace.Select(null)`——只清选中，工作副本 / 差异 / 导出不动；留着会和套装在同一部位上抢，用户报「切预设把当前装备顶掉」）。**发型也一起换**：取该 NPC 第一份外观的 `_Appearances[]._HairStyle`，枚举名 `Style_028` → 网格 `hair_028`（**不是哈希**，实测 68 种取值在 `hair_*` 的 murmur3 里 0 命中），1055 个 NPC 里 1036 个有发型，其余保留用户当前发型；多外观的 NPC 取第一份。**内衣槽恒为空**：表里 1655 套有 1649 套带 `_UnderwearStyle`（1647 个能解析到 `Underwear_000/001`），照抄一定会穿上，所以 `CostumeSkipCategories` 里的槽既不套用、也显式清空（连先前手动选的也清）。数据源 `Core/Data/NpcTable.cs`（pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`，RSZ `via.UserData`；名字表读游戏根 `Enums_Internal.hpp`，没有就显示数字 id） |
 | 底栏「当前装备」行 | `ActionBar` | **中栏底栏常驻**（`EditorPanel` 没选中装备时也渲染 `ActionBar`，只是「当前装备」那三个键按状态禁用；用户口径「底栏常驻 不要必须选一个装备才显示」）。三段 `.ui-seg`：`原始`（两态 `.on`，选中 = 3D 正看这件装备的**原件**外观；只切预览、一个值都不改；这件没有改动时禁用）· 导出这件 · 清除这件 |
+| 编辑页收藏 | `FavoritesStore` + `EditorPanel` 标题行 + `ListPanel` 行 | 按行（`样式|性别`）收藏。中栏标题行 `.e-fav` 两态按钮（`ui-btn ui-tog`，`data-size="sm"`）：未选中 = 绿框灰字（`--line` + `--fg-dim`），选中 = 金框金字（`--warn-line` + `--warn`，无底色）；中栏名称 `.e-item.fav` 与左栏 `.lp-row.fav .lp-name` 都变金色 `--warn`（无名称行仍是 `.noitem` 斜体、只换颜色）。左栏在分类/性别/已改/搜索之后套 `FavoritesStore.Pin` 把收藏置顶（两组各自保持原顺序；键盘 ↑/↓ 吃同一份 `_filtered`）。状态落 exe 同级 `favorites.json`（`Version` + `Items`，`AtomicFile.WriteJson`；高版本只读不写并备份） |
 | 控件（唯一实现） | `Ui/UiSelect`（自绘：触发按钮 + 悬浮弹层；候选走 `Ui/SelectOption.cs` 的 `SelectOption(Value, Label, Disabled)`）`Ui/UiSlider` `Ui/UiFilterBar` `Ui/UiModal` `Ui/UiFieldRow` | 长相 + 交互 |
 | 样式变量 | `wwwroot/ui/tokens.css` | `--sp-1..5`(3/6/12/18/24)、`--r-1..3`(3/5/8)、`--fs-*`(12/18/24)、`--font-ui` / `--font-mono`（都是内置等宽 Sarasa Mono SC，两个 `@font-face` 400/700）、`--h-md`=24、`--line/--bg-*/--fg*`；**`--bg-*` 非 3D 区域统一 `#111513`、`--bg-3d` 纯黑**（颜色只写在 `tokens.css`，面板一律 `var()`） |
 | 控件样式 | `wwwroot/ui/controls.css` | `.ui-select/.ui-input/.ui-btn/.ui-seg/.ui-row`；下拉弹层 `.ui-select-pop/.ui-select-row/.ui-select-srch` 也在这里 |
@@ -1200,6 +1201,7 @@ src/DD2OutfitEditor/
 │  │                PfbBuilder（零件壳）· IShellBuilder / RszShellBuilder（壳生成插座）· NewAssetService（网格管理四件套）· FmmBundle（FMM 包形状：条目全部平铺在 zip 根，分组靠 `NameAsBundle=<MOD名>`，无根条目）· NpcPresetPack（NPC 预设包：b1.NpcPresets 整表覆盖）
 │  │                AssetRegistry（导入资产登记表：id ↔ 内容特征 sha256，见 §9.1）
 │  ├─ Import/       ModPackageReader（读 MOD 包 → 分类/部位/原项目树）
+│  ├─ Favorites/    FavoritesStore（装备收藏：favorites.json，按行键 `样式|性别`；置顶排序唯一规则）
 │  ├─ Localization/ Localizer · LanguageDetect
 │  └─ 根：AppHost · AppPaths · AtomicFile（安全写文件 + JSON 三档格式）· BundledGz（随包 .gz 唯一读法）· InstallCheck（软件完整性）· Settings · StartupPipeline · ViewerPrefs · UiLint · ArchLint · WebAssets
 ├─ wwwroot/                    编译期嵌进 exe（改它必须 rebuild；开发期可用 --web-from-disk 从磁盘读，仅 Debug）
@@ -1260,6 +1262,7 @@ Program ──▶ Shell ──▶ Core
 | `Localizer` | 文案 |
 | `StyleFeed` | 列表数据源（快照，只读） |
 | `ListState` | 列表的筛选/搜索/滚动位置（跨组件重建存活） |
+| `FavoritesStore` | 装备收藏（`favorites.json`）：按行键 `样式\|性别`，`IsFavorite` / `Toggle`（立即原子落盘）/ `Pin`（收藏置顶，稳定排序）；`Changed` 驱动左栏重排与标题行刷新 |
 | `EditStore` | 落盘 |
 | `WorkspaceState` | 编辑态 |
 | `MeshLookup` | 网格名 → 路径/依赖 |
@@ -1497,6 +1500,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `AppHost.StylesChanged` | `AppHost.LoadGame` / `RebuildProbeData` | 定稿：Ready 或 Failed，每次载入一次；`Snapshot` 是最终值 | `StyleFeed`、`WorkspaceState`、`MeshLookup`、`TopBar` | 载入线程 |
 | `AppHost.SettingsChanged` | `Settings.Save` 之后 | 设置改了（语言、路径、保存间隔…） | `PartFields` 等字段面板 | 调用线程 |
 | `WorkspaceState.Changed` | 每次改值 / 选择 / 批量后 | 工作副本变了 | `ListPanel` `EditorPanel` `ActionBar` `ViewerPanel` `MannequinPanel` | 调用线程（可能是后台） |
+| `FavoritesStore.Changed` | `Toggle` 切换收藏后 | 收藏集合变了 | `ListPanel`（重筛 + 置顶重排）`EditorPanel`（标题行按钮/金色刷新） | 调用线程 |
 | `WorkspaceState.SaveStateChanged` | 落盘成功/失败 | `SaveError` 变了 | `TopBar`（保存键红/复原） | 定时器线程 ⚠ |
 | `MannequinState.Changed` | 假人性别/槽位/头发变了 | 预览态变了 | `ListPanel` `BatchPanel` `MannequinPanel` `ViewerPanel` | 调用线程 |
 | `BatchSession.Changed` | 批量会话开始/结束/阶段变 | 批量模式切换 | `BatchPanel` `BatchToggle` `ModeSwitch` `ViewerPanel` | 调用线程 |
@@ -1518,6 +1522,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `data/edits.json` | `EditStore`（经 `WorkspaceState`；落盘走 `AtomicFile`） | JSON `EditsPayload`，`version` 校验 + 备份 | ✅ `AtomicFile` | `SaveError` → 顶栏红、关窗被拦 |
 | `settings.json` | `AppHost.UpdateSettings(...)`（唯一入口；分栏宽度经 interop 回 C#；写盘走 `AtomicFile`） | JSON，无版本号 | ✅ `AtomicFile` | 只记日志 |
 | `prefs.json` | `ViewerPrefs.Save`（POST `/api/prefs` → `MergeFrom`；写盘走 `AtomicFile`） | JSON，`Version=1` | ✅ `AtomicFile` | 只记日志 |
+| `favorites.json` | `FavoritesStore.Toggle`（写盘走 `AtomicFile`） | JSON，`Version=1` + `Items`（行键 `样式\|性别` 列表） | ✅ `AtomicFile` | 只记日志（读坏 → 空表；高版本 → 备份 + 本次只读不写） |
 | `data/dd2.list`（可选，用户手动放） | 无写入者（只读；`GameFiles` 优先用它） | 明文路径表 | — | 回退游戏目录 → 内置 gz |
 | `data/rsz_template.json` | `BundledGz.EnsureExtracted`（`PfbBuilder.TemplatePath` 触发；首次用到时从内置 gz 解出来，之后直接用） | REE-Lib 类型库 JSON（≈49 MB，**离线**，不联网不读 CC 那份） | ✅ `AtomicFile` | 没有内置 gz 就返回 null，调用方报 `pfb_library_missing` |
 | `res/paths/dd2.list.gz` | **随包静态资产**（`--dump-paths` 生成） | gzip 路径表 | — | 没有就用 pak 内 MANIFEST |

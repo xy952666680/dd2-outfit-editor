@@ -1,4 +1,5 @@
 @inject WorkspaceState Workspace
+@inject FavoritesStore Favorites
 @inject Localizer L
 @implements IDisposable
 
@@ -54,6 +55,16 @@
         white-space: nowrap;
         text-overflow: ellipsis;
         font-weight: 700;
+    }
+    /* 收藏行：名称金色（无名称行仍走 .noitem 斜体，只换颜色） */
+    .e-item.fav { color: var(--warn); }
+    /* 收藏按钮：未选中 = 绿框灰字（.ui-btn 默认框 + .ui-tog 灰字），选中 = 金框金字、不填底色 */
+    .e-fav { flex: none; }
+    .ui-btn.e-fav.on,
+    .ui-btn.e-fav.on:hover:not(:disabled) {
+        background: var(--bg-1);
+        color: var(--warn);
+        box-shadow: inset 0 0 0 1px var(--warn-line);
     }
     .e-sub {
         margin: 0;
@@ -118,7 +129,11 @@
         <div class="efixed">
             <div class="e-title">
                 <span class="e-no">[@row.Number.ToString("D3")]</span>
-                <span class="e-item" data-tip="@row.Style">@ItemTitle(row)</span>
+                <span class="e-item @(Favorites.IsFavorite(row) ? "fav" : "")" data-tip="@row.Style">@ItemTitle(row)</span>
+                <button type="button" data-size="sm"
+                        class="ui-btn ui-tog e-fav @(Favorites.IsFavorite(row) ? "on" : "")"
+                        data-tip="@(Favorites.IsFavorite(row) ? L.T("editor.favOnTip") : L.T("editor.favTip"))"
+                        @onclick="() => ToggleFavorite(row)">@(Favorites.IsFavorite(row) ? L.T("editor.favOn") : L.T("editor.fav"))</button>
             </div>
             <div class="e-sub">@row.Style · @GenderText(row.Gender)</div>
             <div class="e-tabs ui-seg">
@@ -162,6 +177,7 @@
     protected override void OnInitialized()
     {
         Workspace.Changed += OnWorkspaceChanged;
+        Favorites.Changed += OnFavoritesChanged;
         L.Changed += OnLanguageChanged;
     }
 
@@ -170,6 +186,14 @@
         if (_disposed) return;
         _ = InvokeAsync(StateHasChanged);
     }
+
+    private void OnFavoritesChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleFavorite(StyleRow row) => Favorites.Toggle(row);
 
     private void OnLanguageChanged()
     {
@@ -195,6 +219,7 @@
     {
         _disposed = true;
         Workspace.Changed -= OnWorkspaceChanged;
+        Favorites.Changed -= OnFavoritesChanged;
         L.Changed -= OnLanguageChanged;
     }
 }

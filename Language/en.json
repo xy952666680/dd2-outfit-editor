@@ -141,7 +141,11 @@
     "empty": "← pick a style on the left",
     "noName": "(unnamed)",
     "locked": "Locked",
-    "lockedTip": "The mod's JSON overrides exported JSON in-game, so this item can't be edited here."
+    "lockedTip": "The mod's JSON overrides exported JSON in-game, so this item can't be edited here.",
+    "fav": "Favorite",
+    "favOn": "Favorited",
+    "favTip": "Favorite this item (pinned to the top, name turns gold)",
+    "favOnTip": "Remove from favorites"
   },
   "viewer": {
     "hint": "Drag to orbit · wheel to zoom · right-drag to pan",

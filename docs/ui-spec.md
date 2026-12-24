@@ -206,6 +206,7 @@
 （设置开关 / 加载MOD / 角色行「编辑」）；纯动作按钮（全开 / 全关 / 默认 / 导出 / 还原 / 复位）不标，保持 `--fg`。
 例外：男/女分段保持性别色；批量入口 `.tb-btn.batch-toggle`（常态「批量组件替换」与激活态「退出批量」都是）= 金字 `--warn` + 金描边、不加底色；
 NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行 `.mq-npc-row.on` 不变；
+编辑页收藏按钮 `.e-fav`：未选中绿框灰字（`--line` + `--fg-dim`），选中金框金字（`--warn-line` + `--warn`、不加底色）；收藏行名称金 `--warn`（无名称行保持斜体）；
 字段面板布料开关的琥珀「改过」色已去掉（同未选中灰字 / 选中绿字）。
 
 `<link>` 顺序固定，`tokens.css` 必须第一：`tokens → controls → parts → batch → lists → new-asset → npc`

@@ -90,6 +90,8 @@
         color: var(--fg);
     }
     .lp-name.noitem { color: var(--fg-off); font-style: italic; }
+    /* 收藏行：名称金色（--warn）；无名称行保持斜体、只换颜色；优先级高于 .locked / .noitem */
+    .lp-row.fav .lp-name { color: var(--warn); }
 
     /* 已改 ↔ MOD ↔ 性别 之间都是 24 */
     .lp-badges { display: flex; align-items: center; gap: var(--sp-5); justify-self: end; min-width: 0; }
