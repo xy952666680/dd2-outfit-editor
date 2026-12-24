@@ -16,7 +16,7 @@
             <button type="button" class="mq-npc-sort @(_sort == NpcSort.Name ? "on" : "")"
                     data-tip="@L.T("npc.sortTip")" @onclick="ToggleSort">@SortLabel</button>
         </div>
-        <div class="lp-srow">
+        <div class="lp-srow np-srow">
             <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
                    data-tip="@L.T("npc.searchTip")"
                    value="@_search" @oninput="OnSearchInput" spellcheck="false" />
