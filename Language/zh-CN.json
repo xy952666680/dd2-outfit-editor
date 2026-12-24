@@ -316,8 +316,11 @@
     "borrowMaterial": "材质：借用原版",
     "hasMaterial": "材质：随包提供",
     "secManual": "手动导入（{0}）",
+    "secModified": "网格修改（{0}）",
     "secAuto": "导出时自动生成（{0}）",
-    "autoFrom": "来自 {0}"
+    "autoFrom": "来自 {0}",
+    "revert": "还原",
+    "reverted": "已还原 {0}"
   },
   "pack": {
     "summary": "差异 JSON（{n} 项）",

@@ -395,6 +395,18 @@ public sealed class FileEditState : IDisposable
         if (created.Length > 0 && !string.IsNullOrEmpty(part))
             _workspace.SetPartMaskBits(part, sub, created, on: true);
 
+        ForgetMesh(mesh);
+        AppPaths.Log($"file-edit apply ok {mesh}: gids={string.Join(",", result.Gids)} new={string.Join(",", created)} notes={string.Join("; ", result.Notes)}");
+        Changed?.Invoke();
+        return null;
+    }
+
+    /// <summary>
+    /// 清掉这份网格的缓存态（草稿 / 树 / 眼睛 / 步历史）并让 3D 与「部位件」gid 缓存重取。
+    /// 磁盘上这份网格的字节变了（手术落盘 / 替换件被还原）都走这一处。
+    /// </summary>
+    private void ForgetMesh(string mesh)
+    {
         lock (_gate)
         {
             _drafts.Remove(mesh);
@@ -407,9 +419,16 @@ public sealed class FileEditState : IDisposable
         _assembler.ClearGidCache();       // 新 gid 的可见性要靠重读网格才算得对
         _lookup.Invalidate(mesh);         // 编辑页「部位件」的 gid 列表缓存（MeshLookup）要撤掉，不然新开的组显示不出来
         Interlocked.Increment(ref _geometryVersion);
-        AppPaths.Log($"file-edit apply ok {mesh}: gids={string.Join(",", result.Gids)} new={string.Join(",", created)} notes={string.Join("; ", result.Notes)}");
+    }
+
+    /// <summary>
+    /// 「网格管理」里把改组出来的替换件还原成原版之后调用：导入库那份没了，网格回到 pak 里原版那份，
+    /// 这份网格的缓存与 3D 几何必须一起作废，否则树 / 3D 还停在改过的那份。
+    /// </summary>
+    public void InvalidateMesh(string mesh)
+    {
+        ForgetMesh(mesh);
         Changed?.Invoke();
-        return null;
     }
 
     public void Dispose() => _host.StylesChanged -= OnStylesChanged;

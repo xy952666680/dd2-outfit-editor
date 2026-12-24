@@ -223,6 +223,35 @@ public sealed class NewAssetState
     }
 
     /// <summary>
+    /// 把「网格修改」页改组落盘出来的替换件还原回原版：删掉导入库里的这一件（目录 + 登记行）。
+    /// 替换件就是原名 + 原版条目路径的松散覆盖，删掉目录后网格自动回落到 pak 里那份原版；
+    /// 样式行一个字节不用动（槽位里的 id / 名字本来就是原版那个）。原件备份
+    /// <c>data/backups/mesh-group/&lt;名&gt;.mesh.orig</c> 保留不删（下次再改组不再重备，仍是真正那份原版）。
+    /// 返回 null = 成功；否则错误码。
+    /// </summary>
+    public string? RevertReplace(string name)
+    {
+        if (!IsSafeAssetName(name)) return "bad_name";
+        NewAssetManifest? manifest;
+        lock (_gate)
+            manifest = LoadLocked().FirstOrDefault(m =>
+                m.Replace && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (manifest == null) return "not_replacement";
+
+        lock (_gate)
+        {
+            var dir = Path.Combine(RootDir, manifest.Name);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            _host.Assets.Remove(manifest.Name);
+            _manifests = null;
+            ApplyToHost();   // 索引里别留着已删掉的网格
+        }
+        AppPaths.Log($"Mesh replacement reverted: {manifest.Name} (import dir removed; original mesh applies again)");
+        Changed?.Invoke();
+        return null;
+    }
+
+    /// <summary>
     /// 恢复一件「目录被外面删掉」的资产：<b>用户自己选文件，软件只校验特征</b>。
     ///
     /// 特征对得上 → 用**原来的名字**重建四件套（id = HashName(名字) 因此不变，旧引用重新有着落）；

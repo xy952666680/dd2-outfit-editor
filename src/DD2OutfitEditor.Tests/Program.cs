@@ -56,6 +56,7 @@ internal static partial class Program
         BatchPreviewPolicies();
         NewAssets();
         AssetFingerprints();
+        ReplaceRevert();
         AssetRoots();
         BundledGzTool();
         WebAssetsDiskMode();

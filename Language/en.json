@@ -316,8 +316,11 @@
     "borrowMaterial": "material: game's own table",
     "hasMaterial": "material: bundled",
     "secManual": "Imported manually ({0})",
+    "secModified": "Mesh edits ({0})",
     "secAuto": "Auto-generated on export ({0})",
-    "autoFrom": "from {0}"
+    "autoFrom": "from {0}",
+    "revert": "Revert",
+    "reverted": "Reverted {0}"
   },
   "pack": {
     "summary": "Diff JSON ({n} fields)",

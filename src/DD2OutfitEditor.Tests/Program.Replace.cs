@@ -1,0 +1,60 @@
+using System.Text.Json;
+using DD2OutfitEditor.Core;
+using DD2OutfitEditor.Web;
+
+namespace DD2OutfitEditor.Tests;
+
+internal static partial class Program
+{
+    // ---- 网格修改（改组）落盘的替换件：网格管理第三段 + 还原回原版 ----
+    // 判据：还原只删导入库那一件（目录 + 登记行），原版名 / id 不动（样式行本来指的就是它）；
+    // 手动导入的（Replace=false）一律拒；还原过的不能再还原。
+    private static void ReplaceRevert()
+    {
+        var host = new AppHost();
+        var workspace = new WorkspaceState(host, new EditStore());
+        var state = new NewAssetState(host, workspace);
+
+        const string keep = "pants_9001_wl_f";
+        const string drop = "pants_9002_wl_f";
+        var root = NewAssetState.RootDir;
+        var keepDir = Path.Combine(root, keep);
+        var dropDir = Path.Combine(root, drop);
+        try
+        {
+            Directory.CreateDirectory(keepDir);
+            Directory.CreateDirectory(dropDir);
+
+            // 手动导入的（Replace 默认 false）：不是替换件，还原必须拒
+            var manual = new NewAssetManifest(keep, StylesBuilder.HashName(keep), "pants", "wl", "F", 9001,
+                null, null, ["natives/STM/pants/900/keep.mesh.1"], null, 0);
+            File.WriteAllText(Path.Combine(keepDir, "asset.json"),
+                JsonSerializer.Serialize(manual, NewAssetManifest.Json));
+
+            // 改组的替换件：原名 + 原版条目路径的松散覆盖
+            var replace = new NewAssetManifest(drop, StylesBuilder.HashName(drop), "pants", "wl", "F", 9002,
+                null, null, ["natives/STM/Character/_kit/_equipment/pants/900/drop.mesh.1"], [0, 30], 0,
+                null, null, null, Replace: true);
+            File.WriteAllText(Path.Combine(dropDir, "asset.json"),
+                JsonSerializer.Serialize(replace, NewAssetManifest.Json));
+
+            Check("replace.listed", state.Assets.Any(a => a.Replace && a.Name == drop), "替换件没进清单");
+            Eq("replace.manual-not-replace", true, state.Assets.Any(a => !a.Replace && a.Name == keep));
+
+            Eq("replace.revert.refuse-manual", "not_replacement", state.RevertReplace(keep) ?? "(null)");
+            Check("replace.revert.keep-dir", Directory.Exists(keepDir), "拒了还删了目录");
+
+            Eq("replace.revert.ok", "(null)", state.RevertReplace(drop) ?? "(null)");
+            Check("replace.revert.dir-gone", !Directory.Exists(dropDir), "导入库那一件没删掉");
+            Check("replace.revert.gone-from-list", state.Assets.All(a => a.Name != drop), "还原后还在清单里");
+
+            Eq("replace.revert.again", "not_replacement", state.RevertReplace(drop) ?? "(null)");
+            Eq("replace.revert.bad-name", "bad_name", state.RevertReplace("../pants_9002_wl_f") ?? "(null)");
+        }
+        finally
+        {
+            try { if (Directory.Exists(keepDir)) Directory.Delete(keepDir, true); } catch { /* 尽力清理 */ }
+            try { if (Directory.Exists(dropDir)) Directory.Delete(dropDir, true); } catch { /* 尽力清理 */ }
+        }
+    }
+}
