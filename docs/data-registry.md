@@ -19,18 +19,20 @@
 | body_edit_joints | 764 | 体型表逐行：性别、关节、edit、Upper/Lower 的 S/T/R 原值（方向：gender→joint→edit） |
 | body_scan | 35 | F5 单变量扫描：每条滑块 ±max 各推几根骨（先全部归零再单条推） |
 | body_scan_bones | 841 | F5 扫描逐骨明细：位移/旋转/缩放三组差值（只列超过噪声底的骨） |
-| datasets | 56 | 每个探针产物一条：路径/类型/字节/修改时间/sha256/顶层键/数组长度/被哪些文件提到 |
+| body_trace_measured | 763 | — |
+| datasets | 58 | 每个探针产物一条：路径/类型/字节/修改时间/sha256/顶层键/数组长度/被哪些文件提到 |
 | face_edits | 55 | 脸部 55 条 FusionValue：Name/Display/Min/Max/Default/当前值 |
 | face_joint_data | 3942 | 脸部表逐字段：species、关节、edit、字段名、x/y/z/w |
 | joint_names | 233 | 骨架 60 个关节名（getJointByName 能用的那套） |
-| observations | 51 | 实测结论，每条附可复现的 SQL |
+| observations | 74 | 实测结论，每条附可复现的 SQL |
 | probes | 28 | 探针脚本、输出文件名、运行时间、state 的 ok、脚本首行注释 |
 | scale_groups | 59 | BodyScaleFormula 39 组的成员（含单关节组） |
 | scale_keys | 39 | BodyScaleKey 39 个：key_hash ↔ 名字（General/UpperBody/…） |
 | slider_joints | 853 | 滑块逐骨：上下端 S/T/R |
+| slider_slots | 73 | — |
 | sliders | 37 | 当前滑块目录 + 骨数 + scaleGroups 数量 |
 
-## 实测结论（51 条，每条附可复算的 SQL）
+## 实测结论（74 条，每条附可复算的 SQL）
 
 | 主题 | 结论 | 来源 |
 |---|---|---|
@@ -85,6 +87,29 @@
 | 腰高-手拖实测（决定性） | F6 hook 录 200 帧（手拖腰高 0→+100→−100）：Hip 的 local z 从 +0.0059 变到 +0.0444（跨度 38.5mm），**其余 191 根骨零变化**（差值均 <1mm / <1%）。与 F5 扫描里 setEditValue 推腰高得到的「2 根噪声」不同——那是 Hip 两个方向都负的 z 位移 + 只有单侧 L_Arm_Lower 转 2°。结论：腰高的真实作用 = **单根 Hip 的前后位移**，不碰缩放、不碰头/颈/手臂。对照 joint_db 的 54 根（Head_0 0.930 / Neck 0.92 / Arm 1.043）——表里那份是累计快照，按它实现必然变形。 | dd2_body.json game_applied.samples (200 帧) |
 | 腰高-滑条范围（FusionValue） | 腰高 General_Height_Height__Adjust 的 FusionValue：MinRatio=-1.0 / MaxRatio=1.0 / DefaultRatio=0.0，_Value = _Ratio × 100（实测 _Ratio=-0.225 → _Value=-22.5）。即**滑条范围是 ±100、中性 0**，不是 0..100。 | dd2_pose_ranges.json (已并入 dd2_probe: pose.body_fusion) |
 | 腰高-±100 全程幅度（手拖实测） | 同一次手拖（±100，3 个来回）内部读 Hip 的 local z：峰均 +0.0434、谷均 +0.0070，中点 +0.0252；拖拽起始帧 z=+0.0265 正落在中点 → 跨度 38.5mm 就是 ±100 的全程，即 **腰高 ±100 = Hip local z ±18.2mm**，且只动这一根骨。⚠ 判「拖到没拖到」只能看同一次拖拽内部的跨度；拿另一次归零基线的绝对值去比会得出假结论（其它滑块状态不同，Hip 的绝对 z 本来就不同）—— 这个坑踩过一次。 | dd2_body.json game_applied.samples (200 帧, 3 个来回) |
+| UI 实际范围（用户核对，权威） | 33 条体型滑块在游戏 UI 上的实际范围和数量：身体 8 / 头部 7（含脸部位置）/ 上半身 12 / 下半身 6。**范围不是统一的 ±100**：身高 160~215、肌肉程度 0~100、胸部聚拢程度 0~100，其余 −100~100。这与 FusionValue 的 MinRatio=-1/MaxRatio=1 推出的「身高 140~215」不一致 —— UI 为准。躯干长度（General_Height_Torso__Length）在这版 UI 里没有单独滑块。 | 用户游戏内逐条核对（聊天记录），对照 dd2_pose_ranges.json 的 body[35] FusionValue |
+| 腰高 = 躯干长度（UI 名与内部槽位不一致） | 游戏 UI 上「腰高」拖到 ±100 时，_EditValues 里变化的是 General_Height_Torso__Length(3845860653)；General_Height_Height__Adjust(2964025353) 恒为 -50 不动。⇒ 编辑器里「腰高」要对齐 Torso_Length，不是 Height__Adjust。这也解释了 33 条清单里为什么没有「躯干长度」—— 它就是腰高。 | dd2_body_trace_F.json |
+| 身高联动 Height__Adjust | 拖「身高」时 _EditValues 同时变化 General_Height_Height(1497737450) 与 General_Height_Height__Adjust(2964025353)，后者是派生副本、不是独立滑条。 | dd2_body_trace_F.json |
+| 肌肉程度 / 脸部位置 不写 _EditValues | 拖这两条时 fusion 字典无任何键变化，但骨确实变：肌肉程度 9.7mm/1 骨、脸部位置 6.3mm/1 骨。⇒ 只能靠骨差记录，读不到滑条值。 | dd2_body_trace_F.json |
+| 父项分两类：可跳过的 vs 必须保留的 | 判断一条 UI 滑条能不能「用子项求和替代」，看**它的子项在 UI 上有没有独立滑条**，不是看它驱动几个槽位： ① 可跳过（子项能单独拖 + 父项零独有骨）—— 手臂粗细 17 骨 = 上臂 11 ∪ 小臂 7；腿部整体 13 骨 = 大腿 9 ∪ 小腿 5；父项独有 0。 ② 不能跳过 —— 上半身幅度驱动 4 个槽位（General_Fat_Upper + Mass/Subcutaneous/Adjust），但那三个子项在 UI 上**没有**独立滑条，33 骨只能整条保留。 ③ 不是父项 —— 下半身幅度只驱动 1 个槽位（General_Fat_Lower），16 骨就是它自己的。 | dd2_body_trace_F.json |
+| 腰高槽位符号与 UI 方向相反 | 男体实测：腰高拖到 UI 最大(100) 时 General_Height_Torso__Length = **-100**，拖到 UI 最小(-100) 时 = **+100**。女体那次因读到错误的槽位(Height__Adjust 恒 -50) 没暴露。⇒ 编辑器把腰高映射到 Torso_Length 时必须翻符号。 | dd2_body_trace_M.json |
+| NPC体型表(_BodyEdit) | EditDataTable_Npc.user.3 每个 AppearanceData 有 _BodyEdit = 稀疏数组（u32 count + 每项 8B：u32 _EditKeyHash、s16 _Value、2B pad；app.CharacterEditDefine.EditValueData，元素不是 RSZ 实例 Index=-2）。只存非默认滑块；缺键=中性(身高180/其余0)；值是内部值(身高140~215/其余±100)。科洛维丝 appearance0 原 11 条、匹斯提亚 appearance1 原 29 条、表共 35 个身体 edit key。 | EditDataTable_Npc.user.3 (scratch npc-body-probe) |
+| NPC体型表-补丁法 | 就地补丁：字段绝对偏移靠 InstanceList 顺序复放 ReadRszField 求（Index==position）；改值只写 2 字节 s16；增/删条目改 count 并把数组后字节整体平移（+8B/条），RSZ 头不存文件大小、不动实例信息表 CRC。必须按 (NPC id, appearance 下标) 定位（一个 id 行可含多套外观：819194497 = appearance0 科洛维丝 + appearance1 匹斯提亚）。校验=重解析+全NPC快照(仅目标变)+尾部字节一致。 | EditDataTable_Npc.user.3 (scratch npc-body-probe) |
+| NPC体型表-实测 | 科洛维丝(819194497 appearance0) _BodyEdit 11条→33条（可见31条取内部最大：身高215/腰高-100/胸聚拢-100/胸围60(F clamp)/其余100；Fat_Upper_Mass+Subcutaneous 100；隐藏 Height__Adjust/Fat_Upper__Adjust 不写）写入松散文件后进游戏生效（用户确认 2026-12-26）；1055个NPC里仅它变化，尾部3.6MB逐字节一致。备份 scratch npc-body-probe/EditDataTable_Npc.user.3.orig。 | EditDataTable_Npc.user.3 (scratch npc-body-probe) |
+| NPC 外观规模 | 1055 个 Data / 1655 CostumeData / 1576 AppearanceData；_HairStyle 非 0 共 1541 条（68 种取值）、_HeadStyle 非 0 共 1576 条；_BodyEdit 1576/1576 非空（1~56 条，主流 20~33）；1036/1055 个 NPC 有发型 | EditDataTable_Npc.user.3 / dd2_npc_probe.json |
+| NPC 列表与名字 | 探针 1142 条真名；1055 个 NPC；下拉 1056 项（含一条「-」）里 1017 项是真名、38 项只剩枚举名；排序把 ch3… 顶最前（第一个真名在第 38 项） | dd2_npc_probe.json + Enums_Internal.hpp |
+| NPC 发型枚举 | app.HairStyle 88 个 Style_* 名；Style_028 ↔ 网格 hair_028；CostumeData 没有头发字段（头发在 _Appearances[]._HairStyle） | dd2_npc_probe.json + Enums_Internal.hpp |
+| NPC 身高分布 | 身高 General_Height_Height(1497737450) 1576/1576 外观都有值，140~215 共 64 种取值 | EditDataTable_Npc.user.3 (scratch npc-body-probe) |
+| 旋转噪声地板 | 同状态重复帧测骨旋转噪声：Twist 骨中位 0.85°（每帧重算）；Pec_BOffset 17.33°、Clavicle 9.78°、Shoulder_Muscle_A 10° 随滑条真转（不是噪声） | dd2 body trace/pose json |
+| 体型滑块-采集步数 | F3/F4 四段扫描（按键录制）：女 32 条可见滑块 = 66 步、男 30 条 = 62 步 | dd2_probe.lua 按键录制 |
+| 体型表-UI 36 条 vs 表 29 条 | 男 121 个关节 × 29 条 edit；UI 清单 36 条（多出 __Adjust / Both / Arms__0__Legs_* 这类主滑块，表里没有自己的关节数据） | dd2_body_table.json |
+| 身高 UI 范围 | 身高 UI 范围 140~215（源表 _Range 也是 140/180/215）；早期 UI 只到 160，后按用户要求解除下限 | EditTable BodyEditTable_*.user.3 _Range |
+| 待机姿势-骨偏移 | 静止态骨骼相对 bind：手指中位 47.6°（32/34 弯）、Arm_Upper 24~29°、Arm_Lower 32~38°、脚踝 10~15°、Hip 14.9°；缩放变化全为 0（纯姿势） | dd2_skeleton / pose json |
+| 物品名语言-冻结 | 探针 item 名是启动期读取的冻结串（跟 Steam 安装语言）；切 English 重导 772 条里 770 条仍中文；游戏消息表 1058 个（Npc 395），GMSG 容器无明文（UTF-16/8、cp932/1252、zlib/LZ4/zstd 全 0 命中） | dd2_outfit_probe.json + msg 实测 |
+| 路径清单-DLC 覆盖 | DLC pak 12 个（最大 27 GB）；扩表后索引 19879 个唯一文件 / 34632 条目 / 28 pak / 360ms；额外 3515 条 .tex；合作款 DLC 带新网格（tops_939_* / pants_940_*） | dd2.list.gz 生成日志 |
+| 皮肤表-分部位 | 皮肤表按部位分 28 张（TopsWbSkinID / PantsWlSkinID …）；wb 槽 570 个有效样本全部是 *_wb_*（100% 同部位）；跨部位填 *_wl_* 在该部位表查不到 → 整部位不渲染 | dd2_outfit_probe.json |
+| 材质索引规模 | 材质反查索引：2641 个 mdf2 → 2161 个材质名，1.4s；缓存 data/material-index.json（约 300KB），命中 14ms | 启动日志 material-index |
+| 路径清单-规模 | 路径清单解压后 26.1 MB / 352444 行，解压 16 ms；每次启动现解现读不落盘 | res/paths/dd2.list.gz |
 
 ## 探针执行记录
 
@@ -125,62 +150,64 @@
 
 | 文件 | 字节 | 修改时间 | 还在 | sha256 前 12 |
 |---|---|---|---|---|
-| dd2_body_trace.json | 17537414 | 2026-12-06 04:30 | ✓ | 4977f2e98ba5 |
-| dd2_body_measure_g1910070090.json | 15912573 | 2026-12-06 04:46 | ✓ | b3eb377053ea |
-| dd2_body_measure_g2776536455.json | 15904827 | 2026-12-06 04:48 | ✓ | 4325330de3cb |
-| dd2_body_hook.json | 12287040 | 2026-12-06 05:30 | ✓ | 7df014a1f596 |
-| dd2_body_calib.json | 6310162 | 2026-12-05 03:59 | ✓ | bae18b35e106 |
-| dd2_body.json | 4428703 | 2026-12-13 13:41 | ✓ |  |
-| dd2_body.json | 4428703 | 2026-12-13 13:41 | ✓ |  |
+| dd2_body_trace.json | 17537414 | 2026-12-06 04:30 | ✗ | 4977f2e98ba5 |
+| dd2_body_measure_g1910070090.json | 15912573 | 2026-12-06 04:46 | ✗ | b3eb377053ea |
+| dd2_body_measure_g2776536455.json | 15904827 | 2026-12-06 04:48 | ✗ | 4325330de3cb |
+| dd2_body_hook.json | 12287040 | 2026-12-06 05:30 | ✗ | 7df014a1f596 |
+| dd2_body_calib.json | 6310162 | 2026-12-05 03:59 | ✗ | bae18b35e106 |
+| dd2_body_trace_F.json | 6111569 | 1797143501 | ✗ | 93d4b99c2208 |
+| dd2_body_trace_M.json | 5651883 | 1797144490 | ✗ | 74ad82a467ee |
+| dd2_body.json | 4428703 | 2026-12-13 13:41 | ✗ |  |
+| dd2_body.json | 4428703 | 2026-12-13 13:41 | ✗ |  |
 | dd2_outfit_probe.json | 2654169 | 2026-12-05 06:55 | ✓ | 6cc51a8d02d2 |
 | mme_edit_probe.json | 2645815 | 2026-12-05 15:07 | ✓ | afb750e88c6f |
-| dd2_face_edit.json | 2082078 | 2026-12-06 05:33 | ✓ | 20f37e0a69c8 |
-| dd2_pose_calib_g1910070090_1205-035921.json | 1619798 | 2026-12-05 03:59 | ✓ | cb49685dd72a |
-| dd2_body_table.json | 1504642 | 2026-12-05 15:07 | ✓ | 71ecd2465fde |
-| dd2_body_table.json | 1504642 | 2026-12-05 15:07 | ✓ |  |
-| body-table-audit.json | 776646 | 2026-12-06 03:43 | ✓ | 1956262a8f3a |
-| dd2_pose_calib_g2776536455_1205-041322.json | 636264 | 2026-12-05 04:13 | ✓ | 0c9cb403720f |
-| dd2_pose_calib_g1910070090_1205-041243.json | 616245 | 2026-12-05 04:12 | ✓ | bccd297c0fca |
-| dd2_pose_calib_g1910070090_1205-040552.json | 610856 | 2026-12-05 04:07 | ✓ | 693aa370dcfa |
-| dd2_body_scan.json | 589543 | 2026-12-13 13:37 | ✓ |  |
-| dd2_body_scan.json | 589543 | 2026-12-13 13:37 | ✓ |  |
-| dd2_body_resolved.json | 509584 | 2026-12-06 05:16 | ✓ | a6c8cfb48cf3 |
+| dd2_face_edit.json | 2082078 | 2026-12-06 05:33 | ✗ | 20f37e0a69c8 |
+| dd2_pose_calib_g1910070090_1205-035921.json | 1619798 | 2026-12-05 03:59 | ✗ | cb49685dd72a |
+| dd2_body_table.json | 1504642 | 2026-12-05 15:07 | ✗ | 71ecd2465fde |
+| dd2_body_table.json | 1504642 | 2026-12-05 15:07 | ✗ |  |
+| body-table-audit.json | 776646 | 2026-12-06 03:43 | ✗ | 1956262a8f3a |
+| dd2_pose_calib_g2776536455_1205-041322.json | 636264 | 2026-12-05 04:13 | ✗ | 0c9cb403720f |
+| dd2_pose_calib_g1910070090_1205-041243.json | 616245 | 2026-12-05 04:12 | ✗ | bccd297c0fca |
+| dd2_pose_calib_g1910070090_1205-040552.json | 610856 | 2026-12-05 04:07 | ✗ | 693aa370dcfa |
+| dd2_body_scan.json | 589543 | 2026-12-13 13:37 | ✗ |  |
+| dd2_body_scan.json | 589543 | 2026-12-13 13:37 | ✗ |  |
+| dd2_body_resolved.json | 509584 | 2026-12-06 05:16 | ✗ | a6c8cfb48cf3 |
 | body-sliders.json | 509548 | 2026-12-06 06:01 | ✓ | 48ede4ceb878 |
 | body-sliders.next.json | 454486 | 2026-12-06 04:41 | ✓ | a17546624d92 |
-| dd2_body_probe.json | 354925 | 2026-12-05 04:30 | ✓ | b7327cab6805 |
-| dd2_pose_calib_g1910070090_1205-041011.json | 335178 | 2026-12-05 04:10 | ✓ | 7589d21ec1f7 |
-| dd2_creator_where.json | 287678 | 2026-12-06 06:11 | ✓ | b1a858825eba |
+| dd2_body_probe.json | 354925 | 2026-12-05 04:30 | ✗ | b7327cab6805 |
+| dd2_pose_calib_g1910070090_1205-041011.json | 335178 | 2026-12-05 04:10 | ✗ | 7589d21ec1f7 |
+| dd2_creator_where.json | 287678 | 2026-12-06 06:11 | ✗ | b1a858825eba |
 | body-sliders.json | 205851 | 2026-12-04 16:23 | ✓ | 3039cc9ea02d |
-| dd2_body_pose.json | 163402 | 2026-12-05 04:30 | ✓ | 7abfb17725ee |
+| dd2_body_pose.json | 163402 | 2026-12-05 04:30 | ✗ | 7abfb17725ee |
 | pose-sliders.json | 101022 | 2026-12-05 04:32 | ✓ | 2b6fdbf1e195 |
-| dd2_mesh_bbox.json | 43087 | 2026-12-06 06:15 | ✓ | 525a460c3e45 |
-| slider-audit.json | 38805 | 2026-12-06 03:39 | ✓ | 73015c350e08 |
-| dd2_pose_calib_g1910070090_1205-040352.json | 15249 | 2026-12-05 04:03 | ✓ | b7e6ec25d5bb |
-| dd2_joint_chain.json | 8921 | 2026-12-06 06:08 | ✓ | 5d50def1cb1b |
-| dd2_joint_api.json | 7483 | 2026-12-06 06:07 | ✓ | 0a76ff6fbcca |
-| dd2_chain215.json | 5627 | 2026-12-06 06:13 | ✓ | f240dda8939f |
-| dd2_world_joints.json | 4110 | 2026-12-06 06:05 | ✓ | 2ac59ac39d79 |
-| dd2_creator_probe.json | 1059 | 2026-12-06 06:10 | ✓ | 6c250adcb758 |
-| dd2_face_joint.json | 606 | 2026-12-06 05:36 | ✓ | 4c09251cded8 |
-| dd2_fusion_values.json | 231 | 2026-12-06 06:12 | ✓ | d28d76a19621 |
-| dd2_creator_where_state.json | 217 | 2026-12-06 06:11 | ✓ | 4e717a993a60 |
-| dd2_pose_calib_state.json | 204 | 2026-12-05 04:13 | ✓ | ace7823a0e66 |
-| dd2_chain215_state.json | 152 | 2026-12-06 06:13 | ✓ | 7ff34629f1df |
-| dd2_fusion_values_state.json | 143 | 2026-12-06 06:12 | ✓ | 528d4dc5b630 |
-| dd2_mesh_bbox_state.json | 137 | 2026-12-06 06:15 | ✓ | c8efda4bb0b3 |
-| dd2_body_table_state.json | 133 | 2026-12-05 15:07 | ✓ | a63ec5c60632 |
-| dd2_body_hook_state.json | 124 | 2026-12-06 05:30 | ✓ | d7b096cadf3a |
-| dd2_face_edit_state.json | 124 | 2026-12-06 05:33 | ✓ | a763fe427295 |
-| dd2_body_resolved_state.json | 121 | 2026-12-06 05:16 | ✓ | 7d4629714dff |
-| dd2_body_trace_state.json | 119 | 2026-12-06 04:30 | ✓ | 9c8ccb2dd315 |
-| dd2_world_joints_state.json | 116 | 2026-12-06 06:05 | ✓ | 966de349b554 |
-| dd2_joint_chain_state.json | 115 | 2026-12-06 06:08 | ✓ | 5dd814071339 |
-| dd2_joint_api_state.json | 112 | 2026-12-06 06:07 | ✓ | b0ea8d85455b |
-| dd2_body_probe_state.json | 112 | 2026-12-05 04:30 | ✓ | f01095feef62 |
-| dd2_face_joint_state.json | 108 | 2026-12-06 05:36 | ✓ | 4a5558d0fd6b |
-| dd2_body_calib_state.json | 94 | 2026-12-05 03:59 | ✓ | b27a136d518c |
-| dd2_body_pose_state.json | 94 | 2026-12-05 04:30 | ✓ | aa97c0252e7d |
-| dd2_creator_probe_state.json | 93 | 2026-12-06 06:10 | ✓ | 996a9ce3d3e7 |
+| dd2_mesh_bbox.json | 43087 | 2026-12-06 06:15 | ✗ | 525a460c3e45 |
+| slider-audit.json | 38805 | 2026-12-06 03:39 | ✗ | 73015c350e08 |
+| dd2_pose_calib_g1910070090_1205-040352.json | 15249 | 2026-12-05 04:03 | ✗ | b7e6ec25d5bb |
+| dd2_joint_chain.json | 8921 | 2026-12-06 06:08 | ✗ | 5d50def1cb1b |
+| dd2_joint_api.json | 7483 | 2026-12-06 06:07 | ✗ | 0a76ff6fbcca |
+| dd2_chain215.json | 5627 | 2026-12-06 06:13 | ✗ | f240dda8939f |
+| dd2_world_joints.json | 4110 | 2026-12-06 06:05 | ✗ | 2ac59ac39d79 |
+| dd2_creator_probe.json | 1059 | 2026-12-06 06:10 | ✗ | 6c250adcb758 |
+| dd2_face_joint.json | 606 | 2026-12-06 05:36 | ✗ | 4c09251cded8 |
+| dd2_fusion_values.json | 231 | 2026-12-06 06:12 | ✗ | d28d76a19621 |
+| dd2_creator_where_state.json | 217 | 2026-12-06 06:11 | ✗ | 4e717a993a60 |
+| dd2_pose_calib_state.json | 204 | 2026-12-05 04:13 | ✗ | ace7823a0e66 |
+| dd2_chain215_state.json | 152 | 2026-12-06 06:13 | ✗ | 7ff34629f1df |
+| dd2_fusion_values_state.json | 143 | 2026-12-06 06:12 | ✗ | 528d4dc5b630 |
+| dd2_mesh_bbox_state.json | 137 | 2026-12-06 06:15 | ✗ | c8efda4bb0b3 |
+| dd2_body_table_state.json | 133 | 2026-12-05 15:07 | ✗ | a63ec5c60632 |
+| dd2_body_hook_state.json | 124 | 2026-12-06 05:30 | ✗ | d7b096cadf3a |
+| dd2_face_edit_state.json | 124 | 2026-12-06 05:33 | ✗ | a763fe427295 |
+| dd2_body_resolved_state.json | 121 | 2026-12-06 05:16 | ✗ | 7d4629714dff |
+| dd2_body_trace_state.json | 119 | 2026-12-06 04:30 | ✗ | 9c8ccb2dd315 |
+| dd2_world_joints_state.json | 116 | 2026-12-06 06:05 | ✗ | 966de349b554 |
+| dd2_joint_chain_state.json | 115 | 2026-12-06 06:08 | ✗ | 5dd814071339 |
+| dd2_joint_api_state.json | 112 | 2026-12-06 06:07 | ✗ | b0ea8d85455b |
+| dd2_body_probe_state.json | 112 | 2026-12-05 04:30 | ✗ | f01095feef62 |
+| dd2_face_joint_state.json | 108 | 2026-12-06 05:36 | ✗ | 4a5558d0fd6b |
+| dd2_body_calib_state.json | 94 | 2026-12-05 03:59 | ✗ | b27a136d518c |
+| dd2_body_pose_state.json | 94 | 2026-12-05 04:30 | ✗ | aa97c0252e7d |
+| dd2_creator_probe_state.json | 93 | 2026-12-06 06:10 | ✗ | 996a9ce3d3e7 |
 
 ## 维护
 

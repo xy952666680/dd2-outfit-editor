@@ -1066,6 +1066,7 @@ ActionBar.ExportPackAsync → NewAssetState.Pack(dir, entries, modName)
 - 包结构固定（唯一实现 `FmmBundle`）：每样式 / 每资产一个**顶层**子目录（`modinfo.ini` + database JSON 或资产文件），
   **没有根条目文件夹**（旧 `DD2OE/` 已删）；每条 `modinfo.ini` 写 `NameAsBundle=<MOD名>`（FMM 据此把平铺的条目归成一个 bundle）、不写 `AddonFor`；zip 包名 = MOD 名（`Settings.ModName`，默认 `FmmBundle.DefaultName`）；**zip 根上不放 `modinfo.ini`，子项也不许塞进父目录**（FMM 只扫一层）；条目路径一律 `/`。
 - **打包原子**：先写同目录临时文件（`AtomicFile.TempPathOf`）再改名，失败丢弃、不留半截 zip（FMM 会把半包当真包装）。
+- **不写游戏目录、不替用户往 FMM 的 `Mods/` 里塞**：包名（`Settings.ModName`，默认 `DD2OE`）与输出目录都由用户在导出弹窗填 / 选；软件只往用户选的那个目录写 FMM 兼容 zip。
 - 发布产物只允许：`DD2OutfitEditor.exe` + `DirectXTex.dll` + `Language/` + `res/` + `LICENSE` + `THIRD-PARTY-NOTICES.md`；禁止 `wwwroot/`、`.pdb`、`settings.json`、`logs/`、`data/`。
   `DirectXTex.dll` 是原生解码器（缝线覆盖层 `ToPng` 用），**必须跟 exe 同目录**：Hexa 的加载器不去找单文件里解出来的副本，
   csproj 里用 `ExcludeFromSingleFile="true"` 让它留在发布目录，`tools/release.sh` 会一起复制。
@@ -1368,7 +1369,7 @@ JS.InvokeAsync<IslandResult>("__dd2Island.show", payload)
 bash tools/check.sh
 ```
 
-拆开是七步：
+拆开是八步：
 
 ```bash
 dotnet build src/DD2OutfitEditor/DD2OutfitEditor.csproj -c Debug
@@ -1380,10 +1381,14 @@ dotnet run --project src/DD2OutfitEditor/DD2OutfitEditor.csproj -- --ui-lint
 #   → violations: N, over baseline: 0   （必须 0）
 dotnet run --project src/DD2OutfitEditor/DD2OutfitEditor.csproj -- --arch-lint
 #   → arch violations: 0                （必须 0）
+node tools/ui-clean.mjs
+#   第 6 步：死 CSS（wwwroot/ui/*.css）/ 孤儿 .razor / 未用 JS export；over baseline 必须 0
+#   基线 tools/ui-clean.baseline 只减不增，清掉存量后 --write-baseline 收紧并同 commit 提交
 python tools/doc_lint.py
+#   第 7 步
 #   → 本文点名的源文件 / 样式表路径、代码块里的路径、目录树里的目录都必须真实存在（改代码顺手改文档，改漏了就红）
 ./src/DD2OutfitEditor/bin/Debug/net10.0-windows/DD2OutfitEditor.exe --ui-audit
-#   第 7 步（可选）：起离屏真 WebView2 窗口跑 tools/ui-audit.js，打印 AUDIT 行（total / textBad / 违规清单），
+#   第 8 步（可选）：起离屏真 WebView2 窗口跑 tools/ui-audit.js，打印 AUDIT 行（total / textBad / 违规清单），
 #   退出码 0=textBad:0、1=有违规、2/3=脚本读/执行失败；先等 .gate 关掉（数据就绪）再审。
 #   check.sh 里的门禁口径：没 WebView2 Runtime / 已有 GUI 实例在跑（单实例互斥，进程立刻退出、没有 AUDIT 行）/
 #   超时 150s → SKIP 不判红；真跑了就必须 textBad:0，读到 AUDIT 行但不是 0 或 exit 2/3 即红。
@@ -1463,6 +1468,13 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 发布见 §9。
 
 ---
+
+### 16.3 发布与版本约定
+
+- **版本号等用户给号，不擅自升**：新功能 + 修复 = minor；破数据 / 要重装 = major。发版：改 `csproj` 的 `<Version>` → 提交 `chore(release): 旧→新` → `git tag -a <新>`（tag 不带 `v`）→ `bash tools/package.sh` → `bash tools/release.sh` → `gh release create`。
+- **改数据 / 文件格式前先问「已发布了吗」**：已发布版本不重打同号（要改就 bump 再打）；没发布过就直接改，别为少进一次游戏留脏文件。当前版本看 `csproj <Version>` / `git tag`，文档不写死版本号。
+- **不做任何联网更新**：`HttpClient` 只允许打 `127.0.0.1` 的 `/api/*`；路径清单、REE-Lib 类型库、动作兼容表一律随包带 + 本地缓存（`res/paths/`、`res/rsz/`、`res/probe/`），启动阶段没有任何下载。网上那份比工具/游戏新时会直接让 pfb 壳生成出坏件；要换表就手动替换 `res/` 下的内置文件，不许把在线更新器加回来。
+- **发布产物**：只换桌面 `DD2OutfitEditor` 目录的 `exe` + `DirectXTex.dll` + `Language/` + `res/` + `LICENSE` + `THIRD-PARTY-NOTICES.md`；`data/`、`logs/`、`settings.json` 原地保留。运行中的窗口不会热更新（关窗重开）。发布脚本先删旧再拷新时，删除前必须确认新内容非空（`Language/` 曾为空目录）。
 
 ## 17. 跨块现象速查（单块的坑见各章）
 
@@ -1553,6 +1565,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `wwwroot/data/body-sliders.json` | `tools/build-body-sliders-from-edittable.py`（输入 `res/probe/data/body-edittable/`） | JSON v2（`source_range`/`clamp`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`） | — | 生成物，**勿手改**；`--check` 验一致；改完要重新 build |
 
 **结论**：三个「用户数据」文件（edits/settings/prefs）都是 C# 独占写 + `AtomicFile` 原子替换，JS 从不直接写文件。
+**不保存（仅视图态，重开即丢）**：相机角度、假人六个槽当前穿了哪件、贴图缓存。新增「用户集合数据」（收藏之类）另起 exe 同级 `<name>.json`（不放 `data/` 缓存目录），照 `ViewerPrefs` 的做法：`Version` + 高版本只读 + 坏文件当空表 + `AtomicFile.WriteJson`。
 原子写原先在六处各写一遍（edits / settings / prefs / 导出 JSON / 打包 zip / 解类型库），现在收口成 `Core/AtomicFile.cs` 一份，
 `A13-atomic-write` 守着；JSON 格式也只有这三档（`JsonStyle.Readable` / `Compact` / `OmitNulls`）。新增存储时照这三条抄。
 
