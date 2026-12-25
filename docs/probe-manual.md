@@ -24,6 +24,12 @@ res/probe/
 编辑器侧 `ProbeNames` 也会在主 dump 为空时退读 `dd2_npc_probe.json`，还空就写日志说明。
 NPC 表和样式表走**同一条载入逻辑**：`LoadGame` 成功时在 `Phase=Ready` 之前同步 `NpcTable.Load(Files)`（不再有「面板首帧按需读一次」的路径）——界面解锁时两张表都是这一轮的数据。
 已经空跑覆盖过（`records` 全 null）就只能重抓：程序里「重建 DB」→ 进游戏（进到世界里再开捏人/角色编辑界面）→ 回程序「Recheck」。
+**NPC 体型数据也在 `EditDataTable_Npc.user.3` 里，不用探针**：每个外观（`app.charaedit.ch000.AppearanceData`）有
+`_BodyEdit` 字段 = 稀疏数组（`u32 count` + 每项 8 字节 `{u32 _EditKeyHash; s16 _Value; pad}`，`app.CharacterEditDefine.EditValueData`）——
+只存非默认的滑块；键 = `BodyEditTable_*.user.3` 的 `_EditKeyHash`（= `body-sliders.json` 的 `hash`），值是游戏内部值
+（身高 140~215、其余 ±100；UI 值换算见 `body-sliders.json` 的 `ui2f`/`clamp`）。数组元素不是 RSZ 实例（`Index=-2`），
+增删条目只改 count 并平移后面字节即可（不碰实例信息表 CRC）；一个 NPC id 行可含多套外观（如 819194497 的
+appearance 0 = 科洛维丝 / 1 = 匹斯提亚），改哪套看 `(id, appearance 下标)`。详见 `docs/architecture.md` §NPC 表约束那条。
 ├─ manual/      交互式实测工具，会改游戏内存；**要跑才单独装进 autorun/**（4 个）
 │  ├─ dd2_body_measure.lua   逐滑块三点采样 + 中位数压噪（推荐）
 │  ├─ dd2_body_trace.lua     不设值，只录手拖滑块时骨怎么动（setEditValue 推不动的滑块用它）

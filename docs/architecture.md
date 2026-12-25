@@ -283,6 +283,13 @@ record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
 - 掩码是 64 位，解析用 `TryParseMask`，别自己 `Convert.ToUInt64`。
 - `FlushEdits()` 旧实现在 catch 里 `return true`，磁盘满/权限错也报「已保存」；现在失败返回 false 且保留 `_dirty`。
 - **NPC 表（`EditDataTable_Npc.user.3`）只许就地补丁、不许 REE-Lib 整份写回**：`UserFile.WriteTo` 把实例信息表（76904 条 `typeId + crc`）的 CRC 列换成内置类型库那份——随包 `res/rsz/rsz_template.json.gz` 与上游 `REE-Lib-Resources` 的 dd2 库同一份、比当前游戏旧，`app.charaedit.ch000` 那 20 个类里 19 个 CRC 对不上（如 `CostumeData` 文件 4085488696 vs 库 2033464192）；数据负载 5.19 MB 重写后与原文件逐字节相同（只差补丁的 8 字节），所以「读回一致」拦不住——进游戏症状是**全身衣服乱**。就地 4 字节补丁不碰 CRC、头部只差 REE-Lib 对齐的 4 字节也不碰，实测游戏读松散文件生效（`DD2PakBridge.log` 的 `loose: natives/STM/AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`）。要整份写回得先把那 20 个类的 `crc` 改成游戏文件里的值（或等上游出新库），且旧安装的 `data/rsz_template.json` 缓存会盖过换了的新 gz（`BundledGz.EnsureExtracted` 的 `LooksValid` 不看版本）
+- **NPC 体型（`EditDataTable_Npc.user.3` → `_Appearances[]._BodyEdit`）结构、补丁法与实测（2026-12-26 探明；功能待接入，模块 `NpcBodyEdit` 按此做）**：
+  - 字段：`app.charaedit.ch000.AppearanceData._BodyEdit`（行 132，`Struct` 数组）；数组前 1 个 `u32` count，元素 `app.CharacterEditDefine.EditValueData { u32 _EditKeyHash; s16 _Value; 2B 填充 }`，**步长 8 字节**。**稀疏**：只存非默认的滑块（科洛维丝原 11 条 / 匹斯提亚 29 条 / 上限 35 个身体 edit key，不含脸部表那条）；缺键 = 中性（身高 180、其余 0）。
+  - `_Value` 是**游戏内部值**（身高 140~215、其余 ±100）：UI 最大值 = `ui2f`（腰高 / 胸部聚拢 / 脸部位置为 `[-1,0]`，即 UI +100 → 内部 −100）后再按 `body-sliders.json` 的 `clamp[F|M]` 夹（如胸围 F 60）；性别取该 appearance 的 `_Gender`（`1910070090`=女 / `2776536455`=男）。
+  - 定位：与 `NpcPresetEdit` 同法（`InstanceList` 顺序复放 `ReadRszField` 求字段绝对偏移，要求 `Index == position`）。数组元素**不是** RSZ 实例（`Index=-2`，不计入 `InstanceList` / 实例信息表），所以改值可 2 字节原地；**增/删条目只改 count 并把数组后数据整体平移**（每增 1 条 +8 字节），RSZ 头不存文件大小、实例信息表 CRC 不动 —— 与「整份 WriteTo 会换 CRC」那条禁令无关。
+  - 必须按 **`(NPC id, appearance 下标)`** 定位：一个 `EditDataTable.Data` 行（`_CharacterID`）可含多个 `_Appearances`（如 819194497 = appearance 0 科洛维丝 + appearance 1 匹斯提亚；1055 个 id 装 1142 个名字），改一个外观不能碰同 id 的别套。
+  - 校验：REE-Lib 重解析 → 全 NPC 逐值快照（仅目标外观变）→ 数组后尾部字节（该例 3.6 MB）逐字节一致。
+  - 实测（2026-12-26，松散文件 `natives/STM/AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`）：科洛维丝 appearance 0 由 11 条扩成 33 条（可见 31 条取内部最大：身高 215、腰高 −100、胸聚拢 −100、胸围 60、其余 100；被「上半身幅度」驱动的 `General_Fat_Upper_Mass`/`_Subcutaneous` 也 100；隐藏的 `Height__Adjust`/`Fat_Upper__Adjust` 不写）→ 进游戏生效（用户确认）。改动前备份在 scratch `npc-body-probe\EditDataTable_Npc.user.3.orig`。
 
 ---
 
