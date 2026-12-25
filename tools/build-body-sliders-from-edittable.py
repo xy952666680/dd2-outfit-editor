@@ -37,7 +37,7 @@ UI = {
         "category": "body",
         "order": 0,
         "hidden": False,
-        "min": 160.0,
+        "min": 140.0,
         "max": 215.0,
         "neutral": 180.0
     },

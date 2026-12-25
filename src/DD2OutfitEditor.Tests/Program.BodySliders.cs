@@ -17,7 +17,7 @@ internal static partial class Program
         var adjust = all.FirstOrDefault(s => s.Key == "General_Height_Height__Adjust");
         Check("bodysliders.heightAdjustHidden", adjust != null && adjust.Hidden);
         var height = all.FirstOrDefault(s => s.Key == "General_Height_Height");
-        Check("bodysliders.heightRange", height != null && height.Min == 160 && height.Max == 215 && height.Neutral == 180,
+        Check("bodysliders.heightRange", height != null && height.Min == 140 && height.Max == 215 && height.Neutral == 180,
             height == null ? "none" : $"{height.Min}/{height.Neutral}/{height.Max}");
 
         // 父项 0 骨，drives 来自源表 _Children
