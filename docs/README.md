@@ -6,6 +6,8 @@
 
 **操作是操作，数据是数据**：数值 / 结论 / 映射全仓只存一份，住 `data-registry.sqlite`（`observations` 每条带可复算 SQL / 说明）或生成链产物；手册与架构文档**只写怎么做 + 指针**，不抄数值、不再新增口径（引用写成「见 `data-registry` 的 xxx 表/条目」）。
 
+**冲突一律查现行代码**：文档 / 数据与代码不一致时，以现行代码为准，把文档与 `data-registry` 改到与代码一致（工具迭代了数据就要跟着迭代，不能拿旧数据当依据）。**每次迭代同一提交同步改文档和库**：改代码 → 同提交改 `architecture.md` / `ui-spec.md`；改数据或生成链 → 重跑 `registry.py import*` / `sync-docs`（`check.sh` 第 8 步 `registry.py verify` 拦陈旧）。
+
 ## 现役（要同步维护）
 
 | 文件 | 作用 | 维护方式 |

@@ -98,7 +98,7 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 | `MmeDb` | 扫 `reframework/data/MeshModEnabler/database` 下已装 MME 条目（`MmeEntry(style, gender, category, relPath, keys)`） |
 | `ModIndex` | 「被 mod 影响过的样式」统计：MME JSON + `natives/` 散文件，按「样式｜性别」去重 |
 | `NpcTable` | 读 pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（RSZ `via.UserData`）→ 每个 NPC 的…。细节见下文「`NpcTable`」。 |
-| `MotlistCompat` | 动作兼容表（`data/motlist-compat.json`）：`Ensure`（没有缓存才扫）/ `Invalidate` / `Entries` / `Compatible`（`Pct >= 90`）/ `ScanProgress` / `Changed`；启动管线 3/3 阶段用它，`AnimationPanel` 订阅 `Changed` |
+| `MotlistCompat` | 动作兼容表（`data/motlist-compat.json`）：`Ensure`（没有缓存才扫）/ `Invalidate` / `Entries` / `Compatible`（`Pct >= 90`）/ `ScanProgress` / `Changed`；启动管线 3/3 阶段用它，`AnimationPanel` 订阅 `Changed`（列表另按 `humanoidMinPct = 80` 即 `Pct >= 80` 过滤，两条判据并存） |
 | `BodySliderCatalog` / `PoseSliderCatalog` | 读 `wwwroot/data/body-sliders.json` / `pose-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。细节见下文「`BodySliderCatalog` / `PoseSliderCatalog`」。 |
 | `CompanionReader` | 伴侣/附带文件读取 |
 
@@ -635,7 +635,7 @@ window.__dd2Island = {
 **关掉假人时只画接管的那部分**：有 `focus` → 只画这一条（当前网格优先于当前装备，编辑页）；
 没有 `focus` → 焦点给几条画几条（批量页：装备给多条、组件给一条）。
 两页的差别不在规则而在数据：编辑页的组件带装备上下文（能定位到整件装备），批量页的组件不带。
-`previewMode()` → `component` / `equipment`；`previewParts()` → 逐条 `分类|部位|source|√×`（探针断言用）。
+`previewMode()` → `component` / `equipment`；`previewParts()` → 逐条 `category|source|visible`（visible 为 `1`/`0`，探针断言用）。
 
 渲染配置（现状）：
 

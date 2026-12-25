@@ -3,7 +3,8 @@
 
 用法：
   python gen_pose_sliders.py --female <F 的 calib.json> --male <M 的 calib.json> \
-      [--out res/pose-sliders.json]
+      [--out <输出路径>]
+  默认只写一份产物：src/DD2OutfitEditor/wwwroot/data/pose-sliders.json（数据只存一处）。
 
 数据约定（来自 dd2_pose_calib.lua）：
 - 每个字段每个方向有两组采样：value=±0.5（gate 之外的 sweep），Δ 相对同一路径的零值控制快照；
@@ -120,9 +121,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--female", required=True)
     ap.add_argument("--male", required=True)
-    ap.add_argument("--out", default=os.path.join("res", "pose-sliders.json"))
-    ap.add_argument("--also", default=os.path.join("src", "DD2OutfitEditor", "wwwroot", "data",
-                                                   "pose-sliders.json"))
+    ap.add_argument("--out", default=os.path.join("src", "DD2OutfitEditor", "wwwroot", "data",
+                                                  "pose-sliders.json"))
     args = ap.parse_args()
 
     fem, mal = load(args.female), load(args.male)
@@ -159,7 +159,7 @@ def main():
         "report": {"F": f_report, "M": m_report},
     }
 
-    for path in (args.out, args.also):
+    for path in (args.out,):
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(out, fh, ensure_ascii=False, indent=1)

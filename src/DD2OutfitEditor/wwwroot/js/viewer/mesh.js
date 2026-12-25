@@ -827,8 +827,9 @@ async function applyMaterialsOnce(meshes, meshData, mdfName, opts = {}) {
     if (nrmr && !isNullTexPath(nrmr.path)) pending.push(loadTex(nrmr.path, false).then(t => {
       if (!t || !mesh.material) return;
       mesh.material.normalMap = t;
-      // RE Engine 的 NRMR：RG=法线XY，B=粗糙度（A 常见是 AO）。three 的 roughnessMap 只读 G，
-      // 所以先只当法线用，粗糙度交给 MaskMap/默认值。
+      // RE Engine 的 NRMR：RG=法线XY，B 是法线 Z 不是粗糙度，A 才是粗糙度（PS 722）；
+      // three 的 roughnessMap 读 G 跟这个布局对不上 —— 粗糙度走 installSurfacePatch 里的 NRMR.a，
+      // 这里只当法线用。
       mesh.material.normalScale = new THREE.Vector2(1, 1);
       mesh.material.needsUpdate = true;
     }));

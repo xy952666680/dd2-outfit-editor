@@ -25,7 +25,7 @@
 | face_joint_data | 3942 | 脸部表逐字段：species、关节、edit、字段名、x/y/z/w |
 | joint_names | 233 | 骨架 60 个关节名（getJointByName 能用的那套） |
 | mesh_gid_cases | 9 | gid 拆组实例读数（pants_9000 / tops_9004 / tops_516 / LOD 差异） |
-| observations | 71 | 实测结论，每条附可复现的 SQL |
+| observations | 70 | 实测结论，每条附可复现的 SQL |
 | probes | 28 | 探针脚本、输出文件名、运行时间、state 的 ok、脚本首行注释 |
 | scale_groups | 59 | BodyScaleFormula 39 组的成员（含单关节组） |
 | scale_keys | 39 | BodyScaleKey 39 个：key_hash ↔ 名字（General/UpperBody/…） |
@@ -34,7 +34,7 @@
 | sliders | 36 | 当前滑块目录 + 骨数 + scaleGroups 数量 |
 | ui_scene_readings | 5 | UI 场景读数（组数/三角面/顶点数，随 UI 现状，重写 UI 时清空重建） |
 
-## 实测结论（71 条，每条附可复算的 SQL）
+## 实测结论（70 条，每条附可复算的 SQL）
 
 | 主题 | 结论 | 来源 |
 |---|---|---|
@@ -78,8 +78,6 @@
 | 身高-实测不均匀 | 身高 +max：104 根骨有响应，但**不是均匀缩放**——Head_0 +12.3%、Hip [+19.3,+14.34,+19.3]%、Spine_0/1/2 的 y 轴只 +13.4/+9.0/+9.9%、C_Spine_2_Edit_Traps_B z +37.6%、手指/脚趾全 +19.3%。joint_db 写的是 121 根全 1.193（均匀）→ 游戏是按关节差异化 + 公式组处理的，按表均匀缩放比例必然错。 | dd2_body_scan.json (F5) |
 | 父滑块-游戏自己会传递 | 三条父滑块用 setEditValue 推 ±100 时**骨会动**：General_Fat_Upper 34/19 根、Arms_Thickness 18/18、Legs_Thickness 13/14 —— 说明「父项 drives 子项」是游戏层做的，不是只有编辑器 UI 在做。（编辑器侧 UI 传递那条规则仍然成立，别删；但不要把「body.js 不处理父项」当成游戏不处理。） | dd2_body_scan.json (F5) + murmur3 反查 |
 | F5-全量响应 | 35 条滑块全部有骨响应（dead=0）：最短 1 根（Head_Width），最长 104 根（身高）。「先全部归零再单条推」确实把被叠加掩盖的信号救回来了——旧 calib 里腰高被记成「死数据」就是叠加造成的。 | dd2_body_scan.json (F5) |
-| 腰高-手拖实测（决定性） | F6 hook 录 200 帧（手拖腰高 0→+100→−100）：Hip 的 local z 从 +0.0059 变到 +0.0444（跨度 38.5mm），**其余 191 根骨零变化**（差值均 <1mm / <1%）。与 F5 扫描里 setEditValue 推腰高得到的「2 根噪声」不同——那是 Hip 两个方向都负的 z 位移 + 只有单侧 L_Arm_Lower 转 2°。结论：腰高的真实作用 = **单根 Hip 的前后位移**，不碰缩放、不碰头/颈/手臂。对照 joint_db 的 54 根（Head_0 0.930 / Neck 0.92 / Arm 1.043）——表里那份是累计快照，按它实现必然变形。 | dd2_body.json game_applied.samples (200 帧) |
-| 腰高-±100 全程幅度（手拖实测） | 同一次手拖（±100，3 个来回）内部读 Hip 的 local z：峰均 +0.0434、谷均 +0.0070，中点 +0.0252；拖拽起始帧 z=+0.0265 正落在中点 → 跨度 38.5mm 就是 ±100 的全程，即 **腰高 ±100 = Hip local z ±18.2mm**，且只动这一根骨。⚠ 判「拖到没拖到」只能看同一次拖拽内部的跨度；拿另一次归零基线的绝对值去比会得出假结论（其它滑块状态不同，Hip 的绝对 z 本来就不同）—— 这个坑踩过一次。 | dd2_body.json game_applied.samples (200 帧, 3 个来回) |
 | 腰高 = 躯干长度（UI 名与内部槽位不一致） | 游戏 UI 上「腰高」拖到 ±100 时，_EditValues 里变化的是 General_Height_Torso__Length(3845860653)；General_Height_Height__Adjust(2964025353) 恒为 -50 不动。⇒ 编辑器里「腰高」要对齐 Torso_Length，不是 Height__Adjust。这也解释了 33 条清单里为什么没有「躯干长度」—— 它就是腰高。 | dd2_body_trace_F.json |
 | 身高联动 Height__Adjust | 拖「身高」时 _EditValues 同时变化 General_Height_Height(1497737450) 与 General_Height_Height__Adjust(2964025353)，后者是派生副本、不是独立滑条。 | dd2_body_trace_F.json |
 | 肌肉程度 / 脸部位置 不写 _EditValues | 拖这两条时 fusion 字典无任何键变化，但骨确实变：肌肉程度 9.7mm/1 骨、脸部位置 6.3mm/1 骨。⇒ 只能靠骨差记录，读不到滑条值。 | dd2_body_trace_F.json |
@@ -109,6 +107,7 @@
 | 材质哈希示例 | 换材质示例：3703624937 → 1634628803（右栏 mdf 变 pants_302_lg_m_01，左栏仍 pants_202_lg_m_00）。 | dd2_outfit_probe.json |
 | Nsight抓帧-event | 花纹材质语义已由 Nsight 抓帧钉死：event 12597 ZPrePass / 15952 GBuffer，PS 724/722。 | Nsight 抓帧（material-recolor） |
 | 旧类型库-CRC对照 | 内置 res/rsz 类型库比当前游戏旧：app.charaedit.ch000 20 个类里 19 个 CRC 对不上（如 CostumeData 文件 4085488696 vs 库 2033464192）→ 该类表禁止整份 WriteTo 重写。 | res/rsz/rsz_template.json.gz vs EditDataTable_Npc.user.3 |
+| 腰高（Torso__Length）端点定义 | 编辑器「腰高」= General_Height_Torso__Length；端点按 body-sliders.json / slider_joints：F/M 各 22 根骨均非单位（如腿骨 0.94、C_Spine_2_Edit_Muscle_A 1.095、Hip ty -0.05038；完整值见 slider_joints 表）。旧的手拖/ F5「腰高只动 Hip ±18.2mm」是工具迭代前的旧数据，已删。 | src/DD2OutfitEditor/wwwroot/data/body-sliders.json → docs/data-registry.sqlite slider_joints |
 
 ## 探针执行记录
 
