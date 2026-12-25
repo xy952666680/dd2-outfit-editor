@@ -107,30 +107,78 @@ export function inheritBoneNames(catalog) {
   return new Set((catalog && catalog.inheritBones) || []);
 }
 
+/** 四元数 [x,y,z,w] → 3×3 旋转矩阵（行主序 [[r00,r01,r02],[...]]）。 */
+export function quatMat(q) {
+  const x = num(q && q[0]), y = num(q && q[1]), z = num(q && q[2]), w = num(q && q[3], 1);
+  const len = Math.hypot(x, y, z, w) || 1;
+  const X = x / len, Y = y / len, Z = z / len, W = w / len;
+  const xx = X * X, yy = Y * Y, zz = Z * Z, xy = X * Y, xz = X * Z, yz = Y * Z;
+  const wx = W * X, wy = W * Y, wz = W * Z;
+  return [
+    [1 - 2 * (yy + zz), 2 * (xy - wz), 2 * (xz + wy)],
+    [2 * (xy + wz), 1 - 2 * (xx + zz), 2 * (yz - wx)],
+    [2 * (xz - wy), 2 * (yz + wx), 1 - 2 * (xx + yy)],
+  ];
+}
+
+export function matMul(a, b) {
+  const out = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++)
+    out[r][c] = a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c];
+  return out;
+}
+
+export function matT(a) {
+  return [[a[0][0], a[1][0], a[2][0]], [a[0][1], a[1][1], a[2][1]], [a[0][2], a[1][2], a[2][2]]];
+}
+
+export function matVec(a, v) {
+  return [
+    a[0][0] * v[0] + a[0][1] * v[1] + a[0][2] * v[2],
+    a[1][0] * v[0] + a[1][1] * v[1] + a[1][2] * v[2],
+    a[2][0] * v[0] + a[2][1] * v[1] + a[2][2] * v[2],
+  ];
+}
+
+/** 3×3 对角阵。 */
+export function diag3(v) {
+  return [[v[0], 0, 0], [0, v[1], 0], [0, 0, v[2]]];
+}
+
 /**
  * 落 local 的纯函数部分（body.js 逐骨调它）。模型对齐游戏实测：
  *   「表里点名的骨自己变缩放；其它骨的世界缩放不变；关节位置随父骨缩放走」。
- *   S（目标绝对缩放）：当前滑块点名 → rest.s × ent.s；「随父」→ 父骨 S × rest.s；其它 → rest.s（=1，不变）。
- *   local.p = S_parent ⊙ (rest.p + t) —— three.js 逐级乘父矩阵，父骨 S 顺势把子骨偏移推开
- *                                        （腿/躯干长度真的变 → 腰高/身高变高变矮），但 S 是绝对值、不沿骨链累乘。
- *   local.s = rest.s（**不把 S 塞进 bone.scale** —— 非均匀父缩放乘进旋转过的子骨会出剪切：锁骨被扯宽 14%）。
- *   S 由调用方写进 skin 的 boneInverses（diag(S) × restInverse = 「该骨自己的世界缩放」）。
- * 返回 { p:[3], s:[3], S:[3] }。
+ *   **表里每一格的 T/R/S 都在「该骨自己的 rest 局部坐标系」里**（RE 关节惯例；实测 FacialJnt_Face 的
+ *   rest 轴是世界对齐的 X=左右/Y=上下，而它父骨 Head_0 的轴是 X=上下/Y=左右 —— 位移/缩放若按父系解释
+ *   就变成左右移动 / 宽窄变）。所以：
+ *   A（该骨自己的局部线性映射，3×3）：当前滑块点名 → diag(rest.s × ent.s)；「随父」→
+ *       R_local^T · A_parent · R_local（把父骨在父系里的缩放换到自己的轴里 —— 头按长度拉高时脸跟着
+ *       拉高而不是变宽）；其它 → diag(rest.s)（= 单位阵，不变）。
+ *   local.p = A_parent ⊙ (rest.p + R_local ⊙ t) —— 位移 t 先旋到父系；再被父骨 A 推开
+ *       （three.js 逐级乘父矩阵 → 腿/躯干长度真的变）。
+ *   local.s = rest.s（**不把缩放塞进 bone.scale** —— 骨链里有缩放会剪切：锁骨被扯宽 14%）。
+ *   A 由调用方写进 skin 的 boneInverses（A 左乘 restInverse 的 3×4 块 = 「该骨自己的线性变换」）。
+ * 返回 { p:[3], s:[3], A:3×3 }。
  */
-export function localOf(rest, ent, parentS, inherit) {
-  const ps = [num(parentS && parentS[0], 1) || 1, num(parentS && parentS[1], 1) || 1, num(parentS && parentS[2], 1) || 1];
+export function localOf(rest, ent, parentA, inherit) {
+  const ps = parentA && parentA.length === 3 ? parentA : diag3([1, 1, 1]);
   const rs = [num(rest.s[0], 1) || 1, num(rest.s[1], 1) || 1, num(rest.s[2], 1) || 1];
-  const p = [
-    ps[0] * (num(rest.p[0]) + (ent ? num(ent.t[0]) : 0)),
-    ps[1] * (num(rest.p[1]) + (ent ? num(ent.t[1]) : 0)),
-    ps[2] * (num(rest.p[2]) + (ent ? num(ent.t[2]) : 0)),
-  ];
-  const S = ent
-    ? [rs[0] * ent.s[0], rs[1] * ent.s[1], rs[2] * ent.s[2]]
-    : inherit
-      ? [ps[0] * rs[0], ps[1] * rs[1], ps[2] * rs[2]]
-      : rs.slice();
-  return { p, s: rs, S };
+  const R = quatMat(rest.q);
+  const tLocal = ent ? [num(ent.t[0]), num(ent.t[1]), num(ent.t[2])] : [0, 0, 0];
+  const tParent = matVec(R, tLocal);
+  const base = [num(rest.p[0]) + tParent[0], num(rest.p[1]) + tParent[1], num(rest.p[2]) + tParent[2]];
+  const p = matVec(ps, base);
+  let A;
+  if (ent) {
+    const es = ent.s || [1, 1, 1];
+    A = diag3([rs[0] * num(es[0], 1), rs[1] * num(es[1], 1), rs[2] * num(es[2], 1)]);
+  } else if (inherit) {
+    const Rt = matT(R);
+    A = matMul(Rt, matMul(ps, R));
+  } else {
+    A = diag3(rs);
+  }
+  return { p, s: rs, A };
 }
 
 /**

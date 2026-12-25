@@ -22,7 +22,7 @@ let applyHook = null;
 let lastDebug = {};
 let tableBones = null;      // 「表内骨」名字集（tableBoneNames，加载目录时算一次）
 let inheritBones = null;    // 「随父」头网格骨（inheritBoneNames：脸/牙/眼…跟着头缩放）
-let lastS = null;           // 上次 apply 的 bone -> 目标绝对缩放 S（探针/检查用）
+let lastA = null;           // 上次 apply 的 bone -> 局部线性映射 A（探针/检查用）
 
 function num(v, d = 0) {
   return typeof v === 'number' && Number.isFinite(v) ? v : d;
@@ -99,18 +99,18 @@ export function applyTo(root) {
   const target = evalTargets(catalog, gender, values);
   const tb = tableBones || (tableBones = tableBoneNames(catalog));
   const ib = inheritBones || (inheritBones = inheritBoneNames(catalog));
-  const S = new Map();              // bone -> 目标绝对缩放（给子骨当父级 S，也用来写 boneInverses）
+  const A = new Map();              // bone -> 该骨自己的局部线性映射 A（3×3；父骨用它推开子骨偏移，也用来写 boneInverses）
   let changed = 0;
 
   root.traverse(bone => {
     if (!bone.isBone) return;
     const rest = ensureRest(bone);
     const parent = bone.parent && bone.parent.isBone ? bone.parent : null;
-    const parentS = parent ? (S.get(parent) || [1, 1, 1]) : [1, 1, 1];
+    const parentA = parent ? (A.get(parent) || null) : null;
     const ent = target.bones.get(bone.name) || null;
-    const loc = localOf(rest, ent, parentS, ib.has(bone.name));
+    const loc = localOf(rest, ent, parentA, ib.has(bone.name));
 
-    // 位置：S_parent ⊙ (rest.p + 位移增量) —— 父骨缩放顺势推开子骨偏移（腰高/身高真的变高变矮）
+    // 位置：A_parent ⊙ (rest.p + R_local ⊙ t) —— 位移 t 在骨自己的局部系里；父骨 A 顺势推开子骨偏移
     bone.position.set(loc.p[0], loc.p[1], loc.p[2]);
 
     // 旋转：rest.q × 旋转增量（端点没有旋转就是 rest）
@@ -123,24 +123,24 @@ export function applyTo(root) {
       bone.quaternion.set(num(rest.q[0]), num(rest.q[1]), num(rest.q[2]), num(rest.q[3], 1));
     }
 
-    // 缩放一律回 rest（S 走 boneInverses，见 applySkinScale）—— 骨链里没有缩放就不会剪切
+    // 缩放一律回 rest（A 走 boneInverses，见 applySkinScale）—— 骨链里没有缩放就不会剪切
     bone.scale.set(loc.s[0], loc.s[1], loc.s[2]);
-    S.set(bone, loc.S);
+    A.set(bone, loc.A);
     if (ent) changed++;
   });
 
-  lastS = S;
-  applySkinScale(root, S);
+  lastA = A;
+  applySkinScale(root, A);
 
-  lastDebug = { changed, bones: S.size, listed: target.bones.size, heightFactor: +num(target.heightFactor, 1).toFixed(5) };
+  lastDebug = { changed, bones: A.size, listed: target.bones.size, heightFactor: +num(target.heightFactor, 1).toFixed(5) };
   if (applyHook) applyHook(root);
   return changed;
 }
 
-/* 「每根骨自己的世界缩放 = S」：three.js 的蒙皮矩阵 = bone.matrixWorld × boneInverse。
-   骨链里不放缩放，把 S 左乘进 boneInverse（diag(S)·restInv：列主序里把第 0/1/2 行分别乘 S[x]/S[y]/S[z]）。
+/* 「每根骨自己的线性变换 = A（3×3，骨自己的局部系）」：three.js 的蒙皮矩阵 = bone.matrixWorld × boneInverse。
+   骨链里不放缩放，把 A 左乘进 boneInverse 的 3×4 块（A·restInv：列主序里 3 行各是 A 的行组合）。
    每张 skin 自己的 rest 逆存一份，每次从它重算（动画中换装/重建也安全）。 */
-function applySkinScale(root, S) {
+function applySkinScale(root, A) {
   root.traverse(o => {
     const sk = o.isSkinnedMesh ? o.skeleton : null;
     if (!sk || !sk.boneInverses || !sk.bones) return;
@@ -164,12 +164,13 @@ function applySkinScale(root, S) {
       if (!inv || !inv.elements || !orig) continue;
       const e = inv.elements;
       const b = sk.bones[i];
-      const s = b ? S.get(b) : null;
-      if (!s) { for (let k = 0; k < 16; k++) e[k] = orig[k]; continue; }
+      const a = b ? A.get(b) : null;
+      if (!a) { for (let k = 0; k < 16; k++) e[k] = orig[k]; continue; }
       for (let c = 0; c < 4; c++) {
-        e[c * 4 + 0] = orig[c * 4 + 0] * s[0];
-        e[c * 4 + 1] = orig[c * 4 + 1] * s[1];
-        e[c * 4 + 2] = orig[c * 4 + 2] * s[2];
+        const o0 = orig[c * 4 + 0], o1 = orig[c * 4 + 1], o2 = orig[c * 4 + 2];
+        e[c * 4 + 0] = a[0][0] * o0 + a[0][1] * o1 + a[0][2] * o2;
+        e[c * 4 + 1] = a[1][0] * o0 + a[1][1] * o1 + a[1][2] * o2;
+        e[c * 4 + 2] = a[2][0] * o0 + a[2][1] * o1 + a[2][2] * o2;
         e[c * 4 + 3] = orig[c * 4 + 3];
       }
     }
@@ -186,8 +187,8 @@ export function inspectWorld() {
     if (!o.isBone) return;
     if (o.userData && o.userData.__dd2Rest) {
       o.getWorldPosition(v);
-      const s = lastS && lastS.get(o);
-      const w = s ? (s[0] + s[1] + s[2]) / 3 : 1;
+      const a = lastA && lastA.get(o);
+      const w = a ? (a[0][0] + a[1][1] + a[2][2]) / 3 : 1;
       out.push({ name: o.name, local: +w.toFixed(3), world: +w.toFixed(3), y: +v.y.toFixed(3) });
     }
   });
@@ -296,7 +297,7 @@ export function inspect() {
       name,
       rest: { s: rest.s.map(v => +v.toFixed(4)), p: rest.p.map(v => +v.toFixed(4)) },
       now: {
-        s: (lastS?.get(bone) || [bone.scale.x, bone.scale.y, bone.scale.z]).map(v => +v.toFixed(4)),
+        s: (() => { const a = lastA?.get(bone); return (a ? [a[0][0], a[1][1], a[2][2]] : [bone.scale.x, bone.scale.y, bone.scale.z]).map(v => +v.toFixed(4)); })(),
         p: [bone.position.x, bone.position.y, bone.position.z].map(v => +v.toFixed(4)),
       },
     });
