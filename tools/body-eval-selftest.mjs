@@ -184,10 +184,17 @@ check('ratio.height.internal.140', near(ratioOfValue(height, 140), -1));
   const head = localOf(rest, { s: [1.193, 1.193, 1.193], t: [0, 0, 0], q: [0, 0, 0, 1] }, diag3([1.193, 1.193, 1.193]), false);
   check('local.height.A', nearArr(diagOf(head.A), [1.193, 1.193, 1.193]) && nearArr(head.s, [1, 1, 1]));
   check('local.height.offset', near(head.p[2], 0.2 * 1.193, 1e-9));
-  // 位移 t 在**骨自己的局部系**里：rest 绕 z 转 90°（自己的 x = 父系 y）→ t=[1,0,0] 落到父系是 [0,1,0]
+  // 体型表的位移 t 直接就是父系位移（实测 local dp == 表 t）：rest 绕 z 转 90° 也不旋转 t
   const quarter = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
-  const rot = localOf({ p: [0, 0, 0], s: [1, 1, 1], q: quarter }, { s: [1, 1, 1], t: [1, 0, 0], q: [0, 0, 0, 1] }, null, false);
-  check('local.t.in-bone-frame', nearArr(rot.p, [0, 1, 0], 1e-9), JSON.stringify(rot.p));
+  const bodyT = localOf({ p: [0, 0, 0], s: [1, 1, 1], q: quarter }, { s: [1, 1, 1], t: [1, 0, 0], q: [0, 0, 0, 1] }, null, false);
+  check('local.t.parent-frame', nearArr(bodyT.p, [1, 0, 0], 1e-9), JSON.stringify(bodyT.p));
+  // 脸部表（Face_ 滑块）的位移 t 在骨自己的 rest 局部系里 → 先经 R_local 旋到父系
+  const faceT = localOf({ p: [0, 0, 0], s: [1, 1, 1], q: quarter }, { s: [1, 1, 1], t: [1, 0, 0], q: [0, 0, 0, 1], faceFrame: true }, null, false);
+  check('local.t.face-frame', nearArr(faceT.p, [0, 1, 0], 1e-9), JSON.stringify(faceT.p));
+  // 真实 FacialJnt_Face：rest q = 绕 z −90°（自己 y = 父系 −x），脸部位置 t=(0,−0.00448,0) → 父系 (−0.00448,0,0)
+  const fq = [0, 0, -Math.SQRT1_2, Math.SQRT1_2];
+  const faceUp = localOf({ p: [0, 0, 0], s: [1, 1, 1], q: fq }, { s: [1, 1, 1], t: [0, -0.00448, 0], q: [0, 0, 0, 1], faceFrame: true }, null, false);
+  check('local.t.facial-face', nearArr(faceUp.p, [-0.00448, 0, 0], 1e-9), JSON.stringify(faceUp.p));
   // 「随父」缩放要换到自己的轴里：父 A=diag(1.1,1,1)（沿父 x 拉伸）、子自己的 x = 父 y（rest 绕 z 90°）
   // → 子在**自己的 y** 上被拉伸：A = diag(1, 1.1, 1)（不是 diag(1.1,1,1)）
   const inh = localOf({ p: [0, 0, 0], s: [1, 1, 1], q: quarter }, null, diag3([1.1, 1, 1]), true);

@@ -110,7 +110,7 @@ export function applyTo(root) {
     const ent = target.bones.get(bone.name) || null;
     const loc = localOf(rest, ent, parentA, ib.has(bone.name));
 
-    // 位置：A_parent ⊙ (rest.p + R_local ⊙ t) —— 位移 t 在骨自己的局部系里；父骨 A 顺势推开子骨偏移
+    // 位置：A_parent ⊙ (rest.p + tParent) —— 体型表 t 是父系位移（脸部表先经 R_local 旋到父系）；父骨 A 推开子骨偏移
     bone.position.set(loc.p[0], loc.p[1], loc.p[2]);
 
     // 旋转：rest.q × 旋转增量（端点没有旋转就是 rest）

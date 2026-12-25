@@ -154,8 +154,12 @@ export function diag3(v) {
  *   A（该骨自己的局部线性映射，3×3）：当前滑块点名 → diag(rest.s × ent.s)；「随父」→
  *       R_local^T · A_parent · R_local（把父骨在父系里的缩放换到自己的轴里 —— 头按长度拉高时脸跟着
  *       拉高而不是变宽）；其它 → diag(rest.s)（= 单位阵，不变）。
- *   local.p = A_parent ⊙ (rest.p + R_local ⊙ t) —— 位移 t 先旋到父系；再被父骨 A 推开
- *       （three.js 逐级乘父矩阵 → 腿/躯干长度真的变）。
+ *   **位移 t 的坐标系分两种**（实测 body_trace_measured 的 local dp == 表上 t 直接加）：
+ *   体型表（BodyEditTable）的 t 就是**父系**里的局部位移（Hip 的 y=世界上下、脖子/胸/腰 的水平
+ *   dp 逐值对得上表 t）；所以直接加到 rest.p 上。脸部表（FaceEditTable，key 以 Face_ 开头）的 t 在
+ *   **骨自己的 rest 局部系**里（FacialJnt_Face 的 rest 轴世界对齐 Y=上下，父骨 Head_0 是 Y=左右 ——
+ *   直接加父系会变成左右移），要先经 R_local 旋到父系。
+ *   local.p = A_parent ⊙ (rest.p + tParent)。
  *   local.s = rest.s（**不把缩放塞进 bone.scale** —— 骨链里有缩放会剪切：锁骨被扯宽 14%）。
  *   A 由调用方写进 skin 的 boneInverses（A 左乘 restInverse 的 3×4 块 = 「该骨自己的线性变换」）。
  * 返回 { p:[3], s:[3], A:3×3 }。
@@ -164,8 +168,8 @@ export function localOf(rest, ent, parentA, inherit) {
   const ps = parentA && parentA.length === 3 ? parentA : diag3([1, 1, 1]);
   const rs = [num(rest.s[0], 1) || 1, num(rest.s[1], 1) || 1, num(rest.s[2], 1) || 1];
   const R = quatMat(rest.q);
-  const tLocal = ent ? [num(ent.t[0]), num(ent.t[1]), num(ent.t[2])] : [0, 0, 0];
-  const tParent = matVec(R, tLocal);
+  const tRaw = ent ? [num(ent.t[0]), num(ent.t[1]), num(ent.t[2])] : [0, 0, 0];
+  const tParent = ent && ent.faceFrame ? matVec(R, tRaw) : tRaw;
   const base = [num(rest.p[0]) + tParent[0], num(rest.p[1]) + tParent[1], num(rest.p[2]) + tParent[2]];
   const p = matVec(ps, base);
   let A;
@@ -193,6 +197,7 @@ export function evalTargets(catalog, gender, values) {
   const bones = new Map();
   let heightFactor = 1;
   for (const s of (catalog && catalog.sliders) || []) {
+    const faceFrame = typeof s.key === 'string' && s.key.startsWith('Face_');   // 脸部表（FaceEditTable）的位移在骨自己的局部系里
     const ui = values && Object.prototype.hasOwnProperty.call(values, s.key) ? values[s.key] : s.neutral;
     const internal = internalOf(catalog, g, s, ui);
     const R = ratioOfValue(s, internal);
@@ -207,7 +212,8 @@ export function evalTargets(catalog, gender, values) {
       const ep = R > 0 ? (j.upper || j.lower) : (j.lower || j.upper);
       if (!ep) continue;
       let b = bones.get(j.name);
-      if (!b) bones.set(j.name, b = { s: [0, 0, 0], t: [0, 0, 0], q: null });
+      if (!b) bones.set(j.name, b = { s: [0, 0, 0], t: [0, 0, 0], q: null, faceFrame: false });
+      if (faceFrame) b.faceFrame = true;
       const es = ep.s || [1, 1, 1];
       for (let k = 0; k < 3; k++) b.s[k] += (num(es[k], 1) - 1) * m;
       const et = ep.t || [0, 0, 0];
@@ -224,6 +230,7 @@ export function evalTargets(catalog, gender, values) {
       s: [1 + b.s[0], 1 + b.s[1], 1 + b.s[2]],
       t: b.t,
       q: b.q || [0, 0, 0, 1],
+      faceFrame: !!b.faceFrame,
     });
   }
   return { gender: g, heightFactor, bones: out };
