@@ -2,14 +2,15 @@
 // 数据来自 wwwroot/data/body-sliders.json（v2，pak 的 EditTable 源表重建）；不参与装配、不碰网格清单。
 //
 // 落法（口径见 docs/architecture.md §5，纯函数部分在 body-eval.js: localOf）：
-//   位置 local.p = rest.p + 位移增量 t（**不除父级缩放** —— three.js 把父骨缩放乘进子骨偏移，正好对上游戏
-//         「关节位置随父骨缩放走 → 腰高/身高真的会变高变矮；缩放本身不沿骨链累乘」）
-//   旋转 local.q = rest.q × 旋转增量
-//   缩放：表内骨 → 绝对目标（rest.s × s）/ 父级绝对缩放；没被当前滑块点名的表内骨 → 目标 1.0，抵消父级
-//         （否则 Spine 的缩放任沿骨链串到脖子/头上：腰高会拽着脑袋变形）
-//         表外骨（脸/牙/眼/唇/舌、挂件点、*Offset 助手）→ 保持 rest local，继承父骨（否则身高一拖牙爆）
+//   骨自己的世界缩放 S 是「绝对值」：当前滑块点名 → rest.s × ent.s；头网格「随父」骨（脸/牙/眼…）→ 父骨 S；
+//   其它（表内没点名 / 身体侧 aux：胸、*Offset、挂件点）→ 1.0。**S 不塞进 bone.scale**，
+//   而是写进每个 skin 的 boneInverses（diag(S) × restInverse）—— bone.scale 一律 rest，骨链里没有缩放，
+//   就不会出现「非均匀父缩放乘进旋转过的子骨」的剪切（锁骨被扯宽 14%、胸被压扁那种）。
+//   位置 local.p = S_parent ⊙ (rest.p + t)：three.js 逐级乘父矩阵，父骨 S 顺势把子骨偏移推开
+//   → 腰高/身高真的变高变矮。
+//   旋转 local.q = rest.q × 旋转增量。
 
-import { evalTargets, sliderOf, ratioOf, scaledQuat, tableBoneNames, localOf } from './body-eval.js';
+import { evalTargets, sliderOf, ratioOf, scaledQuat, tableBoneNames, inheritBoneNames, localOf } from './body-eval.js';
 
 let catalog = null;
 let gender = null;
@@ -20,6 +21,8 @@ let pendingValues = null;
 let applyHook = null;
 let lastDebug = {};
 let tableBones = null;      // 「表内骨」名字集（tableBoneNames，加载目录时算一次）
+let inheritBones = null;    // 「随父」头网格骨（inheritBoneNames：脸/牙/眼…跟着头缩放）
+let lastS = null;           // 上次 apply 的 bone -> 目标绝对缩放 S（探针/检查用）
 
 function num(v, d = 0) {
   return typeof v === 'number' && Number.isFinite(v) ? v : d;
@@ -34,6 +37,7 @@ export async function load() {
         if (!d || !Array.isArray(d.sliders)) return null;
         catalog = d;
         tableBones = tableBoneNames(d);
+        inheritBones = inheritBoneNames(d);
         for (const s of d.sliders) values[s.key] = num(s.neutral, 0);
         if (pendingValues) { const p = pendingValues; pendingValues = null; setValues(p); }
         return catalog;
@@ -93,19 +97,20 @@ export function applyTo(root) {
   if (!catalog || (gender !== 'M' && gender !== 'F')) return 0;
 
   const target = evalTargets(catalog, gender, values);
-  const worldScale = new Map();     // bone -> 该骨的目标绝对缩放（表外骨 = 继承父级）
   const tb = tableBones || (tableBones = tableBoneNames(catalog));
+  const ib = inheritBones || (inheritBones = inheritBoneNames(catalog));
+  const S = new Map();              // bone -> 目标绝对缩放（给子骨当父级 S，也用来写 boneInverses）
   let changed = 0;
 
   root.traverse(bone => {
     if (!bone.isBone) return;
     const rest = ensureRest(bone);
     const parent = bone.parent && bone.parent.isBone ? bone.parent : null;
-    const parentWS = parent ? (worldScale.get(parent) || [1, 1, 1]) : [1, 1, 1];
+    const parentS = parent ? (S.get(parent) || [1, 1, 1]) : [1, 1, 1];
     const ent = target.bones.get(bone.name) || null;
-    const loc = localOf(rest, ent, parentWS, tb.has(bone.name));
+    const loc = localOf(rest, ent, parentS, ib.has(bone.name));
 
-    // 位置：rest.p + 位移增量（不除父级缩放：父骨缩放推开子骨偏移 = 腰高/身高真的变高变矮）
+    // 位置：S_parent ⊙ (rest.p + 位移增量) —— 父骨缩放顺势推开子骨偏移（腰高/身高真的变高变矮）
     bone.position.set(loc.p[0], loc.p[1], loc.p[2]);
 
     // 旋转：rest.q × 旋转增量（端点没有旋转就是 rest）
@@ -118,33 +123,72 @@ export function applyTo(root) {
       bone.quaternion.set(num(rest.q[0]), num(rest.q[1]), num(rest.q[2]), num(rest.q[3], 1));
     }
 
-    // 缩放：表内骨 = 绝对目标 / 父级绝对（表外骨按 localOf 保持 rest local 继承父骨）
+    // 缩放一律回 rest（S 走 boneInverses，见 applySkinScale）—— 骨链里没有缩放就不会剪切
     bone.scale.set(loc.s[0], loc.s[1], loc.s[2]);
-    worldScale.set(bone, loc.world);
+    S.set(bone, loc.S);
     if (ent) changed++;
   });
 
-  lastDebug = { changed, bones: worldScale.size, listed: target.bones.size, heightFactor: +num(target.heightFactor, 1).toFixed(5) };
+  lastS = S;
+  applySkinScale(root, S);
+
+  lastDebug = { changed, bones: S.size, listed: target.bones.size, heightFactor: +num(target.heightFactor, 1).toFixed(5) };
   if (applyHook) applyHook(root);
   return changed;
+}
+
+/* 「每根骨自己的世界缩放 = S」：three.js 的蒙皮矩阵 = bone.matrixWorld × boneInverse。
+   骨链里不放缩放，把 S 左乘进 boneInverse（diag(S)·restInv：列主序里把第 0/1/2 行分别乘 S[x]/S[y]/S[z]）。
+   每张 skin 自己的 rest 逆存一份，每次从它重算（动画中换装/重建也安全）。 */
+function applySkinScale(root, S) {
+  root.traverse(o => {
+    const sk = o.isSkinnedMesh ? o.skeleton : null;
+    if (!sk || !sk.boneInverses || !sk.bones) return;
+    if (!o.userData) o.userData = {};
+    let restInv = sk.userData && sk.userData.__dd2RestInv;
+    if (!restInv) {
+      restInv = new Array(sk.boneInverses.length);
+      for (let i = 0; i < sk.boneInverses.length; i++) {
+        const inv = sk.boneInverses[i];
+        if (!inv || !inv.elements) { restInv[i] = null; continue; }
+        restInv[i] = new Float32Array(inv.elements);
+        // character.js 里没被用到的下标共用同一个单位阵实例 —— 写回前各换一份独立的，否则不同 S 互相盖
+        sk.boneInverses[i] = new THREE.Matrix4().copy(inv);
+      }
+      if (!sk.userData) sk.userData = {};
+      sk.userData.__dd2RestInv = restInv;
+    }
+    for (let i = 0; i < sk.boneInverses.length; i++) {
+      const inv = sk.boneInverses[i];
+      const orig = restInv[i];
+      if (!inv || !inv.elements || !orig) continue;
+      const e = inv.elements;
+      const b = sk.bones[i];
+      const s = b ? S.get(b) : null;
+      if (!s) { for (let k = 0; k < 16; k++) e[k] = orig[k]; continue; }
+      for (let c = 0; c < 4; c++) {
+        e[c * 4 + 0] = orig[c * 4 + 0] * s[0];
+        e[c * 4 + 1] = orig[c * 4 + 1] * s[1];
+        e[c * 4 + 2] = orig[c * 4 + 2] * s[2];
+        e[c * 4 + 3] = orig[c * 4 + 3];
+      }
+    }
+  });
 }
 
 export function debugApply() { return lastDebug; }
 
 export function inspectWorld() {
   if (!lastRoot) return null;
-  const world = new Map();
   const out = [];
   const v = new THREE.Vector3();
   lastRoot.traverse(o => {
     if (!o.isBone) return;
-    const ps = o.parent && o.parent.isBone ? (world.get(o.parent) || 1) : 1;
-    const avg = (Math.abs(o.scale.x) + Math.abs(o.scale.y) + Math.abs(o.scale.z)) / 3;
-    const w = ps * avg;
-    world.set(o, w);
     if (o.userData && o.userData.__dd2Rest) {
       o.getWorldPosition(v);
-      out.push({ name: o.name, local: +avg.toFixed(3), world: +w.toFixed(3), y: +v.y.toFixed(3) });
+      const s = lastS && lastS.get(o);
+      const w = s ? (s[0] + s[1] + s[2]) / 3 : 1;
+      out.push({ name: o.name, local: +w.toFixed(3), world: +w.toFixed(3), y: +v.y.toFixed(3) });
     }
   });
   return out;
@@ -252,7 +296,7 @@ export function inspect() {
       name,
       rest: { s: rest.s.map(v => +v.toFixed(4)), p: rest.p.map(v => +v.toFixed(4)) },
       now: {
-        s: [bone.scale.x, bone.scale.y, bone.scale.z].map(v => +v.toFixed(4)),
+        s: (lastS?.get(bone) || [bone.scale.x, bone.scale.y, bone.scale.z]).map(v => +v.toFixed(4)),
         p: [bone.position.x, bone.position.y, bone.position.z].map(v => +v.toFixed(4)),
       },
     });

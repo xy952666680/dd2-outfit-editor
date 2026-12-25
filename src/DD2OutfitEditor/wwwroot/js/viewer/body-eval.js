@@ -88,9 +88,7 @@ export function quatMul(a, b) {
   ];
 }
 
-/** 「表内骨」：任一（非脸部）滑块关节表里出现过的骨名。
- *  表内骨按「绝对目标」落（没被当前滑块点名 = 1.0 → 抵消父级缩放，别让父骨的缩放串到它身上）；
- *  表外骨（脸/眼/唇/舌、挂件点、*Offset 助手…）不是体型表的对象 → 保持 rest local，随父骨继承。 */
+/** 「表内骨」：任一（非脸部）滑块关节表里出现过的骨名。 */
 export function tableBoneNames(catalog) {
   const names = new Set();
   for (const s of (catalog && catalog.sliders) || []) {
@@ -102,38 +100,37 @@ export function tableBoneNames(catalog) {
   return names;
 }
 
+/** 「随父」骨：头网格专属的脸/牙/眼/唇/舌/眉/鼻/颊 等 202 个（数据里 inheritBones）。
+ *  它们不是体型表的对象，但要跟着头骨缩放（否则身高一拖牙爆）；身体侧的表外骨（胸、*Offset 助手、挂件点）
+ *  不随父 —— 世界缩放固定 1.0（否则腰高的脊柱缩放会串到胸上）。 */
+export function inheritBoneNames(catalog) {
+  return new Set((catalog && catalog.inheritBones) || []);
+}
+
 /**
- * 落 local 的纯函数部分（body.js 逐骨调它）：
- *   rest: { p:[3], s:[3] }；ent: evalTargets 的条目或 null；parentAbs: 父骨的目标绝对缩放；
- *   tableBone: 是否表内骨。
- * 位置 p = rest.p + t —— **不除父级缩放**：three.js 里父骨缩放会把子骨偏移推开，正好对上游戏
- *   「关节位置随父骨缩放走（所以腰高/身高真的会变高变矮）、但缩放本身不沿骨链累乘」。
- * 返回 { p:[3], s:[3], world:[3] }，world 是这根骨的目标绝对缩放（给子骨当 parentAbs）。
+ * 落 local 的纯函数部分（body.js 逐骨调它）。模型对齐游戏实测：
+ *   「表里点名的骨自己变缩放；其它骨的世界缩放不变；关节位置随父骨缩放走」。
+ *   S（目标绝对缩放）：当前滑块点名 → rest.s × ent.s；「随父」→ 父骨 S × rest.s；其它 → rest.s（=1，不变）。
+ *   local.p = S_parent ⊙ (rest.p + t) —— three.js 逐级乘父矩阵，父骨 S 顺势把子骨偏移推开
+ *                                        （腿/躯干长度真的变 → 腰高/身高变高变矮），但 S 是绝对值、不沿骨链累乘。
+ *   local.s = rest.s（**不把 S 塞进 bone.scale** —— 非均匀父缩放乘进旋转过的子骨会出剪切：锁骨被扯宽 14%）。
+ *   S 由调用方写进 skin 的 boneInverses（diag(S) × restInverse = 「该骨自己的世界缩放」）。
+ * 返回 { p:[3], s:[3], S:[3] }。
  */
-export function localOf(rest, ent, parentAbs, tableBone) {
-  const pa = [
-    num(parentAbs && parentAbs[0], 1) || 1,
-    num(parentAbs && parentAbs[1], 1) || 1,
-    num(parentAbs && parentAbs[2], 1) || 1,
-  ];
-  const p = [
-    num(rest.p[0]) + (ent ? num(ent.t[0]) : 0),
-    num(rest.p[1]) + (ent ? num(ent.t[1]) : 0),
-    num(rest.p[2]) + (ent ? num(ent.t[2]) : 0),
-  ];
+export function localOf(rest, ent, parentS, inherit) {
+  const ps = [num(parentS && parentS[0], 1) || 1, num(parentS && parentS[1], 1) || 1, num(parentS && parentS[2], 1) || 1];
   const rs = [num(rest.s[0], 1) || 1, num(rest.s[1], 1) || 1, num(rest.s[2], 1) || 1];
-  let world, s;
-  if (ent) {
-    world = [rs[0] * ent.s[0], rs[1] * ent.s[1], rs[2] * ent.s[2]];
-    s = [world[0] / pa[0], world[1] / pa[1], world[2] / pa[2]];
-  } else if (tableBone) {
-    world = rs.slice();
-    s = [rs[0] / pa[0], rs[1] / pa[1], rs[2] / pa[2]];
-  } else {
-    s = rs.slice();                       // 表外骨：保持 rest local → 继承父骨缩放
-    world = [pa[0] * rs[0], pa[1] * rs[1], pa[2] * rs[2]];
-  }
-  return { p, s, world };
+  const p = [
+    ps[0] * (num(rest.p[0]) + (ent ? num(ent.t[0]) : 0)),
+    ps[1] * (num(rest.p[1]) + (ent ? num(ent.t[1]) : 0)),
+    ps[2] * (num(rest.p[2]) + (ent ? num(ent.t[2]) : 0)),
+  ];
+  const S = ent
+    ? [rs[0] * ent.s[0], rs[1] * ent.s[1], rs[2] * ent.s[2]]
+    : inherit
+      ? [ps[0] * rs[0], ps[1] * rs[1], ps[2] * rs[2]]
+      : rs.slice();
+  return { p, s: rs, S };
 }
 
 /**

@@ -99,7 +99,7 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 | `ModIndex` | 「被 mod 影响过的样式」统计：MME JSON + `natives/` 散文件，按「样式｜性别」去重 |
 | `NpcTable` | 读 pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（RSZ `via.UserData`）→ 每个 NPC 的 `_CharacterID` / `_Costumes[]._XxxStyle` / `_Appearances[]` 的 `_HairStyle` + `_Gender` + `_Species`；`CostumeData` 里**没有头发 / 性别 / 种族字段**，后三者都只在外观数组里。**性别与种族的值是名字哈希**（`app.Gender`：`Male=2776536455` / `Female=1910070090`；`app.Species`：`Human=2501532887` / `Beastman=3666037007`，来自游戏根 `Enums_Internal.hpp`，`ParseEnumNames` 解析），所以「0=男 1=女」这种下标猜法一律错；读不到就留空。多份外观性别不一致的按第一份显示并计数（实测 6 个）。`NpcCostumeMap.Resolve` 把样式哈希换成 `StyleRow`；名字三级：探针 `npc.names` → 游戏根 `Enums_Internal.hpp` 的 `app::CharacterID` 枚举名 → 数字 id。每轮载入读完发 `Loaded`（面板据此刷新）；**只在 `AppHost.LoadGame` 里读**（与样式表同一轮、`Phase=Ready` 之前，`_loadGate` 串行化）——没有「面板首帧按需读」那条路径
 | `MotlistCompat` | 动作兼容表（`data/motlist-compat.json`）：`Ensure`（没有缓存才扫）/ `Invalidate` / `Entries` / `Compatible`（`Pct >= 90`）/ `ScanProgress` / `Changed`；启动管线 3/3 阶段用它，`AnimationPanel` 订阅 `Changed` |
-| `BodySliderCatalog` / `PoseSliderCatalog` | 读 `wwwroot/data/body-sliders.json` / `pose-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。`body-sliders.json` = v2：由 `tools/build-body-sliders-from-edittable.py` 从 pak 的 `EditTable` 源表重建（输入 `res/probe/data/body-edittable/`，带 `source_range`/`clamp`/`drives`/`ui2f`/`influence`/`scale_formula`）；`pose-sliders.json` 仍是探针产出（登记在 `docs/data-registry.sqlite`） |
+| `BodySliderCatalog` / `PoseSliderCatalog` | 读 `wwwroot/data/body-sliders.json` / `pose-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。`body-sliders.json` = v2：由 `tools/build-body-sliders-from-edittable.py` 从 pak 的 `EditTable` 源表重建（输入 `res/probe/data/body-edittable/`，带 `source_range`/`clamp`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`）；`pose-sliders.json` 仍是探针产出（登记在 `docs/data-registry.sqlite`） |
 | `CompanionReader` | 伴侣/附带文件读取 |
 
 ### 流程（启动时一次性）
@@ -315,8 +315,8 @@ JS 侧（决定「怎么建」）：
 | `viewer/mesh.js` | `buildGeometry` / `assemblePreview` / `fetchMeshData` / `registerGroups` —— 造 `THREE.Group` |
 | `viewer/character.js` | 唯一骨树 + skin 全局重映射（跨 `showMannequin` 复用） |
 | `viewer/mesh.js:applyMaterials` | **材质注入唯一出口**：albedo / normal / MaskMap / mdf2.BaseColor / 无 albedo 的金属兜底 / 假人皮肤与眼睛（`skinMdfOf()` 把 `*_000_<f\|m>[_mannequin]` 回退到 `*_200_<f\|m>`，按材质名逐条取 `AlbedoMap`/`BaseMap`）/ 睫毛掩码 / 全局贴图开关。单件预览与假人都走它 |
-| `viewer/body-eval.js` | **体型求值器（纯函数：不 import THREE / 不碰 DOM / 不 fetch）**：`internalOf`（钳 → `ui2f` → `clamp`）→ `ratioOf`（分段 `_Ratio`，`source_range`）→ `evalTargets` 每骨 `{s: 绝对目标比, t: 位移增量, q: 旋转增量}`；`tableBoneNames`（「表内骨」= 任一非脸部滑块的关节表里出现过的名字）与 `localOf`（落 local 的纯函数：表内骨 = 绝对目标 / 父级绝对，未被当前滑块点名 → 目标 1.0 抵消父级；表外骨（脸/牙/眼/唇、挂件点、`*Offset` 助手）保持 rest local 继承父骨；**位置 `p = rest.p + t` 不除父级**）；`scaledQuat` / `quatMul`。自检 `body-eval-selftest.mjs` 直接跑它 |
-| `viewer/body.js` | 体型滑块：状态 + 逐骨调 `localOf` 写 THREE 骨（`position = p`、`scale = s`、`quaternion = rest.q × 旋转增量`）。位置不除父级缩放 → 父骨缩放推开子骨偏移（**腰高/身高真的变高变矮**）；表内骨没被点名就抵消父级（**腰高不拽头、肩宽不外溢**）；表外骨继承父骨（**身高不爆牙**）。读 `wwwroot/data/body-sliders.json`（v2） |
+| `viewer/body-eval.js` | **体型求值器（纯函数：不 import THREE / 不碰 DOM / 不 fetch）**：`internalOf`（钳 → `ui2f` → `clamp`）→ `ratioOf`（分段 `_Ratio`，`source_range`）→ `evalTargets` 每骨 `{s: 绝对目标比, t: 位移增量, q: 旋转增量}`；`tableBoneNames`（「表内骨」= 任一非脸部滑块的关节表里出现过的名字）、`inheritBoneNames`（「随父」= 头网格专属的脸/牙/眼/唇/舌等 202 个，数据里 `inheritBones`）与 `localOf`（落 local 的纯函数：目标绝对缩放 `S`= 当前滑块点名 → `rest.s×ent.s`；随父 → 父骨 `S`；其它 → 1.0；**位置 `p = S_parent ⊙ (rest.p + t)`**；`local.s` 保持 rest）；`scaledQuat` / `quatMul`。自检 `body-eval-selftest.mjs` 直接跑它 |
+| `viewer/body.js` | 体型滑块：状态 + 逐骨调 `localOf` 写 THREE 骨（`position = p`、`scale` 一律 rest、`quaternion = rest.q × 旋转增量`），再 `applySkinScale` 把每骨的目标绝对缩放 `S` 左乘进各 `SkinnedMesh.skeleton.boneInverses`（`diag(S)·restInv` = 「该骨自己的世界缩放」）。**骨链里不放缩放** → 无剪切（锁骨被扯宽 14%、胸被压扁那种）；父骨 `S` 推开子骨偏移 → 腰高/身高真的变高变矮；未点名表内骨与身体 aux 的 `S=1.0` → 腰高不拽头、肩不宽、胸不动；头网格「随父」骨拿到头的 `S` → 身高不爆牙。读 `wwwroot/data/body-sliders.json`（v2） |
 | `viewer/pose.js` | 姿势滑块 = mixer 之后的 additive 偏移（读 `wwwroot/data/pose-sliders.json`） |
 | `viewer/animation.js` | `THREE.AnimationClip` 装配与播放（C# 只给扁平关键帧，秒已换算） |
 | `viewer/chain.js` | 挂件链条 verlet 物理（只驱动挂件自己的链骨）；带黑匣子：每帧比当前位置与建链时记的 `restWorld`，偏 >5cm 记一行（见本节坑） |
@@ -1542,7 +1542,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `data/material-index.json` / `motlist-compat.json` | `MaterialIndex` / `MotlistCompat` | JSON 缓存（材质索引签名 = 解析规则版本 + mdf 数 + pak 文件名；`Reset()` 只清内存不删缓存） | — | 重建即可（未命中约 3.3s） |
 | `data/webview2/**` | WebView2（Chromium） | Chromium 缓存 | — | `PruneIfLarge()` 超 150 MB 清理 |
 | `docs/data-registry.sqlite` + `wwwroot/data/pose-sliders.json` | 探针脚本 → 生成链路 | SQLite / JSON | — | 生成物，**勿手改**；改完要重新 build |
-| `wwwroot/data/body-sliders.json` | `tools/build-body-sliders-from-edittable.py`（输入 `res/probe/data/body-edittable/`） | JSON v2（`source_range`/`clamp`/`drives`/`ui2f`/`influence`/`scale_formula`） | — | 生成物，**勿手改**；`--check` 验一致；改完要重新 build |
+| `wwwroot/data/body-sliders.json` | `tools/build-body-sliders-from-edittable.py`（输入 `res/probe/data/body-edittable/`） | JSON v2（`source_range`/`clamp`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`） | — | 生成物，**勿手改**；`--check` 验一致；改完要重新 build |
 
 **结论**：三个「用户数据」文件（edits/settings/prefs）都是 C# 独占写 + `AtomicFile` 原子替换，JS 从不直接写文件。
 原子写原先在六处各写一遍（edits / settings / prefs / 导出 JSON / 打包 zip / 解类型库），现在收口成 `Core/AtomicFile.cs` 一份，
