@@ -99,7 +99,7 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 | `ModIndex` | 「被 mod 影响过的样式」统计：MME JSON + `natives/` 散文件，按「样式｜性别」去重 |
 | `NpcTable` | 读 pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（RSZ `via.UserData`）→ 每个 NPC 的 `_CharacterID` / `_Costumes[]._XxxStyle` / `_Appearances[]` 的 `_HairStyle` + `_Gender` + `_Species`；`CostumeData` 里**没有头发 / 性别 / 种族字段**，后三者都只在外观数组里。**性别与种族的值是名字哈希**（`app.Gender`：`Male=2776536455` / `Female=1910070090`；`app.Species`：`Human=2501532887` / `Beastman=3666037007`，来自游戏根 `Enums_Internal.hpp`，`ParseEnumNames` 解析），所以「0=男 1=女」这种下标猜法一律错；读不到就留空。多份外观性别不一致的按第一份显示并计数（实测 6 个）。`NpcCostumeMap.Resolve` 把样式哈希换成 `StyleRow`；名字三级：探针 `npc.names` → 游戏根 `Enums_Internal.hpp` 的 `app::CharacterID` 枚举名 → 数字 id。每轮载入读完发 `Loaded`（面板据此刷新）；**只在 `AppHost.LoadGame` 里读**（与样式表同一轮、`Phase=Ready` 之前，`_loadGate` 串行化）——没有「面板首帧按需读」那条路径
 | `MotlistCompat` | 动作兼容表（`data/motlist-compat.json`）：`Ensure`（没有缓存才扫）/ `Invalidate` / `Entries` / `Compatible`（`Pct >= 90`）/ `ScanProgress` / `Changed`；启动管线 3/3 阶段用它，`AnimationPanel` 订阅 `Changed` |
-| `BodySliderCatalog` / `PoseSliderCatalog` | 读 `wwwroot/data/body-sliders.json` / `pose-sliders.json`（探针产出，登记在 `docs/data-registry.sqlite`）→ 滑块键 / 范围 / 默认值交给 ③ |
+| `BodySliderCatalog` / `PoseSliderCatalog` | 读 `wwwroot/data/body-sliders.json` / `pose-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。`body-sliders.json` = v2：由 `tools/build-body-sliders-from-edittable.py` 从 pak 的 `EditTable` 源表重建（输入 `res/probe/data/body-edittable/`，带 `source_range`/`clamp`/`drives`/`ui2f`/`influence`/`scale_formula`）；`pose-sliders.json` 仍是探针产出（登记在 `docs/data-registry.sqlite`） |
 | `CompanionReader` | 伴侣/附带文件读取 |
 
 ### 流程（启动时一次性）
@@ -315,7 +315,8 @@ JS 侧（决定「怎么建」）：
 | `viewer/mesh.js` | `buildGeometry` / `assemblePreview` / `fetchMeshData` / `registerGroups` —— 造 `THREE.Group` |
 | `viewer/character.js` | 唯一骨树 + skin 全局重映射（跨 `showMannequin` 复用） |
 | `viewer/mesh.js:applyMaterials` | **材质注入唯一出口**：albedo / normal / MaskMap / mdf2.BaseColor / 无 albedo 的金属兜底 / 假人皮肤与眼睛（`skinMdfOf()` 把 `*_000_<f\|m>[_mannequin]` 回退到 `*_200_<f\|m>`，按材质名逐条取 `AlbedoMap`/`BaseMap`）/ 睫毛掩码 / 全局贴图开关。单件预览与假人都走它 |
-| `viewer/body.js` | 体型滑块 → 骨骼 local TRS（读 `wwwroot/data/body-sliders.json`） |
+| `viewer/body-eval.js` | **体型求值器（纯函数：不 import THREE / 不碰 DOM / 不 fetch）**：UI 值 → `ui2f` → `clamp` → 分段 `_Ratio`（`source_range`）→ 每骨 `{s: 绝对目标比, t: 位移增量, q: 旋转增量}`；`scaledQuat` / `quatMul` 也在这份（自检 `body-eval-selftest.mjs` 直接跑它） |
+| `viewer/body.js` | 体型滑块：状态 + 把 `body-eval` 的目标量落到 THREE 骨 local —— `local.s = 目标 / 父级目标`；`local.p = (rest.p × height/180 + t) / 父级目标`；`local.q = rest.q × 旋转增量`；**表里没点名的骨保持 rest local**（不写 `1/parent` → 脸部/牙骨继承父骨缩放；旧版抵消父缩放才会牙爆）。读 `wwwroot/data/body-sliders.json`（v2） |
 | `viewer/pose.js` | 姿势滑块 = mixer 之后的 additive 偏移（读 `wwwroot/data/pose-sliders.json`） |
 | `viewer/animation.js` | `THREE.AnimationClip` 装配与播放（C# 只给扁平关键帧，秒已换算） |
 | `viewer/chain.js` | 挂件链条 verlet 物理（只驱动挂件自己的链骨）；带黑匣子：每帧比当前位置与建链时记的 `restWorld`，偏 >5cm 记一行（见本节坑） |
@@ -1206,7 +1207,7 @@ src/DD2OutfitEditor/
 │  └─ 根：AppHost · AppPaths · AtomicFile（安全写文件 + JSON 三档格式）· BundledGz（随包 .gz 唯一读法）· InstallCheck（软件完整性）· Settings · StartupPipeline · ViewerPrefs · UiLint · ArchLint · WebAssets
 ├─ wwwroot/                    编译期嵌进 exe（改它必须 rebuild；开发期可用 --web-from-disk 从磁盘读，仅 Debug）
 │  ├─ js/core/     api.js cache.js hooks.js state.js util.js     （不 import three/scene）
-│  ├─ js/viewer/   scene.js mesh.js body.js pose.js
+│  ├─ js/viewer/   scene.js mesh.js body-eval.js body.js pose.js
 │  │               animation.js chain.js preview.js character.js highlight.js
 │  ├─ js/island/   preview-island.js                              （C# ↔ 3D 唯一桥）
 │  ├─ ui/          tokens.css controls.css lists.css parts.css batch.css new-asset.css npc.css file-edit.css npc-preset.css
@@ -1215,9 +1216,11 @@ src/DD2OutfitEditor/
 │  ├─ three.min.js                （r160 本地，不走 CDN）
 │  └─ data/        body-sliders.json pose-sliders.json
 
-src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；447 条断言按领域分 8 个 partial：核心/Masks/Preview/Editing/Export/Storage/Assets/Runtime）
+src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；663 条断言：Program.cs 核心 + 12 个领域 partial — Assets/BodySliders/Editing/Export/Favorites/Masks/MeshGroups/NpcPresets/Preview/Replace/Runtime/Storage）
 tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + doc-lint + ui-audit（可选）一条命令
 tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
+tools/body-eval-selftest.mjs   体型求值器自检（node 零依赖：默认=rest / 身高 215 / 腰高 ±100 / clamp / 旋转；check.sh 第 3 步里跑）
+tools/build-body-sliders-from-edittable.py   pak EditTable 源表 → wwwroot/data/body-sliders.json（v2）；--check 验一致
 ```
 
 `res/` 与 `src/` **同级**（仓库根），发布时整目录拷到 exe 旁边；它**不在** `wwwroot/` 下、也不嵌进 exe——
@@ -1230,11 +1233,12 @@ res/
 ├─ paths/                  dd2.list.gz（路径清单）
 ├─ pfb-templates/          mesh.pfb skin.pfb chain.pfb clsp.pfb（壳模板，从官方示例 mod 取）
 ├─ rsz/                    rsz_template.json.gz（REE-Lib 类型库，5.8 MB；PfbBuilder 重打壳用）
-└─ probe/                  游戏内 REF 探针（三个子目录，手册见 docs/probe-manual.md）
+└─ probe/                  游戏内 REF 探针 + 工具输入（四个子目录，手册见 docs/probe-manual.md）
    ├─ autorun/             现役、自动加载：dd2_probe.lua（捏人侧全量抓取，F7~F12）
    │                       + dd2_outfit_probe.lua（装备样式表，编辑器唯一数据源）
    ├─ manual/              交互式实测（会改内存、要跑才单独装进 autorun）
-   └─ archive/             历史探针（已被 dd2_probe.lua 取代，只作追根溯源）
+   ├─ archive/             历史探针（已被 dd2_probe.lua 取代，只作追根溯源）
+   └─ data/                工具输入：body-edittable/（pak EditTable 源表导出，body-sliders.json 的输入）+ body-sliders.json（manual 探针的关节名清单）
 ```
 
 依赖方向（硬规则）：
@@ -1299,12 +1303,21 @@ NPC 穿法（离线、不用进游戏）：
         → reframework/data/dd2_{body,face,pose,skeleton,creator}.json
         → 登记 docs/data-registry.sqlite（文件元数据 / 原始数值 / SQL 现算统计）
         → wwwroot/data/*-sliders.json → BodySliderCatalog / PoseSliderCatalog → 3D 岛
+体型滑块参数（v2，2026-12 起：与运行时 dump 逐值相同，另带 clamp / influence / scale_formula）：
+   游戏 .pak 的 natives/STM/AppSystem/CharaEdit/ch000/EditTable/BodyEditTable_{Female,Male}.user.3
+       （_EditDatas：key/hash/_Range/_Joints 的 U/L T/R/S/_Children；同目录还有
+        EditValueClamp/BodyEditValueClampTable_f|m.user.3 · BodyScaleFormula.user.3 ·
+        EditInfluenceMap/BodyEditInfluenceMapTable_f|m.user.3）
+        → 离线导出到 res/probe/data/body-edittable/（6 份 json，同一条 REE-Lib 读法：GameFiles.ProbePath + NpcTable.ReadTable）
+        → tools/build-body-sliders-from-edittable.py → wwwroot/data/body-sliders.json
+        → viewer/body-eval.js（纯求值） → viewer/body.js（落 THREE 骨）
 ```
 
 铁律：
 
 1. **只登记抓到的**：范围、默认值、缩放语义都要有出处
-   （例：身高 `140/180/215` 来自 `HeightMin/Def/Max`，普通滑块 `-100/0/100` 来自 `EditValMin/Def/Max`）。
+   （例：身高 `140/180/215` 来自源表 `EditTable` 的 `_Range`（UI 范围仍是 160~215），普通滑块 `-100/0/100` 来自 `_Range`；
+   源表数值与运行时 `_BodyEditJointDB` dump 逐值一致——旧记录里「合成/脏数据」的说法已作废）。
 2. **探针只读**：Lua 只 dump，不写游戏内存。
 3. **原始与工作副本分离**：`Snapshot` 永不改，导出只写差异。
 
@@ -1353,8 +1366,8 @@ bash tools/check.sh
 dotnet build src/DD2OutfitEditor/DD2OutfitEditor.csproj -c Debug
 dotnet run --project src/DD2OutfitEditor.Tests        # 掩码/可见性/批量计划/打包/落盘/版本迁移/槽位/架构/原子写
 # 第 3 步 js-syntax + imports：每个 .js 拷成 .mjs 走 node --check（错一个符号就红），
-#   再跑 tools/js-imports.mjs —— 相对 import 必须解析到真文件、具名导入必须在目标里真有对应导出；
-#   没装 node 会 SKIP
+#   再跑 tools/js-imports.mjs（模块图：相对 import 必须解析到真文件、具名导入必须在目标里真有对应导出）
+#   与 tools/body-eval-selftest.mjs（体型求值器自检）；没装 node 会 SKIP
 dotnet run --project src/DD2OutfitEditor/DD2OutfitEditor.csproj -- --ui-lint
 #   → violations: N, over baseline: 0   （必须 0）
 dotnet run --project src/DD2OutfitEditor/DD2OutfitEditor.csproj -- --arch-lint
@@ -1528,7 +1541,8 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `res/paths/dd2.list.gz` | **随包静态资产**（`--dump-paths` 生成） | gzip 路径表 | — | 没有就用 pak 内 MANIFEST |
 | `data/material-index.json` / `motlist-compat.json` | `MaterialIndex` / `MotlistCompat` | JSON 缓存（材质索引签名 = 解析规则版本 + mdf 数 + pak 文件名；`Reset()` 只清内存不删缓存） | — | 重建即可（未命中约 3.3s） |
 | `data/webview2/**` | WebView2（Chromium） | Chromium 缓存 | — | `PruneIfLarge()` 超 150 MB 清理 |
-| `docs/data-registry.sqlite` + `wwwroot/data/*-sliders.json` | 探针脚本 → 生成链路 | SQLite / JSON | — | 生成物，**勿手改**；改完要重新 build |
+| `docs/data-registry.sqlite` + `wwwroot/data/pose-sliders.json` | 探针脚本 → 生成链路 | SQLite / JSON | — | 生成物，**勿手改**；改完要重新 build |
+| `wwwroot/data/body-sliders.json` | `tools/build-body-sliders-from-edittable.py`（输入 `res/probe/data/body-edittable/`） | JSON v2（`source_range`/`clamp`/`drives`/`ui2f`/`influence`/`scale_formula`） | — | 生成物，**勿手改**；`--check` 验一致；改完要重新 build |
 
 **结论**：三个「用户数据」文件（edits/settings/prefs）都是 C# 独占写 + `AtomicFile` 原子替换，JS 从不直接写文件。
 原子写原先在六处各写一遍（edits / settings / prefs / 导出 JSON / 打包 zip / 解类型库），现在收口成 `Core/AtomicFile.cs` 一份，

@@ -68,7 +68,7 @@ NPC 表和样式表走**同一条载入逻辑**：`LoadGame` 成功时在 `Phase
 | `body_edit_ids` | `app.CharacterEditDefine.BodyEditID` 的 字段名 ↔ hash | 把表里的数字换成 `General_Height_Height__Adjust` |
 | `body_scale_keys` | `BodyScaleKey` 字段名 ↔ hash | 公式表的 key 空间（和上一条**不是**同一套） |
 | `consts` | `EditValMin/Def/Max` 等静态常量 | 滑块取值范围 |
-| `joint_db` | `_BodyEditJointDB`：gender → edit → joint → `{_JointNameHash,_Upper/Lower × T/R/S}` | 表本体（**累计快照，单独用会串味**） |
+| `joint_db` | `_BodyEditJointDB`：gender → edit → joint → `{_JointNameHash,_Upper/Lower × T/R/S}` | 与 pak 源表 `EditTable/BodyEditTable_*.user.3` 逐值一致；`body-sliders.json` v2 现在直接由源表生成（不再走这份 dump） |
 | **`influence`** | `_BodyEditInfluenceMapDict`：gender → edit → joint → `(vec2, vec2)` | **每个滑块管哪些骨、权重多少（权威）** |
 | `groups` | `_BodyEditGroupDB` | 官方 UI 分组 / 父子关系 |
 | `clamps` | `_BodyEditValueClampDict` | 每个关节的数值上下限 |
@@ -177,7 +177,8 @@ python tools/registry.py prune                      # 清 datasets 里指向已�
 
 三条规矩：
 
-- `res/probe/data/body-sliders.json` 和 `wwwroot/data/*-sliders.json` **都是生成物，别手改**。
+- `res/probe/data/body-sliders.json`、`wwwroot/data/pose-sliders.json` **都是生成物，别手改**；
+  `wwwroot/data/body-sliders.json`（v2）由 `tools/build-body-sliders-from-edittable.py` 从 `res/probe/data/body-edittable/` 的源表导出生成（`--check` 验一致）。
   要改数据就改库，再导出。
 - **跑完探针立刻 `import`**，别手写 SQL。import 是全量替换对应表；解析出 0 行会中止、不动现有数据。
 - 两代产物的键名都认（归档探针写 `key`/`value`，新探针写 `k`/`v`）；

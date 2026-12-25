@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace DD2OutfitEditor.Core;
 
 /// <summary>
-/// 体型滑块目录：只读 wwwroot/data/body-sliders.json（由游戏 BodyEditJointDB 导出）。
+/// 体型滑块目录：只读 wwwroot/data/body-sliders.json（v2，tools/build-body-sliders-from-edittable.py 从 pak 的 EditTable 源表重建）。
 /// 这里只提供 UI 需要的 key/文案/分类/范围，真正的 TRS 在 JS body.js 里按关节写。
 /// </summary>
 public sealed record BodySliderDef(

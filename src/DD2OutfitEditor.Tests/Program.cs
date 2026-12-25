@@ -70,6 +70,7 @@ internal static partial class Program
         MeshGroupSurgeryPure();
         NpcPresets();
         Favorites();
+        BodySliders();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;

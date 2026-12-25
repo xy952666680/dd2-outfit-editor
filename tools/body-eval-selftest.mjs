@@ -1,0 +1,154 @@
+// 体型求值器自检（node，无依赖）：只读 wwwroot/data/body-sliders.json + body-eval.js。
+// 跑法：node tools/body-eval-selftest.mjs   （check.sh 第 3 步里会跑）
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  evalTargets, ratioOf, ratioOfValue, internalOf, sliderOf, scaledQuat, HEIGHT_KEY,
+} from '../src/DD2OutfitEditor/wwwroot/js/viewer/body-eval.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const catalog = JSON.parse(fs.readFileSync(
+  path.join(root, 'src/DD2OutfitEditor/wwwroot/data/body-sliders.json'), 'utf8'));
+
+let pass = 0, fail = 0;
+function check(name, ok, detail) {
+  if (ok) { pass++; return; }
+  fail++;
+  console.log('FAIL ' + name + (detail !== undefined ? ' — ' + detail : ''));
+}
+function near(a, b, tol = 1e-6) { return typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= tol; }
+function nearArr(a, b, tol = 1e-6) {
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => near(v, b[i], tol));
+}
+function neutralValues() {
+  const v = {};
+  for (const s of catalog.sliders) v[s.key] = s.neutral;
+  return v;
+}
+function jointOf(slider, gender, name) {
+  return (slider.joints[gender] || []).find(j => j.name === name) || null;
+}
+
+// ---- 目录本身 ----
+check('catalog.version', catalog.version === 2, catalog.version);
+check('catalog.count', catalog.sliders.length === 37, catalog.sliders.length);
+const height = sliderOf(catalog, HEIGHT_KEY);
+check('height.source_range', height && nearArr(height.source_range, [140, 180, 215]), height && height.source_range);
+const waist = sliderOf(catalog, 'General_Height_Torso__Length');
+check('waist.visible', waist && waist.hidden === false && waist.label === '腰高');
+check('waist.key', waist && waist.hash === 3845860653);
+const heightAdjust = sliderOf(catalog, 'General_Height_Height__Adjust');
+check('heightAdjust.hidden', heightAdjust && heightAdjust.hidden === true && heightAdjust.joints.F.length === 55 && heightAdjust.joints.M.length === 54);
+const fatUpper = sliderOf(catalog, 'General_Fat_Upper');
+check('fatUpper.no-joints', fatUpper && fatUpper.joints.F.length === 0 && fatUpper.joints.M.length === 0);
+check('fatUpper.drives', fatUpper && fatUpper.drives.join() === 'General_Fat_Upper_Mass,General_Fat_Upper_Subcutaneous', fatUpper && fatUpper.drives);
+
+// ---- 全默认 ≡ rest（求值器不出任何骨条目、heightFactor=1） ----
+for (const g of ['F', 'M']) {
+  const r = evalTargets(catalog, g, neutralValues());
+  check('neutral.bones.' + g, r.bones.size === 0, r.bones.size);
+  check('neutral.heightFactor.' + g, r.heightFactor === 1, r.heightFactor);
+}
+
+// ---- 分段 _Ratio（default 把量程切成两半，分母不同） ----
+check('ratio.height.215', near(ratioOf(catalog, 'F', height, 215), 1));
+check('ratio.height.180', ratioOf(catalog, 'F', height, 180) === 0);
+check('ratio.height.160', near(ratioOf(catalog, 'F', height, 160), -0.5));   // UI 下界 160 → (160-180)/(180-140)
+check('ratio.height.internal.140', near(ratioOfValue(height, 140), -1));
+
+// ---- 身高 215（女）：104 骨全 1.193、Hip 位移、脸部骨不在条目里（由 body.js 保持 rest 继承） ----
+{
+  const v = neutralValues(); v[HEIGHT_KEY] = 215;
+  const r = evalTargets(catalog, 'F', v);
+  const us = jointOf(height, 'F', 'L_Leg_Lower').upper.s;
+  const hipT = jointOf(height, 'F', 'Hip').upper.t;
+  check('height215.heightFactor', near(r.heightFactor, 215 / 180, 1e-9), r.heightFactor);
+  check('height215.bones', r.bones.size === 104, r.bones.size);
+  let allS = true, sumT = 0;
+  for (const b of r.bones.values()) {
+    if (!nearArr(b.s, us, 1e-9)) allS = false;
+    sumT += Math.abs(b.t[0]) + Math.abs(b.t[1]) + Math.abs(b.t[2]);
+  }
+  check('height215.all-uniform', allS);
+  check('height215.hip-t', nearArr(r.bones.get('Hip').t, hipT, 1e-9), JSON.stringify(r.bones.get('Hip').t));
+  check('height215.unlisted-facial', !r.bones.has('FacialJnt_Face'));
+  void sumT;
+}
+
+// ---- 身高 215（男）：121 骨 ----
+{
+  const v = neutralValues(); v[HEIGHT_KEY] = 215;
+  const r = evalTargets(catalog, 'M', v);
+  check('height215.bones.M', r.bones.size === 121, r.bones.size);
+}
+
+// ---- 腰高（UI +100 = 内部 −100 → lower 端点）：22 骨 x 轴，Hip 位移 ----
+{
+  const v = neutralValues(); v[waist.key] = 100;
+  const r = evalTargets(catalog, 'F', v);
+  check('waist.internal', near(internalOf(catalog, 'F', waist, 100), -100));
+  check('waist.bones', r.bones.size === 22, r.bones.size);
+  let xOnly = true;
+  const xs = new Set();
+  for (const b of r.bones.values()) {
+    if (!near(b.s[1], 1, 1e-9) || !near(b.s[2], 1, 1e-9)) xOnly = false;
+    xs.add(+b.s[0].toFixed(4));
+  }
+  check('waist.x-only', xOnly);
+  const allowedLower = new Set(waist.joints.F.map(j => +j.lower.s[0].toFixed(4)));
+  check('waist.x-set', [...xs].every(x => allowedLower.has(x)), [...xs].join(','));
+  const hipLower = jointOf(waist, 'F', 'Hip').lower.t;
+  check('waist.hip-t', nearArr(r.bones.get('Hip').t, hipLower, 1e-9), JSON.stringify(r.bones.get('Hip').t));
+  const spineLower = jointOf(waist, 'F', 'Spine_2').lower.s[0];
+  check('waist.spine.s', near(r.bones.get('Spine_2').s[0], spineLower, 1e-9));
+}
+
+// ---- 腰高（UI −100 = 内部 +100 → upper 端点） ----
+{
+  const v = neutralValues(); v[waist.key] = -100;
+  const r = evalTargets(catalog, 'F', v);
+  const hipUpper = jointOf(waist, 'F', 'Hip').upper.t;
+  check('waist-neg.hip-t', nearArr(r.bones.get('Hip').t, hipUpper, 1e-9));
+  const spineUpper = jointOf(waist, 'F', 'Spine_2').upper.s[0];
+  check('waist-neg.spine.s', near(r.bones.get('Spine_2').s[0], spineUpper, 1e-9));
+}
+
+// ---- 胸部聚拢：UI 0~100 ↔ 内部 −0.5~−100（ui2f = -0.995·ui − 0.5） ----
+{
+  const bust = sliderOf(catalog, 'Core_Torso_Bust__Distance');
+  check('bustDist.ui100', near(internalOf(catalog, 'F', bust, 100), -100, 1e-9));
+  check('bustDist.ui0', near(internalOf(catalog, 'F', bust, 0), 0, 1e-9));
+}
+
+// ---- 源表 EditValueClamp：胸部尺寸 F 限 [-30, 60] ----
+{
+  const bustSize = sliderOf(catalog, 'Core_Torso_Bust__Size');
+  check('clamp.bustSize.F', near(internalOf(catalog, 'F', bustSize, 100), 60, 1e-9));
+  check('clamp.bustSize.M', near(internalOf(catalog, 'M', bustSize, 100), 100, 1e-9));
+  const v = neutralValues(); v[bustSize.key] = 100;
+  const r = evalTargets(catalog, 'F', v);
+  const first = bustSize.joints.F[0];
+  const expect = 1 + (first.upper.s[0] - 1) * 0.6;
+  check('clamp.bustSize.s', near(r.bones.get(first.name).s[0], expect, 1e-9),
+    `${r.bones.get(first.name).s[0]} vs ${expect}`);
+}
+
+// ---- 父项 0 骨：拖它不出任何骨条目（值传播在 C# MannequinPanel 按 drives 做） ----
+{
+  const v = neutralValues(); v[fatUpper.key] = 100;
+  const r = evalTargets(catalog, 'F', v);
+  check('fatUpper.no-effect', r.bones.size === 0, r.bones.size);
+}
+
+// ---- 旋转：端点四元数按 |R| 缩放 ----
+{
+  check('quat.identity', nearArr(scaledQuat([0, 0, 0, 1], 0.7), [0, 0, 0, 1]));
+  const q90z = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
+  const half = scaledQuat(q90z, 0.5);
+  const s45 = Math.sin(Math.PI / 8), c45 = Math.cos(Math.PI / 8);
+  check('quat.half', nearArr(half, [0, 0, s45, c45], 1e-9), JSON.stringify(half));
+}
+
+console.log(`${pass} passed, ${fail} failed`);
+process.exit(fail === 0 ? 0 : 1);
