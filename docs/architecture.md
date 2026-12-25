@@ -236,11 +236,12 @@ record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
   全部走 spec → `SetPreviewParts`，没有第二个入口。
   **装配只有一条路**：永远走角色骨树（`island:showMannequin`），不存在「浮空画」分支——那是坐标错的根源。
   `payload.visible` 只决定「头身发 + 6 槽件」显示与否，「当前装备」那条路径（`current = true`）恒显示。
-  实测：编辑页假人关 = 16 组 16888 三角面（`pants_001_lg_f`）；开 = 57 网格（假人 + 整套）；批量无 focus 两件 = 26 组。
+  实测读数见 `data-registry` 的 `ui_scene_readings` 表（编辑页假人关 `pants_001_lg_f`；开假人 57 网格；批量无 focus 两件 26 组）。
   `__dd2Island.previewMode()` 给读数（`component` / `equipment`），这条规格靠它断言。
   两栏装各行不同：**原装备行 = 这件装备原样**；**目标装备行 = 这件装备、该部位已换成目标组件**
-  （其余部位仍是这件自己的）。实测（假人关）：组件 6 组 14478；原装备行 10 组 14478 / 16888 三角面；
-  目标装备行 8 组 14191 / 19565 三角面。
+  （其余部位仍是这件自己的）。实测（假人关）组件 / 原装备行 / 目标装备行的组数与三角面见 `ui_scene_readings` 表。
+
+  
 - **骨树的生命周期 = 一组网格**：`character.js` 的骨树跨 push 复用（只在性别变化时重建），但**网格集合变了必须整树重建** ——
   换第三方件后，旧件的同名骨（`Hair_A_0` 这类，rest 与新件完全不同）还留在树里，新件的同名骨就会被「复用」成旧件的休息姿势，
   顶点跟着错骨跑（头发糊脸、辫子朝上，而且结果随切换顺序变化）。判据：连换发型时 `inspectSkeleton().bones` 不再一路涨
@@ -379,7 +380,7 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   批量页同一条规则（`Core/Preview/BatchPreview`：`!mesh && !subMesh` 才 `continue`，主件空时材质留空、子件用自己的）。
 - **装配一条路、画法一个开关**：`island:show` 永远 `showMannequin(payload)`；
   **假人本体 = 头身发 + 6 槽装备**，`visible=false` 时它们全隐藏，「当前装备」（`current`）继续可见。
-  取景 `frameAll(force)` 只框**可见**网格（实测关本体后 53549 → 18462 顶点）。**关 / 开假人本体是会回中的**
+  取景 `frameAll(force)` 只框**可见**网格（读数见 `ui_scene_readings`）。**关 / 开假人本体是会回中的**
   ——那是显示开关（用户按专门的按钮切显示逻辑），和「编辑数据」不是一类（分类见 §6 契约）。
   读数 `__dd2Island.previewMode()`（`component` / `equipment`）。
 - **相机状态只在「换场景类型」时重置**：`clearScene()` 不再动 `userZoom` / `pan`（编辑页每换一次网格都会走
@@ -436,7 +437,7 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   参数层不许再写「无条件换 slot0」：那样执行换的是子件、预览换的是主件，或者换主件时把子件整条丢掉
   （用户报「目标装备行换了主件，子件不显示」）。
   读数：`[202] 斥候护膝` lg 换 `pants_007_lg_f` → payload 两条
-  `pants_007_lg_f | pants_007_lg_m | sub:false` + `pants_507_lg_f | pants_202_lg_m_01 | sub:true`，53 件 / 85146；
+  `pants_007_lg_f | pants_007_lg_m | sub:false` + `pants_507_lg_f | pants_202_lg_m_01 | sub:true`，53 件（顶点数见 `ui_scene_readings`）；
   左栏同件不变 55 件 / 79858。
 - **候选池按 id 合并主/子两种用法**（`BatchScan.Components`）：同一个网格既当过主件又当过子件时只出一条候选，
   refs 取 `(Mesh, id)` ∪ `(SubMesh, id)`（`BatchScan.RefsOfId`）；只在子件槽出现过的 37 个网格现在也能选到，

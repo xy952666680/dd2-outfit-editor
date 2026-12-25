@@ -61,7 +61,7 @@ gid（组号）      ← 文件里 MeshGroup.groupId，0–63，就是掩码位�
 - 新增 submesh：`new Submesh(buf)` + 反射补 `internal Version`，其余 public 字段逐项抄/改。
 - 写回前把 `MeshGroup` 按首 submesh 的 `vertsIndexOffset` 排序。
 - 内存对象上的 `Submesh.vertCount` 是读入时算出来的字段，新建/修改后**要顺手补上**（写盘不靠它，但诊断/取 span 用）。
-- 本仓库 `libs/REE-Lib.dll` 即 0.8.2.0（2296832 字节）。
+- 本仓库 `libs/REE-Lib.dll` 即 0.8.2.0（版本/字节见 `mesh_gid_cases`）。
 
 ## 5. 拆之前先取的读数
 
@@ -115,12 +115,12 @@ foreach (var x in f) x.SetValue(newGroup, x.GetValue(donor));
 
 - 原：`gid {0,11,20}`；`gid 0`=7 个 submesh（6 个 4v/2t 占位片 + 736v/926t 主件，y 0.85–1.07）；
   `gid 11`=4 个子网格（+X 腿 Cloth 824v/1539t + Leather 361v/377t；−X 腿同）；
-  `gid 20`=2 个（±X 零件 223v/232t）。合计 5234 三角、3576 顶点、6 材质、203 骨、`lodCount=1`。
+  `gid 20`=2 个（±X 零件 223v/232t）。合计（三角/顶点/材质/骨/`lodCount`）见 `data-registry.mesh_gid_cases`。
 - 做法：`gid 11` 的 +X 两条 submesh 挪到新组 40；`gid 20` 的 +X 一条挪到新组 41；
   `vertexCount = last.vertsIndexOffset − first.vertsIndexOffset + last.vertCount`（= 1185 / 1185 / 223 / 223），
   `indicesCount = Σ sub.indicesCount`（= 5748 / 5748 / 696 / 696）；`gid 0` 不变；组按 vOff 排序。
 - 结果：`gid {0,11,20,40,41}`：0=938t、40=+X 腿 1916t、11=−X 腿 1916t、20=−X 零件 232t、41=+X 零件 232t。
-  文件 353104 → 353152 B（+48）；前 8 字节相同、**尾部 303274 字节逐字节相同**（几何缓冲没动）。
+  文件字节变化见 `mesh_gid_cases`；前 8 字节相同、**尾部逐字节相同**（几何缓冲没动）。
 - 同步：`asset.json` 的 `Gids → [0,11,20,40,41]`；`index.json` 的 `fp` fe8a533e…→51582c4f…。
 
 ### 7.2 `tops_9004_wb_f`（G0 拆 上衣 0 / 下衣 30，需要拆几何）
@@ -139,7 +139,7 @@ foreach (var x in f) x.SetValue(newGroup, x.GetValue(donor));
      `gid 0` 的 `vertexCount = 12 + 1161 = 1173`、`indicesCount = 6×3 + 5619 = 5637`；
   5. 组插在 `gid 0` 后面。
 - 结果：`gid {0,11,13,21,23,30}`：0 = 3 占位片 + 上衣 1161v/1873t（y 1.271–1.544）；30 = 下衣 1484v/2620t
-  （y 0.845–1.165）；11/13/21/23 不变。总 8038 三角、4878 顶点、3 材质。文件 470400 → 470448 B。
+  （y 0.845–1.165）；11/13/21/23 不变。三角/顶点/材质与文件字节见 `mesh_gid_cases`。
 - 同步：`asset.json` `Gids` 加 30；`index.json` `fp` 89187172…→9337e3a7…。
 
 ### 7.3 不变的验收手法（两次都靠它抓住错）
@@ -177,7 +177,7 @@ foreach (var x in f) x.SetValue(newGroup, x.GetValue(donor));
 同 gid 内按几何配对，粗模没有的那条在本 LOD 不给几何；粗模比 LOD0 多或出现 LOD0 没有的组号才拒写 `lod_submesh_unmatched`。同一个 submesh 内跨平面连通块 → 报错而不是切。
 （历史方案里曾规划的 `MeshGroupSplit.cs` 与 `POST /api/mesh/split` 没有落地，现行实现即上面的 Core + 面板路径。）
 
-## 10. 实例：`tops_516_wb_f`（vanilla，`lodCount=2`，885520 B，12 材质，9 组 15 个 submesh 共 59 个连通块）
+## 10. 实例：`tops_516_wb_f`（vanilla，`lodCount=2`；读数见 `data-registry.mesh_gid_cases`）
 
 全量 dump（每块 verts/tris/y-x 范围）：`docs/mesh-components-tops_516_wb_f.txt`（用 `MeshReader.Export` 同一份数据算的）。汇总：
 

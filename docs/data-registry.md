@@ -25,7 +25,7 @@
 | face_joint_data | 3942 | 脸部表逐字段：species、关节、edit、字段名、x/y/z/w |
 | joint_names | 233 | 骨架 60 个关节名（getJointByName 能用的那套） |
 | mesh_gid_cases | 9 | gid 拆组实例读数（pants_9000 / tops_9004 / tops_516 / LOD 差异） |
-| observations | 80 | 实测结论，每条附可复现的 SQL |
+| observations | 71 | 实测结论，每条附可复现的 SQL |
 | probes | 28 | 探针脚本、输出文件名、运行时间、state 的 ok、脚本首行注释 |
 | scale_groups | 59 | BodyScaleFormula 39 组的成员（含单关节组） |
 | scale_keys | 39 | BodyScaleKey 39 个：key_hash ↔ 名字（General/UpperBody/…） |
@@ -34,7 +34,7 @@
 | sliders | 36 | 当前滑块目录 + 骨数 + scaleGroups 数量 |
 | ui_scene_readings | 5 | UI 场景读数（组数/三角面/顶点数，随 UI 现状，重写 UI 时清空重建） |
 
-## 实测结论（80 条，每条附可复算的 SQL）
+## 实测结论（71 条，每条附可复算的 SQL）
 
 | 主题 | 结论 | 来源 |
 |---|---|---|
@@ -44,20 +44,15 @@
 | 脸部位置 | edit 3546631858 的位移字段：[(477866786, '_UpperTranslate', 0.0, -0.004480999894440174, 0.0), (477866786, '_LowerTranslate', 0.0, 0.00748400017619133, 0.0)] | dd2_face_edit.json |
 | 脸部位置-关节数 | edit 3546631858 影响 1 个关节 | dd2_face_edit.json |
 | 公式分组 | BodyScaleFormula 共 39 组，其中成员数>1 的 10 组 | dd2_body_table.json |
-| 215状态 | 【存疑】身高=215.0 时该链 8 个关节的 local_scale 去重 = [(1.0, 1.0, 1.0)]——与身高实测（第二次测量，缩放 1.12~1.24 非均匀）矛盾，疑采样对象/时机不对；以「身高-逐关节实际值（第二次测量，权威）」为准。 | dd2_chain215.json |
 | Transform遍历 | 从 PreviewModel 的 Transform 只遍历到 6 个节点：['PreviewModel', 'Underwear', 'head', 'Eyebrows', 'HairSwap', 'Hair'] | dd2_world_joints.json |
 | 身高 | 男身高：121 个关节，up_sx 有 1 种取值（1.1929999589920044 ~ 1.1929999589920044）；up_ty 非零的关节 = [('Hip', 0.18652500212192535)]（表值；游戏实测非均匀缩放见「身高-实测不均匀」） | dd2_body_table.json |
-| Height__Adjust（旧称腰高）- 表值 | 【旧口径：Height__Adjust（身高联动派生），不是 UI 腰高】男 Height__Adjust：54 个关节，其中 up_ty 非零 1 个；这些是 [('Hip', 0.047359999269247055, -0.03274400159716606)]。UI 腰高 = General_Height_Torso__Length，见「腰高 = 躯干长度」 | dd2_body_table.json |
 | 接口-类型存在性 | 存在: app.BodyEditor, app.CharacterBuilder, app.PartSwapper, via.Transform, via.render.CompositeMesh, via.render.Mesh；不存在: via.mesh.Mesh, via.render.MeshResource, via.render.SkinResource, via.render.SkinnedMesh | dd2_api_list.json |
 | 接口-包围盒入口 | via.render.Mesh 有 getBoundingVolume；via.render.CompositeMesh 有 get_WorldAABB；app.PartSwapper 有 29 个 get_ 方法（HeadMeshSwapItem/BodySkinSwapItem/UnderwearObj…）；app.CharacterBuilder 有 get_IsEditModel/get_BuildNo/get_IsRuntimeBake/get_PartSwapper | dd2_api_list.json |
 | 接口-方法数 | app.BodyEditor=25；app.CharacterBuilder=51；app.PartSwapper=297；via.Transform=50；via.render.CompositeMesh=15；via.render.Mesh=284 | dd2_api_list.json |
 | 捏人预览-builder | 身高=215.0 时该 CharacterBuilder：IsEditModel=False, BuildNo=-1, IsRuntimeBake=False | dd2_bbox.json |
 | 捏人预览-网格 | PartSwapper 的 5 个对象（get_HeadMeshSwapItem, get_BodySkinSwapItem, get_HeadSkinSwapItem, get_UnderwearObj, get_HairObj）上按字段/方法找 via.render.Mesh：命中 0 个；有包围盒 0 个 | dd2_bbox.json |
-| 身高-游戏实测值（第一次测量，已被第二次取代） | 【旧一次测量】Hip: Δp.y=0.23326, 局部s=[1.193, 1.1434, 1.193]；Spine_1: Δp.y=0.00000, 局部s=[1.198, 1.1019, 1.193]；Neck_0: Δp.y=0.00000, 局部s=[1.193, 1.113, 1.113]；Head_0: Δp.y=0.00000, 局部s=[1.123, 1.123, 1.123]（该滑块实测动 126 个骨）。与「身高-逐关节实际值(第二次独立测量)」数值不一致——以第二次为准。 | dd2_body_measure_g2776536455.json |
 | 身高-Hip位移比 | 游戏 Δy=0.23326 / 表 t=0.186525 = 1.2506；数据里 weight._BaseMuscleWeight = 0.2，1/(1-0.2) = 1.25 | dd2_body_measure + dd2_body_table |
 | 权重分析-总体 | 1453 个（滑块,关节,轴）样本：w=(实测Δs)/(表Δs) 的中位 = 1.000，均值 0.901；不存在全局统一的常数权重（部分滑块按滑块近似常数，见「权重分析-按滑块」） | dd2_body_measure_g2776536455.json + body-sliders.json |
-| 权重分析-身高x轴（旧一次测量） | 【旧】身高+max：Hip/Neck_0/Neck_1 = 1.193（=表值），Spine_0/1/2 = 1.198，Head_0 = 1.123 | dd2_body_measure_g2776536455.json + body-sliders.json |
-| 权重分析-身高y轴（旧一次测量） | 【旧】身高+max 的 y 轴局部缩放：Hip 1.1434、Spine_0 1.1339、Spine_1 1.1019、Spine_2 1.1429、Neck_0 1.113、Neck_1 1.113、Head_0 1.123（表名义 1.193） | dd2_body_measure_g2776536455.json + body-sliders.json |
 | 权重分析-按滑块 | 部分滑块 w 为常数：Arms_Length 0.400、Arms_Thickness 0.884、Arms_Thickness_Upper 0.486、Arms_Thickness_Lower 0.459；身高/脂肪/胸厚为逐关节不同 | dd2_body_measure_g2776536455.json + body-sliders.json |
 | 链连乘 | 身高+max 时 Hip→Head_0 的 y 局部缩放连乘 = 2.2714 | dd2_body_measure_g2776536455.json + body-sliders.json |
 | 压低-已排除1 | app.BodyScaleFormula.JointInfo 只有 _Hash 一个字段；Formula 只有 _Key/_JointInfos —— 不含权重 | dd2_body_table.json |
@@ -68,7 +63,6 @@
 | ScaleFormula-接口 | app.BodyScaleFormula 只有 1 个方法和 1 个字段：collect(via.GameObject) -> Dictionary<BodyScaleKey, via.vec3>；字段只有 _Formulas。app.FaceScaleFormula 无方法无字段。 | dd2_scale_formula_api.json |
 | collect-组数 | collect 返回 39 条，key 名与 app.BodyScaleFormula 的 39 组一致（General/UpperBody/LowerBody/各单关节/各 Fat/Twist）。与「ScaleKey-39组名」同事实，已合并于此。 | dd2_body_scale_collect.json |
 | collect-组值=成员平均 | General 组值 [1.1629,1.12,1.2038] vs 成员 Hip/Spine_0/1/2 平均 [1.1628,1.1213,1.2044]，差 ≤0.0013；LowerBody 差 ≤0.0049；UpperBody 差 ≤0.0128（未计 Neck_1） | dd2_scale_delta.json |
-| 身高-逐关节实际值（第二次测量，权威） | Hip x=1.1930 y=1.1563 z=1.1963；Spine_0 1.1528/1.1425/1.2352；Spine_1 1.1528/1.0892/1.1930；Spine_2 1.1528/1.0971/1.1930；Neck_0 1.1930/1.1202/1.1202；Head_0 1.1223/1.1223/1.1235 | dd2_scale_delta.json |
 | player-collect | 对玩家角色调 collect 返回 0 条（go=None）；只有捏人 PreviewModel 可调 | dd2_body_scale_collect_state.json |
 | 范围-游戏常量 | EditValMin=-100 EditValDef=0 EditValMax=100；HeightMin=140 HeightDef=180 HeightMax=215；PretenderMin=-1.0 PretenderDef=0.0 PretenderMax=1.0 | dd2_consts_pose.json |
 | 范围-比率跨度 | 35 条体型 + 55 条脸部的 MinRatio/MaxRatio 全为 -1/+1；23 条非零值滑块的 value/ratio = 100 | dd2_pose_ranges.json |
@@ -81,14 +75,11 @@
 | FusionValue-字段 | app.CharacterEditDefine.FusionValue 字段（18 个）：DefaultRatio, MinRatio, MaxRatio, <Name>k__BackingField, <DisplayName>k__BackingField, <Hash>k__BackingField, _Ratio, <RawRatio>k__BackingField, <LastRatio>k__BackingField, <ParentRatio>k__BackingField, _Value, <DefaultValue>k__BackingField, <MinValue>k__BackingField, <MaxValue>k__BackingField, <RawValue>k__BackingField, <ParentValue>k__BackingField, <Children>k__BackingField, _ValueChanged | dd2_edit_ranges.json (已并入 dd2_probe: pose.body_fusion) |
 | 骨架-关节名 | 捏人预览骨架的 60 个关节名（右半侧起头，含 root/Hip/Spine_0..2/各 Breast/Arm/Leg/Delt/Pec_*/Hand */Twist）见 joint_names 表；get_Joints() 给 192 个 via.Joint 但 name 全 nil，名字得从骨树/这张表取 | dd2_pose_ranges.json (已并入 dd2_probe: pose.names) |
 | 产物去向-滑块副本 | res/body-sliders.json 与 res/pose-sliders.json 两份副本已删除：现役数据只在 wwwroot/data/*-sliders.json（编译期嵌入），res/ 下只放 paths/pfb-templates/rsz/probe 四类，以免 StylesBuilder 的兜底扫描把它们当候选 | docs/architecture.md §11 |
-| 腰高（旧口径 Height__Adjust）- F5 噪声 | 【旧口径：对象是 Height__Adjust（身高联动派生），不是 UI 腰高=Torso__Length】F5 单变量扫描（全部归零后单推 ±100）：Height__Adjust 只让 2 根骨超噪声底——Hip z 位移 -21.8mm/-16.1mm（两个方向都是负的）、L_Arm_Lower 抬 2°（只有左侧，右侧没有）→ 是噪声不是效果。setEditValue 对该派生槽实质无效，必须人手拖。对照：joint_db 给它列了 54 根（含 Head_0 0.930 / Neck 0.92 / Arm 1.043）。 | dd2_body_scan.json (F5) |
 | 身高-实测不均匀 | 身高 +max：104 根骨有响应，但**不是均匀缩放**——Head_0 +12.3%、Hip [+19.3,+14.34,+19.3]%、Spine_0/1/2 的 y 轴只 +13.4/+9.0/+9.9%、C_Spine_2_Edit_Traps_B z +37.6%、手指/脚趾全 +19.3%。joint_db 写的是 121 根全 1.193（均匀）→ 游戏是按关节差异化 + 公式组处理的，按表均匀缩放比例必然错。 | dd2_body_scan.json (F5) |
 | 父滑块-游戏自己会传递 | 三条父滑块用 setEditValue 推 ±100 时**骨会动**：General_Fat_Upper 34/19 根、Arms_Thickness 18/18、Legs_Thickness 13/14 —— 说明「父项 drives 子项」是游戏层做的，不是只有编辑器 UI 在做。（编辑器侧 UI 传递那条规则仍然成立，别删；但不要把「body.js 不处理父项」当成游戏不处理。） | dd2_body_scan.json (F5) + murmur3 反查 |
 | F5-全量响应 | 35 条滑块全部有骨响应（dead=0）：最短 1 根（Head_Width），最长 104 根（身高）。「先全部归零再单条推」确实把被叠加掩盖的信号救回来了——旧 calib 里腰高被记成「死数据」就是叠加造成的。 | dd2_body_scan.json (F5) |
 | 腰高-手拖实测（决定性） | F6 hook 录 200 帧（手拖腰高 0→+100→−100）：Hip 的 local z 从 +0.0059 变到 +0.0444（跨度 38.5mm），**其余 191 根骨零变化**（差值均 <1mm / <1%）。与 F5 扫描里 setEditValue 推腰高得到的「2 根噪声」不同——那是 Hip 两个方向都负的 z 位移 + 只有单侧 L_Arm_Lower 转 2°。结论：腰高的真实作用 = **单根 Hip 的前后位移**，不碰缩放、不碰头/颈/手臂。对照 joint_db 的 54 根（Head_0 0.930 / Neck 0.92 / Arm 1.043）——表里那份是累计快照，按它实现必然变形。 | dd2_body.json game_applied.samples (200 帧) |
-| Height__Adjust-滑条范围（FusionValue，旧称腰高） | 【旧口径：Height__Adjust（身高联动派生）】MinRatio=-1.0 / MaxRatio=1.0 / DefaultRatio=0.0，_Value = _Ratio × 100（实测 _Ratio=-0.225 → _Value=-22.5）。即滑条范围 ±100、中性 0，不是 0..100。 | dd2_pose_ranges.json (已并入 dd2_probe: pose.body_fusion) |
 | 腰高-±100 全程幅度（手拖实测） | 同一次手拖（±100，3 个来回）内部读 Hip 的 local z：峰均 +0.0434、谷均 +0.0070，中点 +0.0252；拖拽起始帧 z=+0.0265 正落在中点 → 跨度 38.5mm 就是 ±100 的全程，即 **腰高 ±100 = Hip local z ±18.2mm**，且只动这一根骨。⚠ 判「拖到没拖到」只能看同一次拖拽内部的跨度；拿另一次归零基线的绝对值去比会得出假结论（其它滑块状态不同，Hip 的绝对 z 本来就不同）—— 这个坑踩过一次。 | dd2_body.json game_applied.samples (200 帧, 3 个来回) |
-| UI 实际范围（用户核对，2026-12 初旧口径） | 【旧口径（2026-12 初）：当时身高 160~215、含肌肉程度（现已删）】33 条体型滑块在游戏 UI 上的实际范围和数量：身体 8 / 头部 7（含脸部位置）/ 上半身 12 / 下半身 6。**范围不是统一的 ±100**：身高 160~215、肌肉程度 0~100、胸部聚拢程度 0~100，其余 −100~100。这与 FusionValue 的 MinRatio=-1/MaxRatio=1 推出的「身高 140~215」不一致 —— 旧记录。现行口径见「体型滑块-数量口径」与「身高 UI 范围」。 | 用户游戏内逐条核对（聊天记录），对照 dd2_pose_ranges.json 的 body[35] FusionValue |
 | 腰高 = 躯干长度（UI 名与内部槽位不一致） | 游戏 UI 上「腰高」拖到 ±100 时，_EditValues 里变化的是 General_Height_Torso__Length(3845860653)；General_Height_Height__Adjust(2964025353) 恒为 -50 不动。⇒ 编辑器里「腰高」要对齐 Torso_Length，不是 Height__Adjust。这也解释了 33 条清单里为什么没有「躯干长度」—— 它就是腰高。 | dd2_body_trace_F.json |
 | 身高联动 Height__Adjust | 拖「身高」时 _EditValues 同时变化 General_Height_Height(1497737450) 与 General_Height_Height__Adjust(2964025353)，后者是派生副本、不是独立滑条。 | dd2_body_trace_F.json |
 | 肌肉程度 / 脸部位置 不写 _EditValues | 拖这两条时 fusion 字典无任何键变化，但骨确实变：肌肉程度 9.7mm/1 骨、脸部位置 6.3mm/1 骨。⇒ 只能靠骨差记录，读不到滑条值。 | dd2_body_trace_F.json |
