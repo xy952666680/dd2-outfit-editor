@@ -1,6 +1,6 @@
 {
  "version": 2,
- "generated_at": "2026-12-25 13:39:43",
+ "generated_at": "2026-12-26 03:57:05",
  "source": "pak: natives/STM/AppSystem/CharaEdit/ch000/EditTable/BodyEditTable_{Female,Male}.user.3 + EditValueClamp + BodyScaleFormula + EditInfluenceMap（见 res/probe/data/body-edittable/）",
  "orientation": "raw source（upper=源表 _Upper / lower=源表 _Lower，未做翻转）；方向换算看 ui2f",
  "ui2f": {
@@ -31822,10 +31822,7 @@
     "F": null,
     "M": null
    },
-   "drives": [
-    "General_Muscle_Upper",
-    "General_Muscle_Lower"
-   ],
+   "drives": [],
    "label": "肌肉程度",
    "hidden": false,
    "category": "body",

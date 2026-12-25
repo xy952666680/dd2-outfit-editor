@@ -44,6 +44,8 @@ check('heightAdjust.hidden', heightAdjust && heightAdjust.hidden === true && hei
 const fatUpper = sliderOf(catalog, 'General_Fat_Upper');
 check('fatUpper.no-joints', fatUpper && fatUpper.joints.F.length === 0 && fatUpper.joints.M.length === 0);
 check('fatUpper.drives', fatUpper && fatUpper.drives.join() === 'General_Fat_Upper_Mass,General_Fat_Upper_Subcutaneous', fatUpper && fatUpper.drives);
+const muscleBoth = sliderOf(catalog, 'General_Muscle_Both');
+check('muscleBoth.leaf', muscleBoth && muscleBoth.drives.length === 0 && !(muscleBoth.joints.F || []).length && !(muscleBoth.joints.M || []).length, muscleBoth && JSON.stringify(muscleBoth.drives));
 
 // ---- 全默认 ≡ rest（求值器不出任何骨条目、heightFactor=1） ----
 for (const g of ['F', 'M']) {

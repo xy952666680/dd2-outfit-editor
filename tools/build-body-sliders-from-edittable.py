@@ -367,10 +367,11 @@ UI = {
     }
 }
 
-# 源表里没有的两条：肌肉程度（UI 父项，drives 上/下半身肌肉量）与脸部位置（FaceEditTable）
+# 源表里没有的两条：肌肉程度（走 Ch000BodyWeightData 的权重滑块，表里无骨端点 —— 不是父滑块：
+# 不驱动上/下半身肌肉量，预览不动骨）与脸部位置（FaceEditTable）
 EXTRA = {
     "General_Muscle_Both": dict(hash=None, section="General", subsection="Muscle", display="肌肉程度",
-                                drives=["General_Muscle_Upper", "General_Muscle_Lower"]),
+                                drives=[]),
     "Face_General_Face__Up__1__Down": dict(hash=3546631858, section="Core", subsection="Neck & Head",
                                            display="Face Up / Down", joints={
     "M": [

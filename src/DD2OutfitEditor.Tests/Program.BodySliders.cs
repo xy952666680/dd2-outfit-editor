@@ -24,6 +24,10 @@ internal static partial class Program
         var fatUpper = all.FirstOrDefault(s => s.Key == "General_Fat_Upper");
         Check("bodysliders.fatUpperDrives", fatUpper != null && fatUpper.Drives.Length == 2
             && fatUpper.Drives.Contains("General_Fat_Upper_Mass") && fatUpper.Drives.Contains("General_Fat_Upper_Subcutaneous"));
+        // 肌肉程度：走 BodyWeightData 的权重滑块，不是父滑块（drives 空），不应控制上/下半身肌肉量
+        var muscleBoth = all.FirstOrDefault(s => s.Key == "General_Muscle_Both");
+        Check("bodysliders.muscleBothLeaf", muscleBoth != null && muscleBoth.Drives.Length == 0,
+            muscleBoth == null ? "none" : string.Join(",", muscleBoth.Drives));
         Check("bodysliders.bodyTabHasWaist", BodySliderCatalog.InCategory("body").Any(s => s.Label == "腰高"));
     }
 }
