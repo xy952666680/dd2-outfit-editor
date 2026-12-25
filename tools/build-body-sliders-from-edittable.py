@@ -320,15 +320,6 @@ UI = {
         "max": 100.0,
         "neutral": 0.0
     },
-    "General_Muscle_Both": {
-        "label": "肌肉程度",
-        "category": "body",
-        "order": 2,
-        "hidden": False,
-        "min": -100,
-        "max": 100,
-        "neutral": 0
-    },
     "General_Fat_Upper": {
         "label": "上半身幅度",
         "category": "body",
@@ -367,11 +358,9 @@ UI = {
     }
 }
 
-# 源表里没有的两条：肌肉程度（走 Ch000BodyWeightData 的权重滑块，表里无骨端点 —— 不是父滑块：
-# 不驱动上/下半身肌肉量，预览不动骨）与脸部位置（FaceEditTable）
+# 源表里没有的一条：脸部位置（FaceEditTable）。肌肉程度（General_Muscle_Both，走 Ch000BodyWeightData 权重、
+# 表里无骨端点、预览没通路）已删掉不生成。
 EXTRA = {
-    "General_Muscle_Both": dict(hash=None, section="General", subsection="Muscle", display="肌肉程度",
-                                drives=[]),
     "Face_General_Face__Up__1__Down": dict(hash=3546631858, section="Core", subsection="Neck & Head",
                                            display="Face Up / Down", joints={
     "M": [

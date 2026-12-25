@@ -33,7 +33,7 @@ function jointOf(slider, gender, name) {
 
 // ---- 目录本身 ----
 check('catalog.version', catalog.version === 2, catalog.version);
-check('catalog.count', catalog.sliders.length === 37, catalog.sliders.length);
+check('catalog.count', catalog.sliders.length === 36, catalog.sliders.length);
 const height = sliderOf(catalog, HEIGHT_KEY);
 check('height.source_range', height && nearArr(height.source_range, [140, 180, 215]), height && height.source_range);
 const waist = sliderOf(catalog, 'General_Height_Torso__Length');
@@ -44,8 +44,7 @@ check('heightAdjust.hidden', heightAdjust && heightAdjust.hidden === true && hei
 const fatUpper = sliderOf(catalog, 'General_Fat_Upper');
 check('fatUpper.no-joints', fatUpper && fatUpper.joints.F.length === 0 && fatUpper.joints.M.length === 0);
 check('fatUpper.drives', fatUpper && fatUpper.drives.join() === 'General_Fat_Upper_Mass,General_Fat_Upper_Subcutaneous', fatUpper && fatUpper.drives);
-const muscleBoth = sliderOf(catalog, 'General_Muscle_Both');
-check('muscleBoth.leaf', muscleBoth && muscleBoth.drives.length === 0 && !(muscleBoth.joints.F || []).length && !(muscleBoth.joints.M || []).length, muscleBoth && JSON.stringify(muscleBoth.drives));
+check('muscleBoth.removed', !sliderOf(catalog, 'General_Muscle_Both') && !catalog.sliders.some(x => x.label === '肌肉程度'));
 
 // ---- 全默认 ≡ rest（求值器不出任何骨条目、heightFactor=1） ----
 for (const g of ['F', 'M']) {

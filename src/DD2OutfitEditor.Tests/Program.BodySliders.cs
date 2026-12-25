@@ -8,8 +8,8 @@ internal static partial class Program
     private static void BodySliders()
     {
         var all = BodySliderCatalog.Sliders;
-        Eq("bodysliders.count", 37, all.Count);
-        Eq("bodysliders.visible", 33, all.Count(s => !s.Hidden));
+        Eq("bodysliders.count", 36, all.Count);
+        Eq("bodysliders.visible", 32, all.Count(s => !s.Hidden));
 
         // 腰高挂在 Torso__Length 上（旧的 Height__Adjust 是另一条隐藏项）
         var waist = all.FirstOrDefault(s => s.Key == "General_Height_Torso__Length");
@@ -24,10 +24,8 @@ internal static partial class Program
         var fatUpper = all.FirstOrDefault(s => s.Key == "General_Fat_Upper");
         Check("bodysliders.fatUpperDrives", fatUpper != null && fatUpper.Drives.Length == 2
             && fatUpper.Drives.Contains("General_Fat_Upper_Mass") && fatUpper.Drives.Contains("General_Fat_Upper_Subcutaneous"));
-        // 肌肉程度：走 BodyWeightData 的权重滑块，不是父滑块（drives 空），不应控制上/下半身肌肉量
-        var muscleBoth = all.FirstOrDefault(s => s.Key == "General_Muscle_Both");
-        Check("bodysliders.muscleBothLeaf", muscleBoth != null && muscleBoth.Drives.Length == 0,
-            muscleBoth == null ? "none" : string.Join(",", muscleBoth.Drives));
+        // 肌肉程度（General_Muscle_Both，BodyWeightData 权重、表里无骨端点）已删掉：目录里不应再有
+        Check("bodysliders.muscleBothRemoved", all.All(s => s.Key != "General_Muscle_Both" && s.Label != "肌肉程度"));
         Check("bodysliders.bodyTabHasWaist", BodySliderCatalog.InCategory("body").Any(s => s.Label == "腰高"));
     }
 }
