@@ -1,0 +1,34 @@
+# UI 清理检查基线（tools/ui-clean.mjs）：每行一条 finding 键。只许减，不许加。
+# 键格式：dead-css|<css相对路径>|.<类名> · orphan-razor|<razor相对路径> · unused-export|<js相对路径>|<名字>
+# 迁移/清理掉一处后跑 node tools/ui-clean.mjs --write-baseline 收紧。
+dead-css|src/DD2OutfitEditor/wwwroot/ui/controls.css|.ui-badge
+dead-css|src/DD2OutfitEditor/wwwroot/ui/controls.css|.ui-empty
+dead-css|src/DD2OutfitEditor/wwwroot/ui/controls.css|.ui-hint
+dead-css|src/DD2OutfitEditor/wwwroot/ui/controls.css|.ui-pane
+dead-css|src/DD2OutfitEditor/wwwroot/ui/controls.css|.ui-pane-title
+dead-css|src/DD2OutfitEditor/wwwroot/ui/controls.css|.ui-row
+dead-css|src/DD2OutfitEditor/wwwroot/ui/controls.css|.ui-scroll
+dead-css|src/DD2OutfitEditor/wwwroot/ui/controls.css|.ui-stat
+unused-export|src/DD2OutfitEditor/wwwroot/js/core/state.js|GEO_CACHE_MAX_ENTRIES
+unused-export|src/DD2OutfitEditor/wwwroot/js/core/state.js|MDF_CACHE_MAX_ENTRIES
+unused-export|src/DD2OutfitEditor/wwwroot/js/core/state.js|TEX_CACHE_BUDGET_BYTES
+unused-export|src/DD2OutfitEditor/wwwroot/js/core/state.js|TEX_CACHE_BUDGET_MB
+unused-export|src/DD2OutfitEditor/wwwroot/js/core/util.js|$$
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/body-eval.js|matMul
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/body-eval.js|matT
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/body-eval.js|matVec
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/body-eval.js|quatMat
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/body-eval.js|quatMul
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/body-eval.js|ui2fOf
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/body-eval.js|uiOfInternal
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/highlight.js|clearOverlays
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|applyDetail
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|applyPatternOverlay
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|assemblePreview
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|ensureMatCandidates
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|ensurePartMeshForEditor
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|getMdf
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|loadTex
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|pickMaterial
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|resolveMdfFor
+unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/scene.js|addFrameHook

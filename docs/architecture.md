@@ -1224,9 +1224,10 @@ src/DD2OutfitEditor/
 │  └─ data/        body-sliders.json pose-sliders.json
 
 src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；663 条断言：Program.cs 核心 + 12 个领域 partial — Assets/BodySliders/Editing/Export/Favorites/Masks/MeshGroups/NpcPresets/Preview/Replace/Runtime/Storage）
-tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + doc-lint + ui-audit（可选）一条命令
+tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + ui-audit（可选）一条命令
 tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
 tools/body-eval-selftest.mjs   体型求值器自检（node 零依赖：默认=rest / 身高 215 / 腰高 ±100 / clamp / 旋转；check.sh 第 3 步里跑）
+tools/ui-clean.mjs / tools/ui-clean.baseline  UI 清理检查（node 零依赖：wwwroot/ui/*.css 死样式 / 孤儿 .razor / 未用 JS 导出；基线只减不增；check.sh 第 6 步）
 tools/build-body-sliders-from-edittable.py   pak EditTable 源表 → wwwroot/data/body-sliders.json（v2）；--check 验一致
 ```
 

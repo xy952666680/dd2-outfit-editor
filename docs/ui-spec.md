@@ -56,7 +56,7 @@
 例外清单（脚本 `EXCEPTIONS`，别当违规）：`wbtn`（窗口键 48×48）、`arrow`（列表展开箭头）、`ui-x`（纯图标关闭键）；
 另加两条自动豁免：**无文字的图标键**不套文字按钮规格；**不可见的按钮**（浮层关着、`getBoundingClientRect()` 宽或高 0）不量。
 
-> 已进门槛：`tools/check.sh` **第 7 步**跑 `--ui-audit`（起离屏真窗口读 `getComputedStyle`）；没装 WebView2 / 已有 GUI 实例在跑时那步标 SKIP 不判红。
+> 已进门槛：`tools/check.sh` **第 8 步**跑 `--ui-audit`（起离屏真窗口读 `getComputedStyle`）；没装 WebView2 / 已有 GUI 实例在跑时那步标 SKIP 不判红。
 > 只覆盖 `button`，不覆盖 `select` / `input` / 行。行高与对齐在脚本注释里写明「暂不固化」（用户 2026-12-05 决定）。
 
 ---
@@ -250,10 +250,11 @@ NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行
 | 判据 | 守什么 | 门槛 |
 |---|---|---|
 | `Core/UiLint.cs`（10 条）+ `UiLint.allow` | 面板 `<style>` 里的裸 `<select>`/`<option>`/`range`/`checkbox`（只看 Razor 标记区）、`#RRGGBB`、px 间距 / 字号 / 尺寸、死样式、未定义类 | ✅ `check.sh` 第 4 步，**`over baseline` 必须 0**，基线只减不增；当前 0 条（`UiLint.allow` 只剩注释头），新增任何一条即红 |
-| `tools/ui-audit.js` + `--ui-audit` | 文字按钮规格（§2 按 `.ui-btn` / `.ui-seg` / `.ui-seg--fill` / `.gatebox` 分类量），只在真程序里读 `getComputedStyle`；先等闸门关掉再审 | ✅ `check.sh` 第 7 步（可选步：没 WebView2 / 已有 GUI 实例在跑 / 超时 → SKIP 不判红；跑了就 `textBad:0`）；只覆盖 `button` |
+| `tools/ui-audit.js` + `--ui-audit` | 文字按钮规格（§2 按 `.ui-btn` / `.ui-seg` / `.ui-seg--fill` / `.gatebox` 分类量），只在真程序里读 `getComputedStyle`；先等闸门关掉再审 | ✅ `check.sh` 第 8 步（可选步：没 WebView2 / 已有 GUI 实例在跑 / 超时 → SKIP 不判红；跑了就 `textBad:0`）；只覆盖 `button` |
 | `Core/ArchLint.cs`（A1–A17） | 样式与判定的**归属**（不越层、不复制出口） | ✅ `check.sh` 第 5 步，必须 0 |
+| `tools/ui-clean.mjs` + `tools/ui-clean.baseline` | UI 清理：`wwwroot/ui/*.css` 的死样式（补 `UiLint` 只查面板 `<style>` 的盲区）、没人引用的 `.razor` 组件、没人 import 的 JS `export`（含 `window.__dd2Island` 挂出去的） | ✅ `check.sh` 第 6 步，**`over baseline` 必须 0**，基线只减不增；初始存量 `dead-css` 8（`controls.css` 旧类）+ `unused-export` 23；迁 UI 时每批清一点、再 `--write-baseline` 收紧 |
 | `MainWindow.cs` 的视口日志 + `ui-audit` 的离屏窗口 | 版式基准真成立（不靠截图） | 人工看 `logs/app.log` |
-| `tools/doc_lint.py` | 本文与 `architecture.md` 点名的路径存在 | ✅ `check.sh` 第 6 步（**只扫 `architecture.md`**） |
+| `tools/doc_lint.py` | 本文与 `architecture.md` 点名的路径存在 | ✅ `check.sh` 第 7 步（**只扫 `architecture.md`**） |
 
 `UiLint` 扫不到的东西（口径漂移、签名/默认值、数量类陈述）按 `architecture.md` §16.1 的办法人工对读。
 
@@ -265,7 +266,7 @@ WebView2 的 CSS px = 物理 px ÷ 缩放比，缩放 125% 时目测必然偏。
 ## 11. 改一条基准的流程
 
 1. 改 `wwwroot/ui/tokens.css`（值）或 `wwwroot/ui/*.css`（唯一实体），**不在面板 `<style>` 里写第二份**。
-2. `bash tools/check.sh` → 7 步全绿（ui-lint `over baseline: 0`、arch `0`、doc-lint 过、ui-audit `textBad:0` 或标注 SKIP）。
+2. `bash tools/check.sh` → 8 步全绿（ui-lint `over baseline: 0`、arch `0`、ui-clean `over baseline: 0`、doc-lint 过、ui-audit `textBad:0` 或标注 SKIP）。
 3. 动了版式 / 行度量 / 交互语义 → 同步 `architecture.md` §7（那里是「为什么」）。
 4. 动了刻度 / 档位 / 例外 → 同步本文。
 5. 新增一条机器规则：`Core/UiLint.cs` 加规则 + 本文 §10 加一行；新增架构边界：`Core/ArchLint.cs` + `architecture.md` §16.2。
