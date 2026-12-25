@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """文档对不上代码 = 红。
 
-只做一件能机器判的事：`docs/architecture.md` 里点名的源文件 / 样式表 / 目录必须真的存在。
+只做一件能机器判的事：`docs/` 现役文档（architecture / README / probe-manual / mesh-gid-split / ui-spec）
+里点名的源文件 / 样式表 / 目录必须真的存在（`data-registry.md` 是生成物，不扫）。
 （「这个函数还叫不叫这个名字」这类不做——正则认不全，反而会逼着人去写假话。）
 
 三类引用合成一个集合（去重）再判：
@@ -22,7 +23,8 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DOC = ROOT / "docs" / "architecture.md"
+DOCS = [ROOT / "docs" / n for n in (
+    "architecture.md", "README.md", "probe-manual.md", "mesh-gid-split.md", "ui-spec.md")]
 
 EXTS = "cs|razor|css|js|json|sh|md|py"
 
@@ -47,7 +49,7 @@ NOISE = ("--", "http", "www.", "…", "T(", "（）")
 # 代码块 / 目录树里的片段常带通配、占位符、命令参数（`mods/*.zip`、`folder/<Json>`、`Save(...)`）
 FRAGMENT_NOISE = NOISE + ("*", "<", ">", "(", "…")
 # 占位示例与运行时数据目录不是仓库文件
-SKIP_PREFIX = ("data/",)
+SKIP_PREFIX = ("data/", "reframework/", "REE-Lib/")  # 运行数据 / 游戏侧目录 / 外部库源码（不在本仓库）
 SKIP_PARTS = ("Xxx", "Foo", "Bar")
 # 构建产物 / VCS 目录既不是仓库内容，也会让扫描变慢
 SKIP_DIR_PARTS = {"obj", "bin", ".git", "node_modules", ".vs"}
@@ -158,8 +160,12 @@ def collect_refs(text: str) -> dict[str, tuple[str, str]]:
 
 
 def main(argv: list[str]) -> int:
-    text = DOC.read_text(encoding="utf-8")
-    refs = collect_refs(text)
+    refs: dict[str, tuple[str, str]] = {}
+    for doc in DOCS:
+        if not doc.exists():
+            continue
+        for token, val in collect_refs(doc.read_text(encoding="utf-8")).items():
+            refs.setdefault(token, (val[0], f"{doc.name}:{val[1]}"))
     files, dirs = repo_tree()
 
     # 文档常写简写：`Batch/State.cs` → 实际 `Web/Batch/BatchSession.State.cs`；
@@ -212,7 +218,7 @@ def main(argv: list[str]) -> int:
     for token in missing:
         print(f"  ✗ {token}")
     if missing:
-        print("FAIL: 架构文档引用了不存在的文件/目录（代码改了文档没跟上）")
+        print("FAIL: 文档引用了不存在的文件/目录（代码改了文档没跟上）")
         return 1
     return 0
 

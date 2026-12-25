@@ -199,7 +199,7 @@ python tools/registry.py prune                      # 清 datasets 里指向已�
 python tools/build-body-sliders-from-table.py      # 表 → body-sliders.next.json（对账用，不覆盖现役）
 python tools/build-body-sliders-from-measure.py M  # 实测 → 现役（M / F 各跑一次）
 python tools/build-waist-from-trace.py --span 199 --from 1 --to 1199   # 腰高拖拽实录
-python tools/audit-sliders.py                      # 静态审计 → docs/slider-audit.md
+python tools/audit-sliders.py                      # 静态审计 → 临时生成 slider-audit.md + .json（不进仓库）
 ```
 
 `dd2_body_calib.json` → 每根关节相对 neutral 的 delta：`upper.t = plus.p - neutral.p`、

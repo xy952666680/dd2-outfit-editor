@@ -254,7 +254,7 @@ NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行
 | `Core/ArchLint.cs`（A1–A17） | 样式与判定的**归属**（不越层、不复制出口） | ✅ `check.sh` 第 5 步，必须 0 |
 | `tools/ui-clean.mjs` + `tools/ui-clean.baseline` | UI 清理：`wwwroot/ui/*.css` 的死样式（补 `UiLint` 只查面板 `<style>` 的盲区）、没人引用的 `.razor` 组件、没人 import 的 JS `export`（含 `window.__dd2Island` 挂出去的） | ✅ `check.sh` 第 6 步，**`over baseline` 必须 0**，基线只减不增；初始存量 `dead-css` 8（`controls.css` 旧类）+ `unused-export` 23；迁 UI 时每批清一点、再 `--write-baseline` 收紧 |
 | `MainWindow.cs` 的视口日志 + `ui-audit` 的离屏窗口 | 版式基准真成立（不靠截图） | 人工看 `logs/app.log` |
-| `tools/doc_lint.py` | 本文与 `architecture.md` 点名的路径存在 | ✅ `check.sh` 第 7 步（**只扫 `architecture.md`**） |
+| `tools/doc_lint.py` | 现役文档点名的路径存在（architecture / README / probe-manual / mesh-gid-split / ui-spec；生成物不扫） | ✅ `check.sh` 第 7 步 |
 | `tools/registry.py verify` | `data-registry.sqlite` 自检（sliders 与生成物一致、joint_hash、空名、重复、obs 出处） | ✅ `check.sh` 第 8 步（`--allow-missing-dataset`） |
 
 `UiLint` 扫不到的东西（口径漂移、签名/默认值、数量类陈述）按 `architecture.md` §16.1 的办法人工对读。

@@ -4,7 +4,7 @@
 （`probe-manual` 探针、`mesh-gid-split` gid 拆组）和一份附表。历史快照（旧任务单 / 审查 / 交接 / 审计 dump / 验收截图）
 已清出仓库：要翻的话 `git log -- docs/archive`，别再把这类一次性文件放回来。
 
-**操作是操作，数据是数据**：数值 / 结论 / 映射以 `data-registry.sqlite` 为准（`observations` 每条带可复算 SQL / 说明）；手册与架构文档可以引读数，但**不再新增口径**，新实测一律先入库再引用。
+**操作是操作，数据是数据**：数值 / 结论 / 映射全仓只存一份，住 `data-registry.sqlite`（`observations` 每条带可复算 SQL / 说明）或生成链产物；手册与架构文档**只写怎么做 + 指针**，不抄数值、不再新增口径（引用写成「见 `data-registry` 的 xxx 表/条目」）。
 
 ## 现役（要同步维护）
 

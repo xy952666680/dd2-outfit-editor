@@ -97,10 +97,20 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 | `MeshMaterials` | **网格 → 材质表 → 候选 mdf** 的唯一来源：`Resolve(host, mesh)` 读网格文件自己的材质名，再 `MaterialIndex.Rank` 找覆盖它们的 mdf2；按（网格，数据代次）缓存，`ClearCaches` 清 |
 | `MmeDb` | 扫 `reframework/data/MeshModEnabler/database` 下已装 MME 条目（`MmeEntry(style, gender, category, relPath, keys)`） |
 | `ModIndex` | 「被 mod 影响过的样式」统计：MME JSON + `natives/` 散文件，按「样式｜性别」去重 |
-| `NpcTable` | 读 pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（RSZ `via.UserData`）→ 每个 NPC 的 `_CharacterID` / `_Costumes[]._XxxStyle` / `_Appearances[]` 的 `_HairStyle` + `_Gender` + `_Species`；`CostumeData` 里**没有头发 / 性别 / 种族字段**，后三者都只在外观数组里。**性别与种族的值是名字哈希**（`app.Gender`：`Male=2776536455` / `Female=1910070090`；`app.Species`：`Human=2501532887` / `Beastman=3666037007`，来自游戏根 `Enums_Internal.hpp`，`ParseEnumNames` 解析），所以「0=男 1=女」这种下标猜法一律错；读不到就留空。多份外观性别不一致的按第一份显示并计数（实测 6 个）。`NpcCostumeMap.Resolve` 把样式哈希换成 `StyleRow`；名字三级：探针 `npc.names` → 游戏根 `Enums_Internal.hpp` 的 `app::CharacterID` 枚举名 → 数字 id。每轮载入读完发 `Loaded`（面板据此刷新）；**只在 `AppHost.LoadGame` 里读**（与样式表同一轮、`Phase=Ready` 之前，`_loadGate` 串行化）——没有「面板首帧按需读」那条路径
+| `NpcTable` | 读 pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（RSZ `via.UserData`）→ 每个 NPC 的…。细节见下文「`NpcTable`」。 |
 | `MotlistCompat` | 动作兼容表（`data/motlist-compat.json`）：`Ensure`（没有缓存才扫）/ `Invalidate` / `Entries` / `Compatible`（`Pct >= 90`）/ `ScanProgress` / `Changed`；启动管线 3/3 阶段用它，`AnimationPanel` 订阅 `Changed` |
-| `BodySliderCatalog` / `PoseSliderCatalog` | 读 `wwwroot/data/body-sliders.json` / `pose-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。`body-sliders.json` = v2：由 `tools/build-body-sliders-from-edittable.py` 从 pak 的 `EditTable` 源表重建（输入 `res/probe/data/body-edittable/`，带 `source_range`/`clamp`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`；`drives` 来自源表 `_Children`（Fat_Upper / Arms_Thickness / Legs_Thickness）；共 36 条 / 32 可见；肌肉程度走 `Ch000BodyWeightData` 权重、表里无骨端点、预览没通路 → 已删掉不生成）；`pose-sliders.json` 仍是探针产出（登记在 `docs/data-registry.sqlite`） |
+| `BodySliderCatalog` / `PoseSliderCatalog` | 读 `wwwroot/data/body-sliders.json` / `pose-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。细节见下文「`BodySliderCatalog` / `PoseSliderCatalog`」。 |
 | `CompanionReader` | 伴侣/附带文件读取 |
+
+#### `NpcTable`
+
+读 pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（RSZ `via.UserData`）→ 每个 NPC 的 `_CharacterID` / `_Costumes[]._XxxStyle` / `_Appearances[]` 的 `_HairStyle` + `_Gender` + `_Species`；`CostumeData` 里**没有头发 / 性别 / 种族字段**，后三者都只在外观数组里。**性别与种族的值是名字哈希**（`app.Gender`：`Male=2776536455` / `Female=1910070090`；`app.Species`：`Human=2501532887` / `Beastman=3666037007`，来自游戏根 `Enums_Internal.hpp`，`ParseEnumNames` 解析），所以「0=男 1=女」这种下标猜法一律错；读不到就留空。多份外观性别不一致的按第一份显示并计数（实测 6 个）。`NpcCostumeMap.Resolve` 把样式哈希换成 `StyleRow`；名字三级：探针 `npc.names` → 游戏根 `Enums_Internal.hpp` 的 `app::CharacterID` 枚举名 → 数字 id。每轮载入读完发 `Loaded`（面板据此刷新）；**只在 `AppHost.LoadGame` 里读**（与样式表同一轮、`Phase=Ready` 之前，`_loadGate` 串行化）——没有「面板首帧按需读」那条路径
+
+
+#### `BodySliderCatalog` / `PoseSliderCatalog`
+
+读 `wwwroot/data/body-sliders.json` / `pose-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。`body-sliders.json` = v2：由 `tools/build-body-sliders-from-edittable.py` 从 pak 的 `EditTable` 源表重建（输入 `res/probe/data/body-edittable/`，带 `source_range`/`clamp`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`；`drives` 来自源表 `_Children`（Fat_Upper / Arms_Thickness / Legs_Thickness）；共 36 条 / 32 可见；肌肉程度走 `Ch000BodyWeightData` 权重、表里无骨端点、预览没通路 → 不生成）；`pose-sliders.json` 仍是探针产出（登记在 `docs/data-registry.sqlite`）
+
 
 ### 流程（启动时一次性）
 
@@ -174,14 +184,29 @@ PartSlots { MeshId, SkinId, SubMeshId, SubSkinId, PartsEnable, SubPartsEnable,
 
 | 类型 | 干什么 |
 |---|---|
-| `WorkspaceState` | 编辑态核心：`Select(row)`、`SelectPart`、`SetSlot(part, slot, value)`、`ApplyBatch(changes)`、`SetExtra*` 全家（`ExtraRaw` / `ExtraGroups` / `ExtraMaskValue` / `ExtraBitChecked` / `SetExtraBitHidden` / `SetExtraMaskBits` / `SetExtraMask` / `SetExtraEnum` / `ResetExtra`）、掩码编辑（`MaskRaw` / `SetMask` / `ToggleMaskBit` / `SetMaskBits` / `ResetMask`）、`HideWholePart` / `UnhidePart`、`SyncCrossGender`、`ResetSelected`、`ResetAll`、`OriginalOf`、`DiffOf`、`CurrentExport` / `CurrentDiff` / `ExportEntries` / `EditedCount`、`SetMaskMode`、`NameOf/IdOf`、`TryParseMask`、锁（`IsLocked` / `RefreshLocks` / `ReloadLocks` / `LocksVersion`）、落盘（`SaveEdits` / `FlushEdits` / `DiscardPendingEdits`）、落盘状态（`SaveError` / `SaveStateChanged`） |
+| `WorkspaceState` | 编辑态核心：`Select(row)`、`SelectPart`、`SetSlot(part, slot, value)`、`ApplyBatch(changes)`、`SetEx…。细节见下文「`WorkspaceState`」。 |
 | `EditStore` | 落盘：`Load/Save/Collect/Apply`、`FilePath`、`LastError`；**原子写**（只经 `AtomicFile`，见 §19.2）；`Save` 返回 bool，失败不抛；`Load` 按 `EditsPayload.CurrentVersion` 校验——更高版本只备份不载入（`LoadWarning` / `LastBackupPath`），更旧版本走 `Migrate` 并留备份 |
 | `StyleDiff` | 唯一比对实现：`Diff(...)`、`NumOrStr`、`EditedCount`；额外字段用 `ExtraPrefix = "#x#"` 区分 |
 | `ExtraFields` | 额外字段（掩码 / 枚举）的字段定义与分组 |
 | `StyleFilter` | 唯一筛选谓词：`StyleFilterState(Category, Part, Gender)` + `MatchRow`（网格）/ `MatchRef`（批量扫描） |
 | `BatchReplace` / `BatchSession` | 批量：源/目标、命中集、计划、执行；`BatchSession.State.cs` 存状态、`BatchSession.Request.cs` 收请求（都在 `Web/Batch/` 下，都是 `BatchSession` 的 partial） |
-| `MeshGroupSurgery` | 网格分组手术（「网格修改」页的落盘核心）：`ReadTree(bytes, path)` 读 LOD0 的组 → submesh → 连通块（三角形共用顶点 union-find，号按最小顶点号排）；`Apply(bytes, path, plan)` 按目标树整段重排顶点/索引缓冲并重建组与 submesh（拆/并/换组/删空 submesh 都是同一次重排）；多 LOD 时先按组 + 几何把 LODk 的 submesh 配到 LOD0（`MatchLodSubmeshes` / `LodSubmeshShape`：同 gid 内按包围盒中心 + 对角线长配，粗模删掉的小件记 -1、本 LOD 不给几何；材质号不参与；粗模比 LOD0 多或出现 LOD0 没有的组号才回 `lod_submesh_unmatched`），再把 LODk 连通块按「质心最近三角形投票」多数归边映射到 LOD0 连通块；写后读回，三角形位置签名多重集必须逐条相同才交字节。纯逻辑 `ComponentLabels` / `MapCoarseComponents` / `ValidatePlan` / `MatchLodSubmeshes` 有测试断言（`comp.*` / `lodmap.*` / `plan.*` / `lodmatch.*`） |
-| `NpcPresetEdit` | NPC 预设写回（`Core/Editing/NpcPresetEdit.cs`，纯逻辑）：`Apply(original, edits)` → 把 `EditDataTable_Npc.user.3` 里目标 NPC 目标套的分类字段（`NpcEdit(NpcId, CostumeIndex(1 起), Styles：分类→样式名，null/空 = 不穿写 0)`，分类名 = `NpcTable.SlotFields` 的 `Category`，值 = `StylesBuilder.HashName`）**就地改 4 字节**。定位：`NpcTable.ReadTable` 解析后按 `InstanceList` 顺序复放 `ReadRszField` 取字段的绝对文件偏移（要求 `Index == position`）→ 该处 4 字节必须等于解析出的旧值 → 只改这 4 字节 → 读回重解析，逐格等于「原值 + 计划改动」才交字节。错误码 `nothing_to_edit` / `rsz_library_missing` / `table_read_failed` / `npc_not_found` / `costume_out_of_range` / `unknown_category` / `field_not_found` / `locate_mismatch` / `verify_failed`；新值 == 旧值算没改（`Changed` 不计数，全没改就回原样字节）。**不许改成 `UserFile.WriteTo` 整份写回**：那会把实例信息表的类 CRC 换成内置类型库那份（`CostumeData` / `AppearanceData` / `EditDataTable.Data` 等 19/20 个类对不上，数据负载本身逐字节相同），进游戏全身乱（实测）；就地补丁不碰 CRC / 头部，实测游戏认（科洛维丝两套 `Tops_2104`/`Tops_2065` → `Tops_001` 后衣服变了）。测试断言 `npcPreset.*`（离线迷你表 fixture：读回 / 单字段 / 两套 / 两分类 / 清空 / no-op / 各错误码） |
+| `MeshGroupSurgery` | 网格分组手术（「网格修改」页的落盘核心）：`ReadTree(bytes, path)` 读 LOD0 的组 → submesh → 连通块（三角形共用顶点 union-find，…。细节见下文「`MeshGroupSurgery`」。 |
+| `NpcPresetEdit` | NPC 预设写回（`Core/Editing/NpcPresetEdit.cs`，纯逻辑）：`Apply(original, edits)` → 把 `EditDataTable_…。细节见下文「`NpcPresetEdit`」。 |
+
+#### `WorkspaceState`
+
+编辑态核心：`Select(row)`、`SelectPart`、`SetSlot(part, slot, value)`、`ApplyBatch(changes)`、`SetExtra*` 全家（`ExtraRaw` / `ExtraGroups` / `ExtraMaskValue` / `ExtraBitChecked` / `SetExtraBitHidden` / `SetExtraMaskBits` / `SetExtraMask` / `SetExtraEnum` / `ResetExtra`）、掩码编辑（`MaskRaw` / `SetMask` / `ToggleMaskBit` / `SetMaskBits` / `ResetMask`）、`HideWholePart` / `UnhidePart`、`SyncCrossGender`、`ResetSelected`、`ResetAll`、`OriginalOf`、`DiffOf`、`CurrentExport` / `CurrentDiff` / `ExportEntries` / `EditedCount`、`SetMaskMode`、`NameOf/IdOf`、`TryParseMask`、锁（`IsLocked` / `RefreshLocks` / `ReloadLocks` / `LocksVersion`）、落盘（`SaveEdits` / `FlushEdits` / `DiscardPendingEdits`）、落盘状态（`SaveError` / `SaveStateChanged`）
+
+
+#### `MeshGroupSurgery`
+
+网格分组手术（「网格修改」页的落盘核心）：`ReadTree(bytes, path)` 读 LOD0 的组 → submesh → 连通块（三角形共用顶点 union-find，号按最小顶点号排）；`Apply(bytes, path, plan)` 按目标树整段重排顶点/索引缓冲并重建组与 submesh（拆/并/换组/删空 submesh 都是同一次重排）；多 LOD 时先按组 + 几何把 LODk 的 submesh 配到 LOD0（`MatchLodSubmeshes` / `LodSubmeshShape`：同 gid 内按包围盒中心 + 对角线长配，粗模删掉的小件记 -1、本 LOD 不给几何；材质号不参与；粗模比 LOD0 多或出现 LOD0 没有的组号才回 `lod_submesh_unmatched`），再把 LODk 连通块按「质心最近三角形投票」多数归边映射到 LOD0 连通块；写后读回，三角形位置签名多重集必须逐条相同才交字节。纯逻辑 `ComponentLabels` / `MapCoarseComponents` / `ValidatePlan` / `MatchLodSubmeshes` 有测试断言（`comp.*` / `lodmap.*` / `plan.*` / `lodmatch.*`）
+
+
+#### `NpcPresetEdit`
+
+NPC 预设写回（`Core/Editing/NpcPresetEdit.cs`，纯逻辑）：`Apply(original, edits)` → 把 `EditDataTable_Npc.user.3` 里目标 NPC 目标套的分类字段（`NpcEdit(NpcId, CostumeIndex(1 起), Styles：分类→样式名，null/空 = 不穿写 0)`，分类名 = `NpcTable.SlotFields` 的 `Category`，值 = `StylesBuilder.HashName`）**就地改 4 字节**。定位：`NpcTable.ReadTable` 解析后按 `InstanceList` 顺序复放 `ReadRszField` 取字段的绝对文件偏移（要求 `Index == position`）→ 该处 4 字节必须等于解析出的旧值 → 只改这 4 字节 → 读回重解析，逐格等于「原值 + 计划改动」才交字节。错误码 `nothing_to_edit` / `rsz_library_missing` / `table_read_failed` / `npc_not_found` / `costume_out_of_range` / `unknown_category` / `field_not_found` / `locate_mismatch` / `verify_failed`；新值 == 旧值算没改（`Changed` 不计数，全没改就回原样字节）。**不许改成 `UserFile.WriteTo` 整份写回**：那会把实例信息表的类 CRC 换成内置类型库那份（`CostumeData` / `AppearanceData` / `EditDataTable.Data` 等 19/20 个类对不上，数据负载本身逐字节相同），进游戏全身乱（实测）；就地补丁不碰 CRC / 头部，实测游戏认（科洛维丝两套 `Tops_2104`/`Tops_2065` → `Tops_001` 后衣服变了）。测试断言 `npcPreset.*`（离线迷你表 fixture：读回 / 单字段 / 两套 / 两分类 / 清空 / no-op / 各错误码）
+
 
 ### 流程
 
@@ -220,7 +245,7 @@ record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
   （还会把 0 行当基线记下），症状就是「列表空的，退出来再进才行」。
   进批量以后行集又变了（重载、MOD 切换、换目录）：三个列表的 getter 走同一条 `EnsureFreshItems`，
   戳变了就重扫重建、勾选清空，不用退出重进。
-- **源 / 目标 / 勾选全是用户输入**：目标选完源也不自动挑（`TargetDefault` 已删）、左侧样式行**默认全不勾**
+- **源 / 目标 / 勾选全是用户输入**：目标选完源也不自动挑、左侧样式行**默认全不勾**
   （`On = false`，勾哪些由用户决定）。少一个输入就少一次「不知道它替我选了什么」：
   没有目标 `CurrentPlan()` 返回空、执行按钮禁用；没有勾选同样禁用。
 
@@ -230,7 +255,7 @@ record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
   批量页 = `Core/Preview/BatchPreview.Build`（**当前焦点那一份**：组件 1 条 / 装备全部位，`Focus` 为空）；
   Web 侧只有一段把会话态翻成 `BatchPreviewRequest` 的薄代码，`BatchSession.Preview` 仍是出口。
   以前两页共用一条路，批量页的 spec 从编辑页那条路里分出来，谁的判断一漂就是「网格取自这一行、材质取自那一行」。
-  **旧的「整类换成一个网格」那条已删除**：`MannequinState.PreviewComponent` / `Request.OverrideCategory|OverrideMesh`
+  **不要整类换一个网格**：`MannequinState.PreviewComponent` / `Request.OverrideCategory|OverrideMesh`
   已经不在了。留着它 = 同一条网格被两条路各放一次（`Pants|pants_001_lg_f|lg|current` 又有一条
   `Pants|pants_001_lg_f|null|mannequin`），画面上就是「莫名多出一条裤子」。组件的材质 / 组勾选 / 掩码
   全部走 spec → `SetPreviewParts`，没有第二个入口。
@@ -283,7 +308,7 @@ record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
 - `ResetAll()` 是**全局**还原（所有样式回原件），不是「撤销上一批」。
 - 掩码是 64 位，解析用 `TryParseMask`，别自己 `Convert.ToUInt64`。
 - `FlushEdits()` 旧实现在 catch 里 `return true`，磁盘满/权限错也报「已保存」；现在失败返回 false 且保留 `_dirty`。
-- **NPC 表（`EditDataTable_Npc.user.3`）只许就地补丁、不许 REE-Lib 整份写回**：`UserFile.WriteTo` 把实例信息表（76904 条 `typeId + crc`）的 CRC 列换成内置类型库那份——随包 `res/rsz/rsz_template.json.gz` 与上游 `REE-Lib-Resources` 的 dd2 库同一份、比当前游戏旧，`app.charaedit.ch000` 那 20 个类里 19 个 CRC 对不上（如 `CostumeData` 文件 4085488696 vs 库 2033464192）；数据负载 5.19 MB 重写后与原文件逐字节相同（只差补丁的 8 字节），所以「读回一致」拦不住——进游戏症状是**全身衣服乱**。就地 4 字节补丁不碰 CRC、头部只差 REE-Lib 对齐的 4 字节也不碰，实测游戏读松散文件生效（`DD2PakBridge.log` 的 `loose: natives/STM/AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`）。要整份写回得先把那 20 个类的 `crc` 改成游戏文件里的值（或等上游出新库），且旧安装的 `data/rsz_template.json` 缓存会盖过换了的新 gz（`BundledGz.EnsureExtracted` 的 `LooksValid` 不看版本）
+- **NPC 表（`EditDataTable_Npc.user.3`）只许就地补丁、不许 REE-Lib 整份写回**：`UserFile.WriteTo` 把实例信息表（`typeId + crc`）的 CRC 列换成内置类型库那份——随包 `res/rsz/rsz_template.json.gz` 与上游 `REE-Lib-Resources` 的 dd2 库同一份、比当前游戏旧（实例条数、CRC 对不上的类数与示例见 `data-registry` 的「NPC表-实例信息表」「旧类型库-CRC对照」）；数据负载 5.19 MB 重写后与原文件逐字节相同（只差补丁的 8 字节），所以「读回一致」拦不住——进游戏症状是**全身衣服乱**。就地 4 字节补丁不碰 CRC、头部只差 REE-Lib 对齐的 4 字节也不碰，实测游戏读松散文件生效（`DD2PakBridge.log` 的 `loose: natives/STM/AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`）。要整份写回得先把那 20 个类的 `crc` 改成游戏文件里的值（或等上游出新库），且旧安装的 `data/rsz_template.json` 缓存会盖过换了的新 gz（`BundledGz.EnsureExtracted` 的 `LooksValid` 不看版本）
 - **NPC 体型（`EditDataTable_Npc.user.3` → `_Appearances[]._BodyEdit`）结构、补丁法与实测（功能待接入，模块 `NpcBodyEdit` 按此做）**：
   - 字段：`app.charaedit.ch000.AppearanceData._BodyEdit`（行 132，`Struct` 数组）；数组前 1 个 `u32` count，元素 `app.CharacterEditDefine.EditValueData { u32 _EditKeyHash; s16 _Value; 2B 填充 }`，**步长 8 字节**。**稀疏**：只存非默认的滑块（科洛维丝原 11 条 / 匹斯提亚 29 条 / 上限 35 个身体 edit key，不含脸部表那条）；缺键 = 中性（身高 180、其余 0）。
   - `_Value` 是**游戏内部值**（身高 140~215、其余 ±100）：UI 最大值 = `ui2f`（腰高 / 胸部聚拢 / 脸部位置为 `[-1,0]`，即 UI +100 → 内部 −100）后再按 `body-sliders.json` 的 `clamp[F|M]` 夹（如胸围 F 60）；性别取该 appearance 的 `_Gender`（`1910070090`=女 / `2776536455`=男）。
@@ -323,12 +348,22 @@ JS 侧（决定「怎么建」）：
 | `viewer/mesh.js` | `buildGeometry` / `assemblePreview` / `fetchMeshData` / `registerGroups` —— 造 `THREE.Group` |
 | `viewer/character.js` | 唯一骨树 + skin 全局重映射（跨 `showMannequin` 复用） |
 | `viewer/mesh.js:applyMaterials` | **材质注入唯一出口**：albedo / normal / MaskMap / mdf2.BaseColor / 无 albedo 的金属兜底 / 假人皮肤与眼睛（`skinMdfOf()` 把 `*_000_<f\|m>[_mannequin]` 回退到 `*_200_<f\|m>`，按材质名逐条取 `AlbedoMap`/`BaseMap`）/ 睫毛掩码 / 全局贴图开关。单件预览与假人都走它 |
-| `viewer/body-eval.js` | **体型求值器（纯函数：不 import THREE / 不碰 DOM / 不 fetch）**：`internalOf`（钳 → `ui2f` → `clamp`）→ `ratioOf`（分段 `_Ratio`，`source_range`）→ `evalTargets` 每骨 `{s: 绝对目标比, t: 位移增量, q: 旋转增量}`；`tableBoneNames`（「表内骨」= 任一非脸部滑块的关节表里出现过的名字）、`inheritBoneNames`（「随父」= 头网格专属的脸/牙/眼/唇/舌等 202 个，数据里 `inheritBones`）与 `localOf`（落 local 的纯函数。**缩放/旋转在骨自己的 rest 局部系**（FacialJnt_Face rest 轴世界对齐 X=左右/Y=上下，父骨 Head_0 是 X=上下/Y=左右）：`A`(3×3 局部线性映射) = 点名 → `diag(rest.s×ent.s)`；随父 → `R_localᵀ·A_parent·R_local`（换到自己的轴里）；其它 → 单位阵；头网格「随父」骨自己也被滑块点名时（脸部表 FacialJnt_Face，只有位移）→ `A = D·R_localᵀ·A_parent·R_local`（自己这格的点名缩放叠在继承缩放上，否则拖身高时脸骨掉回 1.0：140 脸凸出来、215 牙爆出来）。**位移 t 分表**：体型表（BodyEditTable）t 直接是父系位移（`body_trace_measured` 的 local dp 逐值 == 表 t：身高/腰高 Hip y=上下、脖子/胸部位置/腰宽）；脸部表（`Face_` 开头）t 在骨自己的 rest 局部系（要经 `R_local` 旋到父系，否则上下变左右）；**位置 `p = A_parent ⊙ (rest.p + tParent)`**；`local.s` 保持 rest）、`quatMat`/`matMul`/`matT`/`matVec`/`diag3`；`scaledQuat` / `quatMul`。自检 `body-eval-selftest.mjs` 直接跑它 |
-| `viewer/body.js` | 体型滑块：状态 + 逐骨调 `localOf` 写 THREE 骨（`position = p`、`scale` 一律 rest、`quaternion = rest.q × 旋转增量`），再 `applySkinScale` 把每骨的 `A`（3×3）左乘进各 `SkinnedMesh.skeleton.boneInverses` 的 3×4 块（`A·restInv` = 「该骨自己的线性变换」）。**骨链里不放缩放** → 无剪切（锁骨被扯宽 14%、胸被压扁那种）；父骨 `A` 推开子骨偏移、位移 `t` 先经 `R_local` 旋到父系 → 腰高/身高/脖子长度/脸部位置方向都对；未点名表内骨与身体 aux 的 `A=I` → 腰高不拽头、肩不宽、胸不动；头网格「随父」骨把父骨 `A` 换到自己的轴里 → 身高不爆牙、头长/头宽时脸跟着同方向伸缩（不再「上半高低/下半宽窄」）。读 `wwwroot/data/body-sliders.json`（v2） |
+| `viewer/body-eval.js` | **体型求值器（纯函数：不 import THREE / 不碰 DOM / 不 fetch）**：`internalOf`（钳 → `ui2f` → `clamp`）→ `rati…。细节见下文「`viewer/body-eval.js`」。 |
+| `viewer/body.js` | 体型滑块：状态 + 逐骨调 `localOf` 写 THREE 骨（`position = p`、`scale` 一律 rest、`quaternion = rest.q × 旋转…。细节见下文「`viewer/body.js`」。 |
 | `viewer/pose.js` | 姿势滑块 = mixer 之后的 additive 偏移（读 `wwwroot/data/pose-sliders.json`） |
 | `viewer/animation.js` | `THREE.AnimationClip` 装配与播放（C# 只给扁平关键帧，秒已换算） |
 | `viewer/chain.js` | 挂件链条 verlet 物理（只驱动挂件自己的链骨）；带黑匣子：每帧比当前位置与建链时记的 `restWorld`，偏 >5cm 记一行（见本节坑） |
 | `viewer/preview.js` | 装配网关：让批量等调用方复用同一套装配 |
+
+#### `viewer/body-eval.js`
+
+**体型求值器（纯函数：不 import THREE / 不碰 DOM / 不 fetch）**：`internalOf`（钳 → `ui2f` → `clamp`）→ `ratioOf`（分段 `_Ratio`，`source_range`）→ `evalTargets` 每骨 `{s: 绝对目标比, t: 位移增量, q: 旋转增量}`；`tableBoneNames`（「表内骨」= 任一非脸部滑块的关节表里出现过的名字）、`inheritBoneNames`（「随父」= 头网格专属的脸/牙/眼/唇/舌等 202 个，数据里 `inheritBones`）与 `localOf`（落 local 的纯函数。**缩放/旋转在骨自己的 rest 局部系**（FacialJnt_Face rest 轴世界对齐 X=左右/Y=上下，父骨 Head_0 是 X=上下/Y=左右）：`A`(3×3 局部线性映射) = 点名 → `diag(rest.s×ent.s)`；随父 → `R_localᵀ·A_parent·R_local`（换到自己的轴里）；其它 → 单位阵；头网格「随父」骨自己也被滑块点名时（脸部表 FacialJnt_Face，只有位移）→ `A = D·R_localᵀ·A_parent·R_local`（自己这格的点名缩放叠在继承缩放上，否则拖身高时脸骨掉回 1.0：140 脸凸出来、215 牙爆出来）。**位移 t 分表**：体型表（BodyEditTable）t 直接是父系位移（`body_trace_measured` 的 local dp 逐值 == 表 t：身高/腰高 Hip y=上下、脖子/胸部位置/腰宽）；脸部表（`Face_` 开头）t 在骨自己的 rest 局部系（要经 `R_local` 旋到父系，否则上下变左右）；**位置 `p = A_parent ⊙ (rest.p + tParent)`**；`local.s` 保持 rest）、`quatMat`/`matMul`/`matT`/`matVec`/`diag3`；`scaledQuat` / `quatMul`。自检 `body-eval-selftest.mjs` 直接跑它
+
+
+#### `viewer/body.js`
+
+体型滑块：状态 + 逐骨调 `localOf` 写 THREE 骨（`position = p`、`scale` 一律 rest、`quaternion = rest.q × 旋转增量`），再 `applySkinScale` 把每骨的 `A`（3×3）左乘进各 `SkinnedMesh.skeleton.boneInverses` 的 3×4 块（`A·restInv` = 「该骨自己的线性变换」）。**骨链里不放缩放** → 无剪切（锁骨被扯宽 14%、胸被压扁那种）；父骨 `A` 推开子骨偏移、位移 `t` 先经 `R_local` 旋到父系 → 腰高/身高/脖子长度/脸部位置方向都对；未点名表内骨与身体 aux 的 `A=I` → 腰高不拽头、肩不宽、胸不动；头网格「随父」骨把父骨 `A` 换到自己的轴里 → 身高不爆牙、头长/头宽时脸跟着同方向伸缩（不再「上半高低/下半宽窄」）。读 `wwwroot/data/body-sliders.json`（v2）
+
 
 ### 流程
 
@@ -428,8 +463,7 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   `PartsEnable`（沿 `component.Refs` 找到引用它的样式，`BatchSession.Request.PrimaryMask`，与 `PrimaryMaterial` 同一条路）；
   拿原样式的掩码去门控新网格时 gid 编号对不上 → `visible` 全 false → 整件不渲染
   （用户报「选中 4120 不显示，点开下拉框才出现」——点开才跑 `EnsureGroupsAsync` 按目标网格重算掩码）。
-  实测：`[Pants_4120]` 目标组件 805 时掩码 `1125899906844672`（原样式的）→ gid 0 false；改用 805 自己的
-  `3462176331720048639`（与原版用 805 的样式一致）→ gid 0 true、第一帧就出来。
+  实测（掩码值见 `data-registry`「原版掩码示例」）：`[Pants_4120]` 目标组件 805 时用原样式掩码 → gid 0 false；改用 805 自己的掩码（与原版用 805 的样式一致）→ gid 0 true、第一帧就出来。
 - **「换成目标组件」只有一份换法**：`Core/Editing/BatchReplace.cs` 的 `Resolve(slots, sourceId, targetId)`
   —— 槽 0..3 里凡是等于源组件的槽写成目标组件，**其余槽原样**（换主件不动子件、换子件不动主件；
   主/子不按名字判：全表 1029 个网格里 327 个既当过主件又当过子件）。写盘（`Plan` = 它与原值的差异）
@@ -448,7 +482,7 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   `pants_008_wl_f | pants_008_wl_m_01 | sub:true`；左栏同件仍是 `pants_523_wl_f` + `pants_517_wl_f`。
   取材质/掩码也按引用的槽位分：主件引用取 1/4、子件引用取 3/5（`BatchSession.Request.PrimaryMaterial|PrimaryMask`）。
 - **左栏（原装备行）恒取槽位原值**：它是只读参考，不参与换网格、不套目标材质/掩码；材质下拉（`MatTouched`）
-  只作用于目标行。实测换材质 `3703624937 → 1634628803`：右栏 mdf 变 `pants_302_lg_m_01`，左栏仍 `pants_202_lg_m_00`。
+  只作用于目标行。实测换材质（哈希见 `data-registry`「材质哈希示例」）：右栏 mdf 变 `pants_302_lg_m_01`，左栏仍 `pants_202_lg_m_00`。
 - **子件与主件同名不叠第二份**：判定只有 `PreviewPair.Sub`（`Core/Preview/PreviewSpec.cs`），编辑页与批量共用；
   子件被换的那一格**不看**「显示子网格」开关（换了就必须画），只有原样带来的子件才受这个开关约束。
 - **覆盖键必须带分类 `分类|部位`**（`Core/Preview/OverrideKeys`）：`one` 被 `Helm / Mantle / Facewear / Underwear`
@@ -459,10 +493,10 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   groups 里 `helm_001_f` 与 `mantle_001_f` 两条都在。
 - **掩码跟 part 走**：`PreviewPart.Mask`。整件装备只有一个掩码挂在整份上，会把其它部位的 gid 一起藏掉
   （`wl` 的位是 0 → 整条消失）。`MannequinState.SetPreviewParts` 把掩码写进 `OverrideParts`，
-  岛按每件的 `VisibleByGid` 显隐（`setVisibleFromMask`）；「按 part 合成一张 gid 表」那条浮空路径已删。
+  岛按每件的 `VisibleByGid` 显隐（`setVisibleFromMask`）；不要按 part 合成一张 gid 表（浮空路径）。
 - **预览取参一个来源**：同一件装备在三个地方必须长得一样 —— 假人（`AddStyleMeshes`）、MME 编辑
   （`EditorPreview.Build`）、批量（`BatchSession.Preview`）只能取「样式槽位」或「网格自己的材质」，
-  不许到 refs 里借别的样式的槽位。批量曾经 `SubNameOf` 借 slot2（`pants_001` 借到 `pants_507` 的子件）、
+  不许到 refs 里借别的样式的槽位。批量不要用 `SubNameOf` 借 slot2（`pants_001` 借到 `pants_507` 的子件）、
   `PreviewSubMaterial` 回退主件 mdf，于是同一件装备在批量里从 16 个网格变 18 个、贴图对不上。
   现在：组件（单个网格）**没有子网格**，只有落到具体某一行时才有配对；mdf 一律走材质名反查（见 §5 坑）。
 - **3D 高亮 = 悬停的部位件，单独一个模块**（`viewer/highlight.js`）。高亮只表达「鼠标现在在哪张部位件上」，
@@ -489,8 +523,8 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   three.js 默认 ClampToEdge 会把越界部分拉成贴图边缘那一列，看上去就是「有一只袜子被横向拉伸成一条色带」。
   `__dd2Island.texStats()` 给读数：`calls / unresolved / retries / retryOk`。
   **贴图取高清那份**：pak 里每张贴图有两份——低清（`Character/...`，如 537 ALBD 128×256）与高清（`streaming/...`，512×1024 / 1024×2048），游戏的 High 档用的就是 streaming 那份（游戏目录 config.ini：`TextureQuality=High`、`StreamingTextureQuality=High`、`StreamingTextureBufferSize=_03_00`）。`GameFiles.Load` 去重同名同 kind 时由 `PickDupWinner` 裁决：tex 有 streaming 路径就选它，其余照旧走 `PreferKitOverCh`（_kit 优先）；不裁决的话命中哪份取决于 pak 扫描顺序（曾出现 ALBD 低清、ATOC 高清混着用，3D 里靴子发糊）。
-  曾经的第二份（`viewer/mannequin.js:applyTexToMeshes`）少了 `BaseColor`，于是批量里换「同贴图不同配色」的材质
-  在假人上一点反应都没有 —— 已删除，由 `A10-js-material-exit` 防复发。
+  不要在 JS 里另做第二份材质出口（`viewer/mannequin.js:applyTexToMeshes` 少了 `BaseColor` → 批量里换「同贴图不同配色」的材质
+  在假人上无反应）；材质应用只走 C# `applyMaterials`，由 `A10-js-material-exit` 守着。
 - **可见性一个出口**：`island/preview-island.js:setVisibleFromMask(mesh, map)`。掩码里**明确给了** gid → 按掩码；
   **没给** → 回落到装配层基线 `__dd2BaseVisible`（`decorateGroup` 按 `VisibleByGid` 写，`buildGeometry` 给默认 true）。
   装配、假人掩码、单件掩码三条路都调它，不许各写一套「没有就默认全开」—— 那会让装配层隐藏的 alt/sub 件被掩码放出来。
@@ -509,7 +543,7 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   `BaseMap = eye_000_ALB`（真眼球贴图）→ 回退时把 `BaseMap` 也认成 albedo，否则男/女的眼睛都是白色球。
 - **睫毛只有掩码没有 albedo**：`eyelashes_000_<upper|lower>_MSKM` 当 `alphaMap`（`alphaTest .35`、深色），
   不套就是把眼珠糊成一块白布。
-- **花纹材质（`Character_Pattern`，如 `pants_925` 的 `lg_805_0_0_Cloth_mat`）**：`BaseDielectricMap = NullWhite` 占位，真正的图案在两张贴图：`Pattern_BaseDielectricMap`（ALBD 64x128，RGB 暗像素=网线、格子较亮，**alpha 是 59..190 的软覆盖**）与 `Pattern_NormalRoughnessMaskMap`（NRRA 256x512，**B 通道二值 0/224+ = 遮罩**）。**游戏里 `pants_925` 是纯黑渔网丝袜透肉**。mdf2 参数（`/api/mdfdump` 返回全部 Parameters）：`PatternMap_UseAlphaTest=1`、`AlphaTestRef=0.5`、`PatternMap_UseALBC=0`、`PatternMap_UseSecondaryUV=0`、`Pattern_Rotation=0.03`、`Pattern_Tiling_Offset=(55,16,0,0)`。**语义已被 Nsight 抓帧钉死（event 12597 ZPrePass / 15952 GBuffer，PS 724/722）**：`Tiling=(scaleU,scaleV,offsetU,offsetV)` 是 **UV 乘数**；`Rotation` 单位是**圈**（`θ=0.03×2π≈10.8°`）；`u'=(u·cosθ−v·sinθ)·x+z`、`v'=(u·sinθ+v·cosθ)·y+w`；**遮罩取 NRRA 的 B 通道，不是 ALBD 的 alpha**（拿 ALBD.a 做 alphaTest 0.5 必碎——那 59..190 的软覆盖只参与 GBuffer 颜色/金属混合）；alpha test 在 **ZPrePass（PS 724）里 `discard`**（GBuffer 对已通过预通道的像素走 Depth `Equal` 只测不写），`w=(NRRA.b−0.5)×UseAlphaTest` 与 `AlphaTestRef=0.5`、`DissolveRate`、蓝噪阈值比较，等效 b≥0.5 保留 → **硬边镂空，不是透明混合**。预览做法（`viewer/mesh.js`）：`isFishnet` 分支用 `/api/tex?...&channel=b` 取 NRRA.b 作 `alphaMap`，`texture.repeat/rotation/offset` 设成 Tiling/Rotation（three 的 `alphaMapTransform` 与 shader 公式等价），材质 `alphaTest=.5`、`transparent=false`、`depthWrite=true`、`FrontSide`、网线近黑 `0x17110d`；参数由 `MdfReader.Export` 的 `pattern` 字段下发（`ReadPattern` 读上面 6 个参数，`TexReader` 的 `channel` 支持 `r/g/b/a`）。**只有花纹贴图名带 `Fishnet` 的才走渔网遮罩**（`canvas_mat`、`fakefur_mat` 等其它花纹回退成把花纹贴图当底图——用户实测反馈过）。**`Character_Pattern` 还有第二种用法**（如 `tops_9004_wb_f` 的 `wb_012_0_0_Chainmail_mat`）：`BaseDielectricMap` 是真实底图（`wb_012_0_0_ALBD` 深色布），`Pattern_BaseDielectricMap = Detail_Chainmail_1_ALBC.tex`（512²，RGB=锁子甲纹、A=覆盖度）只是叠加层 + `Pattern_NormalRoughnessMaskMap = Detail_Chainmail_1_NRRM.tex`（B 二值遮罩）+ `Pattern_Tiling_Offset=(6,18)`、`PatternMap_UseALBC=1`——**非 Fishnet 的 pattern 不能直接当底图**（否则就是灰波浪条纹）；`applyPatternOverlay` 在片元里 `mix(底图*BaseColor, ALBC.rgb*BaseColor, ALBC.a)`（近似）+ **按 PS 724 原式做 alpha test**（`s=ATOC.r`，`Ignore_AlphaMap=1` 时=1；`w=(NRRM.b−0.5)·UseAlphaTest`；`term=clamp(2s−1)(0.5−w)+clamp(2s)(w+0.5)`；`cov=((AlphaTestRef·DissolveRate−AlphaTestRef)+term)/max(|D|,1e-5)`；游戏再与 `BlueNoise32·0.9999+1e-4` 比做抖动，预览用 `cov<0.5` 等效硬边）+ **花纹法线按 724 的八面体解码**（`.g/.a→2c−1→sgn(x)x²→(x+y)/2,(x−y)/2→z=1−|x|−|y|→normalize`→按花纹角旋转→与底图切线法线相加 normalize→按 `Base_NormalBlend` 混），经过 `chainPatch` 与 `applyMaskMap` 的 onBeforeCompile 链共存；`/api/mdf` 的 `pattern` 另导 `ignoreAlphaMap/dissolveRate/normalBlend/baseRoughnessBlend/patternMetallic/patternCavity`。**粗糙度/金属度也按 722 公式接上了**（`roughness=mix(q=NRRM.r, term(s=NRMR.a,q), Base_RoughnessBlend)×Roughness参数`；`metalness=UseALBC?Pattern_Metallic:Pattern_Metallic×(1−ALBC.a)×Metallic参数`；普通件粗糙度改用 `NRMR.a`，因为 722 里 NRMR.b 是法线 Z），`applyMaskMap`/`applyPatternOverlay` 合并成一份 `installSurfacePatch`（配置存 `userData.__dd2Surface`）。**AO/遮蔽也接上了**：722 里 ATOC.b（Occlusion，`%1192/%1242`）经 `%2781` 进 Color3.z（`%3845`）；采样 UV 按 mdf 的 `OcclusionMap_UseSecondaryUV` 在 uv0/uv1 间 lerp——2026-12-22 抓帧（`pants_523_wl_f`/`pants_537_wl_f`，PS_GBuffer 反汇编）实证：游戏把 ATOC 采两次（uv0/uv1），B 通道按 slot 56c0 插值、G 通道按 56c1 插值，结果进 SV_Target3.z。`/api/mdf` 的材质因此新增 `uvSwitches` 字段（`occlUseSecondaryUV`/`cavityUseSecondaryUV`/`maskUseSecondaryUV`，全 0 不出），预览在 `aomap_fragment` 后把 `indirectDiffuse/indirectSpecular *= texture(dd2Atoc, vDd2AOuv).b`（`vDd2AOuv = mix(uv, uv1, 开关)`，走 `USE_UV1` define），修掉了普通件 AO 按 uv0 错采出的黑白条纹。同一套开关也接到了 MSKM（`vDd2MaskUv`，`maskTexel` 采样改用它）和 ATOC.g（`vDd2CavUv` 按 `CavityMap_UseSecondaryUV`；ATOC.g × `SpecularReflectance`——`/api/mdf` 材质新增 `specularReflectance` 字段——在 `lights_physical_fragment` 后乘进介电 `material.specularColor`，近似 56c1/slot58c0 那条链）；ATOC.a 走 translucency 那路仍未接。**DetailMap + 第二套 UV 也接上了**（PS 571 = Character_Detail：DetailMap 的 r/g 是细节切线法线、a 是细节粗糙度 q、b 是颜色/金属权重；uv = R(DetailMap_Rotation·2π)·uv0/uv1 × (DetailMap_Tiling_Offset×BaseDetail_TilingScale) + offset；`/api/mdf` 的材质新增 `detail` 字段、`/api/mesh` 的 group 新增 `t2`（TEXCOORD1，MeshReader 读 `sub.UV1`）、JS `applyDetail` 走 `installSurfacePatch` 的 `vDd2DetUv` 与法线/粗糙度/**反照率调制**（571 `%1403–%1437`：`w=(1−2b)·invert+b`、`F=w+mode·((1−w)+(1/max(albedo)−1)·w)`、`albedo'=sat(albedo+(albedo·F−albedo)·colorIntensity)`）分支；**按数据判定的跳过项**：ATOC.g（lg_925 实测 0.996±0.019、wb_012 0.985±0.030，近常量）、ATOC.a（恒 1.0）、Detail_Cavity（Leather=0）、Detail 金属混合（Detail_MetalicMode=0）、DitherFade/Vfx/Illusion（运行态）。**预览只影响 3D 显示，导出数据原样透传**。
+- **花纹材质（`Character_Pattern`）**：贴图语义与 mdf2 参数见下文「花纹材质（Character_Pattern）」小节。
 - **眉毛（`eyebrows_000..00N`，材质 `eyebrows_mat`）假人表里是空位**：`Eyebrow_MaskMap = NullBlack`、
   脸部 albedo 也没画眉毛；要做到得再加一层覆盖壳（同睫毛/缝线那套 `ALP` 掩码），目前没做。
 - 骨架必须复用同一棵（`character.js` 持有），每次重建会丢蒙皮。
@@ -552,6 +586,11 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   所以别拿 headless 的读数下「改好了」的结论。
 
 ---
+
+
+### 花纹材质（Character_Pattern）
+
+**花纹材质（`Character_Pattern`，如 `pants_925` 的 `lg_805_0_0_Cloth_mat`）**：`BaseDielectricMap = NullWhite` 占位，真正的图案在两张贴图：`Pattern_BaseDielectricMap`（ALBD 64x128，RGB 暗像素=网线、格子较亮，**alpha 是 59..190 的软覆盖**）与 `Pattern_NormalRoughnessMaskMap`（NRRA 256x512，**B 通道二值 0/224+ = 遮罩**）。**游戏里 `pants_925` 是纯黑渔网丝袜透肉**。mdf2 参数（`/api/mdfdump` 返回全部 Parameters）：`PatternMap_UseAlphaTest=1`、`AlphaTestRef=0.5`、`PatternMap_UseALBC=0`、`PatternMap_UseSecondaryUV=0`、`Pattern_Rotation=0.03`、`Pattern_Tiling_Offset=(55,16,0,0)`。**语义已被 Nsight 抓帧钉死（抓帧 event / PS 编号见 `data-registry`「Nsight抓帧-event」）**：`Tiling=(scaleU,scaleV,offsetU,offsetV)` 是 **UV 乘数**；`Rotation` 单位是**圈**（`θ=0.03×2π≈10.8°`）；`u'=(u·cosθ−v·sinθ)·x+z`、`v'=(u·sinθ+v·cosθ)·y+w`；**遮罩取 NRRA 的 B 通道，不是 ALBD 的 alpha**（拿 ALBD.a 做 alphaTest 0.5 必碎——那 59..190 的软覆盖只参与 GBuffer 颜色/金属混合）；alpha test 在 **ZPrePass（PS 724）里 `discard`**（GBuffer 对已通过预通道的像素走 Depth `Equal` 只测不写），`w=(NRRA.b−0.5)×UseAlphaTest` 与 `AlphaTestRef=0.5`、`DissolveRate`、蓝噪阈值比较，等效 b≥0.5 保留 → **硬边镂空，不是透明混合**。预览做法（`viewer/mesh.js`）：`isFishnet` 分支用 `/api/tex?...&channel=b` 取 NRRA.b 作 `alphaMap`，`texture.repeat/rotation/offset` 设成 Tiling/Rotation（three 的 `alphaMapTransform` 与 shader 公式等价），材质 `alphaTest=.5`、`transparent=false`、`depthWrite=true`、`FrontSide`、网线近黑 `0x17110d`；参数由 `MdfReader.Export` 的 `pattern` 字段下发（`ReadPattern` 读上面 6 个参数，`TexReader` 的 `channel` 支持 `r/g/b/a`）。**只有花纹贴图名带 `Fishnet` 的才走渔网遮罩**（`canvas_mat`、`fakefur_mat` 等其它花纹回退成把花纹贴图当底图——用户实测反馈过）。**`Character_Pattern` 还有第二种用法**（如 `tops_9004_wb_f` 的 `wb_012_0_0_Chainmail_mat`）：`BaseDielectricMap` 是真实底图（`wb_012_0_0_ALBD` 深色布），`Pattern_BaseDielectricMap = Detail_Chainmail_1_ALBC.tex`（512²，RGB=锁子甲纹、A=覆盖度）只是叠加层 + `Pattern_NormalRoughnessMaskMap = Detail_Chainmail_1_NRRM.tex`（B 二值遮罩）+ `Pattern_Tiling_Offset=(6,18)`、`PatternMap_UseALBC=1`——**非 Fishnet 的 pattern 不能直接当底图**（否则就是灰波浪条纹）；`applyPatternOverlay` 在片元里 `mix(底图*BaseColor, ALBC.rgb*BaseColor, ALBC.a)`（近似）+ **按 PS 724 原式做 alpha test**（`s=ATOC.r`，`Ignore_AlphaMap=1` 时=1；`w=(NRRM.b−0.5)·UseAlphaTest`；`term=clamp(2s−1)(0.5−w)+clamp(2s)(w+0.5)`；`cov=((AlphaTestRef·DissolveRate−AlphaTestRef)+term)/max(|D|,1e-5)`；游戏再与 `BlueNoise32·0.9999+1e-4` 比做抖动，预览用 `cov<0.5` 等效硬边）+ **花纹法线按 724 的八面体解码**（`.g/.a→2c−1→sgn(x)x²→(x+y)/2,(x−y)/2→z=1−|x|−|y|→normalize`→按花纹角旋转→与底图切线法线相加 normalize→按 `Base_NormalBlend` 混），经过 `chainPatch` 与 `applyMaskMap` 的 onBeforeCompile 链共存；`/api/mdf` 的 `pattern` 另导 `ignoreAlphaMap/dissolveRate/normalBlend/baseRoughnessBlend/patternMetallic/patternCavity`。**粗糙度/金属度也按 722 公式接上了**（`roughness=mix(q=NRRM.r, term(s=NRMR.a,q), Base_RoughnessBlend)×Roughness参数`；`metalness=UseALBC?Pattern_Metallic:Pattern_Metallic×(1−ALBC.a)×Metallic参数`；普通件粗糙度改用 `NRMR.a`，因为 722 里 NRMR.b 是法线 Z），`applyMaskMap`/`applyPatternOverlay` 合并成一份 `installSurfacePatch`（配置存 `userData.__dd2Surface`）。**AO/遮蔽也接上了**：722 里 ATOC.b（Occlusion，`%1192/%1242`）经 `%2781` 进 Color3.z（`%3845`）；采样 UV 按 mdf 的 `OcclusionMap_UseSecondaryUV` 在 uv0/uv1 间 lerp——抓帧（`pants_523_wl_f`/`pants_537_wl_f`，PS_GBuffer 反汇编）实证：游戏把 ATOC 采两次（uv0/uv1），B 通道按 slot 56c0 插值、G 通道按 56c1 插值，结果进 SV_Target3.z。`/api/mdf` 的材质因此新增 `uvSwitches` 字段（`occlUseSecondaryUV`/`cavityUseSecondaryUV`/`maskUseSecondaryUV`，全 0 不出），预览在 `aomap_fragment` 后把 `indirectDiffuse/indirectSpecular *= texture(dd2Atoc, vDd2AOuv).b`（`vDd2AOuv = mix(uv, uv1, 开关)`，走 `USE_UV1` define），修掉了普通件 AO 按 uv0 错采出的黑白条纹。同一套开关也接到了 MSKM（`vDd2MaskUv`，`maskTexel` 采样改用它）和 ATOC.g（`vDd2CavUv` 按 `CavityMap_UseSecondaryUV`；ATOC.g × `SpecularReflectance`——`/api/mdf` 材质新增 `specularReflectance` 字段——在 `lights_physical_fragment` 后乘进介电 `material.specularColor`，近似 56c1/slot58c0 那条链）；ATOC.a 走 translucency 那路仍未接。**DetailMap + 第二套 UV 也接上了**（PS 571 = Character_Detail：DetailMap 的 r/g 是细节切线法线、a 是细节粗糙度 q、b 是颜色/金属权重；uv = R(DetailMap_Rotation·2π)·uv0/uv1 × (DetailMap_Tiling_Offset×BaseDetail_TilingScale) + offset；`/api/mdf` 的材质新增 `detail` 字段、`/api/mesh` 的 group 新增 `t2`（TEXCOORD1，MeshReader 读 `sub.UV1`）、JS `applyDetail` 走 `installSurfacePatch` 的 `vDd2DetUv` 与法线/粗糙度/**反照率调制**（571 `%1403–%1437`：`w=(1−2b)·invert+b`、`F=w+mode·((1−w)+(1/max(albedo)−1)·w)`、`albedo'=sat(albedo+(albedo·F−albedo)·colorIntensity)`）分支；**按数据判定的跳过项**：ATOC.g（lg_925 实测 0.996±0.019、wb_012 0.985±0.030，近常量）、ATOC.a（恒 1.0）、Detail_Cavity（Leather=0）、Detail 金属混合（Detail_MetalicMode=0）、DitherFade/Vfx/Illusion（运行态）。**预览只影响 3D 显示，导出数据原样透传**。
 
 ## 6. ④ 3D 输出（渲染）
 
@@ -669,7 +708,7 @@ C# push（ViewerPanel.PushAsync）→ __dd2Island.show / showMannequin / setMask
 | 网格修改页（网格分组） | `FileEditPanel` + `Web/FileEditState` + `ui/file-edit.css` | 落盘的替换件在「网格管理」的「网格修改（N）」段每行一颗「还原」（`NewAssetState.RevertReplace` → `FileEditState.InvalidateMesh`）。顶栏 `ModeSwitch` 的「网格修改」进 `EditorMode.FileEdit`：左栏仍是 `ListPanel`（照常选装备），中栏换成树：装备 → 部位网格（主/子网格）→ 组（gid，`Workspace.GroupName` 查组名）→ submesh（`Submesh N | 材质名`）→ 连通块（`MeshGroupSurgery.ReadTree` 的 LOD0 树）。**眼睛逐项改 3D 预览**（不写样式行掩码、不写文件）：`FileEditState.SetHidden(mesh, [(源 submesh, 连通块号)], hidden)` → `ApplyPreview` 给 payload 的该网格加 `hiddenComponents`（源 submesh 下标 → 要藏的连通块号）→ 岛 `preview-island.js:applyHiddenComponents` 只在索引缓冲里滤掉那些连通块的三角形（顶点缓冲不动；连通块号与 C# `MeshGroupSurgery.ComponentLabels` 同一套 union-find，按最小顶点号排序）。树行可折叠（网格 / 组 / submesh 头部的 `.fe-chev` 箭头，`arrow-down.svg` mask，收起转 -90°；折叠状态是面板本地的 `_collapsed` 集合，键 `m|mesh` / `g|mesh|gid` / `s|mesh|gid|idx`）；展开线走 `.fe-g` 格子（每层 12px：`.v` 整格竖线、`.e` 上半竖线+横折=最后一个兄弟、`.ec` 整格竖线+横折=下面还有兄弟；叶子行用 `.fe-chev-sp` 占位对齐）。眼睛按行：组 = 它的全部连通块、submesh = 它自己的、连通块 = 它自己、网格行 = 整张；全部藏在最左同一列（`.fe-eye` + `eye-on/eye-off.svg` mask）；行盒走全局规则——左右边距 12（`.fe-body { padding: var(--sp-3) 0; margin-right: var(--sp-3) }`：滚动区不设左右 padding，右侧 12 写 margin-right 让**滚动条离栏边 12**，走 controls.css 全局滚动条槽 18 [左 6 透明 + 条 12]，和 `.lp-list` 同一套；`.fe-mesh { margin-left: var(--sp-3) }` 给行左 12 → 行盒 = 栏左+12 … 栏右−30，与左栏 `.lp-row` 同一条线）、盒内与内容边距 6（四类行 `.fe-mesh-head/.fe-group-head/.fe-sub-head/.fe-comp` 都 `padding: 0 var(--sp-2)`，眼睛落 栏左+18、按钮落行盒右−6；实测 col 290..639、body 290..627 [margin-right 12]、滚动条右 627 = 栏右−12、row 302..609、eye 308、组管理按钮右 603）。**组管理按钮 = 行盒高 24、顶行盒右边**（去掉 `data-size="sm"`，`.fe-mesh-head { padding-right: 0 }`；实测按钮 561..609 / 182..206，高 24 = 行盒高、右 = 行盒右）。**组件行（网格行 `.fe-mesh-head`）不给描边和阴影、悬停不做特效**：hover 只管组内行 `.fe-group-head:not(.sel)` / `.fe-sub-head:not(.sel)` / `.fe-comp:not(.sel)`（背景 `--bg-hover` + `outline: 1px var(--accent)`），网格行悬停什么都不变（实测：force :hover 下 mesh-head 底色透明、outline none；其余三行有底有描边）。**选区（多选）**：`FileEditPanel._selected: HashSet<string>`（键 `mesh|gid|source|comp`，换选中的样式行清空）；点一行 = 切换（这页本身就是 Ctrl 式多选，不用按 Ctrl：行内连通块全在选区 → 取消，否则 → 全选）；Shift+点 = 从锚点（最近一次点击的行）到这一行的范围（按当前可见树序 `FlatRows()`，替换选区）；选组 = 它的全部连通块、选 submesh = 它的连通块；选中态走通用样式（组内行 `.fe-group-head.sel` / `.fe-sub-head.sel` / `.fe-comp.sel` 一个样式 = `--accent-bg` 底 + `inset --accent` 1px，同 `.lp-row.sel`）；眼睛 / 折叠箭头按钮都 `@onclick:stopPropagation` 不触发行选中。**高亮选项一次性拖动**：拖动源行的连通块全在选区里 → `_dragKind="sel"` → drop 到组头 `FileEdit.MoveComponents(mesh, [(fromGid, source, comp)…], toGid)`（`MeshGroupDraft.MoveComponents` 批量挪 + `Absorb`；同组 / 重复 / 目标不存在跳过；一条没挪返回 false 不算步）→ 选区键跟着改到目标组（只挪与目标组同一张网格的连通块）。**拖动时全组折叠**（用户口径：「是全组折叠啊 不是其他组折叠」）：`OnDragStart` 把所有网格的全部组 `g|mesh|gid` 都塞进 `_collapsed`（被拖的那组也折）。源行随之被拆出 DOM → 源节点上的 dragend 冒泡不到 document（Blazor 委托收不到）→ 另挂 JS 兜底 `__dd2Island.fileEditDragGuard(dotNetRef)`（document 捕获监听 dragend / mouseup / mousemove / Esc，拖完后第一个信号回调 `[JSInvokable] OnDragGuardEnd` 只还原折叠、不动拖拽状态），drop 走 Blazor 的 `OnDropGroup`→`OnDragEnd` 还原；`_dragCollapsed` 是拖动前快照。实测真鼠标（CDP `Input.dispatchMouseEvent`）：拖动中 44 sub / 499 颗 → 0 / 0（23 组只剩组头）→ 落到 Group 23：修改 1 步、Group 23 10→11 颗、树展开回 45 sub；松开在空白处取消 → 下一次 mousemove 还原 44 / 499（原生拖拽里取消不补发 mouseup、dragend 发在被拆掉的源节点上）。**拖拽贴边自动滚动**：同一份 JS 兜底里挂 `dragover`（document 捕获）记指针位置，指针进 `.fe-body` 顶/底感应区（`EDGE = 24` = 行高，x 要在 `.fe-body` 内）就用 `requestAnimationFrame` 按帧改 `scrollTop`——越靠边越快（`step = 2 + (1 − 距边/24) × 16`，最大 18px/帧）；指针回中间即停，滚到头停；拖完（guard 的 `off()`）一并 `cancelAnimationFrame`。实测（视口 560、拖动中折叠态 scrollHeight 753 / clientH 341 → 可滚 412）：底边 dragover 0.5 s → scrollTop 0→412（到底）；中间 → 停住 412=412；顶边 0.5 s → 回 0；Esc 还原折叠后 scrollTop 0。实测（Tops_007 am）：点 Group 14 → 9 颗连通块 + 组行 + sub 行全选中；再点 → 归零；点 sub#0 → 10 颗；点连通块 0 + Shift 点连通块 5 → 6 颗；加选跨组 1 颗 → 7 颗；拖前 44 sub / 499 连通块 → 拖动中 1 sub / 10 连通块（23 组只剩被拖那组）→ 落到 Group 23：修改 1 步、Group 23 = 4 sub / 17 连通块、Group 13 剩 4 颗、选区 7 颗跟着进 23；撤销 → 0 步、13 回 10 颗、23 回 10 颗。岛里连通块编号只对原始索引（`__dd2FullIndex`）算一次钉住，过滤/恢复都从它重建（拿过滤后的索引重算会重新编号）。**3D 部位高亮（行悬停）**：`__dd2Island.hoverFileEdit({ mesh, parts: [{ sub, comps }] }, on)` —— 网格/组/submesh 行给 `comps: null` 走 `highlight.js:setMeshes`（材质 emissive 混色，和编辑页同一个观感）；连通块行给 `comps: [块号]` 走 `highlight.js:overlayTris`（共用原网格顶点/骨骼属性、只换索引的临时叠加网格，绑同一 skeleton + bindMatrix）；`setMeshes`/`clearHl` 同时清叠加；行自身描边走 CSS `:hover`。顶栏与编辑页 `.efixed` 同一套（标题 / 副标题 / 第三行）：第三行是「应用」「撤销」两颗按钮（左对齐 12），应用 = 这件装备所有脏网格一起落盘；`ViewerPanel.BuildDesired` 在网格修改页给整件（全部位）+ `Focus=null` —— 关掉假人本体时 `current` 全部照画，不再跟着假人一起消失。步历史（`FileEditState` 每网格一份 undo/redo 栈，元素是 `MeshGroupDraft.Snapshot()` 的 Before/After 深拷贝 + 全局递增 Seq；「新建组」空组不进计划不算一步）：底栏 `padding:12px` + 行盒 24 → 文字「修改 X 步」（超长省略，X = 这批网格未撤销的 undo 步数）| flex 自动 |「撤销」「重做」两颗 `.ui-btn`（跨网格按 Seq 先撤销最近一步、重做下一步）；「应用 / 全部撤销 / 换数据 / 丢弃草稿」都清对应网格的步历史。左栏底栏 `.lp-count` 同步为上下 18、左右 18、行盒 12（外高 49）。拖拽先落草稿（`Core/Editing/MeshGroupDraft`：组→组合并；submesh / 连通块→组换组，目标组同源 submesh 自动吸收，连通块拖进新组自动建 submesh；拖空的 submesh 自动删、空掉的旧组跟着删；网格行的「组管理」按钮开弹窗（壳用网格管理的 `.na-mask/.na-dlg` 上标题 / 中列表 / 下按钮）：列表按**部位固定组表**（`WorkspaceState.GroupTable` → `MaskView.Groups`，查 `TopsAmPartFlags` 等）逐位列出全部组，每项卡片 = `Group {位号} {组名}` + 下一行 `包含 submesh x`，右侧「开启 / 关闭」按钮（开启 = 这个组存在；关闭 = 删掉它；组里有 submesh 时锁死在开启、按钮禁用）；卡片刻意排版 6|字盒12|6|字盒12|6，按钮 24 高上下居中（上右下 9）。字色只有一个绿：组号 / 按钮字 = 文字绿 `--fg`，组名与「包含 submesh」= 灰 `--fg-dim`，框线只在框上用：卡片边框 / 按钮边框开 = 描边绿 `--accent`；关 = 字与框全灰（`--fg-dim` / `--fg-off`）。描边绿（`--accent` / `--line*`）不许出现在 `color` 上。下按钮「取消」「确定」：确定才把这一批开 / 关一次写进草稿（`MeshGroupDraft.ApplyGroupEdits`，一个 `HistoryStep`，可撤销 / 重做），取消全退。（不提供新建组 / 改名的编辑：能用的组号与组名由部位表固定决定；新开的空组按 gid 插进组列表——插在最后一个 `Gid ≤ 新号` 的组后面、没有就最前，不追加到末尾。**空组要落盘**：组管理里开启的组 / 新开的占位组在计划里留一条 `Submeshes = []` → 手术给每个 LOD 建一个 0 条 submesh 的 `MeshGroup`（`submeshCount/vertexCount/indicesCount = 0`，按计划组序插好），`ToPlan()` 不再丢空组（`IsDirty` 因此把「开了一个新组」算改动、应用可点）；`/api/mesh` 的 `groups` 只有有几何的条目，所以 `MeshJson` 另带 `gids`（本 LOD 全量组号含空组），`MeshLookup.ReadGidsAsync` 优先读它；落盘后 `MeshLookup.Invalidate(mesh)` 撤掉 gid 缓存（原先只在 `StylesChanged` 清），否则退回编辑页「部位件分组」还是旧组表、新开的组列不出来。提示语是 `fileEdit.applied`（「已写入 {0}」），不是 `fileEdit.appliedN`（那是批量页的词条）。）树里「＋ 新建组」已换成「组管理」；空组不进计划），点「应用」才 `MeshGroupSurgery.Apply` → `NewAssetState.WriteMesh` 写盘，新建的 gid 自动补进该部位（主/子）掩码位（`WorkspaceState.SetPartMaskBits`）。写盘成功后 `SceneAssembler.ClearGidCache` + `FileEditState.GeometryVersion` 让 3D 重取几何 |**拖拽先落草稿**（`Core/Editing/MeshGroupDraft`：组→组合并；submesh / 连通块→组换组，目标组同源 submesh 自动吸收，连通块拖进新组自动建 submesh；拖空的 submesh 自动删、空掉的旧组跟着删；「＋ 新建组」立空组当落点，空组不进计划），点「应用」才 `MeshGroupSurgery.Apply` → `NewAssetState.WriteMesh` 写盘，新建的 gid 自动补进该部位（主/子）掩码位（`WorkspaceState.SetPartMaskBits`）。写盘成功后 `SceneAssembler.ClearGidCache` + `FileEditState.GeometryVersion` 让 3D 重取几何 |
 | 角色面板标题行 | `MannequinPanel` 头部 | 四段：标题 · **固定**（`data-pin` 那颗，`.on` = 钉住；钉住后鼠标移开也不折叠，状态在 `prefs.json` 的 `Pin`，由 JS 的 `__dd2Prefs.togglePin` 一份管到底，C# 只转发点击）· 显示/隐藏（假人本体开关，选中=显示、未选中=隐藏，默认显示）· 男/女。各段 `.ui-seg` 之间 12px（`var(--sp-3)`），段内紧排；点当前性别不再切显隐（手势与按钮打架）。**物理默认开**：`_chainOn = true`，首次渲染带重试把 `setChainEnabled(true)` 推给岛 |
 | 角色面板 装备页签 | `MannequinPanel` 装备行 | 六个分类行 = 标签 + 下拉 + 末尾「编辑」（`.ui-btn` 默认档 **24 高**，不是 sm；贴右；按钮右边缘距面板边界无滚动条 **12**、有滚动条时「→6→条12→12→边界」；下拉左边缘落 12、类别字落 18，都是 12+6）。点「编辑」把这一格穿的样式切成左侧当前装备 —— 与点列表行同一个入口 `Workspace.Select(Workspace.RowOf(样式, 性别))`；**这一格就是当前装备时按钮保持 `.on` 选中态**（与显示/隐藏同一套高亮）。**批量页锁住**（`Batch.Active` → `disabled`，title 换 `mq.editLocked`）；空槽也禁用 |
-| 角色面板（假人卡片）几何 | `MannequinPanel` 的 `.mq-overlay` | **固定面板**：贴在 3D 容器左上角，`left/top: 0`、展开时 `bottom: 0`（上下到底、高度随窗口拉伸），宽 `--w-mq-col` 320（`min(320px, 100%)`：3D 栏更窄时不溢出）。**不可拖动**（`--mq-x/--mq-y`、拖动代码、`prefs.json` 的 `MqX/MqY` 已删）。圆角：展开直角，折叠只有右下角（`0 0 var(--r-1) 0`）。折叠高度 `--h-mq-collapsed`（**194，实测值**：标题 + 灯光 + 贴图 + 性别/种族/套装 + NPC 列表五行，改了行数要重量）。鼠标进入展开、离开折叠、`.45` 淡显、「固定」钉住（`Pin`）都不变 |
+| 角色面板（假人卡片）几何 | `MannequinPanel` 的 `.mq-overlay` | **固定面板**：贴在 3D 容器左上角，`left/top: 0`、展开时 `bottom: 0`（上下到底、高度随窗口拉伸），宽 `--w-mq-col` 320（`min(320px, 100%)`：3D 栏更窄时不溢出）。**不可拖动**（`--mq-x/--mq-y`、拖动代码、`prefs.json` 不含 `MqX/MqY`）。圆角：展开直角，折叠只有右下角（`0 0 var(--r-1) 0`）。折叠高度 `--h-mq-collapsed`（**194，实测值**：标题 + 灯光 + 贴图 + 性别/种族/套装 + NPC 列表五行，改了行数要重量）。鼠标进入展开、离开折叠、`.45` 淡显、「固定」钉住（`Pin`）都不变 |
 | 角色面板 行序 | `MannequinPanel` | 自上而下：标题行 → 灯光 → 贴图/物理/复位 → **性别/种族/套装**（前两个是 NPC 列表的筛选，`null` = 不筛；第三个是候选套数）→ **NPC 列表**（整行）→ 页签 → 装备列表 |
 | NPC 套装页（预设编辑） | `NpcListPanel` + `NpcPresetPanel` + `Web/NpcPresetState` + `ui/npc-preset.css` | 顶栏 `ModeSwitch` 第三段「NPC 套装」→ `EditorMode.Npc`：左栏 = NPC 列表（骨架同 `ListPanel`：标题 / 筛选行 `.np-filters` 三段（性别·种族 两个下拉 + 排序两态按钮 `.mq-npc-sort`，默认 ⇄ 首字母，与角色面板那颗同口径）/ 搜索行 `.lp-srow`（**NPC 搜索框 : 「已改」两态按钮 = 2 : 1**，开关紧跟搜索框后；选中只看已改 NPC，`NpcQuery.EditedOnly` + `NpcPresetState.EditedIds`） / 列表 / 底部按**套**统计 `共 N 套 · 当前 M 套` + `已改 K 套`（不按 NPC 口径）；行 = 名字(+套数) / 已改徽标 / 性别，判定只走 `NpcFilter.Apply`）；中栏 = `NpcPresetPanel`（第 1 行 NPC 名、第 2 行 `Id · 性别 · 种族`、第 3 行 `应用` / `取消`；`装备列表` 与五部位 头盔/面饰/披风/上衣/裤子 各是**上下两行**（`.np-field`：标签一行 + `UiSelect` 一行，同 `PartFields` 的 `.pf-field` 口径；选择框离边 **12**、标签文字离边 **18**（margin 12 + 标签左 6），框占满整行；装备列表那一框 = 套装按钮，选第 1..N 套；部位框候选 = 该 NPC 性别该分类的样式，首项 `-` = 不穿）；分界线；NPC 克隆 = 标题 `替换NPC套装`（绿字 `--fg`）/ 筛选行（`.np-cfilters`：性别 / 种族 / 套装 三个下拉 + 排序两态按钮 `.mq-npc-sort`，四段均分一行，左右边距 12、间距 12；性别·种族·排序喂 `NpcFilter.Apply` 筛来源候选，**套装 = 选完来源 NPC 后选他那几套的选择框（同角色面板的 套装▾，没选来源时禁用显示 `-`），不是筛选**）/ NPC 选择框（选项 = `名字 (套数)`，被筛掉的当前选择仍保留显示）/ `套用`（克隆区那颗按钮的文案，`npcPreset.cloneApply`，跟顶部「应用」区分）+ `切换预览`（紧跟在克隆「套用」后面的 `ui-btn ui-tog` 开关：按下 = 假人改穿克隆来源 NPC 那一套的外观（性别+发型+五槽，`NpcPresetState.PreviewSource`），弹起 = 回当前 NPC 的草稿外观；没选来源时禁用））。**背包、内衣不显示、不克隆、不改**。草稿进 `NpcPresetState`（`Select` / `SelectCostume` / `SetSlot` / `Apply` / `Cancel` / `ApplyClone`）：**草稿按 (NPC, 套) 各存一份**（`_drafts`），切换 NPC / 切换套装不丢操作；中栏改动只落当前那格草稿，点 `应用` 把**全部草稿一次性**记进 `_applied`（导出弹窗 NPC 列 + 左下角 `已改 N 套` + 导出按钮可用都看它；`HasDraftChanges` = 任意 NPC / 任意套有未应用改动）；`取消` 只把当前这套草稿回上次应用后的状态（别的 NPC / 套暂存不动）；克隆的 `套用` **只把来源 NPC 所选那套五格替换进当前草稿**（假人同步），**不记录、不取代顶部「应用」**——要进导出列表还得再点顶部「应用」。3D：每次草稿变化走 `MannequinState.ApplyNpcPreset(性别码, 发型, 五槽)`（性别/发型/五槽直接设，背包内衣清空，**不碰 `Workspace.Selected`**），`ViewerPanel.BuildDesired` 在 `EditorMode.Npc` 回 null（只画假人自己的槽）；中栏底部挂 `ActionBar`（NPC 模式只显示「全局装备」那一行：导出 / 恢复默认(样式) / MME目录） |
 | 角色面板 NPC / 套装行 | `MannequinPanel` 的 `.mq-npcflt` + `.mq-npcrow`（贴图行下面、页签上面） | 筛选行三格：`性别▾`（性别/男/女）· `种族▾`（种族/人形/兽人）· `套装▾`（1/2/3…，宽 `--w-npc-set` 46，无 NPC 时禁用）。下面是 **NPC 列表**：点那一格**向下撑开**（`.mq-npc-exp`，占位下推页签/装备列表，**不是 absolute 浮层**）；**选候选不收起**（搜索词 / 排序 / 筛选都留着，方便连着挑），折叠 / 展开**只有点最上面那一格 NPC 按钮**才切换，第一行 = 搜索框 + 排序按钮（默认 ⇄ 首字母，两态 `.on`），下面「ID 左 / 性别·种族 右」的行，`max-height: calc(10 × 24 + 9 × 6 + 12)` = 306（只露 10 行、多的框内滚；行之间 6、盒内边 6）；行首括号数字 = 他有几套（>1 才显示）。样式在 `wwwroot/ui/npc.css`。**搜索只认真名**（`NpcEntry.HasName`：名字表里内容是 `ch300936` 那种编号本身的也算「没名字」，见 `NpcTable.IsCodeName`）——编号、性别、种族、套数都不搜，空搜索 = 全匹配；**首字母排序**按**当前界面语言**的排序规则排真名（zh-CN 出拼音序），没名字的整批按原始顺序排最后；**默认 = 表里的原始顺序**（`NpcTable` 不再按码位序预排）。筛选/搜索/排序只作用于候选、**不改已选的 NPC**，判定全在 `Core/Data/NpcFilter.Apply`（razor 里不写 `Where` / `OrderBy`）。选中即 `MannequinState.ApplyCostume`：**先按 NPC 本人的性别切假人性别**（`GenderCode("Male")="M"` / `"Female"="F"`，读不到不猜）——
@@ -685,7 +724,7 @@ C# push（ViewerPanel.PushAsync）→ __dd2Island.show / showMannequin / setMask
 | 共用行样式 | `wwwroot/ui/parts.css` | 部位件行 `.pf-gitem`（字段面板与批量部件组共用） |
 | 面板样式 | `wwwroot/ui/batch.css` | 批量两列 / 底栏 / 组件展开区；`BatchPanel.razor` 内已无 `<style>` |
 | 面板样式 | `wwwroot/ui/file-edit.css` | 网格修改页的树行（`.fe-*`）；`FileEditPanel.razor` 内无 `<style>` |
-| 文案 | `Core/Localizer` + `Language/*.json` | `T(key,args)` / `Has(key)`，点分嵌套键；**可不可选只看 `Language/<code>.json` 在不在**（`Localizer.IsAvailable`）——设置里的语言下拉把 `Localizer.AllLanguages` 14 种全列出，没文件的 `disabled` 灰着；没有 `_enabled` 开关（已删，空壳 json 也已删，现带 `en` / `ja` / `zh-CN`） |
+| 文案 | `Core/Localizer` + `Language/*.json` | `T(key,args)` / `Has(key)`，点分嵌套键；**可不可选只看 `Language/<code>.json` 在不在**（`Localizer.IsAvailable`）——设置里的语言下拉把 `Localizer.AllLanguages` 14 种全列出，没文件的 `disabled` 灰着；没有 `_enabled` 开关（空壳 json 已清掉，只留带翻译的 `en` / `ja` / `zh-CN`） |
 
 ### 三栏骨架
 
@@ -728,7 +767,7 @@ grid-template-columns: 290fr 350fr 640fr      /* 1280 基准 = 290/350/640 */
 **值的唯一真值在 C#**：体型在 `MannequinPanel._bodyValues`、姿势在 `PosePanel._values`（初值从 `prefs.json` 读，`OnInput` 后由 C# 写 `ViewerPrefs.Update`，拖动期间防抖 800ms、`Dispose` 时 `FlushDebounced`）；`/api/prefs` 的 `MergeFrom` 只收 JS 管的 `Light`/`Pin`（`AnimName` 非空才跟），**Body/Pose 不从 HTTP 进来**；
 JS 侧 `setBodyPoseEnabled` 只是闸（`bodyPoseEnabled=false` 时 `setBodyValue/applyBodyValues/setPoseValue/applyPoseValues` 拒收；`resetBody/resetPose` 总允许）；JS 不再自己 `reset()`、不再写 prefs 的 body/pose；
 `MannequinPanel` 首帧带重试推开关（同 `setChainEnabled` 那套，20×200ms），开着时顺带把 C# 的体型/姿势值推给岛（JS 启动时不再从 `/api/prefs` 读 body/pose）。
-关着时 `MannequinPanel` 两个页签 `disabled`（`data-tip` 落 `mq.frozen`）且 `_tab` 落回 `gear`。原先写死的 JS 常量 `BODY_POSE_FROZEN` 已删。
+关着时 `MannequinPanel` 两个页签 `disabled`（`data-tip` 落 `mq.frozen`）且 `_tab` 落回 `gear`。冻结态只认 C# 那份（不要写死 JS 常量 `BODY_POSE_FROZEN`）。
 
 `App.razor` 是**静态 SSR 外壳**（没有 `@rendermode`，每个 HTTP 请求渲染一次就丢）：它不许订阅 `Localizer.Changed` 这类长生命周期的单例事件——那样每刷新一次页面就泄漏一个 handler。需要跟随语言的只有 `window.__dd2I18n` 与 `__dd2SetLanguage`，都在 JS 侧。
 
@@ -808,7 +847,7 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 框线在 `.bp-acc.hl::after` 那层，底色贴边也不盖线（实测 x=602/986 是 1px 蓝线、中间整片 `--bg-hover`、行内文字正常）。
 组行横排（标注图：红线=栏分界 / 绿线=高亮框 / 品红线=组件行 / 黄线=材质框）：
 **栏边 →12→ 高亮框 →6→ 组行 →6→ G 编号 → 12 → 名称 → 空白 → 掩码 hex → 6 内边** →
-6 → 高亮框；勾选框与色块已删（选中态 = `.pf-gitem.on` 的底色，整行可点）；
+6 → 高亮框；不要勾选框与色块（选中态 = `.pf-gitem.on` 的底色，整行可点）；
 材质框左右各缩 6（`width: calc(100% - 12px)`，别用 `width:auto`——select 会缩到内容宽）；右边那 6 必须留着
 （选择框→6→高亮框；滚动槽 18 再给「高亮框→6→条→12→栏边」）；
 **滚动条离高亮框也是 6**（`.bp-groups` 的 `margin-right`），滚动条占位由内容挤压让出。
@@ -939,7 +978,7 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 用户看到的就是「闸门收了、列表空着几秒」；`FileCount > 0` 更早，连样式表都没建完。
 `AppHost.Usable` 同时是流水线 `WaitForDataAsync` 的判据 —— 两处判「能用」读同一个属性，别再各拼一遍。
 **材质索引有缓存**（`data/material-index.json`，签名 = 解析规则版本 + mdf 数 + pak 文件名）：命中约 60ms，未命中才扫
-12876 个 mdf2（约 3.3s）。`MaterialIndex.Reset()` 只清内存、**不删缓存文件**——删了就等于每次启动都重扫。
+mdf2 数量与索引耗时见 `data-registry`「mdf2 数量」。`MaterialIndex.Reset()` 只清内存、**不删缓存文件**——删了就等于每次启动都重扫。
 **改了「同一名字读哪份文件」的规则必须递增 `MaterialIndex.Build` 里的 `ResolveVersion`**：名字集合和
 pak 文件名都没变，签名不会失配，缓存会一直停在被覆盖前的结果上（同名 mdf2 改按皮肤壳裁决那轮就是
 这样，候选 / hit 数全是旧的）。
@@ -966,7 +1005,7 @@ pak 文件名都没变，签名不会失配，缓存会一直停在被覆盖前�
 | 调试 | `/api/debug/fixture`（夹具 A/B/C） |
 
 合计 32 条 API 路由（`Map*` 调用数，`/api/edits` 的 GET/POST 算两条）+ 最后一句 `/{**path}` 静态回落。
-`/api/pack`、`/api/save-file` 已删（前端从不调它们；别再按旧文档加回来）。`/api/raw` 等调试端点只在 `--headless` 存在，桌面模式打过去是 404/405。
+`/api/pack`、`/api/save-file` 不存在（前端从不调；别再按旧文档加回来）。`/api/raw` 等调试端点只在 `--headless` 存在，桌面模式打过去是 404/405。
 
 `--headless` 只起服务不起窗口，`Thread.Sleep(Infinite)` 保活 —— 自动化验证用它。
 
@@ -1000,7 +1039,7 @@ pak 文件名都没变，签名不会失配，缓存会一直停在被覆盖前�
 | `ExportGrouping.Build(entries)` | 把条目摆成导出弹窗的行：**每（样式, 性别）一行，男女分两条写、不合并**（用户口径：「男女分两条写 不要合并到一条 还是按照这个格式 只是后边性别那里 男是男 女是女」；`CrossGender` 只影响改值同步，不再影响摆法）。`ExportRow(Key, Number, Label, HasItem, Genders, Entries)`，`Key` = `样式|性别`、`Genders` 只有本行那一个性别 |
 | `ExportService` | `SerializeDiff`（唯一序列化口径）、`DefaultJsonName`、`JsonPathOf`、`FolderOf`、`ModInfo`、`BuildPackFiles`（每样式先 `modinfo.ini` 再 database JSON）、`PackFmm` |
 | `Packer` | `Pack(modsDir, name, files)` → 先写同目录临时文件（`AtomicFile.TempPathOf`），整包成功后 `AtomicFile.Commit` 改名（失败 `Discard`），重名自动 `_2`；`FolderOf(cat,no,gender)` = `{cat}.{no:000}.{gender}`；`ModInfo(folder, style, gender, changed)`；`PackFile(folder, path, content)` |
-| `FmmBundle` | 包形状：`Build(scripts, assets, modName)` → `PackBinFile[]`——`a0.Scripts/` + `a1.<条目>/`、`b0.Assets/` + `b1.<条目>/`；**没有根条目文件夹**（旧 `DD2OE/` 已删），全部平铺在 zip 根，每条 `modinfo.ini` 带 `NameAsBundle=<MOD名>`（FMM 按它归成一个 bundle）、不写 `AddonFor`；文件夹名 = `Name=`，顺序靠 `a0. < a1. < b0. < b1.` 前缀压；默认名 `FmmBundle.DefaultName`（`DD2OE`），zip 包名同 MOD 名；第四个可选参数 `npcTable` 给了就在最后加一条 `C0.NpcPresets`（顶层文件夹：`modinfo.ini` + `npcTable` 写到 `NpcTable.TablePath`）——全空才回空列表 |
+| `FmmBundle` | 包形状：`Build(scripts, assets, modName)` → `PackBinFile[]`——`a0.Scripts/` + `a1.<条目>/`、`b0.Assets/` + `b1.<条目>/`；**没有根条目文件夹**（不要套 `DD2OE/` 这类根目录），全部平铺在 zip 根，每条 `modinfo.ini` 带 `NameAsBundle=<MOD名>`（FMM 按它归成一个 bundle）、不写 `AddonFor`；文件夹名 = `Name=`，顺序靠 `a0. < a1. < b0. < b1.` 前缀压；默认名 `FmmBundle.DefaultName`（`DD2OE`），zip 包名同 MOD 名；第四个可选参数 `npcTable` 给了就在最后加一条 `C0.NpcPresets`（顶层文件夹：`modinfo.ini` + `npcTable` 写到 `NpcTable.TablePath`）——全空才回空列表 |
 | `NpcPresetPack` | NPC 预设导出项（`Core/Export/NpcPresetPack.cs`）：`Build(tableBytes, modName)` / `Pack(modsDir, tableBytes, modName)` → 委托 `FmmBundle.Build([], [], modName, tableBytes)`；包里顶层**只有一条** `C0.NpcPresets`（`modinfo.ini` + 写回后的整张 `EditDataTable_Npc.user.3`，路径复用 `NpcTable.TablePath`）——不管导出时选了几个 NPC 都只有这一条（NPC 是一张总表）。与样式行/资产同包（同一个 zip），由 `NewAssetState.Pack(dir, scripts, modName, npcTable)` 拼；`ActionBar.ExportPackAsync` 在后台线程里 `NpcPresetEdit.Apply(pak 原表, NpcPreset.EditsFor(选中的 (NPC, 套) 行))` 打出这张表。断言 `npcPack.*`（C0 条目 / modinfo 全 ASCII / 字节一致 / 与样式行同包顺序 / 真打 zip 读回 / 目录不存在） |
 | `LogExporter` | 导出日志打包（排障） |
 | `IShellBuilder` / `RszShellBuilder` | 壳生成插座：`IsReady` + `Rebuild(template, payload)`；唯一实现 `RszShellBuilder` 转手 `PfbBuilder`（背面是 REE-Lib 类型库），`NewAssetService.Build` 是唯一调用方——不 ready 直接回 `pfb_library_missing`，**绝不出坏包**；换实现时调用方一行不用改，测试能注入假实现 |
@@ -1050,7 +1089,7 @@ ActionBar.ExportPackAsync → NewAssetState.Pack(dir, entries, modName)
         │      每条 modinfo.ini：Name / Version / Author / NameAsBundle=<MOD名> / Description（无 AddonFor）
         └─ Packer.PackBinary(dir, modName, files) → <dir>/<MOD名>.zip（同名加 _2；UTF8 / Optimal；IsSafeEntryName 白名单）
         ▼
-返回 PackResult（C# 直调，不经 HTTP；旧 /api/pack 已删）；settings.json 记下 ModsDir / ModName
+返回 PackResult（C# 直调，不经 HTTP；没有 /api/pack）；settings.json 记下 ModsDir / ModName
 ```
 
 ### 契约
@@ -1065,7 +1104,7 @@ ActionBar.ExportPackAsync → NewAssetState.Pack(dir, entries, modName)
   `data/backups/mesh-group/<网格名>.mesh.orig`。
 - **改已导入资产（`WriteMesh` 命中已有清单）只许更新 `Gids`，`Files` 原样保留**：`Files` 决定资产条目进包哪些文件（natives 网格 + mdf2 + clsp + 三个 pfb 壳 + `reframework/data/MeshModEnabler/prefabs/<Catalog>/<名>.json`），截成 `[网格]` → 包里缺 prefab 登记 → 游戏按id查不到该 mesh → **整部位不渲染（进游戏不显示）**。旧版截断过的清单由 `HealTruncatedFiles`（`RegisterImported` 里、`FixLegacyShells` 之后）按磁盘补回，日志 `asset manifest files healed: <名> +N [...]`。
 - 包结构固定（唯一实现 `FmmBundle`）：每样式 / 每资产一个**顶层**子目录（`modinfo.ini` + database JSON 或资产文件），
-  **没有根条目文件夹**（旧 `DD2OE/` 已删）；每条 `modinfo.ini` 写 `NameAsBundle=<MOD名>`（FMM 据此把平铺的条目归成一个 bundle）、不写 `AddonFor`；zip 包名 = MOD 名（`Settings.ModName`，默认 `FmmBundle.DefaultName`）；**zip 根上不放 `modinfo.ini`，子项也不许塞进父目录**（FMM 只扫一层）；条目路径一律 `/`。
+  **没有根条目文件夹**（不要套 `DD2OE/` 这类根目录）；每条 `modinfo.ini` 写 `NameAsBundle=<MOD名>`（FMM 据此把平铺的条目归成一个 bundle）、不写 `AddonFor`；zip 包名 = MOD 名（`Settings.ModName`，默认 `FmmBundle.DefaultName`）；**zip 根上不放 `modinfo.ini`，子项也不许塞进父目录**（FMM 只扫一层）；条目路径一律 `/`。
 - **打包原子**：先写同目录临时文件（`AtomicFile.TempPathOf`）再改名，失败丢弃、不留半截 zip（FMM 会把半包当真包装）。
 - **不写游戏目录、不替用户往 FMM 的 `Mods/` 里塞**：包名（`Settings.ModName`，默认 `DD2OE`）与输出目录都由用户在导出弹窗填 / 选；软件只往用户选的那个目录写 FMM 兼容 zip。
 - 发布产物只允许：`DD2OutfitEditor.exe` + `DirectXTex.dll` + `Language/` + `res/` + `LICENSE` + `THIRD-PARTY-NOTICES.md`；禁止 `wwwroot/`、`.pdb`、`settings.json`、`logs/`、`data/`。
@@ -1236,7 +1275,7 @@ tools/build-body-sliders-from-edittable.py   pak EditTable 源表 → wwwroot/da
 `res/` 与 `src/` **同级**（仓库根），发布时整目录拷到 exe 旁边；它**不在** `wwwroot/` 下、也不嵌进 exe——
 所以壳模板和类型库可以只换文件不改程序。路径只经 `AppPaths` 的五个属性算
 （`ResDir` / `PathListDir` / `RszDir` / `PfbTemplateDir` / `ProbeDir`），别处手拼被 `A15-asset-roots` 挡住；
-目录里只放这四类，`res/*.json` 那两份滑块副本已删（`StylesBuilder.PartFlagFiles()` 的兜底扫描只会被它们污染）：
+目录里只放这四类；不要在 `res/*.json` 放滑块副本（`StylesBuilder.PartFlagFiles()` 的兜底扫描会被它们污染）：
 
 ```text
 res/
@@ -1387,7 +1426,7 @@ node tools/ui-clean.mjs
 #   基线 tools/ui-clean.baseline 只减不增，清掉存量后 --write-baseline 收紧并同 commit 提交
 python tools/doc_lint.py
 #   第 7 步
-#   → 本文点名的源文件 / 样式表路径、代码块里的路径、目录树里的目录都必须真实存在（改代码顺手改文档，改漏了就红）
+#   → 现役 docs（architecture / README / probe-manual / mesh-gid-split / ui-spec）点名的源文件 / 样式表路径、代码块里的路径、目录树里的目录都必须真实存在（改代码顺手改文档，改漏了就红）
 python tools/registry.py verify --allow-missing-dataset
 #   第 8 步：data-registry.sqlite 自检（sliders 与生成物一致 / joint_hash / 空名 / 重复 / obs 出处）
 ./src/DD2OutfitEditor/bin/Debug/net10.0-windows/DD2OutfitEditor.exe --ui-audit
@@ -1489,14 +1528,14 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | 皮肤 / 布料渲成金属紫 | ③ `applyMaskMap`（把 `metalness` 设 1）× ④ `S.metalEnv` | 皮肤不走 mask 材质；紫色只该出现在裸金属件 |
 | 掩码显隐出现两套语义，改一处另一处不对 | ③ C# 的 `MaskView` × JS 里另写的 `parseMask` / `bitOf` | 只有 `Core/Model/MaskView.cs` 一份；JS 只套用 `gidsVisible` |
 | 打「一个部位的掩码」，整件装备别的部位整条消失 | ② 掩码挂在 part 上 × ③ 岛按 mask 表显隐 | 掩码只在焦点/目标那一件（`PreviewPart.Mask`），其余部位带**各自**的 `PartsEnable`（不写 "U"） |
-| 既展开目标装备行，换材质/勾组后 3D 掉回「空人/单件」 | ② item 级状态 × ③ 类别级覆盖（`PreviewComponent` / `PreviewSelectedComponent`，两者都已删） | item 级操作只改这一行（材质/掩码已进 spec）；**不要**为了绕开重新加回整类覆盖：整类只剩一个网格时假人 payload 覆盖不到整件 → 岛回落浮空 |
+| 既展开目标装备行，换材质/勾组后 3D 掉回「空人/单件」 | ② item 级状态 × ③ 类别级覆盖（不要加回 `PreviewComponent` / `PreviewSelectedComponent` 整类覆盖） | item 级操作只改这一行（材质/掩码已进 spec）；**不要**为了绕开重新加回整类覆盖：整类只剩一个网格时假人 payload 覆盖不到整件 → 岛回落浮空 |
 | 编辑页开假人还是一小片网格 / 批量里换了开关件数也变 | ② 两条策略 × ③ 岛选入口 | 编辑页一次给整件 + `Focus`；批量只给焦点那一份、没有 `Focus`；读数 `previewMode()` |
 | CSS 改分栏宽度时灵时不灵 | ⑤ 声明式 CSS × ⑥ 启动时注入的内联 `gridTemplateColumns` | 改 `__dd2Cols` / settings（内联样式打不过） |
 | 主件选「不穿」，子件也跟着没了 | ② `PreviewPart` × ③ `SceneAssembler` 覆盖部位（批量另有一份 `Core/Preview/BatchPreview`） | 空主件只跳过**主件那条**，`Sub` 有照画；两件都空才是「接管但没有件」。判据：payload 里 `source=current` 还有 `sub=true` 那一条 |
 | 目标装备行换了主件，子件跟着没了（或执行改的是子件、预览换的是主件） | ② 换法（`BatchReplace.Resolve`）× ③ 参数层翻译 | 换法只有一份：0..3 里等于源组件的槽换掉、其余原样；参数层只翻译不判。判据：payload 里该部位两条（`sub:false` + `sub:true`） |
 | 批量里选不到「只当过子件」的网格 / 下拉里分不清主件还是子件 | ② 候选池（`BatchScan.Components`） | 主/子按 id 合并、refs 取并集（`RefsOfId`）；标签复用 `mask.mainShort`/`mask.subShort`。判据：子件型网格候选行带 `· 子件`，选它只换子件格 |
 | 批量全选后偶尔少一件，碰一下 UI 又出现 | ③ 岛取数（`fetchMeshData`）× ⑥ `PushAsync` 的 key 记忆 | 取不到就报 `missing[]`、**不记 key** 并重推 ≤5 次。判据：日志 `missing N mesh (名字), retry K` → 下一帧 `missing=0` |
-| 批量「目标装备行」选中时不显示，点开下拉才出来 | ② 掩码取哪份 × ③ `ToPayload` 的 gid 门控 | 换来的网格用**组件自己的** `PartsEnable`（`BatchSession.Request.PrimaryMask`）。判据：`key` 里的掩码段 = 该网格在原版里的掩码（805 → `3462176331720048639`） |
+| 批量「目标装备行」选中时不显示，点开下拉才出来 | ② 掩码取哪份 × ③ `ToPayload` 的 gid 门控 | 换来的网格用**组件自己的** `PartsEnable`（`BatchSession.Request.PrimaryMask`）。判据：`key` 里的掩码段 = 该网格在原版里的掩码（805 → 见 `data-registry`「原版掩码示例」） |
 | 主件模式下看不到子件的组 | ⑤ 掩码面板 × ② 子掩码（槽位 5） | 只读列出 `_subGids`，勾选读 `MaskRaw("sub")`，不给点击/悬停。判据：`Pants_007` 9 行、只勾 `G33` |
 | 换装备 / 勾部件组后镜头自己回位（还以为被「重置」了） | ④ `preview-island.js` 的 `frameIfDisplayChanged` × ⑤ 掩码/数据入口 | 编辑数据与相机解耦：只有「显示开关（本体开/关）」「第一次有内容」「复位」才取景。判据：调过视角（`az -0.2/elv 0.52/dist 4.5839/pan [-0.3716,0.2427,0.1697]`）后换装备、勾组 → `inspectCamera()` 逐位相同；关本体 → `pan` 归零（回中，角度/距离不动），复位后关本体 `dist` 5.1401 → 0.3647 |
 | 换网格后镜头自己跳 / 复位按钮没反应 | ④ `show` / `clearScene` × ⑤ 复位按钮 | 相机状态只在**换场景类型**时重置（`show(kind)` 里 `sceneKind` 变了才清 `userZoom`/`pan`）；复位 = `resetOrbit()` + `frameAll(true)` |

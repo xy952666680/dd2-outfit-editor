@@ -147,7 +147,7 @@ foreach (var x in f) x.SetValue(newGroup, x.GetValue(donor));
 - **三角形位置签名多重集**：每条三角形三个顶点坐标排序后拼串，`Dictionary<string,int>` 计数，对比原件 vs 新件；
   `diffKeys=0` 才算几何零改动。（第一次漏 pad 错位就是它抓出来的：4866 条差 → 修 → 0 条。）
 - 顶点位置多重集对比（原主件 span vs 新两段）：`diffKeys=0`。
-- 用编辑器自己的 `MeshReader`（`/api/mesh` 同一份）读回：`gids`、每组 `verts/tris/材质/x-y 范围`。
+- 用编辑器自己的 `MeshReader`（`/api/mesh` 同一份）读回：`gids`、每组 `verts` / `tris` / 材质 / x-y 的范围。
 - 用 `MeshFile` 再读回一遍：组数、`indicesCount/3`、`matNames` 数、`lodCount`、总三角。
 
 ## 8. 写回后的编辑器侧善后（每件都要做，否则用户看不到或打包失败）
@@ -158,7 +158,7 @@ foreach (var x in f) x.SetValue(newGroup, x.GetValue(donor));
    目前是「导入时算一次」，外部改网格后它不会自己变 → 手工同步，或后面由拆组功能写。
 4. `data/imports/index.json` 里该资产行的 `fp` = 新网格 sha256（`AssetRegistry.FingerprintOf`）。
    **不改 → `NewAssetState.Pack` 回 `asset_stale`（"content changed since import"）**。
-5. 掩码位：`-1` / `ALL` 掩码一般已含 30/40/41（`PantsWlPartFlags.ALL = 3462176331720048639` 含 40/41/30 位）；
+5. 掩码位：`-1` / `ALL` 掩码一般已含 30/40/41（`PantsWlPartFlags.ALL` 含 40/41/30 位；值见 `data-registry`「原版掩码示例」）；
    手工掩码要补 `1<<newGid`，否则新组默认不显示。**做成功能时必须自动把新 gid 的位补进当前样式的掩码**。
 6. 让用户**关掉重开编辑器**（单实例 + 会话/页面缓存旧网格；第二个实例会被挡回、只把老窗口提到前面）。
 7. 用户在 mod 导出的 JSON 里自带 `_XxxPartsEnable` 时，那串也同理要补位。
