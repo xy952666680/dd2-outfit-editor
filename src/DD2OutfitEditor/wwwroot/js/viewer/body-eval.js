@@ -8,7 +8,7 @@
 //   2. 分段 _Ratio：v<def → (v−def)/(def−min)；v>def → (v−def)/(max−def)（两段分母不同，如身高 140/180/215）
 //   3. 缩放：绝对目标比 = 1 + Σ (端点 s − 1)·|R|（加性）；落 local 由调用方除以父级绝对比
 //   4. 位移：Σ 端点 t·|R|（加性）；旋转：端点四元数按 |R| 缩放后相乘
-//   5. 身高因子 heightFactor = 内部值 / default（180）——位置那层要乘它
+//   5. heightFactor = 身高内部值 / default（180）只作参考信息；位置靠父骨缩放自然推开，不再乘它
 
 export const HEIGHT_KEY = 'General_Height_Height';
 export const IDENTITY_Q = [0, 0, 0, 1];
@@ -86,6 +86,54 @@ export function quatMul(a, b) {
     a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
     a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
   ];
+}
+
+/** 「表内骨」：任一（非脸部）滑块关节表里出现过的骨名。
+ *  表内骨按「绝对目标」落（没被当前滑块点名 = 1.0 → 抵消父级缩放，别让父骨的缩放串到它身上）；
+ *  表外骨（脸/眼/唇/舌、挂件点、*Offset 助手…）不是体型表的对象 → 保持 rest local，随父骨继承。 */
+export function tableBoneNames(catalog) {
+  const names = new Set();
+  for (const s of (catalog && catalog.sliders) || []) {
+    if (typeof s.key === 'string' && s.key.startsWith('Face_')) continue;   // 脸部位置只平移 FacialJnt_Face，不算骨表对象
+    for (const g of ['M', 'F']) {
+      for (const j of ((s.joints || {})[g] || [])) names.add(j.name);
+    }
+  }
+  return names;
+}
+
+/**
+ * 落 local 的纯函数部分（body.js 逐骨调它）：
+ *   rest: { p:[3], s:[3] }；ent: evalTargets 的条目或 null；parentAbs: 父骨的目标绝对缩放；
+ *   tableBone: 是否表内骨。
+ * 位置 p = rest.p + t —— **不除父级缩放**：three.js 里父骨缩放会把子骨偏移推开，正好对上游戏
+ *   「关节位置随父骨缩放走（所以腰高/身高真的会变高变矮）、但缩放本身不沿骨链累乘」。
+ * 返回 { p:[3], s:[3], world:[3] }，world 是这根骨的目标绝对缩放（给子骨当 parentAbs）。
+ */
+export function localOf(rest, ent, parentAbs, tableBone) {
+  const pa = [
+    num(parentAbs && parentAbs[0], 1) || 1,
+    num(parentAbs && parentAbs[1], 1) || 1,
+    num(parentAbs && parentAbs[2], 1) || 1,
+  ];
+  const p = [
+    num(rest.p[0]) + (ent ? num(ent.t[0]) : 0),
+    num(rest.p[1]) + (ent ? num(ent.t[1]) : 0),
+    num(rest.p[2]) + (ent ? num(ent.t[2]) : 0),
+  ];
+  const rs = [num(rest.s[0], 1) || 1, num(rest.s[1], 1) || 1, num(rest.s[2], 1) || 1];
+  let world, s;
+  if (ent) {
+    world = [rs[0] * ent.s[0], rs[1] * ent.s[1], rs[2] * ent.s[2]];
+    s = [world[0] / pa[0], world[1] / pa[1], world[2] / pa[2]];
+  } else if (tableBone) {
+    world = rs.slice();
+    s = [rs[0] / pa[0], rs[1] / pa[1], rs[2] / pa[2]];
+  } else {
+    s = rs.slice();                       // 表外骨：保持 rest local → 继承父骨缩放
+    world = [pa[0] * rs[0], pa[1] * rs[1], pa[2] * rs[2]];
+  }
+  return { p, s, world };
 }
 
 /**

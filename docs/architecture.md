@@ -315,8 +315,8 @@ JS 侧（决定「怎么建」）：
 | `viewer/mesh.js` | `buildGeometry` / `assemblePreview` / `fetchMeshData` / `registerGroups` —— 造 `THREE.Group` |
 | `viewer/character.js` | 唯一骨树 + skin 全局重映射（跨 `showMannequin` 复用） |
 | `viewer/mesh.js:applyMaterials` | **材质注入唯一出口**：albedo / normal / MaskMap / mdf2.BaseColor / 无 albedo 的金属兜底 / 假人皮肤与眼睛（`skinMdfOf()` 把 `*_000_<f\|m>[_mannequin]` 回退到 `*_200_<f\|m>`，按材质名逐条取 `AlbedoMap`/`BaseMap`）/ 睫毛掩码 / 全局贴图开关。单件预览与假人都走它 |
-| `viewer/body-eval.js` | **体型求值器（纯函数：不 import THREE / 不碰 DOM / 不 fetch）**：UI 值 → `ui2f` → `clamp` → 分段 `_Ratio`（`source_range`）→ 每骨 `{s: 绝对目标比, t: 位移增量, q: 旋转增量}`；`scaledQuat` / `quatMul` 也在这份（自检 `body-eval-selftest.mjs` 直接跑它） |
-| `viewer/body.js` | 体型滑块：状态 + 把 `body-eval` 的目标量落到 THREE 骨 local —— `local.s = 目标 / 父级目标`；`local.p = (rest.p × height/180 + t) / 父级目标`；`local.q = rest.q × 旋转增量`；**表里没点名的骨保持 rest local**（不写 `1/parent` → 脸部/牙骨继承父骨缩放；旧版抵消父缩放才会牙爆）。读 `wwwroot/data/body-sliders.json`（v2） |
+| `viewer/body-eval.js` | **体型求值器（纯函数：不 import THREE / 不碰 DOM / 不 fetch）**：`internalOf`（钳 → `ui2f` → `clamp`）→ `ratioOf`（分段 `_Ratio`，`source_range`）→ `evalTargets` 每骨 `{s: 绝对目标比, t: 位移增量, q: 旋转增量}`；`tableBoneNames`（「表内骨」= 任一非脸部滑块的关节表里出现过的名字）与 `localOf`（落 local 的纯函数：表内骨 = 绝对目标 / 父级绝对，未被当前滑块点名 → 目标 1.0 抵消父级；表外骨（脸/牙/眼/唇、挂件点、`*Offset` 助手）保持 rest local 继承父骨；**位置 `p = rest.p + t` 不除父级**）；`scaledQuat` / `quatMul`。自检 `body-eval-selftest.mjs` 直接跑它 |
+| `viewer/body.js` | 体型滑块：状态 + 逐骨调 `localOf` 写 THREE 骨（`position = p`、`scale = s`、`quaternion = rest.q × 旋转增量`）。位置不除父级缩放 → 父骨缩放推开子骨偏移（**腰高/身高真的变高变矮**）；表内骨没被点名就抵消父级（**腰高不拽头、肩宽不外溢**）；表外骨继承父骨（**身高不爆牙**）。读 `wwwroot/data/body-sliders.json`（v2） |
 | `viewer/pose.js` | 姿势滑块 = mixer 之后的 additive 偏移（读 `wwwroot/data/pose-sliders.json`） |
 | `viewer/animation.js` | `THREE.AnimationClip` 装配与播放（C# 只给扁平关键帧，秒已换算） |
 | `viewer/chain.js` | 挂件链条 verlet 物理（只驱动挂件自己的链骨）；带黑匣子：每帧比当前位置与建链时记的 `restWorld`，偏 >5cm 记一行（见本节坑） |

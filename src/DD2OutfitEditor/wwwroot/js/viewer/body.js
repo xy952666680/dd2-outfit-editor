@@ -1,13 +1,15 @@
 // 体型滑块：状态 + 把 body-eval.js 算出的目标量落到 THREE 骨上（local TRS）。
 // 数据来自 wwwroot/data/body-sliders.json（v2，pak 的 EditTable 源表重建）；不参与装配、不碰网格清单。
 //
-// 落法（口径见 docs/architecture.md §5）：
-//   位置 local.p = (rest.p × height/180 + 增量 t) / 父级绝对缩放
+// 落法（口径见 docs/architecture.md §5，纯函数部分在 body-eval.js: localOf）：
+//   位置 local.p = rest.p + 位移增量 t（**不除父级缩放** —— three.js 把父骨缩放乘进子骨偏移，正好对上游戏
+//         「关节位置随父骨缩放走 → 腰高/身高真的会变高变矮；缩放本身不沿骨链累乘」）
 //   旋转 local.q = rest.q × 旋转增量
-//   缩放：表里点名的骨 → 绝对目标（rest.s × s） / 父级绝对缩放；
-//         没点名的骨 → 保持 rest local（**不抵消父级缩放**，继承父骨 —— 旧版写 1/parent 把脸部/牙骨架停在 1.0 才爆）
+//   缩放：表内骨 → 绝对目标（rest.s × s）/ 父级绝对缩放；没被当前滑块点名的表内骨 → 目标 1.0，抵消父级
+//         （否则 Spine 的缩放任沿骨链串到脖子/头上：腰高会拽着脑袋变形）
+//         表外骨（脸/牙/眼/唇/舌、挂件点、*Offset 助手）→ 保持 rest local，继承父骨（否则身高一拖牙爆）
 
-import { evalTargets, sliderOf, ratioOf, scaledQuat } from './body-eval.js';
+import { evalTargets, sliderOf, ratioOf, scaledQuat, tableBoneNames, localOf } from './body-eval.js';
 
 let catalog = null;
 let gender = null;
@@ -17,6 +19,7 @@ let lastRoot = null;
 let pendingValues = null;
 let applyHook = null;
 let lastDebug = {};
+let tableBones = null;      // 「表内骨」名字集（tableBoneNames，加载目录时算一次）
 
 function num(v, d = 0) {
   return typeof v === 'number' && Number.isFinite(v) ? v : d;
@@ -30,6 +33,7 @@ export async function load() {
       .then(d => {
         if (!d || !Array.isArray(d.sliders)) return null;
         catalog = d;
+        tableBones = tableBoneNames(d);
         for (const s of d.sliders) values[s.key] = num(s.neutral, 0);
         if (pendingValues) { const p = pendingValues; pendingValues = null; setValues(p); }
         return catalog;
@@ -89,8 +93,8 @@ export function applyTo(root) {
   if (!catalog || (gender !== 'M' && gender !== 'F')) return 0;
 
   const target = evalTargets(catalog, gender, values);
-  const hFac = num(target.heightFactor, 1) || 1;
-  const worldScale = new Map();     // bone -> 该骨的目标绝对缩放（继承时等于父级）
+  const worldScale = new Map();     // bone -> 该骨的目标绝对缩放（表外骨 = 继承父级）
+  const tb = tableBones || (tableBones = tableBoneNames(catalog));
   let changed = 0;
 
   root.traverse(bone => {
@@ -98,13 +102,11 @@ export function applyTo(root) {
     const rest = ensureRest(bone);
     const parent = bone.parent && bone.parent.isBone ? bone.parent : null;
     const parentWS = parent ? (worldScale.get(parent) || [1, 1, 1]) : [1, 1, 1];
-    const ent = target.bones.get(bone.name);
+    const ent = target.bones.get(bone.name) || null;
+    const loc = localOf(rest, ent, parentWS, tb.has(bone.name));
 
-    // 位置：rest.p × height/180 + 位移增量；再除父级绝对缩放（抵消 three.js 把父级缩放乘进子骨偏移）
-    bone.position.set(
-      (num(rest.p[0]) * hFac + (ent ? ent.t[0] : 0)) / (parentWS[0] || 1),
-      (num(rest.p[1]) * hFac + (ent ? ent.t[1] : 0)) / (parentWS[1] || 1),
-      (num(rest.p[2]) * hFac + (ent ? ent.t[2] : 0)) / (parentWS[2] || 1));
+    // 位置：rest.p + 位移增量（不除父级缩放：父骨缩放推开子骨偏移 = 腰高/身高真的变高变矮）
+    bone.position.set(loc.p[0], loc.p[1], loc.p[2]);
 
     // 旋转：rest.q × 旋转增量（端点没有旋转就是 rest）
     const q = ent && ent.q;
@@ -116,21 +118,13 @@ export function applyTo(root) {
       bone.quaternion.set(num(rest.q[0]), num(rest.q[1]), num(rest.q[2]), num(rest.q[3], 1));
     }
 
-    // 缩放：点名的骨 = 绝对目标 / 父级绝对；没点名的骨保持 rest local（继承父骨，不抵消）
-    if (ent) {
-      const tx = num(rest.s[0], 1) * ent.s[0];
-      const ty = num(rest.s[1], 1) * ent.s[1];
-      const tz = num(rest.s[2], 1) * ent.s[2];
-      bone.scale.set(tx / (parentWS[0] || 1), ty / (parentWS[1] || 1), tz / (parentWS[2] || 1));
-      worldScale.set(bone, [tx, ty, tz]);
-      changed++;
-    } else {
-      bone.scale.set(num(rest.s[0], 1), num(rest.s[1], 1), num(rest.s[2], 1));
-      worldScale.set(bone, parentWS);
-    }
+    // 缩放：表内骨 = 绝对目标 / 父级绝对（表外骨按 localOf 保持 rest local 继承父骨）
+    bone.scale.set(loc.s[0], loc.s[1], loc.s[2]);
+    worldScale.set(bone, loc.world);
+    if (ent) changed++;
   });
 
-  lastDebug = { changed, bones: worldScale.size, listed: target.bones.size, heightFactor: +hFac.toFixed(5) };
+  lastDebug = { changed, bones: worldScale.size, listed: target.bones.size, heightFactor: +num(target.heightFactor, 1).toFixed(5) };
   if (applyHook) applyHook(root);
   return changed;
 }

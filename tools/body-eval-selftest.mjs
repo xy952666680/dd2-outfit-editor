@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   evalTargets, ratioOf, ratioOfValue, internalOf, sliderOf, scaledQuat, HEIGHT_KEY,
+  tableBoneNames, localOf,
 } from '../src/DD2OutfitEditor/wwwroot/js/viewer/body-eval.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -148,6 +149,30 @@ check('ratio.height.internal.140', near(ratioOfValue(height, 140), -1));
   const half = scaledQuat(q90z, 0.5);
   const s45 = Math.sin(Math.PI / 8), c45 = Math.cos(Math.PI / 8);
   check('quat.half', nearArr(half, [0, 0, s45, c45], 1e-9), JSON.stringify(half));
+}
+
+// ---- 表内骨 / 表外骨 与落 local 的规则（body.js 逐骨调 localOf）----
+{
+  const tb = tableBoneNames(catalog);
+  check('tableBones.hasBody', tb.has('Hip') && tb.has('Spine_0') && tb.has('Neck_0') && tb.has('Head_0'));
+  check('tableBones.facialAux', !tb.has('FacialJnt_Face') && !tb.has('FacialJnt_Neck_0') && !tb.has('L_Eye') && !tb.has('C_Jaw'));
+
+  const rest = { p: [0, 0.2, 0], s: [1, 1, 1] };
+  // 腰高 +100（内部 −100 → Spine 0.8615）：链上第二根骨 local=1、世界=0.8615
+  const s0 = localOf(rest, { s: [0.8615, 1, 1], t: [0, 0, 0], q: [0, 0, 0, 1] }, [1, 1, 1], true);
+  check('local.spine0', nearArr(s0.world, [0.8615, 1, 1]) && nearArr(s0.s, [0.8615, 1, 1]) && nearArr(s0.p, [0, 0.2, 0]));
+  // 表内骨但没被腰高点名（Neck/Head）：抵消父级 → 世界 1.0（脑袋不被拽变形）
+  const neck = localOf(rest, null, [0.8615, 1, 1], true);
+  check('local.neck.cancel', near(neck.world[0], 1, 1e-9) && near(neck.s[0], 1 / 0.8615, 1e-9), JSON.stringify(neck));
+  // 表外骨（脸部/牙/眼）：保持 rest local → 继承父骨
+  const aux = localOf(rest, null, [1.193, 1.193, 1.193], false);
+  check('local.aux.inherit', nearArr(aux.s, [1, 1, 1]) && nearArr(aux.world, [1.193, 1.193, 1.193]));
+  // 身高 215：表内骨点名 1.193 → local 1 / world 1.193；位置不除父级（rest.p 原样，父骨缩放去推它）
+  const head = localOf(rest, { s: [1.193, 1.193, 1.193], t: [0, 0, 0], q: [0, 0, 0, 1] }, [1.193, 1.193, 1.193], true);
+  check('local.height.chain', nearArr(head.s, [1, 1, 1]) && nearArr(head.world, [1.193, 1.193, 1.193]) && nearArr(head.p, [0, 0.2, 0]));
+  // 位移增量直接加在 local.p 上（Hip 的腰高 t.y）
+  const hip = localOf(rest, { s: [1, 1, 1], t: [0, 0.072861, 0], q: [0, 0, 0, 1] }, [1, 1, 1], true);
+  check('local.hip.t', near(hip.p[1], 0.2 + 0.072861, 1e-9));
 }
 
 console.log(`${pass} passed, ${fail} failed`);
