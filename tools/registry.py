@@ -34,11 +34,14 @@ TABLES = {
     "scale_keys": "BodyScaleKey 39 个：key_hash ↔ 名字（General/UpperBody/…）",
     "joint_names": "骨架 60 个关节名（getJointByName 能用的那套）",
     "sliders": "当前滑块目录 + 骨数 + scaleGroups 数量",
-    "slider_joints": "滑块逐骨：上下端 S/T/R",
+    "slider_joints": "滑块逐骨：上下端 S/T/R（= body_edit_joints 的派生视图，由 import-sliders 从 body-sliders.json 生成，舍入 4 位）",
     "probes": "探针脚本、输出文件名、运行时间、state 的 ok、脚本首行注释",
     "observations": "实测结论，每条附可复现的 SQL",
     "body_scan": "F5 单变量扫描：每条滑块 ±max 各推几根骨（先全部归零再单条推）",
     "body_scan_bones": "F5 扫描逐骨明细：位移/旋转/缩放三组差值（只列超过噪声底的骨）",
+    "slider_slots": "UI 名 ↔ 内部槽位（血池）：gender、ui_name、slot_hash、slot_key",
+    "mesh_gid_cases": "gid 拆组实例读数（pants_9000 / tops_9004 / tops_516 / LOD 差异）",
+    "ui_scene_readings": "UI 场景读数（组数/三角面/顶点数，随 UI 现状，重写 UI 时清空重建）",
 }
 
 PRINCIPLE = """\
@@ -72,6 +75,7 @@ def cmd_verify(_args) -> int:
     con = connect()
     cur = con.cursor()
     problems = 0
+    allow_missing = bool(getattr(_args, "allow_missing_dataset", False))
 
     print("== 表行数 ==")
     for t, n in counts(cur).items():
@@ -94,18 +98,29 @@ def cmd_verify(_args) -> int:
             print(f"    - {name}  {path}")
         if len(missing) > 12:
             print(f"    … 还有 {len(missing) - 12} 条")
-        problems += 1
+        if allow_missing:
+            print("  （--allow-missing-dataset：跳过这一项）")
+        else:
+            problems += 1
     else:
         print(f"  {total} 条全部存在")
 
     print("\n== observations 的出处 ==")
-    rows = cur.execute("select topic, source_file from observations").fetchall()
-    no_src = [t for t, s in rows if not s]
+    rows = cur.execute("select topic, source_file, sql from observations").fetchall()
+    no_src = [t for t, sc, _ in rows if not sc]
+    placeholder = [t for t, sc, _ in rows if (sc or "").strip() in ("同上", "同")]
+    no_sql = [t for t, _, sq in rows if not (sq or "").strip()]
     if no_src:
         print(f"  {len(no_src)} 条没有 source_file：{no_src[:5]}")
         problems += 1
     else:
         print(f"  {len(rows)} 条都有 source_file")
+    if placeholder:
+        print(f"  {len(placeholder)} 条 source_file 是占位符（同上）：{placeholder[:5]}")
+        problems += 1
+    if no_sql:
+        print(f"  {len(no_sql)} 条没有 sql / 复算说明：{no_sql[:5]}")
+        problems += 1
 
     # 映射表的完整性：scale_keys 应 39、joint_names 应 60（游戏常量，变了就是抓漏了）
     # scale_keys 是枚举（固定 39）；joint_names 是各来源的并集，只会涨（骨树 41 / pose 60 / scan 192）
@@ -117,6 +132,62 @@ def cmd_verify(_args) -> int:
         ok = (n >= want) if t == "joint_names" else (n == want)
         if not ok:
             print(f"  {t} = {n}，预期 {'≥' if t == 'joint_names' else ''}{want}（抓漏了）")
+            problems += 1
+
+    print("\n== 行级一致性 ==")
+    # datasets 重复行（同 name+path+bytes+sha 的多行）
+    dup = cur.execute(
+        "select name, path, bytes, count(*) c from datasets group by name, path, bytes having c > 1"
+    ).fetchall()
+    if dup:
+        print(f"  datasets 有 {len(dup)} 组重复登记：{[(d[0], d[3]) for d in dup][:5]}")
+        problems += 1
+    else:
+        print("  datasets 无重复登记")
+
+    # body_scan 空名
+    null_names = cur.execute("select count(*) from body_scan where edit_name is null").fetchone()[0]
+    if null_names:
+        print(f"  body_scan 有 {null_names} 行 edit_name 为空")
+        problems += 1
+    else:
+        print("  body_scan 无空 edit_name")
+
+    # slider_joints.joint_hash 是否与 body_edit_joints 的 joint_name→hash 一致
+    exp = {n: h for n, h in cur.execute(
+        "select distinct joint_name, joint_hash from body_edit_joints where joint_name is not null"
+    )}
+    bad = 0
+    for key, jn, jh in cur.execute("select key, joint_name, joint_hash from slider_joints"):
+        if jn in exp and jh != exp[jn]:
+            bad += 1
+    if bad:
+        print(f"  slider_joints 有 {bad} 行 joint_hash 与 body_edit_joints 对不上")
+        problems += 1
+    else:
+        print("  slider_joints.joint_hash 与 body_edit_joints 一致")
+
+    # sliders 表 vs 最新生成物 body-sliders.json（单源：生成物为准）
+    sj = os.path.join(ROOT, "src", "DD2OutfitEditor", "wwwroot", "data", "body-sliders.json")
+    if os.path.exists(sj):
+        try:
+            data = json.load(open(sj, encoding="utf-8"))
+            want = {x["key"]: (x.get("label"), x.get("min"), x.get("max"), x.get("neutral")) for x in data.get("sliders", [])}
+            have = {k: (lab, lo, hi, neu) for k, lab, lo, hi, neu in cur.execute(
+                "select key,label,min,max,neutral from sliders"
+            )}
+            if set(want) != set(have):
+                print(f"  sliders 表与 body-sliders.json 的 key 集不一致：缺 {sorted(set(want)-set(have))[:3]} 多 {sorted(set(have)-set(want))[:3]}")
+                problems += 1
+            else:
+                diff = [k for k in want if want[k] != have[k]]
+                if diff:
+                    print(f"  sliders 表与 body-sliders.json 有 {len(diff)} 条 label/范围不一致：{diff[:5]}")
+                    problems += 1
+                else:
+                    print(f"  sliders 表与 body-sliders.json 一致（{len(have)} 条）")
+        except Exception as e:  # noqa: BLE001
+            print(f"  读取 body-sliders.json 失败：{e}")
             problems += 1
 
     print(f"\n{'OK' if problems == 0 else str(problems) + ' 处待处理'}")
@@ -396,6 +467,71 @@ def cmd_import(args) -> int:
     return 0
 
 
+def _import_sliders(cur, d) -> str:
+    """wwwroot/data/body-sliders.json（v2，生成物）→ sliders + slider_joints（单源重建）。
+    sliders/slider_joints 的写入只此一处（以前全仓没有写入者，所以会跟生成物漂）。"""
+    sliders = d.get("sliders") or []
+    if not sliders or "joints" not in (sliders[0] or {}):
+        return "不是 v2 body-sliders.json（缺 joints），中止"
+    scale_groups = d.get("scaleGroups") or []
+    srows, jrows = [], []
+    for s in sliders:
+        joints = s.get("joints") or {}
+        names = set()
+        for g in ("F", "M"):
+            for j in joints.get(g) or []:
+                names.add(j.get("name"))
+                up, lo = (j.get("upper") or {}), (j.get("lower") or {})
+                jrows.append((
+                    s["key"], g, j.get("name"), j.get("hash"),
+                    *(up.get("s") or [None] * 3), *(up.get("t") or [None] * 3), *(up.get("r") or [None] * 4),
+                    *(lo.get("s") or [None] * 3), *(lo.get("t") or [None] * 3), *(lo.get("r") or [None] * 4),
+                ))
+        sgc = sum(1 for grp in scale_groups if set(grp) & names) if scale_groups else 0
+        srows.append((
+            s["key"], s.get("label"), s.get("category"), s.get("section"), s.get("subsection"),
+            s.get("order"), s.get("min"), s.get("max"), s.get("neutral"),
+            len(joints.get("M") or []), len(joints.get("F") or []), 0, sgc,
+        ))
+    cur.execute("DROP TABLE IF EXISTS sliders")
+    cur.execute("""CREATE TABLE sliders(key TEXT PRIMARY KEY, label TEXT, category TEXT, section TEXT,
+        subsection TEXT, ord INTEGER, min REAL, max REAL, neutral REAL,
+        bones_m INTEGER, bones_f INTEGER, is_global INTEGER, scale_group_count INTEGER)""")
+    cur.executemany("INSERT INTO sliders VALUES(" + ",".join(["?"] * 13) + ")", srows)
+    cur.execute("DROP TABLE IF EXISTS slider_joints")
+    cur.execute("""CREATE TABLE slider_joints(key TEXT, gender TEXT, joint_name TEXT, joint_hash INTEGER,
+        up_sx REAL, up_sy REAL, up_sz REAL, up_tx REAL, up_ty REAL, up_tz REAL,
+        up_rx REAL, up_ry REAL, up_rz REAL, up_rw REAL,
+        lo_sx REAL, lo_sy REAL, lo_sz REAL, lo_tx REAL, lo_ty REAL, lo_tz REAL,
+        lo_rx REAL, lo_ry REAL, lo_rz REAL, lo_rw REAL)""")
+    cur.executemany("INSERT INTO slider_joints VALUES(" + ",".join(["?"] * 24) + ")", jrows)
+    # body_scan 的空 edit_name 用同一份 hash→key 回填
+    h2k = {s["hash"]: s["key"] for s in sliders if s.get("hash")}
+    filled = 0
+    for h, n in h2k.items():
+        c = cur.execute("update body_scan set edit_name=? where edit_hash=? and (edit_name is null or edit_name='')", (n, h))
+        filled += c.rowcount
+    return f"sliders {len(srows)} 条 / slider_joints {len(jrows)} 行 / body_scan 补名 {filled} 行"
+
+
+def cmd_import_sliders(args) -> int:
+    path = args.path or os.path.join(
+        ROOT, "src", "DD2OutfitEditor", "wwwroot", "data", "body-sliders.json")
+    if not os.path.exists(path):
+        sys.exit(f"找不到：{path}")
+    with open(path, encoding="utf-8") as f:
+        d = json.load(f)
+    con = connect()
+    cur = con.cursor()
+    msg = _import_sliders(cur, d)
+    if "中止" in msg:
+        print(msg)
+        return 1
+    con.commit()
+    print(f"import-sliders：{msg}")
+    return 0
+
+
 def cmd_export_probe_data(_args) -> int:
     """库 → res/probe/data/body-sliders.json（manual/ 那四个工具的输入，生成物）。"""
     con = connect()
@@ -436,14 +572,17 @@ def cmd_export_probe_data(_args) -> int:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="数据登记库维护")
-    ap.add_argument("cmd", choices=["verify", "sync-docs", "prune", "import", "export-probe-data"])
-    ap.add_argument("path", nargs="?", help="import 时传产物 json 的路径")
+    ap.add_argument("cmd", choices=["verify", "sync-docs", "prune", "import", "import-sliders", "export-probe-data"])
+    ap.add_argument("path", nargs="?", help="import / import-sliders 时传 json 的路径")
+    ap.add_argument("--allow-missing-dataset", action="store_true",
+                    help="verify：跳过 datasets 指向的文件不在（无游戏目录时用）")
     args = ap.parse_args(argv[1:])
     return {
         "verify": cmd_verify,
         "sync-docs": cmd_sync_docs,
         "prune": cmd_prune,
         "import": cmd_import,
+        "import-sliders": cmd_import_sliders,
         "export-probe-data": cmd_export_probe_data,
     }[args.cmd](args)
 

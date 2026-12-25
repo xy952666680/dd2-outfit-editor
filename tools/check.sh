@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 「能提交」的全部机器检查，一条命令跑完：build → 纯逻辑断言 → JS 语法 → UI 棘轮 → 架构规则 → UI 清理（死 CSS/孤儿组件/未用导出）→ 文档对账 → 真窗口 UI 审计（可选步）。
+# 「能提交」的全部机器检查，一条命令跑完：build → 纯逻辑断言 → JS 语法 → UI 棘轮 → 架构规则 → UI 清理（死 CSS/孤儿组件/未用导出）→ 文档对账 → 数据库自检 → 真窗口 UI 审计（可选步）。
 # 用法：bash tools/check.sh      （在任何目录都能跑；失败即非 0 退出）
 set -euo pipefail
 
@@ -18,13 +18,13 @@ if [ -x "$HOME/.dotnet/dotnet" ] && ! dotnet --list-sdks 2>/dev/null | grep -q .
   export PATH="$HOME/.dotnet:$PATH"
 fi
 
-echo "== 1/8 build"
+echo "== 1/9 build"
 dotnet build src/DD2OutfitEditor/DD2OutfitEditor.csproj -c Debug --nologo -v q
 
-echo "== 2/8 tests（掩码 / 可见性 / 批量计划 / 打包 / 落盘 / UiLint）"
+echo "== 2/9 tests（掩码 / 可见性 / 批量计划 / 打包 / 落盘 / UiLint）"
 dotnet run --project src/DD2OutfitEditor.Tests --nologo -v q
 
-echo "== 3/8 js-syntax + imports（语法 + 模块图）"
+echo "== 3/9 js-syntax + imports（语法 + 模块图）"
 if command -v node >/dev/null 2>&1; then
   # node 是原生 exe：git-bash 的 mktemp 给 `/tmp/...`，它打不开——换成 C:/... 才认
   jstmp="$(mktemp -d)"
@@ -57,7 +57,7 @@ else
   echo "SKIP: node 不在 PATH（本轮没做 JS 语法检查，也没做模块图检查）"
 fi
 
-echo "== 4/8 ui-lint（over baseline 必须 0）"
+echo "== 4/9 ui-lint（over baseline 必须 0）"
 out="$(dotnet run --project src/DD2OutfitEditor/DD2OutfitEditor.csproj -- --ui-lint 2>&1 || true)"
 echo "$out" | grep -E 'violations:' | tail -1
 if ! echo "$out" | grep -q 'over baseline: 0'; then
@@ -66,7 +66,7 @@ if ! echo "$out" | grep -q 'over baseline: 0'; then
   exit 1
 fi
 
-echo "== 5/8 arch-lint（架构硬规则，越界即红）"
+echo "== 5/9 arch-lint（架构硬规则，越界即红）"
 arch="$(dotnet run --project src/DD2OutfitEditor/DD2OutfitEditor.csproj -- --arch-lint 2>&1 || true)"
 echo "$arch" | grep -E 'arch violations:' | tail -1
 if ! echo "$arch" | grep -q 'arch violations: 0'; then
@@ -75,17 +75,20 @@ if ! echo "$arch" | grep -q 'arch violations: 0'; then
   exit 1
 fi
 
-echo "== 6/8 ui-clean（死 CSS / 孤儿组件 / 未用 JS 导出，over baseline 必须 0）"
+echo "== 6/9 ui-clean（死 CSS / 孤儿组件 / 未用 JS 导出，over baseline 必须 0）"
 if command -v node >/dev/null 2>&1; then
   node tools/ui-clean.mjs
 else
   echo "SKIP: node 不在 PATH（本轮没做 ui-clean）"
 fi
 
-echo "== 7/8 doc-lint（architecture.md 点名的文件/目录必须存在）"
+echo "== 7/9 doc-lint（architecture.md 点名的文件/目录必须存在）"
 python tools/doc_lint.py
 
-echo "== 8/8 ui-audit（文字按钮规格，要真 WebView2 离屏窗口；没 WebView2 / 已有 GUI 实例在跑则跳过）"
+echo "== 8/9 registry-verify（data-registry.sqlite 自检；有游戏目录文件缺失时自动跳过）"
+python tools/registry.py verify --allow-missing-dataset
+
+echo "== 9/9 ui-audit（文字按钮规格，要真 WebView2 离屏窗口；没 WebView2 / 已有 GUI 实例在跑则跳过）"
 # 可选步：--ui-audit 起一个离屏的真窗口跑 tools/ui-audit.js，读渲染后的 getComputedStyle（判据见 docs/ui-spec.md §3）。
 #  - 没装 WebView2 Runtime / 没有交互桌面 → SKIP（不判红）
 #  - 已有 GUI 实例在跑（非 headless 的单实例互斥）→ 进程立刻退出、没有 AUDIT 行 → SKIP（提示关窗口）
@@ -129,4 +132,4 @@ else
   fi
 fi
 
-echo "OK: build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint 全绿（ui-audit 跑了就必须 0，跳过会标注）"
+echo "OK: build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + registry-verify 全绿（ui-audit 跑了就必须 0，跳过会标注）"

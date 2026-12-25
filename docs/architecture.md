@@ -283,13 +283,13 @@ record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
 - 掩码是 64 位，解析用 `TryParseMask`，别自己 `Convert.ToUInt64`。
 - `FlushEdits()` 旧实现在 catch 里 `return true`，磁盘满/权限错也报「已保存」；现在失败返回 false 且保留 `_dirty`。
 - **NPC 表（`EditDataTable_Npc.user.3`）只许就地补丁、不许 REE-Lib 整份写回**：`UserFile.WriteTo` 把实例信息表（76904 条 `typeId + crc`）的 CRC 列换成内置类型库那份——随包 `res/rsz/rsz_template.json.gz` 与上游 `REE-Lib-Resources` 的 dd2 库同一份、比当前游戏旧，`app.charaedit.ch000` 那 20 个类里 19 个 CRC 对不上（如 `CostumeData` 文件 4085488696 vs 库 2033464192）；数据负载 5.19 MB 重写后与原文件逐字节相同（只差补丁的 8 字节），所以「读回一致」拦不住——进游戏症状是**全身衣服乱**。就地 4 字节补丁不碰 CRC、头部只差 REE-Lib 对齐的 4 字节也不碰，实测游戏读松散文件生效（`DD2PakBridge.log` 的 `loose: natives/STM/AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`）。要整份写回得先把那 20 个类的 `crc` 改成游戏文件里的值（或等上游出新库），且旧安装的 `data/rsz_template.json` 缓存会盖过换了的新 gz（`BundledGz.EnsureExtracted` 的 `LooksValid` 不看版本）
-- **NPC 体型（`EditDataTable_Npc.user.3` → `_Appearances[]._BodyEdit`）结构、补丁法与实测（2026-12-26 探明；功能待接入，模块 `NpcBodyEdit` 按此做）**：
+- **NPC 体型（`EditDataTable_Npc.user.3` → `_Appearances[]._BodyEdit`）结构、补丁法与实测（功能待接入，模块 `NpcBodyEdit` 按此做）**：
   - 字段：`app.charaedit.ch000.AppearanceData._BodyEdit`（行 132，`Struct` 数组）；数组前 1 个 `u32` count，元素 `app.CharacterEditDefine.EditValueData { u32 _EditKeyHash; s16 _Value; 2B 填充 }`，**步长 8 字节**。**稀疏**：只存非默认的滑块（科洛维丝原 11 条 / 匹斯提亚 29 条 / 上限 35 个身体 edit key，不含脸部表那条）；缺键 = 中性（身高 180、其余 0）。
   - `_Value` 是**游戏内部值**（身高 140~215、其余 ±100）：UI 最大值 = `ui2f`（腰高 / 胸部聚拢 / 脸部位置为 `[-1,0]`，即 UI +100 → 内部 −100）后再按 `body-sliders.json` 的 `clamp[F|M]` 夹（如胸围 F 60）；性别取该 appearance 的 `_Gender`（`1910070090`=女 / `2776536455`=男）。
   - 定位：与 `NpcPresetEdit` 同法（`InstanceList` 顺序复放 `ReadRszField` 求字段绝对偏移，要求 `Index == position`）。数组元素**不是** RSZ 实例（`Index=-2`，不计入 `InstanceList` / 实例信息表），所以改值可 2 字节原地；**增/删条目只改 count 并把数组后数据整体平移**（每增 1 条 +8 字节），RSZ 头不存文件大小、实例信息表 CRC 不动 —— 与「整份 WriteTo 会换 CRC」那条禁令无关。
   - 必须按 **`(NPC id, appearance 下标)`** 定位：一个 `EditDataTable.Data` 行（`_CharacterID`）可含多个 `_Appearances`（如 819194497 = appearance 0 科洛维丝 + appearance 1 匹斯提亚；1055 个 id 装 1142 个名字），改一个外观不能碰同 id 的别套。
   - 校验：REE-Lib 重解析 → 全 NPC 逐值快照（仅目标外观变）→ 数组后尾部字节（该例 3.6 MB）逐字节一致。
-  - 实测（2026-12-26，松散文件 `natives/STM/AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`）：科洛维丝 appearance 0 由 11 条扩成 33 条（可见 31 条取内部最大：身高 215、腰高 −100、胸聚拢 −100、胸围 60、其余 100；被「上半身幅度」驱动的 `General_Fat_Upper_Mass`/`_Subcutaneous` 也 100；隐藏的 `Height__Adjust`/`Fat_Upper__Adjust` 不写）→ 进游戏生效（用户确认）。改动前备份在 scratch `npc-body-probe\EditDataTable_Npc.user.3.orig`。
+  - 实测（松散文件 `natives/STM/AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`）：科洛维丝 appearance 0 由 11 条扩成 33 条（可见 31 条取内部最大：身高 215、腰高 −100、胸聚拢 −100、胸围 60、其余 100；被「上半身幅度」驱动的 `General_Fat_Upper_Mass`/`_Subcutaneous` 也 100；隐藏的 `Height__Adjust`/`Fat_Upper__Adjust` 不写）→ 进游戏生效（用户确认）。改动前备份在 scratch `npc-body-probe\EditDataTable_Npc.user.3.orig`。
 
 ---
 
@@ -716,7 +716,7 @@ grid-template-columns: 290fr 350fr 640fr      /* 1280 基准 = 290/350/640 */
 | 推「锁不锁」/ 算筛选候选 | `Core/FilterScope`（见 §7.1） |
 | 自己拼「当前装备」/ 自己判断该画组件还是整件 | `Core/Preview/EditorPreview`（编辑页）、`Core/Preview/BatchPreview`（批量）、`island:show`（选入口）——`A12` 守着 |
 
-**颜色只住在 `tokens.css`**：2026-12 起 `wwwroot/ui/*.css` 与所有面板 `<style>` 里不再有 `#hex` / `rgba()` 字面量（`--ui-lint` 的 `hardcoded-color` 基线已清零）。**尺寸也一样**：面板级实测尺寸（滑块高、MOD 徽标高、窗口键 48、闸门卡 520、三栏分界热区 7……）收在 `tokens.css` 的「面板级尺寸」段，面板 `<style>` 里 `px-size` 与 `px-spacing` 都已清零（原先超五档的间距已归并到五档，见 `docs/ui-spec.md` §9）。背景：非 3D 区域统一 `#111513`（`--bg-0/1/2/panel/panel-head/raise` 同值，语义名保留），3D 岛画布纯黑 `--bg-3d`（`viewer/scene.js` 读变量，取不到退回 `#000`）；WinForms 壳 `MainWindow.BackColor` 同为 `#111513`。
+**颜色只住在 `tokens.css`**：`wwwroot/ui/*.css` 与所有面板 `<style>` 里不再有 `#hex` / `rgba()` 字面量（`--ui-lint` 的 `hardcoded-color` 基线已清零）。**尺寸也一样**：面板级实测尺寸（滑块高、MOD 徽标高、窗口键 48、闸门卡 520、三栏分界热区 7……）收在 `tokens.css` 的「面板级尺寸」段，面板 `<style>` 里 `px-size` 与 `px-spacing` 都已清零（原先超五档的间距已归并到五档，见 `docs/ui-spec.md` §9）。背景：非 3D 区域统一 `#111513`（`--bg-0/1/2/panel/panel-head/raise` 同值，语义名保留），3D 岛画布纯黑 `--bg-3d`（`viewer/scene.js` 读变量，取不到退回 `#000`）；WinForms 壳 `MainWindow.BackColor` 同为 `#111513`。
 
 全局还原（`ActionBar` 的「恢复默认 (N)」）必须过 `UiModal` 二次确认——它清的是所有样式的改动；`BatchPanel` 早就这么做。
 
@@ -945,7 +945,7 @@ pak 文件名都没变，签名不会失配，缓存会一直停在被覆盖前�
 
 ### 端点分组
 
-**生产/桌面模式只注册 UI 真用的 12 条**（2026-12-20 安全审查：其余全部只在 `--headless` 下注册；dev 脚本一律跑 `--headless`，不受影响）：
+**生产/桌面模式只注册 UI 真用的 12 条**（其余全部只在 `--headless` 下注册；dev 脚本一律跑 `--headless`）：
 
 | 组 | 端点 |
 |---|---|
@@ -1111,7 +1111,7 @@ id = `HashName(名字)`，而名字和编号都会被复用 —— 「注销 900
    资产磁盘 `fp` 与登记行不一致 → `asset_stale`。`Refresh()` 在这之前先按磁盘对一次账。
 5. **网格分组（gid）可改，但改完要同步三处**：gid = `.mesh` 里 `MeshGroup.groupId`（byte，0–63，就是掩码位号）；
    REE-Lib 0.8.2 的 `MeshFile.SaveAs` 是**重序列化**（实测），能增删 `MeshGroup` → 拆组/合并组都可做；
-   数据事实、两次实拆读数（`pants_9000_wl_f` 3→5 组、`tops_9004_wb_f` G0 拆上衣/下衣）与待做功能的落点
+   数据事实、两次实拆读数（`pants_9000_wl_f` 3→5 组、`tops_9004_wb_f` G0 拆上衣/下衣）与已实现的功能（`MeshGroupSurgery` + `MeshGroupDraft` + `FileEditPanel`）
    见 `docs/mesh-gid-split.md`（手册）。**手术实现已落地**在 `src/DD2OutfitEditor/Core/Editing/MeshGroupSurgery.cs`：
    读树（LOD0 组 → submesh → 连通块）+ 计划校验 + 整段缓冲重排（多 LOD 同规则；LODk 的 submesh 先按组 + 几何配到 LOD0、
    再按质心最近三角形投票把连通块映射回 LOD0 连通块；写完读回验三角形位置签名）。外部改了 `.mesh` 必须同步 `asset.json` 的 `Gids` 与 `index.json`
@@ -1312,7 +1312,7 @@ NPC 穿法（离线、不用进游戏）：
         → reframework/data/dd2_{body,face,pose,skeleton,creator}.json
         → 登记 docs/data-registry.sqlite（文件元数据 / 原始数值 / SQL 现算统计）
         → wwwroot/data/*-sliders.json → BodySliderCatalog / PoseSliderCatalog → 3D 岛
-体型滑块参数（v2，2026-12 起：与运行时 dump 逐值相同，另带 clamp / influence / scale_formula）：
+体型滑块参数（v2：与运行时 dump 逐值相同，另带 clamp / influence / scale_formula；生成器 `tools/build-body-sliders-from-edittable.py`）：
    游戏 .pak 的 natives/STM/AppSystem/CharaEdit/ch000/EditTable/BodyEditTable_{Female,Male}.user.3
        （_EditDatas：key/hash/_Range/_Joints 的 U/L T/R/S/_Children；同目录还有
         EditValueClamp/BodyEditValueClampTable_f|m.user.3 · BodyScaleFormula.user.3 ·
@@ -1369,7 +1369,7 @@ JS.InvokeAsync<IslandResult>("__dd2Island.show", payload)
 bash tools/check.sh
 ```
 
-拆开是八步：
+拆开是九步：
 
 ```bash
 dotnet build src/DD2OutfitEditor/DD2OutfitEditor.csproj -c Debug
@@ -1387,8 +1387,10 @@ node tools/ui-clean.mjs
 python tools/doc_lint.py
 #   第 7 步
 #   → 本文点名的源文件 / 样式表路径、代码块里的路径、目录树里的目录都必须真实存在（改代码顺手改文档，改漏了就红）
+python tools/registry.py verify --allow-missing-dataset
+#   第 8 步：data-registry.sqlite 自检（sliders 与生成物一致 / joint_hash / 空名 / 重复 / obs 出处）
 ./src/DD2OutfitEditor/bin/Debug/net10.0-windows/DD2OutfitEditor.exe --ui-audit
-#   第 8 步（可选）：起离屏真 WebView2 窗口跑 tools/ui-audit.js，打印 AUDIT 行（total / textBad / 违规清单），
+#   第 9 步（可选）：起离屏真 WebView2 窗口跑 tools/ui-audit.js，打印 AUDIT 行（total / textBad / 违规清单），
 #   退出码 0=textBad:0、1=有违规、2/3=脚本读/执行失败；先等 .gate 关掉（数据就绪）再审。
 #   check.sh 里的门禁口径：没 WebView2 Runtime / 已有 GUI 实例在跑（单实例互斥，进程立刻退出、没有 AUDIT 行）/
 #   超时 150s → SKIP 不判红；真跑了就必须 textBad:0，读到 AUDIT 行但不是 0 或 exit 2/3 即红。
@@ -1574,7 +1576,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 ## 20. 相关文档
 
 **`docs/` 的现役文档**（索引与规则见 `docs/README.md`）：历史快照（旧任务单 / 审查 / 交接 / 审计 dump / 验收截图）
-2026-12-21 已清出仓库，需要时 `git log -- docs/archive` 翻，**别照着它们改代码**。
+已清出仓库，需要时 `git log -- docs/archive` 翻，**别照着它们改代码**。
 
 | 文件 | 内容 | 状态 |
 |---|---|---|
@@ -1583,7 +1585,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `docs/THIRD-PARTY-NOTICES.md` | 三方许可（发布合规） | 现役 |
 | `docs/ui-spec.md` | UI 规范（字号/间距/控件/气泡/边界） | 现役 |
 | `docs/probe-manual.md` | 探针操作手册（装法 / 按键 / 产物 / 入库 / 生成数据） | 现役手册 |
-| `docs/mesh-gid-split.md` | 网格分组（gid）拆分 / 合并手册（待做功能 + 两次实做读数 + 验收） | 现役手册 |
+| `docs/mesh-gid-split.md` | 网格分组（gid）拆分 / 合并手册（已实现的功能 + 两次实做读数 + 验收） | 现役手册 |
 | `docs/mesh-components-tops_516_wb_f.txt` | `mesh-gid-split.md` §10 的附表（连通块 dump） | 附表 |
 | `res/probe/README.md` | 目录说明，指向 `docs/probe-manual.md` | 指针 |
 | `docs/README.md` | docs 索引：哪份现役、怎么加新文档 | 现役 |

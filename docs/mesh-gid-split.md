@@ -1,6 +1,6 @@
 # 网格分组（gid）拆分 / 合并 —— 手册
 
-> 状态：**手工验证已通过 2 次（2026-12-15 / 12-16）**；手术核心已实现为 `Core/Editing/MeshGroupSurgery.cs`
+> 状态：**手工验证已通过 2 次**；手术核心已实现为 `Core/Editing/MeshGroupSurgery.cs`
 > （`ReadTree` / `ValidatePlan` / `Apply`：整段缓冲重排，多 LOD 同规则，写后读回验三角形签名；离线对着
 > `tops_007_am_f` 验过：拆 submesh + 跨组搬 submesh + 删空组，`12` 组、两 LOD 同步）。界面入口在「网格修改」页。
 > 本文是这条线的唯一现役手册：概念、`.mesh` 数据事实、REE-Lib 写能力、两种改法 + 参考代码、两次实做读数、
@@ -163,32 +163,19 @@ foreach (var x in f) x.SetValue(newGroup, x.GetValue(donor));
 6. 让用户**关掉重开编辑器**（单实例 + 会话/页面缓存旧网格；第二个实例会被挡回、只把老窗口提到前面）。
 7. 用户在 mod 导出的 JSON 里自带 `_XxxPartsEnable` 时，那串也同理要补位。
 
-## 9. 做成软件功能的既定方案（待做）
+## 9. 软件实现（已落地：`Core/Editing/MeshGroupSurgery.cs` + `MeshGroupDraft.cs` + `FileEditPanel`）
 
-用户口径（2026-12-16）：「手选、选组、自动写、自动分」。可行性已验证（§7）。推荐交互不是「刷顶点」，而是：
+用户口径「手选、选组、自动写、自动分」已实现为组级手术（不是刷顶点选区）：
 
-1. **点连通块**（主）：3D 岛里 `Raycaster` 命中面 → `faceIndex` → union-find 连通块（用 `/api/mesh` 的
-   `v`/`i` 前端算）→ 整块选中高亮；Shift 加选、Esc 取消。
-2. **按坐标平面切**（备）：弹窗填阈值（如 `y ≥ 1.20`），后端用两次的做法切（跨块/跨面即报错，不静默切坏）。
-
-落点：
-
-| 层 | 工作 |
-|---|---|
-| `Core/Editing/MeshGroupSplit.cs`（新，纯函数） | 输入 `mesh bytes + path + 规则（每块→目标 gid 或平面切）` → 输出 `new bytes + 新 Gids + 读数`；含拆分、合并（把若干 submesh 归到同一组）两个操作。配方照 §7.2。 |
-| `ApiServer` | `POST /api/mesh/split`：写前备份、写后回 `Gids/vertexCount/indicesCount/tris`；顺手改 `asset.json`+`index.json` fp。 |
-| `island/preview-island.js` | 「拆组选择模式」：选连通块、高亮、选区摘要（顶点/三角/y-x 范围）→ 回调给面板。 |
-| `PartFields` 分组区 | 「拆分组…」按钮 + 小弹窗（选区摘要、目标 gid：现有空号/新建号自动取未用最小号、平面切开关）；完成后刷新 gid 列表；**自动置新 gid 掩码位**。 |
-| 门禁 | Core 纯函数测试：合成网格 round-trip（拆→合还原几何签名一致）；`docs/architecture.md` 补条目。 |
+- **核心** `Core/Editing/MeshGroupSurgery.cs`：`ReadTree` / `ValidatePlan` / `Apply`（重排顶点与索引缓冲，按组重建 submesh；多 LOD 用 `MatchLodSubmeshes` 在同 gid 内按几何配对）。
+- **草稿操作** `Core/Editing/MeshGroupDraft.cs`：合并组 / 换组 / 新建组 / 吸收 submesh / 空 submesh 与空组自删，产出 plan 交 `Apply`；新 gid 自动补进当前样式掩码位与 mod JSON 的 `_XxxPartsEnable`。
+- **UI** `FileEditPanel`（`Web/FileEditState.cs` + `wwwroot/ui/file-edit.css`）：网格修改页的组操作按钮与读数；落盘走 `NewAssetState.WriteMesh`（替换件 `Replace:true`）+ `SceneAssembler.ClearGidCache` + 刷新 viewer 的 `GeometryVersion`。
+- **读数**：实拆案例与 LOD 差异统计见 `docs/data-registry.md` 的 `mesh_gid_cases` 表（由 `docs/data-registry.sqlite` 生成）。
 
 边界：**多 LOD / shadow**（`lodCount>1` 时每个 LOD 的同名 gid 都要同样规则各做一遍；LODk 的 submesh **不能按下标配 LOD0**：
-实测 `tops_621_bd_f` LOD0 14 条 / LOD1 13 条（Group 20 的扣子小件粗模删掉了，Group 0 两条顺序还反了），抽样 162 张双 LOD 装备网格里
-46 张条数不同、28 张条数相同但组内顺序不同、1 张（`tops_042_bd_f`）同一 submesh 的 materialIndex 在两个 LOD 不同（材质名表相同）——
-所以按 `MatchLodSubmeshes` 在**同 gid 内按几何**（包围盒中心 + 对角线长）配对，粗模没有的那条在本 LOD 不给几何，
-粗模比 LOD0 多或出现 LOD0 没有的组号才拒写 `lod_submesh_unmatched`）；同一个 submesh 内跨平面连通块 → 报错而不是切；
-合并组顺手做；游戏内还没实测（REE-Lib 读写 + 编辑器读回通过）。
-
-工作量：约 1–2 天（Core 半天 + API/选区交互 + 弹窗/掩码）；可分两期：先「连通块点击」+ 新 gid，后加平面切与合并。
+`tops_621_bd_f` LOD0 14 条 / LOD1 13 条、Group 0 两条顺序相反；162 张双 LOD 网格抽样 46 张条数不同 / 28 张同数不同序 / 1 张 materialIndex 不同（`tops_042_bd_f`）——见 `mesh_gid_cases` 表。
+同 gid 内按几何配对，粗模没有的那条在本 LOD 不给几何；粗模比 LOD0 多或出现 LOD0 没有的组号才拒写 `lod_submesh_unmatched`。同一个 submesh 内跨平面连通块 → 报错而不是切。
+（历史方案里曾规划的 `MeshGroupSplit.cs` 与 `POST /api/mesh/split` 没有落地，现行实现即上面的 Core + 面板路径。）
 
 ## 10. 实例：`tops_516_wb_f`（vanilla，`lodCount=2`，885520 B，12 材质，9 组 15 个 submesh 共 59 个连通块）
 

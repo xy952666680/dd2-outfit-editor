@@ -20,6 +20,424 @@
    "max": 215.0,
    "neutral": 180.0,
    "joints": {
+    "F": [
+     {
+      "name": "L_Leg_Lower",
+      "hash": 508059067
+     },
+     {
+      "name": "L_Arm_Lower",
+      "hash": 3143809854
+     },
+     {
+      "name": "L_Arm_Lower_Twist_2",
+      "hash": 2670973478
+     },
+     {
+      "name": "L_Arm_Lower_Twist_1",
+      "hash": 1194290143
+     },
+     {
+      "name": "L_Arm_Lower_Twist_0",
+      "hash": 678858174
+     },
+     {
+      "name": "L_Arm_Upper_Twist_0",
+      "hash": 397342962
+     },
+     {
+      "name": "L_Arm_Upper_Twist_1",
+      "hash": 4119684000
+     },
+     {
+      "name": "R_Hand_RingF_1",
+      "hash": 3278430029
+     },
+     {
+      "name": "R_Hand_RingF_2",
+      "hash": 1334173669
+     },
+     {
+      "name": "R_Hand_RingF_3",
+      "hash": 1695884819
+     },
+     {
+      "name": "Hip",
+      "hash": 1549972489
+     },
+     {
+      "name": "R_Hand_MiddleF_3",
+      "hash": 4264595273
+     },
+     {
+      "name": "R_Hand_MiddleF_2",
+      "hash": 2440854512
+     },
+     {
+      "name": "R_Leg_Lower",
+      "hash": 728321845
+     },
+     {
+      "name": "L_Arm_Clavicle",
+      "hash": 3422791998
+     },
+     {
+      "name": "L_Hand_PinkyF_1",
+      "hash": 2067623796
+     },
+     {
+      "name": "L_Hand_PinkyF_2",
+      "hash": 1731315262
+     },
+     {
+      "name": "L_Hand_PinkyF_3",
+      "hash": 354485766
+     },
+     {
+      "name": "L_Hand_IndexF_3",
+      "hash": 2497293985
+     },
+     {
+      "name": "L_Hand_IndexF_2",
+      "hash": 3792206059
+     },
+     {
+      "name": "L_Hand_IndexF_1",
+      "hash": 1986581493
+     },
+     {
+      "name": "L_Arm_Hand",
+      "hash": 1808059485
+     },
+     {
+      "name": "Spine_2",
+      "hash": 1951860438
+     },
+     {
+      "name": "Spine_1",
+      "hash": 1091167843
+     },
+     {
+      "name": "Spine_0",
+      "hash": 3992101857
+     },
+     {
+      "name": "R_Hand_ThumbF_1",
+      "hash": 2934683904
+     },
+     {
+      "name": "R_Hand_ThumbF_3",
+      "hash": 1858231711
+     },
+     {
+      "name": "R_Arm_Clavicle",
+      "hash": 3974011611
+     },
+     {
+      "name": "L_Arm_Upper",
+      "hash": 2946273487
+     },
+     {
+      "name": "R_Hand_ThumbF_2",
+      "hash": 648946990
+     },
+     {
+      "name": "R_Delt_Front_AOffset",
+      "hash": 3611822549
+     },
+     {
+      "name": "L_Hip_Front_AOffset",
+      "hash": 392555111
+     },
+     {
+      "name": "R_Arm_Hand",
+      "hash": 626968387
+     },
+     {
+      "name": "Neck_0",
+      "hash": 3276980779
+     },
+     {
+      "name": "L_Leg_Toes",
+      "hash": 1565770573
+     },
+     {
+      "name": "Neck_1",
+      "hash": 3946539076
+     },
+     {
+      "name": "L_Hand_ThumbF_3",
+      "hash": 2536893539
+     },
+     {
+      "name": "L_Hand_ThumbF_2",
+      "hash": 2417451042
+     },
+     {
+      "name": "L_Hand_ThumbF_1",
+      "hash": 2597442408
+     },
+     {
+      "name": "R_Leg_Upper",
+      "hash": 2515714632
+     },
+     {
+      "name": "L_Leg_Upper_Twist_0",
+      "hash": 936034459
+     },
+     {
+      "name": "L_Leg_Upper_Twist_1",
+      "hash": 1630888750
+     },
+     {
+      "name": "L_Hand_Palm",
+      "hash": 3719180136
+     },
+     {
+      "name": "Head_0",
+      "hash": 3430261757
+     },
+     {
+      "name": "L_Leg_Lower_Twist_1",
+      "hash": 3701243175
+     },
+     {
+      "name": "L_Leg_Lower_Twist_0",
+      "hash": 1627815839
+     },
+     {
+      "name": "R_Leg_Upper_Twist_0",
+      "hash": 250570190
+     },
+     {
+      "name": "R_Leg_Upper_Twist_1",
+      "hash": 2578547817
+     },
+     {
+      "name": "R_Arm_Upper",
+      "hash": 2881739913
+     },
+     {
+      "name": "R_Leg_Lower_Twist_1",
+      "hash": 3167809565
+     },
+     {
+      "name": "R_Leg_Lower_Twist_0",
+      "hash": 4015156656
+     },
+     {
+      "name": "R_Hand_IndexF_1",
+      "hash": 1934579979
+     },
+     {
+      "name": "R_Hand_IndexF_3",
+      "hash": 3464899509
+     },
+     {
+      "name": "R_Hand_IndexF_2",
+      "hash": 743335199
+     },
+     {
+      "name": "L_Hand_RingF_2",
+      "hash": 1481486727
+     },
+     {
+      "name": "L_Hand_RingF_3",
+      "hash": 7616763
+     },
+     {
+      "name": "L_Leg_Foot",
+      "hash": 2571687070
+     },
+     {
+      "name": "L_Hand_RingF_1",
+      "hash": 4051852137
+     },
+     {
+      "name": "R_Leg_Foot",
+      "hash": 1298729618
+     },
+     {
+      "name": "L_Leg_Upper",
+      "hash": 369194603
+     },
+     {
+      "name": "R_Arm_Lower_Twist_1",
+      "hash": 3682317300
+     },
+     {
+      "name": "R_Arm_Lower_Twist_0",
+      "hash": 3906783067
+     },
+     {
+      "name": "R_Arm_Lower_Twist_2",
+      "hash": 1247232875
+     },
+     {
+      "name": "L_Hand_MiddleF_3",
+      "hash": 993698584
+     },
+     {
+      "name": "L_Hand_MiddleF_2",
+      "hash": 182352682
+     },
+     {
+      "name": "L_Hand_MiddleF_1",
+      "hash": 3845981394
+     },
+     {
+      "name": "R_Leg_Ankle",
+      "hash": 617024172
+     },
+     {
+      "name": "R_Hand_PinkyF_2",
+      "hash": 1520394401
+     },
+     {
+      "name": "R_Arm_Upper_Twist_0",
+      "hash": 1708885954
+     },
+     {
+      "name": "R_Hand_PinkyF_1",
+      "hash": 1595575867
+     },
+     {
+      "name": "R_Trap_AOffset",
+      "hash": 3608702816
+     },
+     {
+      "name": "R_Hand_Palm",
+      "hash": 922691651
+     },
+     {
+      "name": "R_Hand_PinkyF_3",
+      "hash": 682614846
+     },
+     {
+      "name": "R_Hip_Rear_AOffset",
+      "hash": 208699363
+     },
+     {
+      "name": "R_Hand_MiddleF_1",
+      "hash": 3328237619
+     },
+     {
+      "name": "R_Arm_Upper_Twist_1",
+      "hash": 1996682697
+     },
+     {
+      "name": "R_Arm_Lower",
+      "hash": 1739409282
+     },
+     {
+      "name": "L_Trap_AOffset",
+      "hash": 3683279083
+     },
+     {
+      "name": "R_Leg_Toes",
+      "hash": 289770482
+     },
+     {
+      "name": "C_Spine_2_Edit_Subcutaneous",
+      "hash": 650200173
+     },
+     {
+      "name": "L_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 3923200479
+     },
+     {
+      "name": "C_Spine_2_Edit_Muscle_A",
+      "hash": 3098231692
+     },
+     {
+      "name": "L_Pec_BOffset",
+      "hash": 3435039506
+     },
+     {
+      "name": "L_Leg_Edit_Thigh_A",
+      "hash": 62832177
+     },
+     {
+      "name": "R_Leg_Edit_Thigh_A",
+      "hash": 3083789712
+     },
+     {
+      "name": "R_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 1684694147
+     },
+     {
+      "name": "R_Pec_BOffset",
+      "hash": 2881776706
+     },
+     {
+      "name": "L_Hip_Rear_AOffset",
+      "hash": 170833513
+     },
+     {
+      "name": "R_Leg_Edit_Fat_A",
+      "hash": 1678251519
+     },
+     {
+      "name": "L_Leg_Edit_Fat_A",
+      "hash": 3447699201
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_A",
+      "hash": 2491712172
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_B",
+      "hash": 3005249377
+     },
+     {
+      "name": "C_Hip_Edit_Fat_A",
+      "hash": 2004063429
+     },
+     {
+      "name": "C_Spine_1_Edit_BackFill",
+      "hash": 608879481
+     },
+     {
+      "name": "C_Spine_0_Edit_BellyRounding",
+      "hash": 1841117020
+     },
+     {
+      "name": "L_Arm_Edit_Biceps_A",
+      "hash": 813759656
+     },
+     {
+      "name": "L_Arm_Edit_Triceps_A",
+      "hash": 1556972937
+     },
+     {
+      "name": "C_Spine_0_Edit_BackFill",
+      "hash": 2491361389
+     },
+     {
+      "name": "C_Spine_1_Edit_BellyRounding",
+      "hash": 2039275653
+     },
+     {
+      "name": "R_Arm_Edit_Biceps_A",
+      "hash": 871195422
+     },
+     {
+      "name": "R_Arm_Edit_Triceps_A",
+      "hash": 3326448456
+     },
+     {
+      "name": "C_Spine_2_Edit_Fat_A",
+      "hash": 976131470
+     },
+     {
+      "name": "L_Leg_Ankle",
+      "hash": 403905640
+     },
+     {
+      "name": "C_Spine_2_Edit_ChestPositon_A",
+      "hash": 1064191471
+     }
+    ],
     "M": [
      {
       "name": "L_Leg_Lower",
@@ -505,429 +923,11 @@
       "name": "C_Spine_2_Edit_Fat_A",
       "hash": 976131470
      }
-    ],
-    "F": [
-     {
-      "name": "L_Leg_Lower",
-      "hash": 508059067
-     },
-     {
-      "name": "L_Arm_Lower",
-      "hash": 3143809854
-     },
-     {
-      "name": "L_Arm_Lower_Twist_2",
-      "hash": 2670973478
-     },
-     {
-      "name": "L_Arm_Lower_Twist_1",
-      "hash": 1194290143
-     },
-     {
-      "name": "L_Arm_Lower_Twist_0",
-      "hash": 678858174
-     },
-     {
-      "name": "L_Arm_Upper_Twist_0",
-      "hash": 397342962
-     },
-     {
-      "name": "L_Arm_Upper_Twist_1",
-      "hash": 4119684000
-     },
-     {
-      "name": "R_Hand_RingF_1",
-      "hash": 3278430029
-     },
-     {
-      "name": "R_Hand_RingF_2",
-      "hash": 1334173669
-     },
-     {
-      "name": "R_Hand_RingF_3",
-      "hash": 1695884819
-     },
-     {
-      "name": "Hip",
-      "hash": 1549972489
-     },
-     {
-      "name": "R_Hand_MiddleF_3",
-      "hash": 4264595273
-     },
-     {
-      "name": "R_Hand_MiddleF_2",
-      "hash": 2440854512
-     },
-     {
-      "name": "R_Leg_Lower",
-      "hash": 728321845
-     },
-     {
-      "name": "L_Arm_Clavicle",
-      "hash": 3422791998
-     },
-     {
-      "name": "L_Hand_PinkyF_1",
-      "hash": 2067623796
-     },
-     {
-      "name": "L_Hand_PinkyF_2",
-      "hash": 1731315262
-     },
-     {
-      "name": "L_Hand_PinkyF_3",
-      "hash": 354485766
-     },
-     {
-      "name": "L_Hand_IndexF_3",
-      "hash": 2497293985
-     },
-     {
-      "name": "L_Hand_IndexF_2",
-      "hash": 3792206059
-     },
-     {
-      "name": "L_Hand_IndexF_1",
-      "hash": 1986581493
-     },
-     {
-      "name": "L_Arm_Hand",
-      "hash": 1808059485
-     },
-     {
-      "name": "Spine_2",
-      "hash": 1951860438
-     },
-     {
-      "name": "Spine_1",
-      "hash": 1091167843
-     },
-     {
-      "name": "Spine_0",
-      "hash": 3992101857
-     },
-     {
-      "name": "R_Hand_ThumbF_1",
-      "hash": 2934683904
-     },
-     {
-      "name": "R_Hand_ThumbF_3",
-      "hash": 1858231711
-     },
-     {
-      "name": "R_Arm_Clavicle",
-      "hash": 3974011611
-     },
-     {
-      "name": "L_Arm_Upper",
-      "hash": 2946273487
-     },
-     {
-      "name": "R_Hand_ThumbF_2",
-      "hash": 648946990
-     },
-     {
-      "name": "R_Delt_Front_AOffset",
-      "hash": 3611822549
-     },
-     {
-      "name": "L_Hip_Front_AOffset",
-      "hash": 392555111
-     },
-     {
-      "name": "R_Arm_Hand",
-      "hash": 626968387
-     },
-     {
-      "name": "Neck_0",
-      "hash": 3276980779
-     },
-     {
-      "name": "L_Leg_Toes",
-      "hash": 1565770573
-     },
-     {
-      "name": "Neck_1",
-      "hash": 3946539076
-     },
-     {
-      "name": "L_Hand_ThumbF_3",
-      "hash": 2536893539
-     },
-     {
-      "name": "L_Hand_ThumbF_2",
-      "hash": 2417451042
-     },
-     {
-      "name": "L_Hand_ThumbF_1",
-      "hash": 2597442408
-     },
-     {
-      "name": "R_Leg_Upper",
-      "hash": 2515714632
-     },
-     {
-      "name": "L_Leg_Upper_Twist_0",
-      "hash": 936034459
-     },
-     {
-      "name": "L_Leg_Upper_Twist_1",
-      "hash": 1630888750
-     },
-     {
-      "name": "L_Hand_Palm",
-      "hash": 3719180136
-     },
-     {
-      "name": "Head_0",
-      "hash": 3430261757
-     },
-     {
-      "name": "L_Leg_Lower_Twist_1",
-      "hash": 3701243175
-     },
-     {
-      "name": "L_Leg_Lower_Twist_0",
-      "hash": 1627815839
-     },
-     {
-      "name": "R_Leg_Upper_Twist_0",
-      "hash": 250570190
-     },
-     {
-      "name": "R_Leg_Upper_Twist_1",
-      "hash": 2578547817
-     },
-     {
-      "name": "R_Arm_Upper",
-      "hash": 2881739913
-     },
-     {
-      "name": "R_Leg_Lower_Twist_1",
-      "hash": 3167809565
-     },
-     {
-      "name": "R_Leg_Lower_Twist_0",
-      "hash": 4015156656
-     },
-     {
-      "name": "R_Hand_IndexF_1",
-      "hash": 1934579979
-     },
-     {
-      "name": "R_Hand_IndexF_3",
-      "hash": 3464899509
-     },
-     {
-      "name": "R_Hand_IndexF_2",
-      "hash": 743335199
-     },
-     {
-      "name": "L_Hand_RingF_2",
-      "hash": 1481486727
-     },
-     {
-      "name": "L_Hand_RingF_3",
-      "hash": 7616763
-     },
-     {
-      "name": "L_Leg_Foot",
-      "hash": 2571687070
-     },
-     {
-      "name": "L_Hand_RingF_1",
-      "hash": 4051852137
-     },
-     {
-      "name": "R_Leg_Foot",
-      "hash": 1298729618
-     },
-     {
-      "name": "L_Leg_Upper",
-      "hash": 369194603
-     },
-     {
-      "name": "R_Arm_Lower_Twist_1",
-      "hash": 3682317300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_0",
-      "hash": 3906783067
-     },
-     {
-      "name": "R_Arm_Lower_Twist_2",
-      "hash": 1247232875
-     },
-     {
-      "name": "L_Hand_MiddleF_3",
-      "hash": 993698584
-     },
-     {
-      "name": "L_Hand_MiddleF_2",
-      "hash": 182352682
-     },
-     {
-      "name": "L_Hand_MiddleF_1",
-      "hash": 3845981394
-     },
-     {
-      "name": "R_Leg_Ankle",
-      "hash": 617024172
-     },
-     {
-      "name": "R_Hand_PinkyF_2",
-      "hash": 1520394401
-     },
-     {
-      "name": "R_Arm_Upper_Twist_0",
-      "hash": 1708885954
-     },
-     {
-      "name": "R_Hand_PinkyF_1",
-      "hash": 1595575867
-     },
-     {
-      "name": "R_Trap_AOffset",
-      "hash": 3608702816
-     },
-     {
-      "name": "R_Hand_Palm",
-      "hash": 922691651
-     },
-     {
-      "name": "R_Hand_PinkyF_3",
-      "hash": 682614846
-     },
-     {
-      "name": "R_Hip_Rear_AOffset",
-      "hash": 208699363
-     },
-     {
-      "name": "R_Hand_MiddleF_1",
-      "hash": 3328237619
-     },
-     {
-      "name": "R_Arm_Upper_Twist_1",
-      "hash": 1996682697
-     },
-     {
-      "name": "R_Arm_Lower",
-      "hash": 1739409282
-     },
-     {
-      "name": "L_Trap_AOffset",
-      "hash": 3683279083
-     },
-     {
-      "name": "R_Leg_Toes",
-      "hash": 289770482
-     },
-     {
-      "name": "C_Spine_2_Edit_Subcutaneous",
-      "hash": 650200173
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3923200479
-     },
-     {
-      "name": "C_Spine_2_Edit_Muscle_A",
-      "hash": 3098231692
-     },
-     {
-      "name": "L_Pec_BOffset",
-      "hash": 3435039506
-     },
-     {
-      "name": "L_Leg_Edit_Thigh_A",
-      "hash": 62832177
-     },
-     {
-      "name": "R_Leg_Edit_Thigh_A",
-      "hash": 3083789712
-     },
-     {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1684694147
-     },
-     {
-      "name": "R_Pec_BOffset",
-      "hash": 2881776706
-     },
-     {
-      "name": "L_Hip_Rear_AOffset",
-      "hash": 170833513
-     },
-     {
-      "name": "R_Leg_Edit_Fat_A",
-      "hash": 1678251519
-     },
-     {
-      "name": "L_Leg_Edit_Fat_A",
-      "hash": 3447699201
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_A",
-      "hash": 2491712172
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_B",
-      "hash": 3005249377
-     },
-     {
-      "name": "C_Hip_Edit_Fat_A",
-      "hash": 2004063429
-     },
-     {
-      "name": "C_Spine_1_Edit_BackFill",
-      "hash": 608879481
-     },
-     {
-      "name": "C_Spine_0_Edit_BellyRounding",
-      "hash": 1841117020
-     },
-     {
-      "name": "L_Arm_Edit_Biceps_A",
-      "hash": 813759656
-     },
-     {
-      "name": "L_Arm_Edit_Triceps_A",
-      "hash": 1556972937
-     },
-     {
-      "name": "C_Spine_0_Edit_BackFill",
-      "hash": 2491361389
-     },
-     {
-      "name": "C_Spine_1_Edit_BellyRounding",
-      "hash": 2039275653
-     },
-     {
-      "name": "R_Arm_Edit_Biceps_A",
-      "hash": 871195422
-     },
-     {
-      "name": "R_Arm_Edit_Triceps_A",
-      "hash": 3326448456
-     },
-     {
-      "name": "C_Spine_2_Edit_Fat_A",
-      "hash": 976131470
-     },
-     {
-      "name": "L_Leg_Ankle",
-      "hash": 403905640
-     },
-     {
-      "name": "C_Spine_2_Edit_ChestPositon_A",
-      "hash": 1064191471
-     }
     ]
    }
   },
   {
-   "key": "General_Height_Height__Adjust",
+   "key": "General_Height_Torso__Length",
    "label": "腰高",
    "category": "body",
    "section": "General",
@@ -942,264 +942,38 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "L_Leg_Lower",
-      "hash": 508059067
-     },
-     {
-      "name": "L_Arm_Lower",
-      "hash": 3143809854
-     },
-     {
-      "name": "L_Arm_Lower_Twist_2",
-      "hash": 2670973478
-     },
-     {
-      "name": "L_Arm_Lower_Twist_1",
-      "hash": 1194290143
-     },
-     {
-      "name": "L_Arm_Lower_Twist_0",
-      "hash": 678858174
-     },
-     {
-      "name": "L_Arm_Upper_Twist_0",
-      "hash": 397342962
-     },
-     {
-      "name": "L_Arm_Upper_Twist_1",
-      "hash": 4119684000
-     },
-     {
-      "name": "Hip",
-      "hash": 1549972489
-     },
-     {
-      "name": "R_Leg_Lower",
-      "hash": 728321845
-     },
-     {
-      "name": "L_Arm_Clavicle",
-      "hash": 3422791998
-     },
-     {
-      "name": "Spine_2",
-      "hash": 1951860438
-     },
-     {
-      "name": "Spine_1",
-      "hash": 1091167843
-     },
-     {
-      "name": "Spine_0",
-      "hash": 3992101857
-     },
-     {
-      "name": "R_Arm_Clavicle",
-      "hash": 3974011611
-     },
-     {
-      "name": "L_Arm_Upper",
-      "hash": 2946273487
-     },
-     {
-      "name": "Neck_0",
-      "hash": 3276980779
-     },
-     {
-      "name": "Neck_1",
-      "hash": 3946539076
-     },
-     {
-      "name": "R_Leg_Upper",
-      "hash": 2515714632
-     },
-     {
-      "name": "L_Leg_Upper_Twist_0",
-      "hash": 936034459
-     },
-     {
-      "name": "L_Leg_Upper_Twist_1",
-      "hash": 1630888750
-     },
-     {
-      "name": "Head_0",
-      "hash": 3430261757
-     },
-     {
-      "name": "L_Leg_Lower_Twist_1",
-      "hash": 3701243175
-     },
-     {
-      "name": "L_Leg_Lower_Twist_0",
-      "hash": 1627815839
-     },
-     {
-      "name": "R_Leg_Upper_Twist_0",
-      "hash": 250570190
-     },
-     {
-      "name": "R_Leg_Upper_Twist_1",
-      "hash": 2578547817
-     },
-     {
-      "name": "R_Arm_Upper",
-      "hash": 2881739913
-     },
-     {
-      "name": "R_Leg_Lower_Twist_1",
-      "hash": 3167809565
-     },
-     {
-      "name": "R_Leg_Lower_Twist_0",
-      "hash": 4015156656
-     },
-     {
-      "name": "L_Leg_Upper",
-      "hash": 369194603
-     },
-     {
-      "name": "R_Arm_Lower_Twist_1",
-      "hash": 3682317300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_0",
-      "hash": 3906783067
-     },
-     {
-      "name": "R_Arm_Lower_Twist_2",
-      "hash": 1247232875
-     },
-     {
-      "name": "R_Arm_Upper_Twist_0",
-      "hash": 1708885954
-     },
-     {
-      "name": "R_Trap_AOffset",
-      "hash": 3608702816
-     },
-     {
-      "name": "R_Arm_Upper_Twist_1",
-      "hash": 1996682697
-     },
-     {
-      "name": "R_Arm_Lower",
-      "hash": 1739409282
-     },
-     {
-      "name": "C_Spine_2_Edit_Subcutaneous",
-      "hash": 650200173
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3923200479
-     },
-     {
-      "name": "C_Spine_2_Edit_Muscle_A",
-      "hash": 3098231692
-     },
-     {
-      "name": "L_Leg_Edit_Thigh_A",
-      "hash": 62832177
-     },
-     {
-      "name": "R_Leg_Edit_Thigh_A",
-      "hash": 3083789712
-     },
-     {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1684694147
-     },
-     {
-      "name": "R_Leg_Edit_Fat_A",
-      "hash": 1678251519
-     },
-     {
-      "name": "L_Leg_Edit_Fat_A",
-      "hash": 3447699201
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_A",
-      "hash": 2491712172
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_B",
-      "hash": 3005249377
-     },
-     {
-      "name": "C_Spine_1_Edit_BackFill",
-      "hash": 608879481
-     },
-     {
-      "name": "C_Spine_0_Edit_BellyRounding",
-      "hash": 1841117020
-     },
-     {
-      "name": "L_Arm_Edit_Biceps_A",
-      "hash": 813759656
-     },
-     {
-      "name": "L_Arm_Edit_Triceps_A",
-      "hash": 1556972937
-     },
-     {
-      "name": "C_Spine_0_Edit_BackFill",
-      "hash": 2491361389
-     },
-     {
-      "name": "C_Spine_1_Edit_BellyRounding",
-      "hash": 2039275653
-     },
-     {
-      "name": "R_Arm_Edit_Biceps_A",
-      "hash": 871195422
-     },
-     {
-      "name": "R_Arm_Edit_Triceps_A",
-      "hash": 3326448456
-     }
-    ],
     "F": [
      {
       "name": "L_Leg_Lower",
       "hash": 508059067
      },
      {
-      "name": "L_Arm_Lower",
-      "hash": 3143809854
+      "name": "R_Leg_Upper_Twist_1",
+      "hash": 2578547817
      },
      {
-      "name": "L_Arm_Lower_Twist_2",
-      "hash": 2670973478
+      "name": "R_Leg_Upper_Twist_0",
+      "hash": 250570190
      },
      {
-      "name": "L_Arm_Lower_Twist_1",
-      "hash": 1194290143
-     },
-     {
-      "name": "L_Arm_Lower_Twist_0",
-      "hash": 678858174
-     },
-     {
-      "name": "L_Arm_Upper_Twist_0",
-      "hash": 397342962
-     },
-     {
-      "name": "L_Arm_Upper_Twist_1",
-      "hash": 4119684000
+      "name": "C_Spine_2_Edit_Muscle_A",
+      "hash": 3098231692
      },
      {
       "name": "Hip",
       "hash": 1549972489
      },
      {
-      "name": "R_Leg_Lower",
-      "hash": 728321845
+      "name": "R_Leg_Lower_Twist_1",
+      "hash": 3167809565
      },
      {
-      "name": "L_Arm_Clavicle",
-      "hash": 3422791998
+      "name": "R_Leg_Lower_Twist_0",
+      "hash": 4015156656
+     },
+     {
+      "name": "R_Leg_Lower",
+      "hash": 728321845
      },
      {
       "name": "Spine_2",
@@ -1214,20 +988,16 @@
       "hash": 3992101857
      },
      {
-      "name": "R_Arm_Clavicle",
-      "hash": 3974011611
+      "name": "R_Leg_Edit_Thigh_A",
+      "hash": 3083789712
      },
      {
-      "name": "L_Arm_Upper",
-      "hash": 2946273487
+      "name": "L_Leg_Upper",
+      "hash": 369194603
      },
      {
-      "name": "Neck_0",
-      "hash": 3276980779
-     },
-     {
-      "name": "Neck_1",
-      "hash": 3946539076
+      "name": "L_Leg_Edit_Thigh_A",
+      "hash": 62832177
      },
      {
       "name": "R_Leg_Upper",
@@ -1242,10 +1012,6 @@
       "hash": 1630888750
      },
      {
-      "name": "Head_0",
-      "hash": 3430261757
-     },
-     {
       "name": "L_Leg_Lower_Twist_1",
       "hash": 3701243175
      },
@@ -1254,16 +1020,38 @@
       "hash": 1627815839
      },
      {
-      "name": "R_Leg_Upper_Twist_0",
-      "hash": 250570190
+      "name": "C_Spine_2_Edit_Subcutaneous",
+      "hash": 650200173
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_A",
+      "hash": 2491712172
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_B",
+      "hash": 3005249377
+     }
+    ],
+    "M": [
+     {
+      "name": "L_Leg_Lower",
+      "hash": 508059067
      },
      {
       "name": "R_Leg_Upper_Twist_1",
       "hash": 2578547817
      },
      {
-      "name": "R_Arm_Upper",
-      "hash": 2881739913
+      "name": "R_Leg_Upper_Twist_0",
+      "hash": 250570190
+     },
+     {
+      "name": "C_Spine_2_Edit_Muscle_A",
+      "hash": 3098231692
+     },
+     {
+      "name": "Hip",
+      "hash": 1549972489
      },
      {
       "name": "R_Leg_Lower_Twist_1",
@@ -1274,72 +1062,56 @@
       "hash": 4015156656
      },
      {
-      "name": "L_Leg_Upper",
-      "hash": 369194603
+      "name": "R_Leg_Lower",
+      "hash": 728321845
      },
      {
-      "name": "R_Arm_Lower_Twist_1",
-      "hash": 3682317300
+      "name": "Spine_2",
+      "hash": 1951860438
      },
      {
-      "name": "R_Arm_Lower_Twist_0",
-      "hash": 3906783067
+      "name": "Spine_1",
+      "hash": 1091167843
      },
      {
-      "name": "R_Arm_Lower_Twist_2",
-      "hash": 1247232875
-     },
-     {
-      "name": "R_Arm_Upper_Twist_0",
-      "hash": 1708885954
-     },
-     {
-      "name": "R_Arm_Upper_Twist_1",
-      "hash": 1996682697
-     },
-     {
-      "name": "R_Arm_Lower",
-      "hash": 1739409282
-     },
-     {
-      "name": "C_Spine_2_Edit_Subcutaneous",
-      "hash": 650200173
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3923200479
-     },
-     {
-      "name": "C_Spine_2_Edit_Muscle_A",
-      "hash": 3098231692
-     },
-     {
-      "name": "L_Pec_BOffset",
-      "hash": 3435039506
-     },
-     {
-      "name": "L_Leg_Edit_Thigh_A",
-      "hash": 62832177
+      "name": "Spine_0",
+      "hash": 3992101857
      },
      {
       "name": "R_Leg_Edit_Thigh_A",
       "hash": 3083789712
      },
      {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1684694147
+      "name": "L_Leg_Upper",
+      "hash": 369194603
      },
      {
-      "name": "R_Pec_BOffset",
-      "hash": 2881776706
+      "name": "L_Leg_Edit_Thigh_A",
+      "hash": 62832177
      },
      {
-      "name": "R_Leg_Edit_Fat_A",
-      "hash": 1678251519
+      "name": "R_Leg_Upper",
+      "hash": 2515714632
      },
      {
-      "name": "L_Leg_Edit_Fat_A",
-      "hash": 3447699201
+      "name": "L_Leg_Upper_Twist_0",
+      "hash": 936034459
+     },
+     {
+      "name": "L_Leg_Upper_Twist_1",
+      "hash": 1630888750
+     },
+     {
+      "name": "L_Leg_Lower_Twist_1",
+      "hash": 3701243175
+     },
+     {
+      "name": "L_Leg_Lower_Twist_0",
+      "hash": 1627815839
+     },
+     {
+      "name": "C_Spine_2_Edit_Subcutaneous",
+      "hash": 650200173
      },
      {
       "name": "C_Spine_2_Edit_Traps_A",
@@ -1348,58 +1120,9 @@
      {
       "name": "C_Spine_2_Edit_Traps_B",
       "hash": 3005249377
-     },
-     {
-      "name": "C_Spine_1_Edit_BackFill",
-      "hash": 608879481
-     },
-     {
-      "name": "C_Spine_0_Edit_BellyRounding",
-      "hash": 1841117020
-     },
-     {
-      "name": "L_Arm_Edit_Biceps_A",
-      "hash": 813759656
-     },
-     {
-      "name": "L_Arm_Edit_Triceps_A",
-      "hash": 1556972937
-     },
-     {
-      "name": "C_Spine_0_Edit_BackFill",
-      "hash": 2491361389
-     },
-     {
-      "name": "C_Spine_1_Edit_BellyRounding",
-      "hash": 2039275653
-     },
-     {
-      "name": "R_Arm_Edit_Biceps_A",
-      "hash": 871195422
-     },
-     {
-      "name": "R_Arm_Edit_Triceps_A",
-      "hash": 3326448456
      }
     ]
    }
-  },
-  {
-   "key": "General_Muscle_Both",
-   "label": "肌肉程度",
-   "category": "body",
-   "section": "General",
-   "subsection": "Muscle",
-   "order": 2,
-   "range": [
-    -100.0,
-    0.0,
-    100.0
-   ],
-   "min": -100.0,
-   "max": 100.0,
-   "neutral": 0.0,
-   "joints": {}
   },
   {
    "key": "Core_Neck__0__Head_Traps__Size",
@@ -1417,15 +1140,7 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "R_Trap_AOffset",
-      "hash": 3608702816
-     },
-     {
-      "name": "L_Trap_AOffset",
-      "hash": 3683279083
-     },
+    "F": [
      {
       "name": "C_Spine_2_Edit_Traps_A",
       "hash": 2491712172
@@ -1435,7 +1150,15 @@
       "hash": 3005249377
      }
     ],
-    "F": [
+    "M": [
+     {
+      "name": "L_Trap_AOffset",
+      "hash": 3683279083
+     },
+     {
+      "name": "R_Trap_AOffset",
+      "hash": 3608702816
+     },
      {
       "name": "C_Spine_2_Edit_Traps_A",
       "hash": 2491712172
@@ -1463,10 +1186,14 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
-      "name": "L_Arm_Lower_Twist_1",
-      "hash": 1194290143
+      "name": "C_Spine_2_Edit_Muscle_A",
+      "hash": 3098231692
+     },
+     {
+      "name": "L_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 3923200479
      },
      {
       "name": "L_Arm_Lower_Twist_0",
@@ -1477,8 +1204,12 @@
       "hash": 397342962
      },
      {
-      "name": "R_Arm_Lower_Twist_1",
-      "hash": 3682317300
+      "name": "L_Pec_BOffset",
+      "hash": 3435039506
+     },
+     {
+      "name": "R_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 1684694147
      },
      {
       "name": "R_Arm_Lower_Twist_0",
@@ -1487,22 +1218,6 @@
      {
       "name": "R_Arm_Upper_Twist_0",
       "hash": 1708885954
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3923200479
-     },
-     {
-      "name": "C_Spine_2_Edit_Muscle_A",
-      "hash": 3098231692
-     },
-     {
-      "name": "L_Pec_BOffset",
-      "hash": 3435039506
-     },
-     {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1684694147
      },
      {
       "name": "R_Pec_BOffset",
@@ -1531,72 +1246,72 @@
      {
       "name": "R_Arm_Edit_Triceps_A",
       "hash": 3326448456
-     }
-    ],
-    "F": [
+     },
      {
       "name": "L_Arm_Lower_Twist_1",
       "hash": 1194290143
      },
      {
-      "name": "L_Arm_Lower_Twist_0",
-      "hash": 678858174
-     },
-     {
-      "name": "L_Arm_Upper_Twist_0",
-      "hash": 397342962
-     },
-     {
       "name": "R_Arm_Lower_Twist_1",
       "hash": 3682317300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_0",
-      "hash": 3906783067
-     },
-     {
-      "name": "R_Arm_Upper_Twist_0",
-      "hash": 1708885954
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3923200479
-     },
-     {
-      "name": "C_Spine_2_Edit_Muscle_A",
-      "hash": 3098231692
-     },
-     {
-      "name": "L_Pec_BOffset",
-      "hash": 3435039506
-     },
-     {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1684694147
-     },
-     {
-      "name": "R_Pec_BOffset",
-      "hash": 2881776706
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_A",
-      "hash": 2491712172
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_B",
-      "hash": 3005249377
-     },
-     {
-      "name": "L_Arm_Edit_Biceps_A",
-      "hash": 813759656
-     },
-     {
-      "name": "L_Arm_Edit_Triceps_A",
-      "hash": 1556972937
      },
      {
       "name": "C_Spine_1_Edit_BellyRounding",
       "hash": 2039275653
+     }
+    ],
+    "M": [
+     {
+      "name": "C_Spine_2_Edit_Muscle_A",
+      "hash": 3098231692
+     },
+     {
+      "name": "L_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 3923200479
+     },
+     {
+      "name": "L_Arm_Lower_Twist_0",
+      "hash": 678858174
+     },
+     {
+      "name": "L_Arm_Upper_Twist_0",
+      "hash": 397342962
+     },
+     {
+      "name": "L_Pec_BOffset",
+      "hash": 3435039506
+     },
+     {
+      "name": "R_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 1684694147
+     },
+     {
+      "name": "R_Arm_Lower_Twist_0",
+      "hash": 3906783067
+     },
+     {
+      "name": "R_Arm_Upper_Twist_0",
+      "hash": 1708885954
+     },
+     {
+      "name": "R_Pec_BOffset",
+      "hash": 2881776706
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_A",
+      "hash": 2491712172
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_B",
+      "hash": 3005249377
+     },
+     {
+      "name": "L_Arm_Edit_Biceps_A",
+      "hash": 813759656
+     },
+     {
+      "name": "L_Arm_Edit_Triceps_A",
+      "hash": 1556972937
      },
      {
       "name": "R_Arm_Edit_Biceps_A",
@@ -1605,6 +1320,14 @@
      {
       "name": "R_Arm_Edit_Triceps_A",
       "hash": 3326448456
+     },
+     {
+      "name": "L_Arm_Lower_Twist_1",
+      "hash": 1194290143
+     },
+     {
+      "name": "R_Arm_Lower_Twist_1",
+      "hash": 3682317300
      }
     ]
    }
@@ -1625,23 +1348,7 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "L_Leg_Upper_Twist_0",
-      "hash": 936034459
-     },
-     {
-      "name": "L_Leg_Upper_Twist_1",
-      "hash": 1630888750
-     },
-     {
-      "name": "L_Leg_Lower_Twist_1",
-      "hash": 3701243175
-     },
-     {
-      "name": "L_Leg_Lower_Twist_0",
-      "hash": 1627815839
-     },
+    "F": [
      {
       "name": "R_Leg_Upper_Twist_0",
       "hash": 250570190
@@ -1649,6 +1356,10 @@
      {
       "name": "R_Leg_Upper_Twist_1",
       "hash": 2578547817
+     },
+     {
+      "name": "L_Leg_Upper_Twist_0",
+      "hash": 936034459
      },
      {
       "name": "R_Leg_Lower_Twist_1",
@@ -1659,32 +1370,14 @@
       "hash": 4015156656
      },
      {
-      "name": "L_Leg_Edit_Thigh_A",
-      "hash": 62832177
+      "name": "L_Leg_Edit_Fat_A",
+      "hash": 3447699201
      },
      {
       "name": "R_Leg_Edit_Thigh_A",
       "hash": 3083789712
      },
      {
-      "name": "R_Leg_Edit_Fat_A",
-      "hash": 1678251519
-     },
-     {
-      "name": "L_Leg_Edit_Fat_A",
-      "hash": 3447699201
-     }
-    ],
-    "F": [
-     {
-      "name": "L_Leg_Upper_Twist_0",
-      "hash": 936034459
-     },
-     {
-      "name": "L_Leg_Upper_Twist_1",
-      "hash": 1630888750
-     },
-     {
       "name": "L_Leg_Lower_Twist_1",
       "hash": 3701243175
      },
@@ -1693,48 +1386,78 @@
       "hash": 1627815839
      },
      {
-      "name": "R_Leg_Upper_Twist_0",
-      "hash": 250570190
+      "name": "L_Leg_Edit_Thigh_A",
+      "hash": 62832177
      },
      {
-      "name": "R_Leg_Upper_Twist_1",
-      "hash": 2578547817
+      "name": "R_Leg_Edit_Fat_A",
+      "hash": 1678251519
      },
      {
-      "name": "R_Leg_Lower_Twist_1",
-      "hash": 3167809565
-     },
-     {
-      "name": "R_Leg_Lower_Twist_0",
-      "hash": 4015156656
+      "name": "L_Leg_Upper_Twist_1",
+      "hash": 1630888750
      },
      {
       "name": "R_Hip_Rear_AOffset",
       "hash": 208699363
      },
      {
-      "name": "L_Leg_Edit_Thigh_A",
-      "hash": 62832177
-     },
-     {
-      "name": "R_Leg_Edit_Thigh_A",
-      "hash": 3083789712
-     },
-     {
       "name": "L_Hip_Rear_AOffset",
       "hash": 170833513
      },
      {
-      "name": "R_Leg_Edit_Fat_A",
-      "hash": 1678251519
+      "name": "C_Spine_0_Edit_BellyRounding",
+      "hash": 1841117020
+     }
+    ],
+    "M": [
+     {
+      "name": "R_Leg_Upper_Twist_0",
+      "hash": 250570190
+     },
+     {
+      "name": "R_Leg_Upper_Twist_1",
+      "hash": 2578547817
+     },
+     {
+      "name": "L_Leg_Upper_Twist_0",
+      "hash": 936034459
+     },
+     {
+      "name": "R_Leg_Lower_Twist_1",
+      "hash": 3167809565
+     },
+     {
+      "name": "R_Leg_Lower_Twist_0",
+      "hash": 4015156656
      },
      {
       "name": "L_Leg_Edit_Fat_A",
       "hash": 3447699201
      },
      {
-      "name": "C_Spine_0_Edit_BellyRounding",
-      "hash": 1841117020
+      "name": "R_Leg_Edit_Thigh_A",
+      "hash": 3083789712
+     },
+     {
+      "name": "L_Leg_Lower_Twist_1",
+      "hash": 3701243175
+     },
+     {
+      "name": "L_Leg_Lower_Twist_0",
+      "hash": 1627815839
+     },
+     {
+      "name": "L_Leg_Edit_Thigh_A",
+      "hash": 62832177
+     },
+     {
+      "name": "R_Leg_Edit_Fat_A",
+      "hash": 1678251519
+     },
+     {
+      "name": "L_Leg_Upper_Twist_1",
+      "hash": 1630888750
      }
     ]
    }
@@ -1754,136 +1477,7 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "joints": {
-    "M": [
-     {
-      "name": "L_Arm_Lower_Twist_2",
-      "hash": 1757076811
-     },
-     {
-      "name": "L_Arm_Lower_Twist_1",
-      "hash": 1757076811
-     },
-     {
-      "name": "L_Arm_Lower_Twist_0",
-      "hash": 1757076811
-     },
-     {
-      "name": "L_Arm_Upper_Twist_0",
-      "hash": 1757076811
-     },
-     {
-      "name": "L_Arm_Upper_Twist_1",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Lower_Twist_1",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Lower_Twist_0",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Lower_Twist_2",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Upper_Twist_0",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Upper_Twist_1",
-      "hash": 1757076811
-     },
-     {
-      "name": "C_Spine_2_Edit_Subcutaneous",
-      "hash": 1757076811
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1757076811
-     }
-    ],
-    "F": [
-     {
-      "name": "L_Arm_Lower_Twist_2",
-      "hash": 1757076811
-     },
-     {
-      "name": "L_Arm_Lower_Twist_1",
-      "hash": 1757076811
-     },
-     {
-      "name": "L_Arm_Lower_Twist_0",
-      "hash": 1757076811
-     },
-     {
-      "name": "L_Arm_Upper_Twist_0",
-      "hash": 1757076811
-     },
-     {
-      "name": "L_Arm_Upper_Twist_1",
-      "hash": 1757076811
-     },
-     {
-      "name": "Spine_0",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Lower_Twist_1",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Lower_Twist_0",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Lower_Twist_2",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Upper_Twist_0",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Upper_Twist_1",
-      "hash": 1757076811
-     },
-     {
-      "name": "C_Spine_2_Edit_Subcutaneous",
-      "hash": 1757076811
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1757076811
-     },
-     {
-      "name": "L_Pec_BOffset",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1757076811
-     },
-     {
-      "name": "R_Pec_BOffset",
-      "hash": 1757076811
-     },
-     {
-      "name": "C_Spine_0_Edit_BellyRounding",
-      "hash": 1757076811
-     },
-     {
-      "name": "C_Spine_0_Edit_BackFill",
-      "hash": 1757076811
-     }
-    ]
-   }
+   "joints": {}
   },
   {
    "key": "General_Fat_Lower",
@@ -1901,23 +1495,7 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "L_Leg_Upper_Twist_0",
-      "hash": 936034459
-     },
-     {
-      "name": "L_Leg_Upper_Twist_1",
-      "hash": 1630888750
-     },
-     {
-      "name": "L_Leg_Lower_Twist_1",
-      "hash": 3701243175
-     },
-     {
-      "name": "L_Leg_Lower_Twist_0",
-      "hash": 1627815839
-     },
+    "F": [
      {
       "name": "R_Leg_Upper_Twist_0",
       "hash": 250570190
@@ -1927,24 +1505,24 @@
       "hash": 2578547817
      },
      {
-      "name": "R_Leg_Lower_Twist_1",
-      "hash": 3167809565
-     },
-     {
-      "name": "R_Leg_Lower_Twist_0",
-      "hash": 4015156656
-     },
-     {
-      "name": "R_Hip_Rear_AOffset",
-      "hash": 208699363
+      "name": "R_Leg_Edit_Thigh_A",
+      "hash": 3083789712
      },
      {
       "name": "L_Leg_Edit_Thigh_A",
       "hash": 62832177
      },
      {
-      "name": "R_Leg_Edit_Thigh_A",
-      "hash": 3083789712
+      "name": "L_Leg_Upper_Twist_0",
+      "hash": 936034459
+     },
+     {
+      "name": "L_Leg_Upper_Twist_1",
+      "hash": 1630888750
+     },
+     {
+      "name": "R_Hip_Rear_AOffset",
+      "hash": 208699363
      },
      {
       "name": "L_Hip_Rear_AOffset",
@@ -1957,29 +1535,29 @@
      {
       "name": "L_Leg_Edit_Fat_A",
       "hash": 3447699201
+     },
+     {
+      "name": "R_Leg_Lower_Twist_0",
+      "hash": 4015156656
+     },
+     {
+      "name": "R_Leg_Lower_Twist_1",
+      "hash": 3167809565
+     },
+     {
+      "name": "L_Leg_Lower_Twist_0",
+      "hash": 1627815839
+     },
+     {
+      "name": "L_Leg_Lower_Twist_1",
+      "hash": 3701243175
      },
      {
       "name": "C_Hip_Edit_Fat_A",
       "hash": 2004063429
      }
     ],
-    "F": [
-     {
-      "name": "L_Leg_Upper_Twist_0",
-      "hash": 936034459
-     },
-     {
-      "name": "L_Leg_Upper_Twist_1",
-      "hash": 1630888750
-     },
-     {
-      "name": "L_Leg_Lower_Twist_1",
-      "hash": 3701243175
-     },
-     {
-      "name": "L_Leg_Lower_Twist_0",
-      "hash": 1627815839
-     },
+    "M": [
      {
       "name": "R_Leg_Upper_Twist_0",
       "hash": 250570190
@@ -1989,24 +1567,24 @@
       "hash": 2578547817
      },
      {
-      "name": "R_Leg_Lower_Twist_1",
-      "hash": 3167809565
-     },
-     {
-      "name": "R_Leg_Lower_Twist_0",
-      "hash": 4015156656
-     },
-     {
-      "name": "R_Hip_Rear_AOffset",
-      "hash": 208699363
+      "name": "R_Leg_Edit_Thigh_A",
+      "hash": 3083789712
      },
      {
       "name": "L_Leg_Edit_Thigh_A",
       "hash": 62832177
      },
      {
-      "name": "R_Leg_Edit_Thigh_A",
-      "hash": 3083789712
+      "name": "L_Leg_Upper_Twist_0",
+      "hash": 936034459
+     },
+     {
+      "name": "L_Leg_Upper_Twist_1",
+      "hash": 1630888750
+     },
+     {
+      "name": "R_Hip_Rear_AOffset",
+      "hash": 208699363
      },
      {
       "name": "L_Hip_Rear_AOffset",
@@ -2019,6 +1597,22 @@
      {
       "name": "L_Leg_Edit_Fat_A",
       "hash": 3447699201
+     },
+     {
+      "name": "R_Leg_Lower_Twist_0",
+      "hash": 4015156656
+     },
+     {
+      "name": "R_Leg_Lower_Twist_1",
+      "hash": 3167809565
+     },
+     {
+      "name": "L_Leg_Lower_Twist_0",
+      "hash": 1627815839
+     },
+     {
+      "name": "L_Leg_Lower_Twist_1",
+      "hash": 3701243175
      },
      {
       "name": "C_Hip_Edit_Fat_A",
@@ -2043,13 +1637,13 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
       "name": "Head_0",
       "hash": 3430261757
      }
     ],
-    "F": [
+    "M": [
      {
       "name": "Head_0",
       "hash": 3430261757
@@ -2073,13 +1667,13 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
       "name": "Head_0",
       "hash": 3430261757
      }
     ],
-    "F": [
+    "M": [
      {
       "name": "Head_0",
       "hash": 3430261757
@@ -2103,13 +1697,13 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
       "name": "Head_0",
       "hash": 3430261757
      }
     ],
-    "F": [
+    "M": [
      {
       "name": "Head_0",
       "hash": 3430261757
@@ -2133,13 +1727,13 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
       "name": "Head_0",
       "hash": 3430261757
      }
     ],
-    "F": [
+    "M": [
      {
       "name": "Head_0",
       "hash": 3430261757
@@ -2163,32 +1757,32 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "Neck_0",
-      "hash": 3276980779
-     },
-     {
-      "name": "Neck_1",
-      "hash": 3946539076
-     },
-     {
-      "name": "Head_0",
-      "hash": 3430261757
-     }
-    ],
     "F": [
      {
+      "name": "Head_0",
+      "hash": 3430261757
+     },
+     {
       "name": "Neck_0",
       "hash": 3276980779
      },
      {
       "name": "Neck_1",
       "hash": 3946539076
-     },
+     }
+    ],
+    "M": [
      {
       "name": "Head_0",
       "hash": 3430261757
+     },
+     {
+      "name": "Neck_0",
+      "hash": 3276980779
+     },
+     {
+      "name": "Neck_1",
+      "hash": 3946539076
      }
     ]
    }
@@ -2209,16 +1803,6 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "Neck_0",
-      "hash": 3276980779
-     },
-     {
-      "name": "Neck_1",
-      "hash": 3946539076
-     }
-    ],
     "F": [
      {
       "name": "Neck_0",
@@ -2231,6 +1815,16 @@
      {
       "name": "C_Spine_2_Edit_Traps_B",
       "hash": 3005249377
+     }
+    ],
+    "M": [
+     {
+      "name": "Neck_0",
+      "hash": 3276980779
+     },
+     {
+      "name": "Neck_1",
+      "hash": 3946539076
      }
     ]
    }
@@ -2251,13 +1845,13 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
       "name": "FacialJnt_Face",
       "hash": 477866786
      }
     ],
-    "F": [
+    "M": [
      {
       "name": "FacialJnt_Face",
       "hash": 477866786
@@ -2281,40 +1875,6 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "L_Arm_Clavicle",
-      "hash": 3422791998
-     },
-     {
-      "name": "Spine_2",
-      "hash": 1951860438
-     },
-     {
-      "name": "Spine_1",
-      "hash": 1091167843
-     },
-     {
-      "name": "R_Arm_Clavicle",
-      "hash": 3974011611
-     },
-     {
-      "name": "C_Spine_2_Edit_Subcutaneous",
-      "hash": 650200173
-     },
-     {
-      "name": "C_Spine_2_Edit_Muscle_A",
-      "hash": 3098231692
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_A",
-      "hash": 2491712172
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_B",
-      "hash": 3005249377
-     }
-    ],
     "F": [
      {
       "name": "L_Arm_Clavicle",
@@ -2325,8 +1885,54 @@
       "hash": 1951860438
      },
      {
+      "name": "R_Arm_Clavicle",
+      "hash": 3974011611
+     },
+     {
+      "name": "C_Spine_2_Edit_Subcutaneous",
+      "hash": 650200173
+     },
+     {
+      "name": "C_Spine_2_Edit_Muscle_A",
+      "hash": 3098231692
+     },
+     {
       "name": "Spine_1",
       "hash": 1091167843
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_A",
+      "hash": 2491712172
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_B",
+      "hash": 3005249377
+     },
+     {
+      "name": "L_Pec_BOffset",
+      "hash": 3435039506
+     },
+     {
+      "name": "R_Pec_BOffset",
+      "hash": 2881776706
+     },
+     {
+      "name": "C_Spine_2_Edit_ChestPositon_A",
+      "hash": 1064191471
+     },
+     {
+      "name": "C_Spine_2_Edit_Fat_A",
+      "hash": 976131470
+     }
+    ],
+    "M": [
+     {
+      "name": "L_Arm_Clavicle",
+      "hash": 3422791998
+     },
+     {
+      "name": "Spine_2",
+      "hash": 1951860438
      },
      {
       "name": "R_Arm_Clavicle",
@@ -2341,12 +1947,8 @@
       "hash": 3098231692
      },
      {
-      "name": "L_Pec_BOffset",
-      "hash": 3435039506
-     },
-     {
-      "name": "R_Pec_BOffset",
-      "hash": 2881776706
+      "name": "Spine_1",
+      "hash": 1091167843
      },
      {
       "name": "C_Spine_2_Edit_Traps_A",
@@ -2355,14 +1957,6 @@
      {
       "name": "C_Spine_2_Edit_Traps_B",
       "hash": 3005249377
-     },
-     {
-      "name": "C_Spine_2_Edit_Fat_A",
-      "hash": 976131470
-     },
-     {
-      "name": "C_Spine_2_Edit_ChestPositon_A",
-      "hash": 1064191471
      }
     ]
    }
@@ -2383,7 +1977,7 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
       "name": "L_Arm_Edit_Shoulder_Muscle_A",
       "hash": 3923200479
@@ -2393,7 +1987,7 @@
       "hash": 1684694147
      }
     ],
-    "F": [
+    "M": [
      {
       "name": "L_Arm_Edit_Shoulder_Muscle_A",
       "hash": 3923200479
@@ -2421,66 +2015,12 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "L_Arm_Clavicle",
-      "hash": 3422791998
-     },
-     {
-      "name": "Spine_2",
-      "hash": 1951860438
-     },
-     {
-      "name": "Spine_1",
-      "hash": 1091167843
-     },
-     {
-      "name": "R_Arm_Clavicle",
-      "hash": 3974011611
-     },
-     {
-      "name": "L_Arm_Upper",
-      "hash": 2946273487
-     },
-     {
-      "name": "R_Arm_Upper",
-      "hash": 2881739913
-     },
-     {
-      "name": "C_Spine_2_Edit_Subcutaneous",
-      "hash": 650200173
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3923200479
-     },
-     {
-      "name": "C_Spine_2_Edit_Muscle_A",
-      "hash": 3098231692
-     },
-     {
-      "name": "L_Pec_BOffset",
-      "hash": 3435039506
-     },
-     {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1684694147
-     },
-     {
-      "name": "R_Pec_BOffset",
-      "hash": 2881776706
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_A",
-      "hash": 2491712172
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_B",
-      "hash": 3005249377
-     }
-    ],
     "F": [
      {
+      "name": "R_Arm_Clavicle",
+      "hash": 3974011611
+     },
+     {
       "name": "L_Arm_Clavicle",
       "hash": 3422791998
      },
@@ -2489,48 +2029,20 @@
       "hash": 1951860438
      },
      {
-      "name": "Spine_1",
-      "hash": 1091167843
-     },
-     {
-      "name": "R_Arm_Clavicle",
-      "hash": 3974011611
-     },
-     {
       "name": "L_Arm_Upper",
       "hash": 2946273487
-     },
-     {
-      "name": "Neck_0",
-      "hash": 3276980779
      },
      {
       "name": "R_Arm_Upper",
       "hash": 2881739913
      },
      {
-      "name": "R_Trap_AOffset",
-      "hash": 3608702816
-     },
-     {
-      "name": "L_Trap_AOffset",
-      "hash": 3683279083
-     },
-     {
       "name": "C_Spine_2_Edit_Subcutaneous",
       "hash": 650200173
      },
      {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3923200479
-     },
-     {
-      "name": "C_Spine_2_Edit_Muscle_A",
-      "hash": 3098231692
-     },
-     {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1684694147
+      "name": "Spine_1",
+      "hash": 1091167843
      },
      {
       "name": "C_Spine_2_Edit_Traps_A",
@@ -2541,16 +2053,24 @@
       "hash": 3005249377
      },
      {
-      "name": "C_Spine_2_Edit_Fat_A",
-      "hash": 976131470
+      "name": "C_Spine_2_Edit_Muscle_A",
+      "hash": 3098231692
      },
      {
-      "name": "C_Spine_2_Edit_ChestPositon_A",
-      "hash": 1064191471
+      "name": "L_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 3923200479
+     },
+     {
+      "name": "R_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 1684694147
      },
      {
       "name": "R_Lat_AOffset",
       "hash": 773651278
+     },
+     {
+      "name": "R_Trap_AOffset",
+      "hash": 3608702816
      },
      {
       "name": "L_Lat_AOffset",
@@ -2561,12 +2081,86 @@
       "hash": 3896992213
      },
      {
+      "name": "C_Spine_2_Edit_Fat_A",
+      "hash": 976131470
+     },
+     {
+      "name": "L_Trap_AOffset",
+      "hash": 3683279083
+     },
+     {
       "name": "L_Serratus_AOffset",
       "hash": 162437736
      },
      {
       "name": "R_Serratus_AOffset",
       "hash": 2754274671
+     },
+     {
+      "name": "Neck_0",
+      "hash": 3276980779
+     },
+     {
+      "name": "C_Spine_2_Edit_ChestPositon_A",
+      "hash": 1064191471
+     }
+    ],
+    "M": [
+     {
+      "name": "R_Arm_Clavicle",
+      "hash": 3974011611
+     },
+     {
+      "name": "R_Pec_BOffset",
+      "hash": 2881776706
+     },
+     {
+      "name": "L_Arm_Clavicle",
+      "hash": 3422791998
+     },
+     {
+      "name": "L_Pec_BOffset",
+      "hash": 3435039506
+     },
+     {
+      "name": "Spine_2",
+      "hash": 1951860438
+     },
+     {
+      "name": "L_Arm_Upper",
+      "hash": 2946273487
+     },
+     {
+      "name": "R_Arm_Upper",
+      "hash": 2881739913
+     },
+     {
+      "name": "C_Spine_2_Edit_Subcutaneous",
+      "hash": 650200173
+     },
+     {
+      "name": "Spine_1",
+      "hash": 1091167843
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_A",
+      "hash": 2491712172
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_B",
+      "hash": 3005249377
+     },
+     {
+      "name": "C_Spine_2_Edit_Muscle_A",
+      "hash": 3098231692
+     },
+     {
+      "name": "L_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 3923200479
+     },
+     {
+      "name": "R_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 1684694147
      }
     ]
    }
@@ -2587,17 +2181,17 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "L_Pec_BOffset",
-      "hash": 3435039506
-     },
+    "F": [
      {
       "name": "R_Pec_BOffset",
       "hash": 2881776706
+     },
+     {
+      "name": "L_Pec_BOffset",
+      "hash": 3435039506
      }
     ],
-    "F": [
+    "M": [
      {
       "name": "L_Pec_BOffset",
       "hash": 3435039506
@@ -2617,22 +2211,22 @@
    "subsection": "Torso",
    "order": 204,
    "range": [
-    -100.0,
+    0.0,
     0.0,
     100.0
    ],
-   "min": -100.0,
+   "min": 0.0,
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
     "F": [
      {
-      "name": "L_Pec_BOffset",
-      "hash": 3435039506
-     },
-     {
       "name": "R_Pec_BOffset",
       "hash": 2881776706
+     },
+     {
+      "name": "L_Pec_BOffset",
+      "hash": 3435039506
      },
      {
       "name": "C_Spine_2_Edit_ChestPositon_A",
@@ -2659,16 +2253,16 @@
    "joints": {
     "F": [
      {
-      "name": "L_Pec_BOffset",
-      "hash": 3435039506
-     },
-     {
       "name": "R_Pec_BOffset",
       "hash": 2881776706
      },
      {
       "name": "C_Spine_2_Edit_ChestPositon_A",
       "hash": 1064191471
+     },
+     {
+      "name": "L_Pec_BOffset",
+      "hash": 3435039506
      }
     ]
    }
@@ -2689,32 +2283,6 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "Spine_1",
-      "hash": 1091167843
-     },
-     {
-      "name": "Spine_0",
-      "hash": 3992101857
-     },
-     {
-      "name": "C_Spine_1_Edit_BackFill",
-      "hash": 608879481
-     },
-     {
-      "name": "C_Spine_0_Edit_BellyRounding",
-      "hash": 1841117020
-     },
-     {
-      "name": "C_Spine_0_Edit_BackFill",
-      "hash": 2491361389
-     },
-     {
-      "name": "C_Spine_1_Edit_BellyRounding",
-      "hash": 2039275653
-     }
-    ],
     "F": [
      {
       "name": "Spine_1",
@@ -2729,16 +2297,42 @@
       "hash": 608879481
      },
      {
-      "name": "C_Spine_0_Edit_BellyRounding",
-      "hash": 1841117020
+      "name": "C_Spine_1_Edit_BellyRounding",
+      "hash": 2039275653
      },
      {
       "name": "C_Spine_0_Edit_BackFill",
       "hash": 2491361389
      },
      {
+      "name": "C_Spine_0_Edit_BellyRounding",
+      "hash": 1841117020
+     }
+    ],
+    "M": [
+     {
+      "name": "Spine_1",
+      "hash": 1091167843
+     },
+     {
+      "name": "Spine_0",
+      "hash": 3992101857
+     },
+     {
+      "name": "C_Spine_1_Edit_BackFill",
+      "hash": 608879481
+     },
+     {
       "name": "C_Spine_1_Edit_BellyRounding",
       "hash": 2039275653
+     },
+     {
+      "name": "C_Spine_0_Edit_BackFill",
+      "hash": 2491361389
+     },
+     {
+      "name": "C_Spine_0_Edit_BellyRounding",
+      "hash": 1841117020
      }
     ]
    }
@@ -2759,56 +2353,56 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "Spine_1",
-      "hash": 1091167843
-     },
-     {
-      "name": "Spine_0",
-      "hash": 3992101857
-     },
-     {
-      "name": "C_Spine_1_Edit_BackFill",
-      "hash": 608879481
-     },
-     {
-      "name": "C_Spine_0_Edit_BellyRounding",
-      "hash": 1841117020
-     },
-     {
-      "name": "C_Spine_0_Edit_BackFill",
-      "hash": 2491361389
-     },
-     {
-      "name": "C_Spine_1_Edit_BellyRounding",
-      "hash": 2039275653
-     }
-    ],
     "F": [
      {
-      "name": "Spine_1",
-      "hash": 1091167843
-     },
-     {
-      "name": "Spine_0",
-      "hash": 3992101857
-     },
-     {
-      "name": "C_Spine_1_Edit_BackFill",
-      "hash": 608879481
+      "name": "C_Spine_1_Edit_BellyRounding",
+      "hash": 2039275653
      },
      {
       "name": "C_Spine_0_Edit_BellyRounding",
       "hash": 1841117020
      },
      {
+      "name": "C_Spine_1_Edit_BackFill",
+      "hash": 608879481
+     },
+     {
       "name": "C_Spine_0_Edit_BackFill",
       "hash": 2491361389
      },
      {
+      "name": "Spine_1",
+      "hash": 1091167843
+     },
+     {
+      "name": "Spine_0",
+      "hash": 3992101857
+     }
+    ],
+    "M": [
+     {
       "name": "C_Spine_1_Edit_BellyRounding",
       "hash": 2039275653
+     },
+     {
+      "name": "C_Spine_0_Edit_BellyRounding",
+      "hash": 1841117020
+     },
+     {
+      "name": "C_Spine_1_Edit_BackFill",
+      "hash": 608879481
+     },
+     {
+      "name": "C_Spine_0_Edit_BackFill",
+      "hash": 2491361389
+     },
+     {
+      "name": "Spine_1",
+      "hash": 1091167843
+     },
+     {
+      "name": "Spine_0",
+      "hash": 3992101857
      }
     ]
    }
@@ -2829,88 +2423,14 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "L_Arm_Lower",
-      "hash": 3143809854
-     },
-     {
-      "name": "L_Arm_Lower_Twist_2",
-      "hash": 2670973478
-     },
-     {
-      "name": "L_Arm_Lower_Twist_1",
-      "hash": 1194290143
-     },
-     {
-      "name": "L_Arm_Lower_Twist_0",
-      "hash": 678858174
-     },
-     {
-      "name": "L_Arm_Upper_Twist_0",
-      "hash": 397342962
-     },
-     {
-      "name": "L_Arm_Upper_Twist_1",
-      "hash": 4119684000
-     },
-     {
-      "name": "L_Arm_Upper",
-      "hash": 2946273487
-     },
-     {
-      "name": "R_Arm_Upper",
-      "hash": 2881739913
-     },
-     {
-      "name": "R_Arm_Lower_Twist_1",
-      "hash": 3682317300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_0",
-      "hash": 3906783067
-     },
-     {
-      "name": "R_Arm_Lower_Twist_2",
-      "hash": 1247232875
-     },
-     {
-      "name": "R_Arm_Upper_Twist_0",
-      "hash": 1708885954
-     },
-     {
-      "name": "R_Arm_Upper_Twist_1",
-      "hash": 1996682697
-     },
-     {
-      "name": "R_Arm_Lower",
-      "hash": 1739409282
-     },
-     {
-      "name": "L_Arm_Edit_Biceps_A",
-      "hash": 813759656
-     },
-     {
-      "name": "L_Arm_Edit_Triceps_A",
-      "hash": 1556972937
-     },
-     {
-      "name": "R_Arm_Edit_Biceps_A",
-      "hash": 871195422
-     },
-     {
-      "name": "R_Arm_Edit_Triceps_A",
-      "hash": 3326448456
-     }
-    ],
     "F": [
      {
       "name": "L_Arm_Lower",
       "hash": 3143809854
      },
      {
-      "name": "L_Arm_Lower_Twist_2",
-      "hash": 2670973478
+      "name": "L_Arm_Upper",
+      "hash": 2946273487
      },
      {
       "name": "L_Arm_Lower_Twist_1",
@@ -2929,8 +2449,12 @@
       "hash": 4119684000
      },
      {
-      "name": "L_Arm_Upper",
-      "hash": 2946273487
+      "name": "L_Arm_Lower_Twist_2",
+      "hash": 2670973478
+     },
+     {
+      "name": "R_Arm_Lower",
+      "hash": 1739409282
      },
      {
       "name": "R_Arm_Upper",
@@ -2945,8 +2469,78 @@
       "hash": 3906783067
      },
      {
+      "name": "R_Arm_Upper_Twist_0",
+      "hash": 1708885954
+     },
+     {
+      "name": "R_Arm_Upper_Twist_1",
+      "hash": 1996682697
+     },
+     {
       "name": "R_Arm_Lower_Twist_2",
       "hash": 1247232875
+     },
+     {
+      "name": "R_Arm_Edit_Triceps_A",
+      "hash": 3326448456
+     },
+     {
+      "name": "R_Arm_Edit_Biceps_A",
+      "hash": 871195422
+     },
+     {
+      "name": "L_Arm_Edit_Triceps_A",
+      "hash": 1556972937
+     },
+     {
+      "name": "L_Arm_Edit_Biceps_A",
+      "hash": 813759656
+     }
+    ],
+    "M": [
+     {
+      "name": "L_Arm_Lower",
+      "hash": 3143809854
+     },
+     {
+      "name": "L_Arm_Upper",
+      "hash": 2946273487
+     },
+     {
+      "name": "L_Arm_Lower_Twist_1",
+      "hash": 1194290143
+     },
+     {
+      "name": "L_Arm_Lower_Twist_0",
+      "hash": 678858174
+     },
+     {
+      "name": "L_Arm_Upper_Twist_0",
+      "hash": 397342962
+     },
+     {
+      "name": "L_Arm_Upper_Twist_1",
+      "hash": 4119684000
+     },
+     {
+      "name": "L_Arm_Lower_Twist_2",
+      "hash": 2670973478
+     },
+     {
+      "name": "R_Arm_Lower",
+      "hash": 1739409282
+     },
+     {
+      "name": "R_Arm_Upper",
+      "hash": 2881739913
+     },
+     {
+      "name": "R_Arm_Lower_Twist_1",
+      "hash": 3682317300
+     },
+     {
+      "name": "R_Arm_Lower_Twist_0",
+      "hash": 3906783067
      },
      {
       "name": "R_Arm_Upper_Twist_0",
@@ -2957,16 +2551,8 @@
       "hash": 1996682697
      },
      {
-      "name": "R_Arm_Lower",
-      "hash": 1739409282
-     },
-     {
-      "name": "L_Arm_Edit_Biceps_A",
-      "hash": 813759656
-     },
-     {
-      "name": "L_Arm_Edit_Triceps_A",
-      "hash": 1556972937
+      "name": "R_Arm_Lower_Twist_2",
+      "hash": 1247232875
      },
      {
       "name": "R_Arm_Edit_Biceps_A",
@@ -2975,6 +2561,14 @@
      {
       "name": "R_Arm_Edit_Triceps_A",
       "hash": 3326448456
+     },
+     {
+      "name": "L_Arm_Edit_Biceps_A",
+      "hash": 813759656
+     },
+     {
+      "name": "L_Arm_Edit_Triceps_A",
+      "hash": 1556972937
      }
     ]
    }
@@ -2994,140 +2588,7 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "joints": {
-    "M": [
-     {
-      "name": "L_Arm_Lower_Twist_2",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Lower_Twist_1",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Lower_Twist_0",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Upper_Twist_0",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Upper_Twist_1",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_1",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_0",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_2",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Upper_Twist_0",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Upper_Twist_1",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Edit_Biceps_A",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Edit_Triceps_A",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Edit_Biceps_A",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Edit_Triceps_A",
-      "hash": 3288601300
-     }
-    ],
-    "F": [
-     {
-      "name": "L_Arm_Lower_Twist_2",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Lower_Twist_1",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Lower_Twist_0",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Upper_Twist_0",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Upper_Twist_1",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_1",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_0",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_2",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Upper_Twist_0",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Upper_Twist_1",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Edit_Biceps_A",
-      "hash": 3288601300
-     },
-     {
-      "name": "L_Arm_Edit_Triceps_A",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Edit_Biceps_A",
-      "hash": 3288601300
-     },
-     {
-      "name": "R_Arm_Edit_Triceps_A",
-      "hash": 3288601300
-     }
-    ]
-   }
+   "joints": {}
   },
   {
    "key": "Arms__0__Legs_Arms_Thickness_Upper",
@@ -3145,7 +2606,7 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
       "name": "L_Arm_Upper_Twist_0",
       "hash": 397342962
@@ -3155,16 +2616,16 @@
       "hash": 4119684000
      },
      {
+      "name": "L_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 3923200479
+     },
+     {
       "name": "R_Arm_Upper_Twist_0",
       "hash": 1708885954
      },
      {
       "name": "R_Arm_Upper_Twist_1",
       "hash": 1996682697
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3923200479
      },
      {
       "name": "R_Arm_Edit_Shoulder_Muscle_A",
@@ -3187,7 +2648,7 @@
       "hash": 3326448456
      }
     ],
-    "F": [
+    "M": [
      {
       "name": "L_Arm_Upper_Twist_0",
       "hash": 397342962
@@ -3197,16 +2658,16 @@
       "hash": 4119684000
      },
      {
+      "name": "L_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 3923200479
+     },
+     {
       "name": "R_Arm_Upper_Twist_0",
       "hash": 1708885954
      },
      {
       "name": "R_Arm_Upper_Twist_1",
       "hash": 1996682697
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3923200479
      },
      {
       "name": "R_Arm_Edit_Shoulder_Muscle_A",
@@ -3247,32 +2708,6 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "L_Arm_Lower_Twist_2",
-      "hash": 2670973478
-     },
-     {
-      "name": "L_Arm_Lower_Twist_1",
-      "hash": 1194290143
-     },
-     {
-      "name": "L_Arm_Lower_Twist_0",
-      "hash": 678858174
-     },
-     {
-      "name": "R_Arm_Lower_Twist_1",
-      "hash": 3682317300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_0",
-      "hash": 3906783067
-     },
-     {
-      "name": "R_Arm_Lower_Twist_2",
-      "hash": 1247232875
-     }
-    ],
     "F": [
      {
       "name": "L_Arm_Lower_Twist_2",
@@ -3287,16 +2722,42 @@
       "hash": 678858174
      },
      {
+      "name": "R_Arm_Lower_Twist_2",
+      "hash": 1247232875
+     },
+     {
       "name": "R_Arm_Lower_Twist_1",
       "hash": 3682317300
      },
      {
       "name": "R_Arm_Lower_Twist_0",
       "hash": 3906783067
+     }
+    ],
+    "M": [
+     {
+      "name": "L_Arm_Lower_Twist_2",
+      "hash": 2670973478
+     },
+     {
+      "name": "L_Arm_Lower_Twist_1",
+      "hash": 1194290143
+     },
+     {
+      "name": "L_Arm_Lower_Twist_0",
+      "hash": 678858174
      },
      {
       "name": "R_Arm_Lower_Twist_2",
       "hash": 1247232875
+     },
+     {
+      "name": "R_Arm_Lower_Twist_1",
+      "hash": 3682317300
+     },
+     {
+      "name": "R_Arm_Lower_Twist_0",
+      "hash": 3906783067
      }
     ]
    }
@@ -3317,44 +2778,44 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "Hip",
-      "hash": 1549972489
-     },
-     {
-      "name": "Spine_0",
-      "hash": 3992101857
-     },
-     {
-      "name": "R_Leg_Upper",
-      "hash": 2515714632
-     },
-     {
-      "name": "L_Leg_Upper",
-      "hash": 369194603
-     },
-     {
-      "name": "C_Spine_0_Edit_BellyRounding",
-      "hash": 1841117020
-     }
-    ],
     "F": [
      {
       "name": "Hip",
       "hash": 1549972489
      },
      {
-      "name": "Spine_0",
-      "hash": 3992101857
+      "name": "L_Leg_Upper",
+      "hash": 369194603
      },
      {
       "name": "R_Leg_Upper",
       "hash": 2515714632
      },
      {
+      "name": "Spine_0",
+      "hash": 3992101857
+     },
+     {
+      "name": "C_Spine_0_Edit_BellyRounding",
+      "hash": 1841117020
+     }
+    ],
+    "M": [
+     {
+      "name": "Hip",
+      "hash": 1549972489
+     },
+     {
       "name": "L_Leg_Upper",
       "hash": 369194603
+     },
+     {
+      "name": "R_Leg_Upper",
+      "hash": 2515714632
+     },
+     {
+      "name": "Spine_0",
+      "hash": 3992101857
      },
      {
       "name": "C_Spine_0_Edit_BellyRounding",
@@ -3379,7 +2840,7 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
       "name": "Hip",
       "hash": 1549972489
@@ -3391,9 +2852,17 @@
      {
       "name": "C_Spine_0_Edit_BackFill",
       "hash": 2491361389
+     },
+     {
+      "name": "C_Spine_0_Edit_BellyRounding",
+      "hash": 1841117020
+     },
+     {
+      "name": "C_Hip_Edit_Fat_A",
+      "hash": 2004063429
      }
     ],
-    "F": [
+    "M": [
      {
       "name": "Hip",
       "hash": 1549972489
@@ -3401,14 +2870,6 @@
      {
       "name": "Spine_0",
       "hash": 3992101857
-     },
-     {
-      "name": "C_Hip_Edit_Fat_A",
-      "hash": 2004063429
-     },
-     {
-      "name": "C_Spine_0_Edit_BellyRounding",
-      "hash": 1841117020
      },
      {
       "name": "C_Spine_0_Edit_BackFill",
@@ -3433,7 +2894,7 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
       "name": "R_Hip_Rear_AOffset",
       "hash": 208699363
@@ -3451,14 +2912,14 @@
       "hash": 3447699201
      }
     ],
-    "F": [
-     {
-      "name": "R_Hip_Rear_AOffset",
-      "hash": 208699363
-     },
+    "M": [
      {
       "name": "L_Hip_Rear_AOffset",
       "hash": 170833513
+     },
+     {
+      "name": "R_Hip_Rear_AOffset",
+      "hash": 208699363
      },
      {
       "name": "R_Leg_Edit_Fat_A",
@@ -3486,108 +2947,7 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "joints": {
-    "M": [
-     {
-      "name": "L_Leg_Upper_Twist_0",
-      "hash": 1766348416
-     },
-     {
-      "name": "L_Leg_Upper_Twist_1",
-      "hash": 1766348416
-     },
-     {
-      "name": "L_Leg_Lower_Twist_1",
-      "hash": 1766348416
-     },
-     {
-      "name": "L_Leg_Lower_Twist_0",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Upper_Twist_0",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Upper_Twist_1",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Lower_Twist_1",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Lower_Twist_0",
-      "hash": 1766348416
-     },
-     {
-      "name": "L_Leg_Edit_Thigh_A",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Edit_Thigh_A",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Edit_Fat_A",
-      "hash": 1766348416
-     },
-     {
-      "name": "L_Leg_Edit_Fat_A",
-      "hash": 1766348416
-     }
-    ],
-    "F": [
-     {
-      "name": "L_Leg_Upper_Twist_0",
-      "hash": 1766348416
-     },
-     {
-      "name": "L_Leg_Upper_Twist_1",
-      "hash": 1766348416
-     },
-     {
-      "name": "L_Leg_Lower_Twist_1",
-      "hash": 1766348416
-     },
-     {
-      "name": "L_Leg_Lower_Twist_0",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Upper_Twist_0",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Upper_Twist_1",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Lower_Twist_1",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Lower_Twist_0",
-      "hash": 1766348416
-     },
-     {
-      "name": "L_Leg_Edit_Thigh_A",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Edit_Thigh_A",
-      "hash": 1766348416
-     },
-     {
-      "name": "R_Leg_Edit_Fat_A",
-      "hash": 1766348416
-     },
-     {
-      "name": "L_Leg_Edit_Fat_A",
-      "hash": 1766348416
-     }
-    ]
-   }
+   "joints": {}
   },
   {
    "key": "Arms__0__Legs_Legs_Thickness_Upper",
@@ -3605,7 +2965,11 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
+     {
+      "name": "L_Leg_Edit_Thigh_A",
+      "hash": 62832177
+     },
      {
       "name": "L_Leg_Upper_Twist_0",
       "hash": 936034459
@@ -3615,20 +2979,16 @@
       "hash": 1630888750
      },
      {
+      "name": "R_Leg_Edit_Thigh_A",
+      "hash": 3083789712
+     },
+     {
       "name": "R_Leg_Upper_Twist_0",
       "hash": 250570190
      },
      {
       "name": "R_Leg_Upper_Twist_1",
       "hash": 2578547817
-     },
-     {
-      "name": "L_Leg_Edit_Thigh_A",
-      "hash": 62832177
-     },
-     {
-      "name": "R_Leg_Edit_Thigh_A",
-      "hash": 3083789712
      },
      {
       "name": "R_Leg_Edit_Fat_A",
@@ -3639,7 +2999,11 @@
       "hash": 3447699201
      }
     ],
-    "F": [
+    "M": [
+     {
+      "name": "L_Leg_Edit_Thigh_A",
+      "hash": 62832177
+     },
      {
       "name": "L_Leg_Upper_Twist_0",
       "hash": 936034459
@@ -3649,20 +3013,16 @@
       "hash": 1630888750
      },
      {
+      "name": "R_Leg_Edit_Thigh_A",
+      "hash": 3083789712
+     },
+     {
       "name": "R_Leg_Upper_Twist_0",
       "hash": 250570190
      },
      {
       "name": "R_Leg_Upper_Twist_1",
       "hash": 2578547817
-     },
-     {
-      "name": "L_Leg_Edit_Thigh_A",
-      "hash": 62832177
-     },
-     {
-      "name": "R_Leg_Edit_Thigh_A",
-      "hash": 3083789712
      },
      {
       "name": "R_Leg_Edit_Fat_A",
@@ -3691,7 +3051,7 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
       "name": "L_Leg_Lower_Twist_1",
       "hash": 3701243175
@@ -3709,7 +3069,7 @@
       "hash": 4015156656
      }
     ],
-    "F": [
+    "M": [
      {
       "name": "L_Leg_Lower_Twist_1",
       "hash": 3701243175
@@ -3730,8 +3090,8 @@
    }
   },
   {
-   "key": "General_Height_Torso__Length",
-   "label": "躯干长度",
+   "key": "General_Height_Height__Adjust",
+   "label": "Height Adjust",
    "category": null,
    "section": "General",
    "subsection": "Height",
@@ -3745,205 +3105,15 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
-     {
-      "name": "L_Leg_Lower",
-      "hash": 508059067
-     },
-     {
-      "name": "Hip",
-      "hash": 1549972489
-     },
-     {
-      "name": "R_Leg_Lower",
-      "hash": 728321845
-     },
-     {
-      "name": "Spine_2",
-      "hash": 1951860438
-     },
-     {
-      "name": "Spine_1",
-      "hash": 1091167843
-     },
-     {
-      "name": "Spine_0",
-      "hash": 3992101857
-     },
-     {
-      "name": "R_Leg_Upper",
-      "hash": 2515714632
-     },
-     {
-      "name": "L_Leg_Upper_Twist_0",
-      "hash": 936034459
-     },
-     {
-      "name": "L_Leg_Upper_Twist_1",
-      "hash": 1630888750
-     },
-     {
-      "name": "L_Leg_Lower_Twist_1",
-      "hash": 3701243175
-     },
-     {
-      "name": "L_Leg_Lower_Twist_0",
-      "hash": 1627815839
-     },
-     {
-      "name": "R_Leg_Upper_Twist_0",
-      "hash": 250570190
-     },
-     {
-      "name": "R_Leg_Upper_Twist_1",
-      "hash": 2578547817
-     },
-     {
-      "name": "R_Leg_Lower_Twist_1",
-      "hash": 3167809565
-     },
-     {
-      "name": "R_Leg_Lower_Twist_0",
-      "hash": 4015156656
-     },
-     {
-      "name": "L_Leg_Upper",
-      "hash": 369194603
-     },
-     {
-      "name": "C_Spine_2_Edit_Subcutaneous",
-      "hash": 650200173
-     },
-     {
-      "name": "C_Spine_2_Edit_Muscle_A",
-      "hash": 3098231692
-     },
-     {
-      "name": "L_Leg_Edit_Thigh_A",
-      "hash": 62832177
-     },
-     {
-      "name": "R_Leg_Edit_Thigh_A",
-      "hash": 3083789712
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_A",
-      "hash": 2491712172
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_B",
-      "hash": 3005249377
-     }
-    ],
     "F": [
      {
       "name": "L_Leg_Lower",
       "hash": 508059067
      },
      {
-      "name": "Hip",
-      "hash": 1549972489
+      "name": "L_Arm_Lower",
+      "hash": 3143809854
      },
-     {
-      "name": "R_Leg_Lower",
-      "hash": 728321845
-     },
-     {
-      "name": "Spine_2",
-      "hash": 1951860438
-     },
-     {
-      "name": "Spine_1",
-      "hash": 1091167843
-     },
-     {
-      "name": "Spine_0",
-      "hash": 3992101857
-     },
-     {
-      "name": "R_Leg_Upper",
-      "hash": 2515714632
-     },
-     {
-      "name": "L_Leg_Upper_Twist_0",
-      "hash": 936034459
-     },
-     {
-      "name": "L_Leg_Upper_Twist_1",
-      "hash": 1630888750
-     },
-     {
-      "name": "L_Leg_Lower_Twist_1",
-      "hash": 3701243175
-     },
-     {
-      "name": "L_Leg_Lower_Twist_0",
-      "hash": 1627815839
-     },
-     {
-      "name": "R_Leg_Upper_Twist_0",
-      "hash": 250570190
-     },
-     {
-      "name": "R_Leg_Upper_Twist_1",
-      "hash": 2578547817
-     },
-     {
-      "name": "R_Leg_Lower_Twist_1",
-      "hash": 3167809565
-     },
-     {
-      "name": "R_Leg_Lower_Twist_0",
-      "hash": 4015156656
-     },
-     {
-      "name": "L_Leg_Upper",
-      "hash": 369194603
-     },
-     {
-      "name": "C_Spine_2_Edit_Subcutaneous",
-      "hash": 650200173
-     },
-     {
-      "name": "C_Spine_2_Edit_Muscle_A",
-      "hash": 3098231692
-     },
-     {
-      "name": "L_Leg_Edit_Thigh_A",
-      "hash": 62832177
-     },
-     {
-      "name": "R_Leg_Edit_Thigh_A",
-      "hash": 3083789712
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_A",
-      "hash": 2491712172
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_B",
-      "hash": 3005249377
-     }
-    ]
-   }
-  },
-  {
-   "key": "General_Fat_Upper_Mass",
-   "label": "上半身脂肪量",
-   "category": null,
-   "section": "General",
-   "subsection": "Fat",
-   "order": 999,
-   "range": [
-    -100.0,
-    0.0,
-    100.0
-   ],
-   "min": -100.0,
-   "max": 100.0,
-   "neutral": 0.0,
-   "joints": {
-    "M": [
      {
       "name": "L_Arm_Lower_Twist_2",
       "hash": 2670973478
@@ -3957,6 +3127,10 @@
       "hash": 678858174
      },
      {
+      "name": "R_Arm_Edit_Biceps_A",
+      "hash": 871195422
+     },
+     {
       "name": "L_Arm_Upper_Twist_0",
       "hash": 397342962
      },
@@ -3965,90 +3139,24 @@
       "hash": 4119684000
      },
      {
-      "name": "Spine_1",
-      "hash": 1091167843
+      "name": "R_Leg_Lower",
+      "hash": 728321845
      },
      {
-      "name": "Spine_0",
-      "hash": 3992101857
+      "name": "L_Arm_Clavicle",
+      "hash": 3422791998
      },
      {
-      "name": "R_Arm_Lower_Twist_1",
-      "hash": 3682317300
-     },
-     {
-      "name": "R_Arm_Lower_Twist_0",
-      "hash": 3906783067
-     },
-     {
-      "name": "R_Arm_Lower_Twist_2",
-      "hash": 1247232875
-     },
-     {
-      "name": "R_Arm_Upper_Twist_0",
-      "hash": 1708885954
-     },
-     {
-      "name": "R_Arm_Upper_Twist_1",
-      "hash": 1996682697
-     },
-     {
-      "name": "L_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 3923200479
-     },
-     {
-      "name": "L_Pec_BOffset",
-      "hash": 3435039506
-     },
-     {
-      "name": "R_Arm_Edit_Shoulder_Muscle_A",
-      "hash": 1684694147
-     },
-     {
-      "name": "R_Pec_BOffset",
-      "hash": 2881776706
+      "name": "R_Arm_Edit_Triceps_A",
+      "hash": 3326448456
      },
      {
       "name": "C_Spine_1_Edit_BackFill",
       "hash": 608879481
      },
      {
-      "name": "C_Spine_0_Edit_BellyRounding",
-      "hash": 1841117020
-     },
-     {
-      "name": "C_Spine_0_Edit_BackFill",
-      "hash": 2491361389
-     },
-     {
-      "name": "C_Spine_1_Edit_BellyRounding",
-      "hash": 2039275653
-     },
-     {
-      "name": "C_Spine_2_Edit_Fat_A",
-      "hash": 976131470
-     }
-    ],
-    "F": [
-     {
-      "name": "L_Arm_Lower_Twist_2",
-      "hash": 2670973478
-     },
-     {
-      "name": "L_Arm_Lower_Twist_1",
-      "hash": 1194290143
-     },
-     {
-      "name": "L_Arm_Lower_Twist_0",
-      "hash": 678858174
-     },
-     {
-      "name": "L_Arm_Upper_Twist_0",
-      "hash": 397342962
-     },
-     {
-      "name": "L_Arm_Upper_Twist_1",
-      "hash": 4119684000
+      "name": "Spine_2",
+      "hash": 1951860438
      },
      {
       "name": "Spine_1",
@@ -4057,6 +3165,30 @@
      {
       "name": "Spine_0",
       "hash": 3992101857
+     },
+     {
+      "name": "R_Arm_Clavicle",
+      "hash": 3974011611
+     },
+     {
+      "name": "L_Arm_Upper",
+      "hash": 2946273487
+     },
+     {
+      "name": "C_Spine_2_Edit_Subcutaneous",
+      "hash": 650200173
+     },
+     {
+      "name": "L_Arm_Edit_Biceps_A",
+      "hash": 813759656
+     },
+     {
+      "name": "L_Leg_Edit_Thigh_A",
+      "hash": 62832177
+     },
+     {
+      "name": "Hip",
+      "hash": 1549972489
      },
      {
       "name": "Neck_0",
@@ -4067,6 +3199,276 @@
       "hash": 3946539076
      },
      {
+      "name": "R_Leg_Upper",
+      "hash": 2515714632
+     },
+     {
+      "name": "L_Leg_Upper_Twist_0",
+      "hash": 936034459
+     },
+     {
+      "name": "L_Leg_Upper_Twist_1",
+      "hash": 1630888750
+     },
+     {
+      "name": "R_Leg_Lower_Twist_0",
+      "hash": 4015156656
+     },
+     {
+      "name": "Head_0",
+      "hash": 3430261757
+     },
+     {
+      "name": "L_Leg_Lower_Twist_1",
+      "hash": 3701243175
+     },
+     {
+      "name": "L_Leg_Lower_Twist_0",
+      "hash": 1627815839
+     },
+     {
+      "name": "R_Leg_Edit_Fat_A",
+      "hash": 1678251519
+     },
+     {
+      "name": "R_Leg_Upper_Twist_0",
+      "hash": 250570190
+     },
+     {
+      "name": "R_Leg_Upper_Twist_1",
+      "hash": 2578547817
+     },
+     {
+      "name": "R_Arm_Upper",
+      "hash": 2881739913
+     },
+     {
+      "name": "R_Leg_Lower_Twist_1",
+      "hash": 3167809565
+     },
+     {
+      "name": "R_Leg_Edit_Thigh_A",
+      "hash": 3083789712
+     },
+     {
+      "name": "R_Pec_BOffset",
+      "hash": 2881776706
+     },
+     {
+      "name": "C_Spine_0_Edit_BellyRounding",
+      "hash": 1841117020
+     },
+     {
+      "name": "L_Pec_BOffset",
+      "hash": 3435039506
+     },
+     {
+      "name": "C_Spine_0_Edit_BackFill",
+      "hash": 2491361389
+     },
+     {
+      "name": "L_Leg_Upper",
+      "hash": 369194603
+     },
+     {
+      "name": "R_Arm_Lower_Twist_1",
+      "hash": 3682317300
+     },
+     {
+      "name": "R_Arm_Lower_Twist_0",
+      "hash": 3906783067
+     },
+     {
+      "name": "R_Arm_Lower_Twist_2",
+      "hash": 1247232875
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_A",
+      "hash": 2491712172
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_B",
+      "hash": 3005249377
+     },
+     {
+      "name": "R_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 1684694147
+     },
+     {
+      "name": "L_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 3923200479
+     },
+     {
+      "name": "C_Spine_1_Edit_BellyRounding",
+      "hash": 2039275653
+     },
+     {
+      "name": "L_Arm_Edit_Triceps_A",
+      "hash": 1556972937
+     },
+     {
+      "name": "R_Arm_Upper_Twist_0",
+      "hash": 1708885954
+     },
+     {
+      "name": "L_Leg_Edit_Fat_A",
+      "hash": 3447699201
+     },
+     {
+      "name": "R_Arm_Upper_Twist_1",
+      "hash": 1996682697
+     },
+     {
+      "name": "R_Arm_Lower",
+      "hash": 1739409282
+     },
+     {
+      "name": "C_Spine_2_Edit_Muscle_A",
+      "hash": 3098231692
+     }
+    ],
+    "M": [
+     {
+      "name": "L_Leg_Lower",
+      "hash": 508059067
+     },
+     {
+      "name": "R_Leg_Lower",
+      "hash": 728321845
+     },
+     {
+      "name": "Spine_2",
+      "hash": 1951860438
+     },
+     {
+      "name": "Spine_1",
+      "hash": 1091167843
+     },
+     {
+      "name": "Spine_0",
+      "hash": 3992101857
+     },
+     {
+      "name": "C_Spine_2_Edit_Subcutaneous",
+      "hash": 650200173
+     },
+     {
+      "name": "L_Leg_Edit_Thigh_A",
+      "hash": 62832177
+     },
+     {
+      "name": "Hip",
+      "hash": 1549972489
+     },
+     {
+      "name": "R_Leg_Upper",
+      "hash": 2515714632
+     },
+     {
+      "name": "L_Leg_Upper_Twist_0",
+      "hash": 936034459
+     },
+     {
+      "name": "L_Leg_Upper_Twist_1",
+      "hash": 1630888750
+     },
+     {
+      "name": "L_Leg_Lower_Twist_1",
+      "hash": 3701243175
+     },
+     {
+      "name": "L_Leg_Lower_Twist_0",
+      "hash": 1627815839
+     },
+     {
+      "name": "R_Leg_Upper_Twist_0",
+      "hash": 250570190
+     },
+     {
+      "name": "R_Leg_Upper_Twist_1",
+      "hash": 2578547817
+     },
+     {
+      "name": "R_Leg_Lower_Twist_1",
+      "hash": 3167809565
+     },
+     {
+      "name": "R_Leg_Lower_Twist_0",
+      "hash": 4015156656
+     },
+     {
+      "name": "R_Leg_Edit_Thigh_A",
+      "hash": 3083789712
+     },
+     {
+      "name": "L_Leg_Upper",
+      "hash": 369194603
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_A",
+      "hash": 2491712172
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_B",
+      "hash": 3005249377
+     },
+     {
+      "name": "C_Spine_2_Edit_Muscle_A",
+      "hash": 3098231692
+     },
+     {
+      "name": "L_Arm_Lower",
+      "hash": 3143809854
+     },
+     {
+      "name": "L_Arm_Lower_Twist_2",
+      "hash": 2670973478
+     },
+     {
+      "name": "L_Arm_Lower_Twist_1",
+      "hash": 1194290143
+     },
+     {
+      "name": "L_Arm_Lower_Twist_0",
+      "hash": 678858174
+     },
+     {
+      "name": "L_Arm_Upper_Twist_0",
+      "hash": 397342962
+     },
+     {
+      "name": "L_Arm_Upper_Twist_1",
+      "hash": 4119684000
+     },
+     {
+      "name": "L_Arm_Clavicle",
+      "hash": 3422791998
+     },
+     {
+      "name": "R_Arm_Clavicle",
+      "hash": 3974011611
+     },
+     {
+      "name": "L_Arm_Upper",
+      "hash": 2946273487
+     },
+     {
+      "name": "Neck_0",
+      "hash": 3276980779
+     },
+     {
+      "name": "Neck_1",
+      "hash": 3946539076
+     },
+     {
+      "name": "Head_0",
+      "hash": 3430261757
+     },
+     {
+      "name": "R_Arm_Upper",
+      "hash": 2881739913
+     },
+     {
       "name": "R_Arm_Lower_Twist_1",
       "hash": 3682317300
      },
@@ -4083,36 +3485,32 @@
       "hash": 1708885954
      },
      {
+      "name": "R_Trap_AOffset",
+      "hash": 3608702816
+     },
+     {
       "name": "R_Arm_Upper_Twist_1",
       "hash": 1996682697
+     },
+     {
+      "name": "R_Arm_Lower",
+      "hash": 1739409282
      },
      {
       "name": "L_Arm_Edit_Shoulder_Muscle_A",
       "hash": 3923200479
      },
      {
-      "name": "L_Pec_BOffset",
-      "hash": 3435039506
-     },
-     {
       "name": "R_Arm_Edit_Shoulder_Muscle_A",
       "hash": 1684694147
      },
      {
-      "name": "R_Pec_BOffset",
-      "hash": 2881776706
+      "name": "R_Leg_Edit_Fat_A",
+      "hash": 1678251519
      },
      {
-      "name": "C_Spine_2_Edit_Traps_A",
-      "hash": 2491712172
-     },
-     {
-      "name": "C_Spine_2_Edit_Traps_B",
-      "hash": 3005249377
-     },
-     {
-      "name": "C_Hip_Edit_Fat_A",
-      "hash": 2004063429
+      "name": "L_Leg_Edit_Fat_A",
+      "hash": 3447699201
      },
      {
       "name": "C_Spine_1_Edit_BackFill",
@@ -4145,14 +3543,236 @@
      {
       "name": "R_Arm_Edit_Triceps_A",
       "hash": 3326448456
+     }
+    ]
+   }
+  },
+  {
+   "key": "General_Fat_Upper_Mass",
+   "label": "上半身脂肪量",
+   "category": null,
+   "section": "General",
+   "subsection": "Fat",
+   "order": 999,
+   "range": [
+    -100.0,
+    0.0,
+    100.0
+   ],
+   "min": -100.0,
+   "max": 100.0,
+   "neutral": 0.0,
+   "joints": {
+    "F": [
+     {
+      "name": "L_Arm_Upper_Twist_0",
+      "hash": 397342962
+     },
+     {
+      "name": "L_Arm_Upper_Twist_1",
+      "hash": 4119684000
+     },
+     {
+      "name": "L_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 3923200479
+     },
+     {
+      "name": "R_Arm_Upper_Twist_0",
+      "hash": 1708885954
+     },
+     {
+      "name": "R_Arm_Upper_Twist_1",
+      "hash": 1996682697
+     },
+     {
+      "name": "R_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 1684694147
+     },
+     {
+      "name": "L_Arm_Lower_Twist_2",
+      "hash": 2670973478
+     },
+     {
+      "name": "L_Arm_Lower_Twist_1",
+      "hash": 1194290143
+     },
+     {
+      "name": "L_Arm_Lower_Twist_0",
+      "hash": 678858174
+     },
+     {
+      "name": "R_Arm_Lower_Twist_2",
+      "hash": 1247232875
+     },
+     {
+      "name": "R_Arm_Lower_Twist_1",
+      "hash": 3682317300
+     },
+     {
+      "name": "R_Arm_Lower_Twist_0",
+      "hash": 3906783067
+     },
+     {
+      "name": "Spine_0",
+      "hash": 3992101857
+     },
+     {
+      "name": "Spine_1",
+      "hash": 1091167843
+     },
+     {
+      "name": "C_Spine_0_Edit_BellyRounding",
+      "hash": 1841117020
+     },
+     {
+      "name": "C_Spine_0_Edit_BackFill",
+      "hash": 2491361389
+     },
+     {
+      "name": "C_Spine_1_Edit_BellyRounding",
+      "hash": 2039275653
+     },
+     {
+      "name": "C_Spine_1_Edit_BackFill",
+      "hash": 608879481
      },
      {
       "name": "C_Spine_2_Edit_Fat_A",
       "hash": 976131470
      },
      {
+      "name": "L_Pec_BOffset",
+      "hash": 3435039506
+     },
+     {
+      "name": "R_Pec_BOffset",
+      "hash": 2881776706
+     },
+     {
+      "name": "C_Hip_Edit_Fat_A",
+      "hash": 2004063429
+     },
+     {
       "name": "C_Spine_2_Edit_ChestPositon_A",
       "hash": 1064191471
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_B",
+      "hash": 3005249377
+     },
+     {
+      "name": "C_Spine_2_Edit_Traps_A",
+      "hash": 2491712172
+     },
+     {
+      "name": "Neck_0",
+      "hash": 3276980779
+     },
+     {
+      "name": "Neck_1",
+      "hash": 3946539076
+     },
+     {
+      "name": "R_Arm_Edit_Triceps_A",
+      "hash": 3326448456
+     },
+     {
+      "name": "R_Arm_Edit_Biceps_A",
+      "hash": 871195422
+     },
+     {
+      "name": "L_Arm_Edit_Triceps_A",
+      "hash": 1556972937
+     },
+     {
+      "name": "L_Arm_Edit_Biceps_A",
+      "hash": 813759656
+     }
+    ],
+    "M": [
+     {
+      "name": "L_Pec_BOffset",
+      "hash": 3435039506
+     },
+     {
+      "name": "R_Pec_BOffset",
+      "hash": 2881776706
+     },
+     {
+      "name": "L_Arm_Upper_Twist_0",
+      "hash": 397342962
+     },
+     {
+      "name": "L_Arm_Upper_Twist_1",
+      "hash": 4119684000
+     },
+     {
+      "name": "L_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 3923200479
+     },
+     {
+      "name": "R_Arm_Upper_Twist_0",
+      "hash": 1708885954
+     },
+     {
+      "name": "R_Arm_Upper_Twist_1",
+      "hash": 1996682697
+     },
+     {
+      "name": "R_Arm_Edit_Shoulder_Muscle_A",
+      "hash": 1684694147
+     },
+     {
+      "name": "L_Arm_Lower_Twist_2",
+      "hash": 2670973478
+     },
+     {
+      "name": "L_Arm_Lower_Twist_1",
+      "hash": 1194290143
+     },
+     {
+      "name": "L_Arm_Lower_Twist_0",
+      "hash": 678858174
+     },
+     {
+      "name": "R_Arm_Lower_Twist_2",
+      "hash": 1247232875
+     },
+     {
+      "name": "R_Arm_Lower_Twist_1",
+      "hash": 3682317300
+     },
+     {
+      "name": "R_Arm_Lower_Twist_0",
+      "hash": 3906783067
+     },
+     {
+      "name": "Spine_0",
+      "hash": 3992101857
+     },
+     {
+      "name": "Spine_1",
+      "hash": 1091167843
+     },
+     {
+      "name": "C_Spine_0_Edit_BellyRounding",
+      "hash": 1841117020
+     },
+     {
+      "name": "C_Spine_0_Edit_BackFill",
+      "hash": 2491361389
+     },
+     {
+      "name": "C_Spine_1_Edit_BellyRounding",
+      "hash": 2039275653
+     },
+     {
+      "name": "C_Spine_1_Edit_BackFill",
+      "hash": 608879481
+     },
+     {
+      "name": "C_Spine_2_Edit_Fat_A",
+      "hash": 976131470
      }
     ]
    }
@@ -4173,13 +3793,13 @@
    "max": 100.0,
    "neutral": 0.0,
    "joints": {
-    "M": [
+    "F": [
      {
       "name": "C_Spine_2_Edit_Subcutaneous",
       "hash": 650200173
      }
     ],
-    "F": [
+    "M": [
      {
       "name": "C_Spine_2_Edit_Subcutaneous",
       "hash": 650200173
@@ -4205,16 +3825,16 @@
    "joints": {
     "F": [
      {
+      "name": "C_Spine_2_Edit_ChestPositon_A",
+      "hash": 1064191471
+     },
+     {
       "name": "L_Pec_BOffset",
       "hash": 3435039506
      },
      {
       "name": "R_Pec_BOffset",
       "hash": 2881776706
-     },
-     {
-      "name": "C_Spine_2_Edit_ChestPositon_A",
-      "hash": 1064191471
      }
     ]
    }
