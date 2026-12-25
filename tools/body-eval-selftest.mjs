@@ -195,6 +195,13 @@ check('ratio.height.internal.140', near(ratioOfValue(height, 140), -1));
   const fq = [0, 0, -Math.SQRT1_2, Math.SQRT1_2];
   const faceUp = localOf({ p: [0, 0, 0], s: [1, 1, 1], q: fq }, { s: [1, 1, 1], t: [0, -0.00448, 0], q: [0, 0, 0, 1], faceFrame: true }, null, false);
   check('local.t.facial-face', nearArr(faceUp.p, [-0.00448, 0, 0], 1e-9), JSON.stringify(faceUp.p));
+  // 头网格「随父」骨自己被滑块点名（脸部表 FacialJnt_Face：只有位移、无缩放）时，头骨的缩放不能丢
+  const faceEnt = { s: [1, 1, 1], t: [0, 0, 0], q: [0, 0, 0, 1], faceFrame: true };
+  const inhEnt = localOf({ p: [0, 0, 0], s: [1, 1, 1], q: [0, 0, 0, 1] }, faceEnt, diag3([1.193, 1.193, 1.193]), true);
+  check('local.inherit+ent.scale', nearArr(diagOf(inhEnt.A), [1.193, 1.193, 1.193]), JSON.stringify(diagOf(inhEnt.A)));
+  // 自己被点名的缩放叠在继承缩放之上（头 1.193 × 自己 x 1.1 → x 1.3123，其余 1.193）
+  const inhEnt2 = localOf({ p: [0, 0, 0], s: [1, 1, 1], q: [0, 0, 0, 1] }, { s: [1.1, 1, 1], t: [0, 0, 0], q: [0, 0, 0, 1] }, diag3([1.193, 1.193, 1.193]), true);
+  check('local.inherit+ent.mult', nearArr(diagOf(inhEnt2.A), [1.193 * 1.1, 1.193, 1.193], 1e-9), JSON.stringify(diagOf(inhEnt2.A)));
   // 「随父」缩放要换到自己的轴里：父 A=diag(1.1,1,1)（沿父 x 拉伸）、子自己的 x = 父 y（rest 绕 z 90°）
   // → 子在**自己的 y** 上被拉伸：A = diag(1, 1.1, 1)（不是 diag(1.1,1,1)）
   const inh = localOf({ p: [0, 0, 0], s: [1, 1, 1], q: quarter }, null, diag3([1.1, 1, 1]), true);

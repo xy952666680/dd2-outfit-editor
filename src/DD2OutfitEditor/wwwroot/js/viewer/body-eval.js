@@ -175,10 +175,13 @@ export function localOf(rest, ent, parentA, inherit) {
   let A;
   if (ent) {
     const es = ent.s || [1, 1, 1];
-    A = diag3([rs[0] * num(es[0], 1), rs[1] * num(es[1], 1), rs[2] * num(es[2], 1)]);
+    const D = diag3([rs[0] * num(es[0], 1), rs[1] * num(es[1], 1), rs[2] * num(es[2], 1)]);
+    // 头网格「随父」骨自己也被滑块点名（目前只有脸部表的 FacialJnt_Face，位移 t 无缩放）：
+    // 父骨（头）的缩放要照旧继承（换到自己轴里），**再乘上自己这格的点名缩放** ——
+    // 若直接当表内骨取绝对值，拖身高时脸骨掉回 1.0：140 脸凸出来、215 牙爆出来。
+    A = inherit ? matMul(D, matMul(matT(R), matMul(ps, R))) : D;
   } else if (inherit) {
-    const Rt = matT(R);
-    A = matMul(Rt, matMul(ps, R));
+    A = matMul(matT(R), matMul(ps, R));
   } else {
     A = diag3(rs);
   }
