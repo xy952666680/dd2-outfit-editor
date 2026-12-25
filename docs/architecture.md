@@ -1308,7 +1308,7 @@ NPC 穿法（离线、不用进游戏）：
        （_EditDatas：key/hash/_Range/_Joints 的 U/L T/R/S/_Children；同目录还有
         EditValueClamp/BodyEditValueClampTable_f|m.user.3 · BodyScaleFormula.user.3 ·
         EditInfluenceMap/BodyEditInfluenceMapTable_f|m.user.3）
-        → 离线导出到 res/probe/data/body-edittable/（6 份 json，同一条 REE-Lib 读法：GameFiles.ProbePath + NpcTable.ReadTable）
+        → 离线导出到 res/probe/data/body-edittable/（7 份 json，同一条 REE-Lib 读法：GameFiles.ProbePath + NpcTable.ReadTable）
         → tools/build-body-sliders-from-edittable.py → wwwroot/data/body-sliders.json
         → viewer/body-eval.js（纯求值） → viewer/body.js（落 THREE 骨）
 ```
