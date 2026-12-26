@@ -117,6 +117,7 @@
     private ElementReference _listRef;
     private DotNetObjectReference<ListPanel>? _selfRef;
     private bool _scrollRestored;
+    private bool _revealActive;
     private int _editedCount;
     private int _locksVersion;
     private bool _disposed;
@@ -158,6 +159,8 @@
     private void OnModesChanged()
     {
         if (_disposed) return;
+        // 切到网格修改页（例如编辑页「编辑」按钮）→ 渲染完把左栏高亮行拉回屏中
+        if (Modes.Mode == EditorMode.FileEdit) _revealActive = true;
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -298,6 +301,13 @@
                 var index = _revealIndex;
                 _revealIndex = -1;
                 await JS.InvokeVoidAsync("__dd2List.reveal", index, 31);   // 31 = Virtualize 的 ItemSize
+            }
+            if (_revealActive)
+            {
+                // 高亮行（装备行 .lp-row.sel 或网格行 .lp-drow.sel）拉回屏中
+                _revealActive = false;
+                await JS.InvokeVoidAsync("__dd2List.revealSel",
+                    ".lp-acc.open > .lp-row.sel, .lp-acc.open .lp-drow.sel");
             }
         }
         catch (JSException) { }

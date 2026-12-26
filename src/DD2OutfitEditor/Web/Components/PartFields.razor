@@ -5,6 +5,8 @@
 @inject AppHost Host
 @inject NewAssetState Assets
 @inject FavoritesStore Favorites
+@inject MeshEditBinding Binding
+@inject EditorModeState Modes
 @inject IJSRuntime JS
 @inject Localizer L
 @implements IDisposable
@@ -131,6 +133,8 @@
         font-size: var(--fs-body);
     }
     .pf-jsonhead .ui-btn { margin-left: auto; }
+    /* 主件/子件行右端：「编辑」当前网格（按钮贴行尾，中间留弹性空） */
+    .pf-gedit { margin-left: auto; }
     .pf-jsonpre {
         max-height: var(--h-json-max);
         margin: 0 0 var(--sp-3);
@@ -158,6 +162,9 @@
     var subMeshOptions = Workspace.MeshCandidates(subScope.Value.Part, subScope.Value.Category);
     var mainMesh = CurrentName(0);
     var subMesh = CurrentName(2);
+    // 「编辑」当前网格 = 按当前掩码模式（主件 / 子件）选对应那张网格
+    var editSub = Workspace.MaskMode == "sub";
+    var editMesh = editSub ? subMesh : mainMesh;
     var mainMaterial = CurrentName(1);
     var subMaterial = CurrentName(3);
     var mainMaterials = MaterialsFor(mainMesh);
@@ -227,6 +234,11 @@
                     <button type="button" class="ui-btn danger" @onclick="() => Workspace.HideWholePart()">@L.T("btn.hidePart")</button>
                 }
 
+                @* 编辑当前网格（右对齐）：切到网格修改页，绑定这张网格 *@
+                <button type="button" class="ui-btn pf-gedit"
+                        disabled="@(string.IsNullOrEmpty(editMesh))"
+                        data-tip="@L.T("group.editTip")"
+                        @onclick="() => EditCurrentMesh(editMesh, editSub)">@L.T("group.edit")</button>
             </div>
 
             <div class="pf-gtrow pf-maskrow">
@@ -388,7 +400,15 @@
             Host.Settings.CrossEquipLock, Workspace.Categories(), parts);
     }
 
-    private static string CategoryText(string category) => StyleTerms.Category(category);
+    /// <summary>「编辑」= 把当前这张网格（主件 / 子件按掩码模式）交给网格修改页（网格绑定）并切过去。</summary>
+    private void EditCurrentMesh(string? mesh, bool sub)
+    {
+        if (Workspace.Selected is not { } row || string.IsNullOrEmpty(mesh)) return;
+        Binding.Open(new MeshEditTarget(mesh, Workspace.Part, sub, row.Gender, row.Style));
+        Modes.Switch(EditorMode.FileEdit);
+    }
+
+    private string CategoryText(string category) => StyleTerms.Category(category);
 
     /// <summary>锁原因的提示（与 UiFilterBar 同一套键）。</summary>
     private string? LockTitle(FilterScope scope, FilterField field) => scope.ReasonOf(field) switch

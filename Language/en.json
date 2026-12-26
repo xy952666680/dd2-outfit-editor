@@ -342,7 +342,9 @@
   "group": {
     "part": "Part groups",
     "mask": "Mask",
-    "group": "Groups"
+    "group": "Groups",
+    "edit": "Edit",
+    "editTip": "Edit this mesh (switches to the mesh edit page)"
   },
   "mq": {
     "npc": "NPC",
