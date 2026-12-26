@@ -388,7 +388,7 @@
             Host.Settings.CrossEquipLock, Workspace.Categories(), parts);
     }
 
-    private string CategoryText(string category) => L.T("cat." + category);
+    private static string CategoryText(string category) => StyleTerms.Category(category);
 
     /// <summary>锁原因的提示（与 UiFilterBar 同一套键）。</summary>
     private string? LockTitle(FilterScope scope, FilterField field) => scope.ReasonOf(field) switch
@@ -428,7 +428,7 @@
     {
         var list = new List<SelectOption>();
         foreach (var key in scope.Parts)
-            list.Add(new SelectOption(key, L.T("part." + key)));
+            list.Add(new SelectOption(key, StyleTerms.Part(key)));
         return list;
     }
 

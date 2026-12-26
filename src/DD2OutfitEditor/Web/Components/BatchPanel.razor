@@ -17,8 +17,7 @@
         <UiFilterBar Class="bp-row"
                      ShowCategory ShowPart ShowGender Equal
                      Scope="@Batch.SourceScope"
-                     FieldChanged="OnSourceField"
-                     PartLabel="PartOptionText" />
+                     FieldChanged="OnSourceField" />
 
         <div class="bp-pickwrap">
             <div class="bp-pick @(Batch.Focus == BatchFocus.Source ? "hl" : "")"
@@ -114,8 +113,7 @@ else if (Batch.Active)
         <UiFilterBar Class="bp-row"
                      ShowCategory ShowPart ShowGender Equal
                      Scope="@Batch.TargetScope"
-                     FieldChanged="OnTargetField"
-                     PartLabel="PartOptionText" />
+                     FieldChanged="OnTargetField" />
 
         <div class="bp-pickwrap">
             <div class="bp-pick @(Batch.Focus == BatchFocus.Target ? "hl" : "")"
@@ -340,9 +338,6 @@ else if (Batch.Active)
     private void OnTargetField((FilterField Field, string Value) change) =>
         Batch.ApplyTargetFilterField(change.Field, change.Value);
 
-    /// <summary>部位文案：本地化名 + 槽位代码（批量面板的口径）。</summary>
-    private string PartOptionText(string part) => PartName(part) + " " + part.ToUpperInvariant();
-
     private void OnTargetChanged(ChangeEventArgs args)
     {
         if (uint.TryParse(args.Value?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
@@ -492,7 +487,7 @@ else if (Batch.Active)
                 new("", L.T("batch.allParts"))
             };
             foreach (var part in Parts)
-                list.Add(new(part, PartName(part) + " " + part.ToUpperInvariant()));
+                list.Add(new(part, StyleTerms.Part(part)));
             return list;
         }
     }
@@ -530,8 +525,7 @@ else if (Batch.Active)
         return list;
     }
 
-    private string PartName(string part) =>
-        L.Has("part." + part) ? L.T("part." + part) : part;
+    private static string PartName(string part) => StyleTerms.Part(part);
 
 
     private string GenderText(string? gender) =>

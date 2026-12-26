@@ -200,6 +200,8 @@
     cursor: pointer;
 }
 .lp-drow:hover { background: var(--bg-hover); }
+/* 展开区高亮跟着当前项：网格行也会成为高亮行（同装备行 .sel 的底色） */
+.lp-drow.sel { background: var(--accent-bg); }
 /* 收藏的网格：名字金色（与装备行 .lp-row.fav 同一条口径） */
 .lp-drow.fav .lp-name { color: var(--warn); }
 /* 网格行的 主/子 标签：落装备行的性别列，灰字（不套性别色） */

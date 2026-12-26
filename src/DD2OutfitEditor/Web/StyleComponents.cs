@@ -20,8 +20,6 @@ public sealed class StyleComponents
         _workspace = workspace;
     }
 
-    public static string KeyOf(StyleRow row) => row.Style + "|" + row.Gender;
-
     public IReadOnlyList<StyleComponentRow> Get(string style, string gender)
     {
         var row = _workspace.RowOf(style, gender);

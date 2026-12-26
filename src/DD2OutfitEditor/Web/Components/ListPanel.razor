@@ -33,9 +33,11 @@
         @foreach (var row in _filtered)
         {
             var locked = Workspace.IsLocked(row);
-            var open = _expandedKey != null && _expandedKey == StyleComponents.KeyOf(row);
+            var open = ReferenceEquals(_selected, row);
+            // 展开区里高亮哪一行：网格修改页绑定着这个样式的某个网格 → 高亮那个网格行；否则默认高亮装备行
+            var activeMesh = open ? ActiveMeshOf(row) : null;
             <div class="lp-acc @(open ? "open" : "")" @key="row">
-                <div class="lp-row @(ReferenceEquals(_selected, row) ? "sel" : "") @(locked ? "locked" : "") @(Favorites.IsFavorite(row) ? "fav" : "")"
+                <div class="lp-row @(open && activeMesh == null ? "sel" : "") @(locked ? "locked" : "") @(Favorites.IsFavorite(row) ? "fav" : "")"
                      @onclick="() => Select(row)">
                     <span class="lp-num">[@row.Number.ToString("D3")]</span>
                     <span class="lp-name @(row.HasItem ? "" : "noitem")" data-tip="@row.DisplayTip"
@@ -68,7 +70,7 @@
                             @for (var i = 0; i < _components.Count; i++)
                             {
                                 var comp = _components[i];
-                                <div class="lp-drow @(Favorites.IsFavoriteMesh(comp.Mesh) ? "fav" : "")" @key="@(open + "|" + i)"
+                                <div class="lp-drow @(Favorites.IsFavoriteMesh(comp.Mesh) ? "fav" : "") @(activeMesh == comp.Mesh ? "sel" : "")" @key="@(open + "|" + i)"
                                      @onclick="() => OpenMeshEdit(comp)">
                                     <span class="lp-num">[@comp.Code]</span>
                                     <span class="lp-name" data-tip="@comp.Mesh">@comp.Mesh</span>
@@ -105,11 +107,6 @@
 </section>
 
 @code {
-    private static readonly string[] CategoryOrder =
-    [
-        "Tops", "Pants", "Helm", "Mantle", "Facewear", "Underwear",
-    ];
-
     private readonly List<string> _categories = [];
     private StyleSnapshot _snapshot = StyleSnapshot.Empty;
     private List<StyleRow> _filtered = [];
@@ -123,10 +120,7 @@
     private int _editedCount;
     private int _locksVersion;
     private bool _disposed;
-    /// <summary>展开着组件列表的行（键 = 样式|性别）；null = 没有展开。点行 = 置当前焦点并展开，再点同一行收起。</summary>
-    private string? _expandedKey;
-    private string? _expandedStyle;
-    private string? _expandedGender;
+    /// <summary>展开区组件列表（属于当前选中 / 高亮的那一行；选中即展开，没有折叠态）。</summary>
     private IReadOnlyList<StyleComponentRow> _components = [];
 
     private bool IsReady => _snapshot.Rows.Length > 0;
@@ -141,12 +135,30 @@
         Feed.Changed += OnFeedChanged;
         Workspace.Changed += OnWorkspaceChanged;
         Favorites.Changed += OnFavoritesChanged;
+        Modes.Changed += OnModesChanged;
+        Binding.Changed += OnModesChanged;
         L.Changed += OnLanguageChanged;
         _snapshot = Feed.Current;
         _editedCount = Workspace.EditedCount;
         _locksVersion = Workspace.LocksVersion;
         SyncSelectedFromWorkspace();
+        RefreshComponents();
         RebuildFilter();
+    }
+
+    /// <summary>展开区高亮行跟着「当前项」走：网格修改页绑定了这个样式的某张网格 → 高亮那张网格行；否则高亮装备行。</summary>
+    private string? ActiveMeshOf(StyleRow row)
+    {
+        if (Modes.Mode != EditorMode.FileEdit || Binding.Target is not { } t) return null;
+        if (!string.Equals(t.Style, row.Style, StringComparison.Ordinal) ||
+            !string.Equals(t.Gender, row.Gender, StringComparison.Ordinal)) return null;
+        return t.Mesh;
+    }
+
+    private void OnModesChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnWorkspaceChanged()
@@ -158,15 +170,9 @@
             var count = Workspace.EditedCount;
             var selectedChanged = SyncSelectedFromWorkspace();
             var locksChanged = Workspace.LocksVersion != _locksVersion;
-            // 选中挪到别的行（角色面板「编辑」、3D 别处改选等）→ 收起原来的展开
-            if (selectedChanged && _expandedKey != null &&
-                (_selected == null || _expandedKey != StyleComponents.KeyOf(_selected)))
-            {
-                CollapseComponents();
-            }
-            // 展开着的行改了槽位（替换网格 / 批量替换）：组件列表从工作副本重取，变了就刷新
-            var expandedChanged = RefreshExpanded();
-            if (count == _editedCount && !selectedChanged && !locksChanged && !expandedChanged) return;
+            // 选中的行改了槽位（替换网格 / 批量替换）：组件列表从工作副本重取，变了就刷新
+            var componentsChanged = RefreshComponentsIfChanged();
+            if (count == _editedCount && !selectedChanged && !locksChanged && !componentsChanged) return;
 
             // 「只看已改」开着时，改动集合变了列表就要跟着重筛
             if (count != _editedCount && View.EditedOnly) RebuildFilter();
@@ -208,10 +214,9 @@
             if (_disposed) return;
             // StylesChanged 只在数据定稿时发（Ready / Failed），不会出现「中间的空快照」
             _snapshot = Feed.Current;
-            // 数据定稿（换游戏目录 / 重建数据库）：组件缓存在服务里已清，这里展开态一并收起
-            CollapseComponents();
             // 行是重建出来的新实例：按 Style+Gender 重新对上，别用引用比较把选中清掉
             SyncSelectedFromWorkspace();
+            RefreshComponents();
             RebuildFilter();
             StateHasChanged();
         });
@@ -245,7 +250,7 @@
         {
             var available = _snapshot.Rows.Select(row => row.Category).ToHashSet(StringComparer.Ordinal);
             _categories.Clear();
-            _categories.AddRange(CategoryOrder.Where(available.Contains));
+            _categories.AddRange(StyleTerms.SortCategories(available));
             if (View.Category.Length > 0 && !available.Contains(View.Category))
                 View.Category = "";
         }
@@ -266,7 +271,6 @@
 
         // 筛选/搜索之后再置顶：收藏行排最前，其余保持原顺序（规则只有 FavoritesStore.Pin 一份）
         _filtered = Favorites.Pin(rows);
-        CollapseIfHidden();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -408,20 +412,20 @@
         cts.Dispose();
     }
 
-    /// <summary>点装备行 = 置当前焦点 + 展开这一行的组件列表（再点同一行不收起）+ 编辑栏回装备修改页。</summary>
+    /// <summary>点装备行 = 置当前焦点 + 展开（选中即展开，没有折叠态）+ 编辑栏回装备修改页；高亮回到装备行。</summary>
     private void Select(StyleRow row)
     {
         SelectCore(row);
-        ExpandComponents(row);
+        RefreshComponents();
         Modes.Switch(EditorMode.Mme);
     }
 
-    /// <summary>点展开区的网格行 = 网格修改页绑定这张网格（不绑定装备）并切到网格修改页。</summary>
+    /// <summary>点展开区的网格行 = 网格修改页绑定这张网格（不绑定装备）并切到网格修改页；高亮跟着落到这一行。</summary>
     private void OpenMeshEdit(StyleComponentRow comp)
     {
-        if (_expandedStyle == null || _expandedGender == null) return;
+        if (_selected is not { } row) return;
         Binding.Open(new MeshEditTarget(comp.Mesh, comp.Code.ToLowerInvariant(), comp.IsSub,
-            _expandedGender, _expandedStyle));
+            row.Gender, row.Style));
         Modes.Switch(EditorMode.FileEdit);
     }
 
@@ -433,27 +437,13 @@
         Mannequin.Wear(row);
     }
 
-    private void ExpandComponents(StyleRow row)
-    {
-        _expandedKey = StyleComponents.KeyOf(row);
-        _expandedStyle = row.Style;
-        _expandedGender = row.Gender;
-        _components = Components.Get(row.Style, row.Gender);
-    }
+    /// <summary>展开区组件列表跟着选中行重取（工作副本现取）。</summary>
+    private void RefreshComponents() =>
+        _components = _selected == null ? [] : Components.Get(_selected.Style, _selected.Gender);
 
-    private void CollapseComponents()
+    private bool RefreshComponentsIfChanged()
     {
-        _expandedKey = null;
-        _expandedStyle = null;
-        _expandedGender = null;
-        _components = [];
-    }
-
-    /// <summary>展开区的组件从工作副本重取（替换网格后跟着变）；返回列表是否真的变了。</summary>
-    private bool RefreshExpanded()
-    {
-        if (_expandedStyle == null || _expandedGender == null) return false;
-        var next = Components.Get(_expandedStyle, _expandedGender);
+        var next = _selected == null ? [] : Components.Get(_selected.Style, _selected.Gender);
         if (SameComponents(_components, next)) return false;
         _components = next;
         return true;
@@ -467,17 +457,10 @@
         return true;
     }
 
-    /// <summary>展开的行被筛掉 / 换选到别行时收起。</summary>
-    private void CollapseIfHidden()
-    {
-        if (_expandedKey == null) return;
-        if (!_filtered.Any(row => StyleComponents.KeyOf(row) == _expandedKey)) CollapseComponents();
-    }
-
     private void ToggleFavorite(StyleRow row)
     {
         Favorites.Toggle(row);
-        // 收藏变化 → OnFavoritesChanged 里 RebuildFilter + 置顶重排；展开状态跟着 _expandedKey 保持不变
+        // 收藏变化 → OnFavoritesChanged 里 RebuildFilter + 置顶重排；展开跟着选中行不变
     }
 
     private void ToggleMeshFavorite(string mesh) => Favorites.ToggleMesh(mesh);
@@ -499,12 +482,10 @@
         if (next < 0) return;
 
         _revealIndex = next;
-        if (_expandedKey != null && _expandedKey != StyleComponents.KeyOf(rows[next])) CollapseComponents();
         SelectCore(rows[next]);
+        RefreshComponents();
+        _ = InvokeAsync(StateHasChanged);
     }
-
-    private string CategoryText(string category) =>
-        L.Has("cat." + category) ? L.T("cat." + category) : category;
 
     private string GenderText(string gender) =>
         L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
@@ -520,6 +501,8 @@
         Feed.Changed -= OnFeedChanged;
         Workspace.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnFavoritesChanged;
+        Modes.Changed -= OnModesChanged;
+        Binding.Changed -= OnModesChanged;
         L.Changed -= OnLanguageChanged;
     }
 }

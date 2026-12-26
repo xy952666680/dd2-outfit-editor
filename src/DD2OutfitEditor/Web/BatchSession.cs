@@ -301,7 +301,7 @@ public sealed partial class BatchSession
         get
         {
             if (string.IsNullOrEmpty(Part)) return _localizer.T("batch.allParts");
-            var text = _localizer.T("batch.partFixed", PartName(Part) + " " + Part.ToUpperInvariant());
+            var text = _localizer.T("batch.partFixed", PartName(Part));
             if (Part == "one" && !string.IsNullOrEmpty(Category))
                 text += " · " + CategoryName(Category!);
             return text;
@@ -801,11 +801,9 @@ public sealed partial class BatchSession
         StatusRefCount = 0;
     }
 
-    private string PartName(string part) =>
-        _localizer.Has("part." + part) ? _localizer.T("part." + part) : part;
+    private static string PartName(string part) => StyleTerms.Part(part);
 
-    private string CategoryName(string category) =>
-        _localizer.Has("cat." + category) ? _localizer.T("cat." + category) : category;
+    private static string CategoryName(string category) => StyleTerms.Category(category);
 
     private static bool IsGender(string? gender) =>
         string.Equals(gender, "F", StringComparison.Ordinal) ||

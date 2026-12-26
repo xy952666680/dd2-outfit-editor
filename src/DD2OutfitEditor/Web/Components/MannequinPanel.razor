@@ -349,7 +349,7 @@
                           string.Equals(selected.Gender, Mannequin.Gender, StringComparison.Ordinal) &&
                           string.Equals(selected.Style, current, StringComparison.Ordinal);
             <div class="mq-f" @key="category">
-                <span class="mqlab">@L.T("cat." + category)</span>
+                <span class="mqlab">@StyleTerms.Category(category)</span>
                 <div class="mq-frow">
                     <UiSelect Value="@current" Options="@SlotOptions(category)"
                               ValueChanged="value => OnSlotChanged(category, value)" />

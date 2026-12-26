@@ -195,11 +195,7 @@
 
     private void SelectOther() => Workspace.SelectPart("other");
 
-    private string PartText(string part)
-    {
-        var label = L.Has("part." + part) ? L.T("part." + part) : part;
-        return label + " " + part.ToUpperInvariant();
-    }
+    private static string PartText(string part) => StyleTerms.Part(part);
 
     public void Dispose()
     {

@@ -313,9 +313,13 @@ internal static partial class Program
         // 表里 1655 套有 1649 套带 _UnderwearStyle（1647 个能解析到 Underwear_000/001），
         // 照抄就会给假人穿上内衣。用户口径：选了 NPC 之后内衣槽恒为空。
         Eq("npcCostume.skip", "Underwear", string.Join(",", DD2OutfitEditor.Web.MannequinState.CostumeSkipCategories));
-        Eq("npcCostume.apply", "Tops,Pants,Helm,Mantle,Facewear",
+        Eq("npcCostume.apply", "Tops,Pants,Helm,Facewear,Mantle",
             string.Join(",", DD2OutfitEditor.Web.MannequinState.CostumeCategories));
         Check("npcCostume.slot-exists", DD2OutfitEditor.Web.MannequinState.Categories.Contains("Underwear"));
+        // 分类候选框固定顺序：Tops Pants Helm Facewear Mantle Underwear，其余补后；文案硬编码原值
+        Eq("styleTerms.order", "Tops,Pants,Helm,Facewear,Mantle,Underwear,Backpack",
+            string.Join(",", DD2OutfitEditor.Core.StyleTerms.SortCategories(["Backpack", "Mantle", "Tops", "Underwear", "Helm", "Facewear", "Pants"])));
+        Eq("styleTerms.part", "AM", DD2OutfitEditor.Core.StyleTerms.Part("am"));
 
         // 发型：app.HairStyle 的枚举名 Style_028 → 网格 hair_028（不是哈希反推，实测 0 命中）
         const string hpp = "enum HairStyle {\n    None = 0,\n    Style_000 = 3812533812,\n    Style_028 = 2521048866,\n};";

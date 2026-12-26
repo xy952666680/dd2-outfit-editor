@@ -47,7 +47,7 @@
             @foreach (var category in MannequinState.NpcPresetCategories)
             {
                 var cat = category;
-                var catLabel = L.T("cat." + cat);
+                var catLabel = StyleTerms.Category(cat);
                 <div class="np-field">
                     <span class="np-label">@catLabel</span>
                     <UiSelect Class="np-pick" Value="@(slots.GetValueOrDefault(cat) ?? "")"

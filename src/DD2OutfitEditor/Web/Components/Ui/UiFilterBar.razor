@@ -72,9 +72,6 @@
     /// <summary>true = 每格等分满铺；false = 分类占满、其余固定宽（网格列表）。</summary>
     [Parameter] public bool Equal { get; set; }
 
-    /// <summary>部位文案（批量面板要「腿 LG」这种带代码的写法）；不给就用语言包的 part.*。</summary>
-    [Parameter] public Func<string, string>? PartLabel { get; set; }
-
     [Parameter] public string? Class { get; set; }
 
     private Task Emit(FilterField field, string? value) =>
@@ -106,14 +103,9 @@
         new("M", L.T("gender.M")),
     ];
 
-    private string CategoryText(string category) =>
-        L.Has("cat." + category) ? L.T("cat." + category) : category;
+    private static string CategoryText(string category) => StyleTerms.Category(category);
 
-    private string PartText(string part)
-    {
-        if (PartLabel != null) return PartLabel(part);
-        return L.Has("part." + part) ? L.T("part." + part) : part;
-    }
+    private static string PartText(string part) => StyleTerms.Part(part);
 
     /// <summary>锁原因的提示：原因 → 语言包键，映射只有这一处。</summary>
     private string? LockTitle(FilterField field) => Scope.ReasonOf(field) switch

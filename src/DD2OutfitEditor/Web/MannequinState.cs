@@ -9,10 +9,8 @@ namespace DD2OutfitEditor.Web;
 /// <summary>Blazor 假人面板的状态：性别、头发和六个装备槽位。</summary>
 public sealed class MannequinState
 {
-    public static readonly string[] Categories =
-    [
-        "Tops", "Pants", "Helm", "Mantle", "Facewear", "Underwear",
-    ];
+    /// <summary>六个装备槽（顺序 = 分类候选框的固定顺序）。</summary>
+    public static readonly string[] Categories = StyleTerms.CategoryOrder;
 
     /// <summary>
     /// NPC 套装不应用的槽：内衣。表里 1655 套有 1649 套带 `_UnderwearStyle`（1647 个还能解析到

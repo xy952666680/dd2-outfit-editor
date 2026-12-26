@@ -75,7 +75,7 @@ public sealed partial class WorkspaceState
             : _host.Meshes.Candidates(part, row.Gender, category ?? row.Category);
     }
 
-    /// <summary>全部装备分类（筛选用，保持数据里的出现顺序）。</summary>
+    /// <summary>全部装备分类（筛选用）：按固定顺序排（<see cref="StyleTerms.CategoryOrder"/>），其余补后。</summary>
     public IReadOnlyList<string> Categories()
     {
         var rows = _host.Styles?.styles;
@@ -85,7 +85,7 @@ public sealed partial class WorkspaceState
         {
             if (!string.IsNullOrEmpty(row.Category) && !seen.Contains(row.Category)) seen.Add(row.Category);
         }
-        return seen;
+        return StyleTerms.SortCategories(seen);
     }
 
     /// <summary>某个装备下出现过的部位键（am/bd/bt/wb…），跟着装备走。</summary>

@@ -461,16 +461,12 @@ public sealed partial class BatchSession
     {
         get
         {
-            string[] order = ["Tops", "Pants", "Helm", "Mantle", "Facewear", "Underwear", "Backpack"];
-            var present = new HashSet<string>(StringComparer.Ordinal);
+            var present = new List<string>();
             foreach (var row in _workspace.WorkingRows)
             {
                 if (!string.IsNullOrEmpty(row.Category)) present.Add(row.Category);
             }
-            var list = new List<string>();
-            foreach (var c in order) if (present.Remove(c)) list.Add(c);
-            list.AddRange(present.OrderBy(c => c, StringComparer.Ordinal));
-            return list;
+            return StyleTerms.SortCategories(present);
         }
     }
 }
