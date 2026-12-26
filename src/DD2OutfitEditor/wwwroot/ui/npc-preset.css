@@ -201,14 +201,6 @@
     line-height: 1;
 }
 
-/* 分界线：装备列表 / NPC 克隆 之间 */
-.np-divider {
-    flex: none;
-    height: 1px;
-    margin: var(--sp-1) var(--sp-3);
-    background: var(--line);
-}
-
 /* 克隆区标题：文字离边 18（行边 12 + 标签左 6）；「替换NPC套装」用绿字（--fg） */
 .np-clone-title {
     padding-left: var(--sp-2);

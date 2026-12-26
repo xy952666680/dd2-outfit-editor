@@ -7,8 +7,9 @@
 @implements IAsyncDisposable
 
 <style>
-    /* 行内控件（下拉/按钮）盒边贴容器 12（.mq-panel 的 padding），不再额外缩进；停止按钮只占文字宽，下拉占满剩余 */
-    .an-row { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-3); }
+    /* 行内控件（下拉/按钮）盒边贴容器 12（.mq-panel 的 padding），不再额外缩进；停止按钮只占文字宽，下拉占满剩余。
+       动作列表在第一行（占满剩余高度），这一行在它下面（第二行开始）。 */
+    .an-row { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-3) 0 0; }
     .an-row > .ui-btn { flex: none; white-space: nowrap; }
     /* 动作列表：全部展开 + 滚动；行样式跟程序里的列表行一套 */
     /* 整块撑满面板：顶部固定、列表滚、信息区常驻底部 */
@@ -23,7 +24,6 @@
         margin-right: calc(var(--sp-2) - var(--sp-3));
         padding-right: var(--sp-2);
     }
-    .an-info { flex: none; margin-top: var(--sp-2); }
     /* 不自己做滚动：高度交给浮窗的限长（.mq-scroll） */
     .an-list {
         display: flex;
@@ -47,17 +47,27 @@
     .an-mname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .an-meta { flex: none; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
     .an-item.on .an-meta { color: var(--accent-fg); }
-    /* 时间行：标签绿字、数值灰字 */
-    .an-grid {
-        display: grid; grid-template-columns: auto 1fr;
-        gap: var(--sp-1) var(--sp-2); margin: var(--sp-2) 0; padding-left: var(--sp-2); font-size: var(--fs-sm); color: var(--accent-fg); font-weight: 700;
-    }
-    .an-grid b { color: var(--fg-soft); font-weight: 400; }
     .an-err { color: var(--danger); font-size: var(--fs-sm); }
     .an-hint { color: var(--fg-off); font-size: var(--fs-sm); margin: var(--sp-1) 0; }
 </style>
 
 <div class="an-wrap">
+@if (_motions.Count > 0)
+{
+    @* 第一行：动作列表（全部展开 + 滚动） *@
+    <div class="an-scroll">
+    <div class="an-list">
+        @foreach (var m in _motions)
+        {
+            <div class="an-item @(m.index == _motionIndex ? "on" : "")" @key="m.index"
+                 @onclick="() => PickAndPlayAsync(m.index)">
+                <span class="an-mname">@MotionLabel(m.name)</span>
+                <span class="an-meta">@($"{m.duration:0.0}s{AmpText(m.index)}")</span>
+            </div>
+        }
+    </div>
+    </div>@* /an-scroll *@
+}
 <div class="an-fixed">
 <div class="an-row">
         <UiSelect Class="an-set" Value="@_name" Disabled="@_loading"
@@ -74,39 +84,19 @@
 {
     <div class="an-err">@_error</div>
 }
-</div>@* /an-fixed *@
-
-@if (_motions.Count > 0)
-{
-    <div class="an-scroll">
-    <div class="an-list">
-        @foreach (var m in _motions)
-        {
-            <div class="an-item @(m.index == _motionIndex ? "on" : "")" @key="m.index"
-                 @onclick="() => PickAndPlayAsync(m.index)">
-                <span class="an-mname">@MotionLabel(m.name)</span>
-                <span class="an-meta">@($"{m.duration:0.0}s{AmpText(m.index)}")</span>
-            </div>
-        }
-    </div>
-    </div>@* /an-scroll *@
-    <div class="an-info">
-    @if (_snap != null)
-    {
-        <div class="an-grid">
-            <span>@L.T("mq.animTime")</span><b>@_snap.Time.ToString("0.00")s / @_snap.Duration.ToString("0.0")s</b>
-        </div>
-    }
-    </div>@* /an-info *@
-}
-else if (!_loading && string.IsNullOrEmpty(_error))
+@if (_motions.Count == 0 && !_loading && string.IsNullOrEmpty(_error))
 {
     <div class="an-hint">@L.T("mq.animPick")</div>
 }
+</div>@* /an-fixed *@
 </div>@* /an-wrap *@
 
 @code {
+    /// <summary>时间显示回传父级（角色面板底栏在动作模式下显示时间）：文本 = `1.23s / 2.0s`，没数据为空串。</summary>
+    [Parameter] public EventCallback<string> TimeChanged { get; set; }
+
     private string _name = "ch00_000_com";
+    private string _timeText = "";
     private List<MotMotionJson> _motions = new();
     private int _motionIndex;
     private bool _loading;
@@ -437,6 +427,13 @@ else if (!_loading && string.IsNullOrEmpty(_error))
 
         var err = Get<string?>("error", null);
         if (!string.IsNullOrEmpty(err)) _error = L.T("mq.animError") + ": " + err;
+
+        var timeText = _snap == null ? "" : $"{_snap.Time:0.00}s / {_snap.Duration:0.0}s";
+        if (!string.Equals(timeText, _timeText, StringComparison.Ordinal))
+        {
+            _timeText = timeText;
+            _ = TimeChanged.InvokeAsync(timeText);   // 底栏时间跟着刷新
+        }
     }
 
     public ValueTask DisposeAsync()

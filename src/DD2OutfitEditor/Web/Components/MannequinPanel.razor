@@ -11,11 +11,12 @@
 @* 四栏骨架的栏 3（角色面板）：独立常驻栏，满高。
    顶部三行（对齐左栏顶栏的行高节奏：标题行 18 · 控件行 24 · 行间 12 · 上 18 下 12）：
      ① 标题「角色面板」左 + 男/女分段右；
-     ② 隐藏 / 模拟 / NPC编辑 三个独立按钮（左对齐、间距 12）：假人显隐 · 穿装备预览 · NPC 修改入口（后两个互斥）；
+     ② 隐藏 / 模拟 / NPC编辑 / 动作 四个独立按钮（左对齐、间距 12）：假人显隐 · 穿装备预览 · NPC 修改入口 · 独立动作页（后三个互斥）；
      ③ 应用 / 取消 / 恢复 / 对照（作用在 NPC 修改上，只在 NPC编辑 模式下可用）。
-   正文：页签 装备 / 体型 / 动作（体型页签跟着设置开关 Settings.BodyPose）+ 对应内容。
+   正文：动作模式整页换 <AnimationPanel>（第一行动作列表、第二行选择框+停止）；其余模式是页签 装备 / 体型 / 克隆（体型页签跟着
+   Settings.BodyPose；克隆页签 = 替换NPC套装模块 ClonePanel）+ 对应内容。
    底栏（.fe-bar，步历史在 MannequinState.History）：模拟 = 按当前页签一颗重置按钮（装备页 → 重置装备，体型页 → 重置体型）；
-   NPC编辑 = 修改 N 步 + 撤销 / 重做（重置由顶部 取消 / 恢复 代替）。 *@
+   NPC编辑 = 修改 N 步 + 撤销 / 重做（重置由顶部 取消 / 恢复 代替）；动作 = 时间。 *@
 
 <style>
     .mq-panel {
@@ -153,6 +154,9 @@
     }
     /* 模拟态底栏那颗重置按钮（装备页 = 重置装备 / 体型页 = 重置体型）：占满整行 */
     .mq-reset { flex: 1 1 0; min-width: 0; }
+    /* 动作模式底栏的时间：标签绿字粗体、数值灰字（同原动作页 an-grid 的口径） */
+    .mq-anim-lab { flex: none; color: var(--accent-fg); font-weight: 700; }
+    .mq-anim-val { color: var(--fg-soft); font-size: var(--fs-sm); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 </style>
 
 <div class="mq-panel">
@@ -175,6 +179,8 @@
                     data-tip="@L.T("mq.simulateTip")" @onclick="PanelMode.SetSimulate">@L.T("mq.simulate")</button>
             <button type="button" class="ui-btn ui-tog @(PanelMode.IsNpcEdit ? "on" : "")"
                     data-tip="@L.T("mq.npcEditTip")" @onclick="PanelMode.SetNpcEdit">@L.T("mq.npcEdit")</button>
+            <button type="button" class="ui-btn ui-tog @(PanelMode.IsAction ? "on" : "")"
+                    data-tip="@L.T("mq.actionTip")" @onclick="PanelMode.SetAction">@L.T("mq.tabAction")</button>
         </div>
 
         @* 第 3 行：同装备修改页四按钮，作用在 NPC 修改上 —— 只在 NPC编辑 模式下可用（逻辑后续接入） *@
@@ -191,7 +197,11 @@
     </div>
 
     <div class="mq-pane">
-    @if (Mannequin.Gender != null)
+    @if (PanelMode.IsAction)
+    {
+        <AnimationPanel TimeChanged="OnAnimTime" />
+    }
+    else if (Mannequin.Gender != null)
     {
     @* 体型页签跟着设置开关（settings.json 的 BodyPose，默认关）：关着时页签锁定、_tab 落回装备页；
        3D 那一层由 __dd2Island.setBodyPoseEnabled(false) 一并拒收，两层都在才叫关。 *@
@@ -199,7 +209,7 @@
     <div class="mq-tabs ui-seg ui-seg--fill">
         <button type="button" class="ui-tog @(_tab == "gear" ? "on" : "")" @onclick='() => _tab = "gear"'>@L.T("mq.tabGear")</button>
         <button type="button" class="ui-tog @(_tab == "body" ? "on" : "")" disabled="@(!BodyPoseOn)" data-tip="@(BodyPoseOn ? "" : L.T("mq.frozen"))" @onclick='() => _tab = "body"'>@L.T("mq.tabBody")</button>
-        <button type="button" class="ui-tog @(_tab == "action" ? "on" : "")" @onclick='() => _tab = "action"'>@L.T("mq.tabAction")</button>
+        <button type="button" class="ui-tog @(_tab == "clone" ? "on" : "")" @onclick='() => _tab = "clone"'>@L.T("mq.tabClone")</button>
     </div>
 
     @if (_tab == "body")
@@ -234,9 +244,9 @@
             </div>
         }
     }
-    else if (_tab == "action")
+    else if (_tab == "clone")
     {
-        <AnimationPanel />
+        <ClonePanel />
     }
     else if (Mannequin.Gender == null)
     {
@@ -278,7 +288,12 @@
     @* 底栏（.fe-bar，高度同左栏 .lp-count）：模拟 = 按当前页签一颗重置按钮（装备页 → 重置装备，体型页 → 重置体型，动作页无）；
        NPC编辑 = 修改 N 步 + 撤销 / 重做（重置由顶部 取消 / 恢复 代替） *@
     <footer class="fe-bar">
-        @if (PanelMode.IsNpcEdit)
+        @if (PanelMode.IsAction)
+        {
+            <span class="mq-anim-lab">@L.T("mq.animTime")</span>
+            <span class="mq-anim-val">@_animTime</span>
+        }
+        else if (PanelMode.IsNpcEdit)
         {
             <span class="fe-bar-text">@L.T("fileEdit.steps", Mannequin.StepCount)</span>
             <button type="button" class="ui-btn" disabled="@(!Mannequin.CanUndo)"
@@ -299,7 +314,8 @@
 
 @code {
     private bool _disposed;
-    private string _tab = "gear";   /* 装备 / 体型 / 动作 */
+    private string _tab = "gear";   /* 装备 / 体型 / 克隆 */
+    private string _animTime = "";  /* 动作模式底栏显示的时间（AnimationPanel 回传） */
     private string _bodyTab = "body"; /* 身体 / 头部 / 上半身 / 下半身 */
     private bool _bodyPoseApplied;   /* 首帧把体型开关（Settings.BodyPose）推给岛，只推一次 */
     private bool _bodyPoseWasOn;     /* 上次看到的 BodyPose：OnSettingsChanged 里判「开→关 / 关→开」 */
@@ -470,6 +486,9 @@
 
     /// <summary>假人本体开关（「隐藏」按钮）：3D 侧只认 payload.visible，这里改状态即可（Changed → 重新 push）。</summary>
     private void ToggleVisible() => Mannequin.ToggleVisible();
+
+    /// <summary>动作页回传时间文本（底栏显示）。</summary>
+    private void OnAnimTime(string text) => _animTime = text;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
