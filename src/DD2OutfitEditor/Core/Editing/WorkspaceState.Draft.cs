@@ -155,7 +155,7 @@ public sealed partial class WorkspaceState
         }
     }
 
-    /// <summary>当前选中这件的草稿步数（可撤销 + 可重做）。</summary>
+    /// <summary>当前选中这件的草稿步数（只数可撤销的；口径与网格修改页 <c>FileEditState.StepCount</c> 一致，撤销一步就少一步，重做栈不计数）。</summary>
     public int DraftStepCount
     {
         get
@@ -164,8 +164,7 @@ public sealed partial class WorkspaceState
             {
                 if (_selected == null) return 0;
                 var key = _selectedKey ?? KeyOf(_selected);
-                return (_draftUndo.TryGetValue(key, out var u) ? u.Count : 0) +
-                       (_draftRedo.TryGetValue(key, out var r) ? r.Count : 0);
+                return _draftUndo.TryGetValue(key, out var u) ? u.Count : 0;
             }
         }
     }
