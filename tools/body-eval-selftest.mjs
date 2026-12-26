@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  evalTargets, ratioOf, ratioOfValue, internalOf, sliderOf, scaledQuat, HEIGHT_KEY,
+  evalTargets, ratioOf, ratioOfValue, internalOf, rangeOf, sliderOf, scaledQuat, HEIGHT_KEY,
   tableBoneNames, inheritBoneNames, localOf, diag3,
 } from '../src/DD2OutfitEditor/wwwroot/js/viewer/body-eval.js';
 
@@ -36,12 +36,20 @@ check('catalog.version', catalog.version === 2, catalog.version);
 check('catalog.count', catalog.sliders.length === 36, catalog.sliders.length);
 const height = sliderOf(catalog, HEIGHT_KEY);
 check('height.source_range', height && nearArr(height.source_range, [140, 180, 215]), height && height.source_range);
-// 工具范围 vs 游戏 UI 范围（ui_range；缺省 = min/max）+ 步长 + clamp 已弃用
-check('height.uiRange', height && nearArr(height.ui_range, [160, 215]) && height.min === 140 && height.max === 215 && height.step === 1);
+// 游戏 UI 范围 min/max（绿段）+ 工具范围 range{F,M}（量程按 gain 折回 UI）+ gain{F,M} + step；clamp 已删
+check('height.ui', height && height.min === 160 && height.max === 215 && height.step === 1 && height.gain.F === 1 && height.gain.M === 1
+  && nearArr(height.range.F, [140, 215]) && nearArr(height.range.M, [140, 215]));
 const bustDist = sliderOf(catalog, 'Core_Torso_Bust__Distance');
-check('bustDist.range', bustDist && bustDist.min === -100 && bustDist.max === 100 && nearArr(bustDist.ui_range, [0, 100]) && bustDist.step === 0.5,
-  bustDist && JSON.stringify([bustDist.min, bustDist.max, bustDist.ui_range, bustDist.step]));
-check('catalog.clamp', sliderOf(catalog, 'Core_Torso_Bust__Size')?.clamp.F.join() === '-30,60' && sliderOf(catalog, 'Core_Torso_Bust__Size')?.clamp.M.join() === '-80,110');
+check('bustDist.ui', bustDist && bustDist.min === 0 && bustDist.max === 100 && bustDist.step === 0.5 && bustDist.gain.F === 1
+  && nearArr(bustDist.range.F, [-100, 100]) && nearArr(bustDist.range.M, [-100, 100]),
+  bustDist && JSON.stringify([bustDist.min, bustDist.max, bustDist.range, bustDist.step]));
+const bustSize0 = sliderOf(catalog, 'Core_Torso_Bust__Size');
+check('bustSize.gain', bustSize0 && near(bustSize0.gain.F, 0.209, 1e-3) && near(bustSize0.gain.M, 0.268, 1e-3)
+  && nearArr(bustSize0.range.F, [-479, 479]) && nearArr(bustSize0.range.M, [-374, 374]),
+  bustSize0 && JSON.stringify([bustSize0.gain, bustSize0.range]));
+check('catalog.noClamp', catalog.sliders.every(s => !('clamp' in s) && !('ui_range' in s)));
+check('catalog.gainRangeAll', catalog.sliders.every(s => s.gain && s.gain.F > 0 && s.gain.M > 0 && Array.isArray(s.range.F) && s.range.F.length === 2 && Array.isArray(s.range.M) && s.range.M.length === 2),
+  catalog.sliders.filter(s => !(s.gain && Array.isArray(s.range && s.range.F))).map(s => s.key));
 check('catalog.stepOrDefault', catalog.sliders.every(s => typeof s.step === 'number' && s.step > 0),
   catalog.sliders.filter(s => !(typeof s.step === 'number' && s.step > 0)).map(s => s.key));
 const waist = sliderOf(catalog, 'General_Height_Torso__Length');
@@ -131,19 +139,25 @@ check('ratio.height.internal.140', near(ratioOfValue(height, 140), -1));
   check('bustDist.ui0', near(internalOf(catalog, 'F', bust, 0), 0, 1e-9));
 }
 
-// ---- 源表 EditValueClamp（预览夹值，保留）：胸部尺寸 F 限 [-30, 60]、M [-80, 110] ----
-// 读数说明：FusionValue._Ratio 在 UI 100 读到 1.0 是滑条刻度层；落骨实测（body_trace_measured 女胸围整段 Δs_y≈0.347
-// vs 端点 Δ1.708）说明 _Ratio 之后还有一层，所以 internalOf 仍按 clamp 夹（UI ±100 铺到 clamp 两端）。
+// ---- gain（UI ±100 实际走完量程的几成，实测中位数）：女胸围 F 0.209 / M 0.268 ----
+// UI 100 → 内部 20.9 → ratio 0.209（游戏里拖到 UI 满只走完量程的 21%）；UI 479（工具上限）→ 内部 100 → ratio 1。
 {
   const bustSize = sliderOf(catalog, 'Core_Torso_Bust__Size');
-  check('clamp.bustSize.F', near(internalOf(catalog, 'F', bustSize, 100), 60, 1e-9));
-  check('clamp.bustSize.M', near(internalOf(catalog, 'M', bustSize, 100), 100, 1e-9));
+  check('gain.bustSize.rangeOf', nearArr(rangeOf(bustSize, 'F'), [-479, 479]) && nearArr(rangeOf(bustSize, 'M'), [-374, 374]));
+  check('gain.bustSize.F.100', near(internalOf(catalog, 'F', bustSize, 100), 20.9, 1e-9));
+  check('gain.bustSize.F.ratio', near(ratioOf(catalog, 'F', bustSize, 100), 0.209, 1e-9));
+  check('gain.bustSize.F.max', near(internalOf(catalog, 'F', bustSize, 479), 100, 1e-9));
+  check('gain.bustSize.M.100', near(internalOf(catalog, 'M', bustSize, 100), 26.8, 1e-9));
   const v = neutralValues(); v[bustSize.key] = 100;
   const r = evalTargets(catalog, 'F', v);
   const first = bustSize.joints.F[0];
-  const expect = 1 + (first.upper.s[0] - 1) * 0.6;
-  check('clamp.bustSize.s', near(r.bones.get(first.name).s[0], expect, 1e-9),
+  const expect = 1 + (first.upper.s[0] - 1) * 0.209;
+  check('gain.bustSize.s', near(r.bones.get(first.name).s[0], expect, 1e-9),
     `${r.bones.get(first.name).s[0]} vs ${expect}`);
+  // 工具上限（比例到 1.0）→ upper 端点
+  const vmax = neutralValues(); vmax[bustSize.key] = 479;
+  const rmax = evalTargets(catalog, 'F', vmax);
+  check('gain.bustSize.max.s', near(rmax.bones.get(first.name).s[0], first.upper.s[0], 1e-9));
 }
 
 // ---- 父项 0 骨：拖它不出任何骨条目（值传播在 C# MannequinPanel 按 drives 做） ----

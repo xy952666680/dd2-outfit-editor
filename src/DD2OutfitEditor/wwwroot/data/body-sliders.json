@@ -1,7 +1,7 @@
 {
  "version": 2,
- "generated_at": "2026-12-26 20:35:18",
- "source": "pak: natives/STM/AppSystem/CharaEdit/ch000/EditTable/BodyEditTable_{Female,Male}.user.3 + EditValueClamp + BodyScaleFormula + EditInfluenceMap（见 res/probe/data/body-edittable/）",
+ "generated_at": "2026-12-26 20:55:13",
+ "source": "pak: natives/STM/AppSystem/CharaEdit/ch000/EditTable/BodyEditTable_{Female,Male}.user.3 + BodyScaleFormula + EditInfluenceMap（见 res/probe/data/body-edittable/）；gain/range 由 body_trace_measured 算",
  "orientation": "raw source（upper=源表 _Upper / lower=源表 _Lower，未做翻转）；方向换算看 ui2f",
  "ui2f": {
   "General_Height_Torso__Length": [
@@ -9239,23 +9239,29 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "身高",
    "hidden": false,
    "category": "body",
    "order": 0,
-   "min": 140.0,
+   "min": 160.0,
    "max": 215.0,
    "neutral": 180.0,
    "step": 1,
-   "ui_range": [
-    160.0,
-    215.0
-   ]
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     140,
+     215
+    ],
+    "M": [
+     140,
+     215
+    ]
+   }
   },
   {
    "key": "General_Height_Height__Adjust",
@@ -13634,10 +13640,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "Height Adjust",
    "hidden": true,
@@ -13646,7 +13648,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   },
   {
    "key": "General_Height_Torso__Length",
@@ -15425,10 +15441,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "腰高",
    "hidden": false,
@@ -15437,7 +15449,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   },
   {
    "key": "Arms__0__Legs_Arms_Length",
@@ -16896,16 +16922,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": [
-     -80.0,
-     120.0
-    ],
-    "M": [
-     -80.0,
-     120.0
-    ]
-   },
    "drives": [],
    "label": "手臂长度",
    "hidden": false,
@@ -16914,7 +16930,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.4,
+    "M": 0.4
+   },
+   "range": {
+    "F": [
+     -250,
+     250
+    ],
+    "M": [
+     -250,
+     250
+    ]
+   }
   },
   {
    "key": "General_Fat_Upper_Mass",
@@ -19013,10 +19043,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "上半身脂肪量",
    "hidden": true,
@@ -19025,7 +19051,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   },
   {
    "key": "Arms__0__Legs_Arms_Thickness_Lower",
@@ -19524,16 +19564,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": [
-     -70.0,
-     170.0
-    ],
-    "M": [
-     -70.0,
-     170.0
-    ]
-   },
    "drives": [],
    "label": "小臂粗细",
    "hidden": false,
@@ -19542,7 +19572,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.33,
+    "M": 0.33
+   },
+   "range": {
+    "F": [
+     -304,
+     304
+    ],
+    "M": [
+     -304,
+     304
+    ]
+   }
   },
   {
    "key": "General_Muscle_Upper",
@@ -20961,10 +21005,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "上半身肌肉量",
    "hidden": false,
@@ -20973,7 +21013,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.774,
+    "M": 0.755
+   },
+   "range": {
+    "F": [
+     -130,
+     130
+    ],
+    "M": [
+     -133,
+     133
+    ]
+   }
   },
   {
    "key": "Arms__0__Legs_Arms_Thickness_Upper",
@@ -21792,10 +21846,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "上臂粗细",
    "hidden": false,
@@ -21804,7 +21854,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.77,
+    "M": 0.77
+   },
+   "range": {
+    "F": [
+     -130,
+     130
+    ],
+    "M": [
+     -130,
+     130
+    ]
+   }
   },
   {
    "key": "Core_Pelvis_Depth",
@@ -22143,13 +22207,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": [
-     -60.0,
-     160.0
-    ],
-    "M": null
-   },
    "drives": [],
    "label": "腰部厚度",
    "hidden": false,
@@ -22158,7 +22215,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.593,
+    "M": 0.698
+   },
+   "range": {
+    "F": [
+     -169,
+     169
+    ],
+    "M": [
+     -144,
+     144
+    ]
+   }
   },
   {
    "key": "Core_Pelvis_Width",
@@ -22577,10 +22648,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "腰部宽度",
    "hidden": false,
@@ -22589,7 +22656,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.76,
+    "M": 0.76
+   },
+   "range": {
+    "F": [
+     -132,
+     132
+    ],
+    "M": [
+     -132,
+     132
+    ]
+   }
   },
   {
    "key": "Core_Torso_Chest__Depth",
@@ -24048,13 +24129,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": [
-     -70.0,
-     170.0
-    ],
-    "M": null
-   },
    "drives": [],
    "label": "胸部厚度",
    "hidden": false,
@@ -24063,7 +24137,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.772,
+    "M": 0.696
+   },
+   "range": {
+    "F": [
+     -130,
+     130
+    ],
+    "M": [
+     -144,
+     144
+    ]
+   }
   },
   {
    "key": "Core_Torso_Chest__Width",
@@ -24882,10 +24970,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "肩宽",
    "hidden": false,
@@ -24894,7 +24978,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.632,
+    "M": 0.621
+   },
+   "range": {
+    "F": [
+     -159,
+     159
+    ],
+    "M": [
+     -162,
+     162
+    ]
+   }
   },
   {
    "key": "Core_Torso_Waist__Width",
@@ -25393,13 +25491,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": [
-     -75.0,
-     175.0
-    ],
-    "M": null
-   },
    "drives": [],
    "label": "腰宽",
    "hidden": false,
@@ -25408,7 +25499,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.732,
+    "M": 0.817
+   },
+   "range": {
+    "F": [
+     -137,
+     137
+    ],
+    "M": [
+     -123,
+     123
+    ]
+   }
   },
   {
    "key": "Core_Torso_Waist__Depth",
@@ -25907,13 +26012,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": [
-     -60.0,
-     160.0
-    ],
-    "M": null
-   },
    "drives": [],
    "label": "身体厚度",
    "hidden": false,
@@ -25922,7 +26020,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.62,
+    "M": 0.717
+   },
+   "range": {
+    "F": [
+     -162,
+     162
+    ],
+    "M": [
+     -140,
+     140
+    ]
+   }
   },
   {
    "key": "Core_Neck__0__Head_Neck__Length",
@@ -26181,10 +26293,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "脖子长度",
    "hidden": false,
@@ -26193,7 +26301,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   },
   {
    "key": "Core_Neck__0__Head_Neck__Thickness",
@@ -26412,10 +26534,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "脖子粗细",
    "hidden": false,
@@ -26424,7 +26542,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.716,
+    "M": 0.716
+   },
+   "range": {
+    "F": [
+     -140,
+     140
+    ],
+    "M": [
+     -140,
+     140
+    ]
+   }
   },
   {
    "key": "General_Muscle_Lower",
@@ -27523,10 +27655,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "下半身肌肉量",
    "hidden": false,
@@ -27535,7 +27663,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.82,
+    "M": 0.82
+   },
+   "range": {
+    "F": [
+     -122,
+     122
+    ],
+    "M": [
+     -122,
+     122
+    ]
+   }
   },
   {
    "key": "General_Fat_Lower",
@@ -28754,10 +28896,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "下半身幅度",
    "hidden": false,
@@ -28766,7 +28904,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.705,
+    "M": 0.705
+   },
+   "range": {
+    "F": [
+     -142,
+     142
+    ],
+    "M": [
+     -142,
+     142
+    ]
+   }
   },
   {
    "key": "Arms__0__Legs_Legs_Thickness_Upper",
@@ -29425,10 +29577,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "大腿粗细",
    "hidden": false,
@@ -29437,7 +29585,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.743,
+    "M": 0.743
+   },
+   "range": {
+    "F": [
+     -135,
+     135
+    ],
+    "M": [
+     -135,
+     135
+    ]
+   }
   },
   {
    "key": "Core_Neck__0__Head_Head__Size",
@@ -29536,10 +29698,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "头部整体尺寸",
    "hidden": false,
@@ -29548,7 +29706,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.416,
+    "M": 0.387
+   },
+   "range": {
+    "F": [
+     -241,
+     241
+    ],
+    "M": [
+     -259,
+     259
+    ]
+   }
   },
   {
    "key": "Core_Neck__0__Head_Head__Depth",
@@ -29647,10 +29819,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "头部厚度",
    "hidden": false,
@@ -29659,7 +29827,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.74,
+    "M": 0.74
+   },
+   "range": {
+    "F": [
+     -136,
+     136
+    ],
+    "M": [
+     -136,
+     136
+    ]
+   }
   },
   {
    "key": "Core_Neck__0__Head_Head__Length",
@@ -29758,10 +29940,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "头部长度",
    "hidden": false,
@@ -29770,7 +29948,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.74,
+    "M": 0.74
+   },
+   "range": {
+    "F": [
+     -136,
+     136
+    ],
+    "M": [
+     -136,
+     136
+    ]
+   }
   },
   {
    "key": "Core_Neck__0__Head_Head__Width",
@@ -29869,10 +30061,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "头部宽度",
    "hidden": false,
@@ -29881,7 +30069,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.735,
+    "M": 0.735
+   },
+   "range": {
+    "F": [
+     -137,
+     137
+    ],
+    "M": [
+     -137,
+     137
+    ]
+   }
   },
   {
    "key": "Arms__0__Legs_Legs_Thickness_Lower",
@@ -30220,10 +30422,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "小腿粗细",
    "hidden": false,
@@ -30232,7 +30430,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.481,
+    "M": 0.481
+   },
+   "range": {
+    "F": [
+     -208,
+     208
+    ],
+    "M": [
+     -208,
+     208
+    ]
+   }
   },
   {
    "key": "Core_Neck__0__Head_Traps__Size",
@@ -30491,13 +30703,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": [
-     -65.0,
-     165.0
-    ],
-    "M": null
-   },
    "drives": [],
    "label": "肩颈处肌肉量",
    "hidden": false,
@@ -30506,7 +30711,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.385,
+    "M": 0.452
+   },
+   "range": {
+    "F": [
+     -260,
+     260
+    ],
+    "M": [
+     -222,
+     222
+    ]
+   }
   },
   {
    "key": "Core_Pelvis_Buttock__Size",
@@ -30845,13 +31064,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": [
-     -70.0,
-     170.0
-    ],
-    "M": null
-   },
    "drives": [],
    "label": "臀部尺寸",
    "hidden": false,
@@ -30860,7 +31072,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.559,
+    "M": 0.946
+   },
+   "range": {
+    "F": [
+     -179,
+     179
+    ],
+    "M": [
+     -106,
+     106
+    ]
+   }
   },
   {
    "key": "General_Fat_Upper_Subcutaneous",
@@ -30959,10 +31185,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "上半身皮下脂肪",
    "hidden": true,
@@ -30971,7 +31193,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   },
   {
    "key": "Arms__0__Legs_Arms_Shoulder__Size",
@@ -31150,10 +31386,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "肩部尺寸",
    "hidden": false,
@@ -31162,7 +31394,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.741,
+    "M": 0.741
+   },
+   "range": {
+    "F": [
+     -135,
+     135
+    ],
+    "M": [
+     -135,
+     135
+    ]
+   }
   },
   {
    "key": "Core_Torso_Bust__Size",
@@ -31341,16 +31587,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": [
-     -30.0,
-     60.0
-    ],
-    "M": [
-     -80.0,
-     110.0
-    ]
-   },
    "drives": [],
    "label": "胸部尺寸",
    "hidden": false,
@@ -31359,7 +31595,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 0.209,
+    "M": 0.268
+   },
+   "range": {
+    "F": [
+     -479,
+     479
+    ],
+    "M": [
+     -374,
+     374
+    ]
+   }
   },
   {
    "key": "General_Fat_Upper__Adjust",
@@ -31497,10 +31747,6 @@
     ],
     "M": []
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "上半身脂肪调整",
    "hidden": true,
@@ -31509,7 +31755,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   },
   {
    "key": "Core_Torso_Bust__Distance",
@@ -31647,23 +31907,29 @@
     ],
     "M": []
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "胸部聚拢程度",
    "hidden": false,
    "category": "upper",
    "order": 204,
-   "min": -100.0,
+   "min": 0.0,
    "max": 100.0,
    "neutral": 0.0,
    "step": 0.5,
-   "ui_range": [
-    0.0,
-    100.0
-   ]
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   },
   {
    "key": "Core_Torso_Bust__Vertical",
@@ -31801,10 +32067,6 @@
     ],
     "M": []
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "胸部位置",
    "hidden": false,
@@ -31813,7 +32075,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   },
   {
    "key": "General_Fat_Upper",
@@ -31830,10 +32106,6 @@
     "F": [],
     "M": []
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [
     "General_Fat_Upper_Mass",
     "General_Fat_Upper_Subcutaneous"
@@ -31845,7 +32117,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   },
   {
    "key": "Arms__0__Legs_Arms_Thickness",
@@ -31862,10 +32148,6 @@
     "F": [],
     "M": []
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [
     "Arms__0__Legs_Arms_Thickness_Upper",
     "Arms__0__Legs_Arms_Thickness_Lower"
@@ -31877,7 +32159,21 @@
    "min": -100,
    "max": 100,
    "neutral": 0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   },
   {
    "key": "Arms__0__Legs_Legs_Thickness",
@@ -31894,10 +32190,6 @@
     "F": [],
     "M": []
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [
     "Arms__0__Legs_Legs_Thickness_Upper",
     "Arms__0__Legs_Legs_Thickness_Lower"
@@ -31909,7 +32201,21 @@
    "min": -100,
    "max": 100,
    "neutral": 0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   },
   {
    "key": "Face_General_Face__Up__1__Down",
@@ -32012,10 +32318,6 @@
      }
     ]
    },
-   "clamp": {
-    "F": null,
-    "M": null
-   },
    "drives": [],
    "label": "脸部位置",
    "hidden": false,
@@ -32024,7 +32326,21 @@
    "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 1,
+   "gain": {
+    "F": 1.0,
+    "M": 1.0
+   },
+   "range": {
+    "F": [
+     -100,
+     100
+    ],
+    "M": [
+     -100,
+     100
+    ]
+   }
   }
  ],
  "scaleGroups": [

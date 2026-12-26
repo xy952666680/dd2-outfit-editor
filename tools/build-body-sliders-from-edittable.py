@@ -11,21 +11,30 @@
 和 `tools/build-body-sliders-from-table.py` 的区别：那份吃的是运行时 dump（`_BodyEditJointDB`），两者逐值相同；
 这份只认源表，并带上 `_Children` / influence / scale_formula / `ui2f`。旧 json 的 FLIP（腰高、胸部聚拢）不进数据——
 方向换算只在 `body-eval.js` 的 `UI2F` 一处（这里写 `ui2f`）。
-源表 `BodyEditValueClampTable`（女胸围 Range(-30,60) 等）**进生成物 `clamp{F,M}`**，供 `body-eval.js` 的 `internalOf`
-在 ui2f 之后夹（UI ±100 铺到 clamp 两端：女胸围 −30..60）。注意 FusionValue._Value/_Ratio 是滑条刻度层读数
-（女胸围 UI 100 → _Ratio 1.0），不是落骨比例——用户早先「全滑块拖最大最小」的实测（`body_trace_measured` 女胸围整段
-Δs_y≈0.347，源表端点 Δ 1.708）说明 _Ratio 之后还有一层，不能据此去掉 clamp（见 data-registry「UI滑块刻度」+「修正」）。
-UI 侧每条的 `min/max` = 工具滑块实际范围（内部量程折回 UI 刻度，胸部聚拢 −100..100）；可选 `ui_range` = 游戏 UI
-能拖的范围（身高 160..215、胸部聚拢 0..100，缺省 = min/max）；`step` = 滑块步长（胸部聚拢 0.5，缺省 1）。
+
+量程 ↔ UI 的换算（用户定的口径：滑条极限按量程，数值按 UI 等比换算）：
+  `min/max/neutral` = 游戏 UI 能拖的范围（绿段；身高 160..215、胸部聚拢 0..100、其余 ±100）；
+  `gain{F,M}` = 这条滑块「UI ±100 实际走完量程的几成」= 实测Δs/表Δs，取自 docs/data-registry.sqlite 的
+    `body_trace_measured`（用户手拖每条滑块最大最小那次录制，按骨/轴取中位数；身高固定 1——身高 UI=内部已由
+    FusionValue 探针坐实，录制里身高的骨测量本身不均匀，见 data-registry）；没测到的滑块默认 1。
+  内部值 v = gain·(ui2f(ui))；`ratio` 仍按 `source_range` 分段归一（值/100 或身高 140/180/215）。
+  `range{F,M}` = 工具滑块范围 = 内部量程（source_range[0..2]，缺省 ±100）按 gain/ui2f 折回 UI，向外取整到整数
+    （女胸围 gain 0.21 → ±477，其中 ±100 是绿段，超出是白段＝对应内部超过 UI 量程的部分）。
+  源表 `BodyEditValueClampTable` 不进生成物：它的数值（120/170/165/110）超过内部硬顶 ±100，不是内部值的界。
+  `step` = 滑块步长（胸部聚拢 0.5，缺省 1）。
 
 用法：python tools/build-body-sliders-from-edittable.py [--check]
 """
 import argparse
 import datetime
 import json
+import math
 import os
 import re
+import sqlite3
+import statistics
 import struct
+from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IN_DIR = os.path.join(ROOT, "res", "probe", "data", "body-edittable")
@@ -43,9 +52,8 @@ UI = {
         "category": "body",
         "order": 0,
         "hidden": False,
-        "min": 140.0,
+        "min": 160.0,
         "max": 215.0,
-        "ui_range": [160.0, 215.0],
         "neutral": 180.0
     },
     "General_Height_Height__Adjust": {
@@ -314,9 +322,8 @@ UI = {
         "category": "upper",
         "order": 204,
         "hidden": False,
-        "min": -100.0,
+        "min": 0.0,
         "max": 100.0,
-        "ui_range": [0.0, 100.0],
         "neutral": 0.0,
         "step": 0.5
     },
@@ -518,15 +525,6 @@ def load(name):
         return json.load(fh)
 
 
-def clamp_range(raw):
-    if not raw:
-        return None
-    m = re.search(r"\(([-\d.]+),\s*([-\d.]+)\)", str(raw))
-    if not m:
-        return None
-    return [float(m.group(1)), float(m.group(2))]
-
-
 def rnd3(v):
     out = [round(float(x), 6) for x in v]
     return [0.0 if x == 0 else x for x in out]
@@ -546,13 +544,83 @@ def conv_joints(edit, name_of):
     return joints
 
 
+def _ratio(source_range, v):
+    lo, de, hi = source_range
+    if v < de:
+        return (v - de) / (de - lo) if de > lo else 0.0
+    if v > de:
+        return (v - de) / (hi - de) if hi > de else 0.0
+    return 0.0
+
+
+def _trace_rows():
+    """docs/data-registry.sqlite 的 body_trace_measured：{(slider_key, gender): [(joint, ds_x, ds_y, ds_z)...]}"""
+    db = os.path.join(ROOT, "docs", "data-registry.sqlite")
+    if not os.path.exists(db):
+        return defaultdict(list)
+    con = sqlite3.connect(db)
+    rows = defaultdict(list)
+    for gender, key, joint, sx, sy, sz in con.execute(
+            "select gender, slider_key, joint_name, ds_x, ds_y, ds_z from body_trace_measured"):
+        rows[(key, gender)].append((joint, sx, sy, sz))
+    con.close()
+    return rows
+
+
+def apply_gain_and_range(sliders):
+    """每条滑块补 gain{F,M}（UI ±100 实际走完量程的几成 = 实测Δs/表Δs，按骨/轴中位数）与
+    range{F,M}（工具滑块范围 = 内部量程(source_range) 按 gain/ui2f 折回 UI，向外取整）。
+    数据来自用户手拖每条滑块最大最小那次的录制（body_trace_measured）。"""
+    rows = _trace_rows()
+    for s in sliders:
+        key = s["key"]
+        sr = s.get("source_range")
+        a, b = UI2F.get(key, [1, 0])
+        gain = {}
+        for g in ("F", "M"):
+            if key == HEIGHT_KEY or sr is None:
+                gain[g] = 1.0       # 身高：UI=内部 已由 FusionValue 探针坐实（录制里身高骨测量不均匀）；脸部位置无录制
+                continue
+            rs = rows.get((key, g)) or []
+            jm = {j["name"]: j for j in (s.get("joints") or {}).get(g, [])
+                  if j.get("upper") and j.get("lower")}
+            if not rs or not jm:
+                gain[g] = 1.0
+                continue
+            umin = s["min"] if s.get("min") is not None else -100.0
+            umax = s["max"] if s.get("max") is not None else 100.0
+            rmin = _ratio(sr, a * umin + b)
+            rmax = _ratio(sr, a * umax + b)
+            vals = []
+            for jn, sx, sy, sz in rs:
+                j = jm.get(jn)
+                if j is None:
+                    continue
+                emin = j["lower"] if rmin < 0 else j["upper"]
+                emax = j["upper"] if rmax >= 0 else j["lower"]
+                for idx, ds in enumerate((sx, sy, sz)):
+                    pred = emax["s"][idx] - emin["s"][idx]
+                    if abs(pred) > 0.03 and abs(ds) > 0.001:
+                        vals.append(ds / pred)
+            med = statistics.median(vals) if vals else 1.0
+            gain[g] = round(med if med > 0 else 1.0, 3)
+        s["gain"] = gain
+        rng = {}
+        for g in ("F", "M"):
+            k = gain[g] or 1.0
+            lo, hi = (-100.0, 100.0) if sr is None else (float(sr[0]), float(sr[2]))
+            u1 = (lo / k - b) / a
+            u2 = (hi / k - b) / a
+            ulo, uhi = min(u1, u2), max(u1, u2)
+            rng[g] = [int(math.floor(ulo + 1e-9)), int(math.ceil(uhi - 1e-9))]
+        s["range"] = rng
+
+
 def build():
     name_of = {murmur3_32(n.encode("utf-16-le")): n for n in JOINT_NAMES}
     f_edits = {e["key"]: e for e in load("BodyEditTable_F.json")["edits"]}
     m_edits = {e["key"]: e for e in load("BodyEditTable_M.json")["edits"]}
     key_by_hash = {e["keyHash"]: e["key"] for e in list(f_edits.values()) + list(m_edits.values())}
-    clamps = {g: {c["editID"]: clamp_range(c.get("rangeRaw")) for c in load("BodyEditValueClamp_%s.json" % g.lower())}
-              for g in ("F", "M")}
     formula = load("BodyScaleFormula.json")
     influence = {g: load("Influence_%s.json" % g.lower()) for g in ("F", "M")}
 
@@ -568,7 +636,6 @@ def build():
                 "display": src["display"],
                 "source_range": [float(x) for x in src["range"]],
                 "joints": {"F": conv_joints(ef, name_of) if ef else [], "M": conv_joints(em, name_of) if em else []},
-                "clamp": {"F": clamps["F"].get(src["keyHash"]), "M": clamps["M"].get(src["keyHash"])},
                 "drives": drives,
             }
         elif key in EXTRA:
@@ -578,7 +645,6 @@ def build():
                 "section": ex["section"], "subsection": ex["subsection"], "display": ex["display"],
                 "source_range": None,
                 "joints": ex.get("joints") or {"F": [], "M": []},
-                "clamp": {"F": None, "M": None},
                 "drives": ex.get("drives", []),
             }
         else:
@@ -587,15 +653,15 @@ def build():
             "label": ui["label"], "hidden": ui["hidden"], "category": ui["category"], "order": ui["order"],
             "min": ui["min"], "max": ui["max"], "neutral": ui["neutral"], "step": ui.get("step", 1),
         })
-        if "ui_range" in ui:
-            item["ui_range"] = ui["ui_range"]
         sliders.append(item)
+
+    apply_gain_and_range(sliders)
 
     return {
         "version": 2,
         "generated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "source": "pak: natives/STM/AppSystem/CharaEdit/ch000/EditTable/BodyEditTable_{Female,Male}.user.3"
-                  " + EditValueClamp + BodyScaleFormula + EditInfluenceMap（见 res/probe/data/body-edittable/）",
+                  " + BodyScaleFormula + EditInfluenceMap（见 res/probe/data/body-edittable/）；gain/range 由 body_trace_measured 算",
         "orientation": "raw source（upper=源表 _Upper / lower=源表 _Lower，未做翻转）；方向换算看 ui2f",
         "ui2f": UI2F,
         "inheritBones": INHERIT_BONES,

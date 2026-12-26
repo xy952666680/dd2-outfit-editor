@@ -242,16 +242,16 @@
                     <div class="mq-f" @key="slider.Key">
                         <div class="mq-fhead">
                             <span class="mqlab">@slider.Label</span>
-                            @* 数值可填：回车 / 失焦提交，按滑块步长对齐并夹到工具范围（BodySliderMath.Quantize） *@
+                            @* 数值可填：回车 / 失焦提交，按滑块步长对齐并夹到该性别工具范围（BodySliderMath.Quantize） *@
                             <input class="ui-input mq-val mq-num" type="number" data-body-out="@slider.Key"
-                                   min="@Num(slider.Min)" max="@Num(slider.Max)" step="@Num(slider.Step)"
+                                   min="@Num(slider.RangeMin(Mannequin.Gender))" max="@Num(slider.RangeMax(Mannequin.Gender))" step="@Num(slider.Step)"
                                    value="@BodyText(slider)"
                                    @onchange="args => OnBodyNumber(slider, args)" />
                         </div>
-                        @* 轨道绿段 = 游戏 UI 能拖的范围（slider.UiRangeMin/Max），超出段白色；滑条值 = 工具实际范围（slider.Min/Max） *@
+                        @* 轨道绿段 = 游戏 UI 能拖的范围（slider.Min/Max），超出段白色；滑条范围 = 该性别工具范围（slider.RangeMin/Max = 量程按 gain 折回 UI） *@
                         <UiSlider data-body-key="@slider.Key"
-                                  Min="@slider.Min" Max="@slider.Max" Step="@slider.Step"
-                                  BandMin="@slider.UiRangeMin" BandMax="@slider.UiRangeMax"
+                                  Min="@slider.RangeMin(Mannequin.Gender)" Max="@slider.RangeMax(Mannequin.Gender)" Step="@slider.Step"
+                                  BandMin="@slider.Min" BandMax="@slider.Max"
                                   Value="@BodyValue(slider)"
                                   Input="args => OnBodyInput(slider, args)" />
                     </div>
@@ -515,7 +515,7 @@
     /// <summary>滑条拖动（input 事件）/ 数值框提交（change 事件）共用：按步长对齐、夹到范围、联动 drives、推给 3D。</summary>
     private void ApplyBodyValue(BodySliderDef slider, double value)
     {
-        value = BodySliderMath.Quantize(slider, value);
+        value = BodySliderMath.Quantize(slider, Mannequin.Gender, value);
         CurrentBody[slider.Key] = value;
         // 主滑块（有 Drives）自己没有关节，但也得把值告诉 JS：
         // 否则 JS 侧的 syncDom() 会拿中立值把滑块写回去，看着像"自动回中"
