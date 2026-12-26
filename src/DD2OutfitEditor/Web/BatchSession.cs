@@ -177,9 +177,9 @@ public sealed partial class BatchSession
     /// <summary>当前三筛（分类 / 部位 / 性别），UI 组件与扫描共用同一形状。</summary>
     public StyleFilterState Filter => new(SrcCategory ?? "", Part, SrcGender);
 
-    /// <summary>原组件那栏的筛选条：值 + 锁（假人性别）+ 候选，全由 Core 的 FilterScope 算。</summary>
+    /// <summary>原组件那栏的筛选条：值 + 锁 + 候选，全由 Core 的 FilterScope 算（假人不再锁性别）。</summary>
     public FilterScope SourceScope =>
-        FilterScope.ForBatchSource(SrcCategory, Part, SrcGender, _mannequin.FilterGender, Categories, Parts);
+        FilterScope.ForBatchSource(SrcCategory, Part, SrcGender, Categories, Parts);
 
     /// <summary>「跨装备锁定」开关：批量目标栏锁不锁就由它决定（与字段面板同一个开关，不另造一套锁）。</summary>
     public bool CrossEquipLock => _host.Settings.CrossEquipLock;

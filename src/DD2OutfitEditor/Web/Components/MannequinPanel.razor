@@ -15,8 +15,8 @@
      ③ 应用 / 取消 / 恢复 / 对照（作用在 NPC 修改上，只在 NPC编辑 模式下可用）。
    正文：动作模式整页换 <AnimationPanel>（第一行动作列表、第二行选择框+停止）；其余模式是页签 装备 / 体型 / 克隆（体型页签跟着
    Settings.BodyPose；克隆页签 = 替换NPC套装模块 ClonePanel）+ 对应内容。
-   底栏（.fe-bar，步历史在 MannequinState.History）：模拟 = 按当前页签一颗重置按钮（装备页 → 重置装备，体型页 → 重置体型）；
-   NPC编辑 = 修改 N 步 + 撤销 / 重做（重置由顶部 取消 / 恢复 代替）；动作 = 时间。 *@
+   底栏（.fe-bar）：模拟 = 按当前页签一颗重置按钮（装备页 → 重置装备，体型页 → 重置体型，都只重置当前性别那套）；
+   NPC编辑 = 修改 0 步 + 撤销 / 重做（占位、禁用态——NPC 编辑逻辑接入后再接自己的撤销栈，不统计模拟操作）；动作 = 时间。 *@
 
 <style>
     .mq-panel {
@@ -297,11 +297,10 @@
         }
         else if (PanelMode.IsNpcEdit)
         {
-            <span class="fe-bar-text">@L.T("fileEdit.steps", Mannequin.StepCount)</span>
-            <button type="button" class="ui-btn" disabled="@(!Mannequin.CanUndo)"
-                    @onclick="() => Mannequin.Undo()">@L.T("fileEdit.undo")</button>
-            <button type="button" class="ui-btn" disabled="@(!Mannequin.CanRedo)"
-                    @onclick="() => Mannequin.Redo()">@L.T("fileEdit.redo")</button>
+            @* NPC编辑 与 模拟 完全独立：步数 / 撤销 / 重做 等 NPC 编辑逻辑接入后再接（现在恒 0 步、按钮禁用）——不统计模拟侧操作 *@
+            <span class="fe-bar-text">@L.T("fileEdit.steps", 0)</span>
+            <button type="button" class="ui-btn" disabled="true">@L.T("fileEdit.undo")</button>
+            <button type="button" class="ui-btn" disabled="true">@L.T("fileEdit.redo")</button>
         }
         else if (_tab == "body")
         {
@@ -322,11 +321,20 @@
     private bool _bodyPoseApplied;   /* 首帧把体型开关（Settings.BodyPose）推给岛，只推一次 */
     private bool _bodyPoseWasOn;     /* 上次看到的 BodyPose：OnSettingsChanged 里判「开→关 / 关→开」 */
     private bool BodyPoseOn => Host.Settings.BodyPose;
-    private readonly Dictionary<string, double> _bodyValues = new(StringComparer.Ordinal);
+    /* 体型滑块值：男 / 女两套彻底分开（键 "M" / "F"），和假人两套穿戴记录一个口径 */
+    private readonly Dictionary<string, Dictionary<string, double>> _bodyValues = new(StringComparer.Ordinal)
+    {
+        ["M"] = new(StringComparer.Ordinal),
+        ["F"] = new(StringComparer.Ordinal),
+    };
+    private string _lastBodyGender = "F";
+    private string BodyGender => Mannequin.Gender is "M" or "F" ? Mannequin.Gender! : "F";
+    private Dictionary<string, double> CurrentBody => _bodyValues[BodyGender];
 
     protected override void OnInitialized()
     {
         _bodyPoseWasOn = BodyPoseOn;
+        _lastBodyGender = BodyGender;
         Mannequin.Changed += OnMannequinChanged;
         PanelMode.Changed += OnMannequinChanged;
         Workspace.Changed += OnWorkspaceChanged;
@@ -336,11 +344,13 @@
         Host.SettingsChanged += OnSettingsChanged; // 设置弹窗里切体型开关 → 页签跟着锁/解锁
         try
         {
-            var saved = ViewerPrefs.Load().Body;
+            var saved = ViewerPrefs.Load().Bodies;
             if (saved != null)
-                foreach (var slider in BodySliderCatalog.Sliders)
-                    if (saved.TryGetValue(slider.Key, out var value))
-                        _bodyValues[slider.Key] = Math.Clamp(value, slider.Min, slider.Max);
+                foreach (var g in new[] { "M", "F" })
+                    if (saved.TryGetValue(g, out var map) && map != null)
+                        foreach (var slider in BodySliderCatalog.Sliders)
+                            if (map.TryGetValue(slider.Key, out var value))
+                                _bodyValues[g][slider.Key] = Math.Clamp(value, slider.Min, slider.Max);
         }
         catch { /* 偏好损坏不影响面板 */ }
     }
@@ -348,7 +358,21 @@
     private void OnMannequinChanged()
     {
         if (_disposed) return;
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(async () =>
+        {
+            // 换性别 = 换那套体型记录：开着体型功能时把新性别那套值推给岛
+            var g = BodyGender;
+            if (!string.Equals(g, _lastBodyGender, StringComparison.Ordinal))
+            {
+                _lastBodyGender = g;
+                if (BodyPoseOn)
+                {
+                    try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
+                    catch (JSException) { /* 岛没就绪：下次开页签会再推 */ }
+                }
+            }
+            StateHasChanged();
+        });
     }
 
     private void OnSettingsChanged()
@@ -359,7 +383,7 @@
 
     /// <summary>
     /// 设置里 BodyPose 开关变了：闸先推给岛，再按新状态把 C# 里的值（唯一真值）推过去 / 复位并落盘。
-    /// 值只住 C#：_bodyValues（本组件）与 prefs.Body——JS 只执行，不再自己 reset/写 prefs。
+    /// 值只住 C#：_bodyValues（本组件，男 / 女两套）与 prefs.Bodies——JS 只执行，不再自己 reset/写 prefs。
     /// </summary>
     private async Task ApplyBodyPoseSettingAsync()
     {
@@ -377,7 +401,7 @@
             if (!on)
             {
                 // 关 = 复位：C# 内存与 prefs 一起归中性（JS 只照着复位骨）
-                foreach (var slider in BodySliderCatalog.Sliders) _bodyValues[slider.Key] = slider.Neutral;
+                foreach (var slider in BodySliderCatalog.Sliders) CurrentBody[slider.Key] = slider.Neutral;
                 SaveBodyPrefs(immediate: true);
                 await JS.InvokeVoidAsync("__dd2Island.resetBody");
             }
@@ -393,23 +417,39 @@
         if (!_disposed) StateHasChanged();
     }
 
-    /// <summary>体型值的完整快照（缺的键按滑块中性值补）。</summary>
+    /// <summary>当前性别那套体型值的完整快照（缺的键按滑块中性值补）。</summary>
     private Dictionary<string, double> BodySnapshot()
     {
         var snap = new Dictionary<string, double>(StringComparer.Ordinal);
+        var cur = CurrentBody;
         foreach (var slider in BodySliderCatalog.Sliders)
-            snap[slider.Key] = _bodyValues.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
+            snap[slider.Key] = cur.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
         return snap;
     }
 
-    /// <summary>体型值落盘（防抖：oninput 拖动期间不每格写文件）。</summary>
+    /// <summary>男 / 女两套体型值的整份快照（落盘用）。</summary>
+    private Dictionary<string, Dictionary<string, double>> BodiesSnapshot()
+    {
+        var all = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+        foreach (var g in new[] { "M", "F" })
+        {
+            var cur = _bodyValues[g];
+            var snap = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var slider in BodySliderCatalog.Sliders)
+                snap[slider.Key] = cur.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
+            all[g] = snap;
+        }
+        return all;
+    }
+
+    /// <summary>体型值落盘（防抖：oninput 拖动期间不每格写文件；两套一起写）。</summary>
     private void SaveBodyPrefs(bool immediate = false)
     {
         try
         {
-            var snap = BodySnapshot();
-            if (immediate) ViewerPrefs.Update(p => p.Body = snap);
-            else ViewerPrefs.UpdateDebounced("body", p => p.Body = snap);
+            var all = BodiesSnapshot();
+            if (immediate) ViewerPrefs.Update(p => p.Bodies = all);
+            else ViewerPrefs.UpdateDebounced("body", p => p.Bodies = all);
         }
         catch (Exception e) { AppPaths.Log("body prefs save failed: " + e.Message); }
     }
@@ -452,7 +492,7 @@
     }
 
     private double BodyValue(BodySliderDef slider) =>
-        _bodyValues.TryGetValue(slider.Key, out var value) ? value : slider.Neutral;
+        CurrentBody.TryGetValue(slider.Key, out var value) ? value : slider.Neutral;
 
     private string BodyText(BodySliderDef slider) =>
         Math.Round(BodyValue(slider)).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -462,7 +502,7 @@
         if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var value)) return;
         value = Math.Clamp(value, slider.Min, slider.Max);
-        _bodyValues[slider.Key] = value;
+        CurrentBody[slider.Key] = value;
         // 主滑块（有 Drives）自己没有关节，但也得把值告诉 JS：
         // 否则 JS 侧的 syncDom() 会拿中立值把滑块写回去，看着像"自动回中"
         _ = JS.InvokeVoidAsync("__dd2Island.setBodyValue", slider.Key, value);
@@ -470,17 +510,18 @@
         {
             foreach (var child in slider.Drives)
             {
-                _bodyValues[child] = value;
+                CurrentBody[child] = value;
                 _ = JS.InvokeVoidAsync("__dd2Island.setBodyValue", child, value);
             }
         }
         SaveBodyPrefs();   // C# 是唯一写者（防抖 800ms）
     }
 
+    /* 重置体型：只把**当前性别**那套归中性，另一性别那套不动 */
     private void OnBodyReset()
     {
         foreach (var slider in BodySliderCatalog.Sliders)
-            _bodyValues[slider.Key] = slider.Neutral;
+            CurrentBody[slider.Key] = slider.Neutral;
         _ = JS.InvokeVoidAsync("__dd2Island.resetBody");
         SaveBodyPrefs(immediate: true);
         StateHasChanged();

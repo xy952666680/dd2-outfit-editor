@@ -414,7 +414,6 @@
     private string? LockTitle(FilterScope scope, FilterField field) => scope.ReasonOf(field) switch
     {
         FilterLockReason.CrossEquip => L.T("filter.lock.crossEquip"),
-        FilterLockReason.Mannequin => L.T("mq.genderLocked"),
         _ => null,
     };
 

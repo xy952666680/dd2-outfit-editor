@@ -14,9 +14,6 @@ public enum FilterField
 /// </summary>
 public enum FilterLockReason
 {
-    /// <summary>3D 假人已选性别。</summary>
-    Mannequin,
-
     /// <summary>跟着已选的目标组件（批量右栏，只读镜像）。</summary>
     TargetComponent,
 
@@ -32,7 +29,7 @@ public readonly record struct FilterLock(FilterField Field, FilterLockReason Rea
 /// 三件事分开记：
 /// <list type="bullet">
 /// <item>值 = 用户意图（存在各自的 owner 里：<c>ListState</c> / <c>BatchSession</c> / 字段面板的 override）；</item>
-/// <item>锁 = 派生，随上下文变（假人性别、目标组件、跨装备锁定），所以不存；</item>
+/// <item>锁 = 派生，随上下文变（目标组件、跨装备锁定），所以不存；</item>
 /// <item>候选 = 派生（快照分类 / 分类下的部位），也不存。</item>
 /// </list>
 ///
@@ -70,20 +67,12 @@ public sealed record FilterScope(
                              IsLocked(FilterField.Gender);
 
     /// <summary>
-    /// 网格列表（左栏）：行级筛选，没有部位；性别跟着 3D 假人。
+    /// 网格列表（左栏）：行级筛选，没有部位；性别 = 用户自己选的（假人不再锁性别筛选）。
     /// </summary>
-    public static FilterScope ForRows(string category, string? gender, string? mannequinGender,
+    public static FilterScope ForRows(string category, string? gender,
         IReadOnlyList<string> categories)
     {
-        var locks = new List<FilterLock>();
-        var value = gender ?? "";
-        if (!string.IsNullOrEmpty(mannequinGender))
-        {
-            value = mannequinGender;
-            locks.Add(new FilterLock(FilterField.Gender, FilterLockReason.Mannequin));
-        }
-
-        return new FilterScope(new StyleFilterState(category, "", value), locks, categories, [], ShowPart: false);
+        return new FilterScope(new StyleFilterState(category, "", gender ?? ""), [], categories, [], ShowPart: false);
     }
 
     /// <summary>
@@ -121,10 +110,10 @@ public sealed record FilterScope(
     }
 
     /// <summary>
-    /// 批量·原组件：三筛都能改，但部位必须属于所选分类；性别跟着 3D 假人。
+    /// 批量·原组件：三筛都能改（假人不再锁性别），但部位必须属于所选分类。
     /// </summary>
     public static FilterScope ForBatchSource(string? category, string? part, string? gender,
-        string? mannequinGender, IReadOnlyList<string> categories, IReadOnlyList<string> parts)
+        IReadOnlyList<string> categories, IReadOnlyList<string> parts)
     {
         var categoryValue = category ?? "";
         var partValue = part ?? "";
@@ -133,15 +122,7 @@ public sealed record FilterScope(
             partValue = "";
         }
 
-        var locks = new List<FilterLock>();
-        var genderValue = gender ?? "";
-        if (!string.IsNullOrEmpty(mannequinGender))
-        {
-            genderValue = mannequinGender;
-            locks.Add(new FilterLock(FilterField.Gender, FilterLockReason.Mannequin));
-        }
-
-        return new FilterScope(new StyleFilterState(categoryValue, partValue, genderValue), locks, categories, parts,
+        return new FilterScope(new StyleFilterState(categoryValue, partValue, gender ?? ""), [], categories, parts,
             ShowPart: true, ShowAllParts: true);
     }
 

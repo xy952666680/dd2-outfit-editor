@@ -139,11 +139,10 @@
 
     /// <summary>筛选条的全套事实（值 / 锁 / 候选）由 Core 算；组件只渲染。</summary>
     private FilterScope ListScope =>
-        FilterScope.ForRows(View.Category, View.Gender, Mannequin.FilterGender, _categories);
+        FilterScope.ForRows(View.Category, View.Gender, _categories);
 
     protected override void OnInitialized()
     {
-        Mannequin.Changed += OnMannequinChanged;
         Feed.Changed += OnFeedChanged;
         Workspace.Changed += OnWorkspaceChanged;
         Favorites.Changed += OnFavoritesChanged;
@@ -215,18 +214,6 @@
         });
     }
 
-    private void OnMannequinChanged()
-    {
-        if (_disposed) return;
-        _ = InvokeAsync(() =>
-        {
-            RebuildFilter();
-            if (_selected != null && Mannequin.FilterGender is { } locked && _selected.Gender != locked)
-                _selected = null;
-            StateHasChanged();
-        });
-    }
-
     private void OnFeedChanged()
     {
         if (_disposed) return;
@@ -276,8 +263,7 @@
                 View.Category = "";
         }
 
-        // 谓词只有一份：Core/StyleFilter（与批量扫描同一套语义）；
-        // 生效值（假人锁性别之后）也只从 FilterScope 取，组件里不再写 Mannequin.Gender ?? …
+        // 谓词只有一份：Core/StyleFilter（与批量扫描同一套语义）；生效值只从 FilterScope 取
         var filter = ListScope.Value;
         var rows = _snapshot.Rows.Where(row =>
             StyleFilter.MatchRow(row, filter) && StyleFilter.MatchEdited(View.EditedOnly, Workspace.IsEdited(row)));
@@ -348,7 +334,6 @@
                 View.Category = change.Value;
                 break;
             case FilterField.Gender:
-                if (Mannequin.FilterGender != null) return;
                 View.Gender = change.Value;
                 break;
             default:
@@ -525,7 +510,6 @@
         try { _ = JS.InvokeVoidAsync("__dd2List.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
         try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "list"); } catch (JSDisconnectedException) { } catch (JSException) { }
         _selfRef?.Dispose();
-        Mannequin.Changed -= OnMannequinChanged;
         Feed.Changed -= OnFeedChanged;
         Workspace.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnFavoritesChanged;

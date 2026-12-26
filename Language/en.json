@@ -382,7 +382,6 @@
     "none": "-",
     "loading": "Assembling…",
     "stats": "{n} parts · {v} verts",
-    "genderLocked": "Gender filter locked by the mannequin",
     "hair": "Hair",
     "tabGear": "Gear",
     "tabBody": "Body",

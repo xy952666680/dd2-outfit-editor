@@ -1,15 +1,21 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
-using System.Text.Json.Serialization;
 
 using DD2OutfitEditor.Core;
 
 namespace DD2OutfitEditor.Web;
 
-/// <summary>Blazor 假人面板的状态：性别、头发和六个装备槽位。</summary>
-public sealed partial class MannequinState
+/// <summary>
+/// Blazor 假人面板的状态：当前性别 + **男 / 女两套完全独立的穿戴记录**（七个装备槽 + 发型）。
+/// <para>
+/// 两套记录互不共用：切性别 = 换整套（另一性别原样留着）；某性别第一次切过去 = 空槽 + 无发型。
+/// 点装备（<see cref="Wear"/>）先切到那一行的性别那套、再落对应槽位（隐藏状态下也不自动显示假人）。
+/// 假人不再锁样式列表 / 字段面板 / 批量栏的男女筛选（<c>FilterScope</c> 里没有 Mannequin 锁了）。
+/// 模拟不记步：撤销栈与 NPC编辑 以后再接（NPC编辑 与 模拟完全独立、互斥）。
+/// </para>
+/// </summary>
+public sealed class MannequinState
 {
-    /// <summary>六个装备槽（顺序 = 分类候选框的固定顺序）。</summary>
+    /// <summary>七个装备槽（顺序 = 分类候选框的固定顺序）。</summary>
     public static readonly string[] Categories = StyleTerms.CategoryOrder;
 
     /// <summary>
@@ -27,28 +33,41 @@ public sealed partial class MannequinState
 
     private static readonly Regex HairNamePattern = new(@"^hair_\d+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    /// <summary>一个性别的一整套穿戴记录（七个槽 + 发型）。</summary>
+    private sealed class Outfit
+    {
+        public readonly Dictionary<string, string?> Slots = new(StringComparer.Ordinal);
+        public string? Hair;
+
+        public Outfit()
+        {
+            foreach (var category in Categories) Slots[category] = null;
+        }
+    }
+
     private readonly AppHost _host;
     private readonly WorkspaceState _workspace;
-    private readonly CharacterPanelModeState _panelMode;
     private readonly object _gate = new();
-    private readonly Dictionary<string, string?> _slots = new(StringComparer.Ordinal);
-    private string? _gender;
-    private string? _hair;
-    /// <summary>假人本体（头身发 + 6 槽件）是否显示。骨树恒在，开关只切显隐。</summary>
+    /// <summary>男 / 女两套记录（键 = "M" / "F"），互不共用。</summary>
+    private readonly Dictionary<string, Outfit> _outfits = new(StringComparer.Ordinal)
+    {
+        ["M"] = new Outfit(),
+        ["F"] = new Outfit(),
+    };
+    private string _gender = "F";
+    /// <summary>假人本体（头身发 + 7 槽件）是否显示。骨树恒在，开关只切显隐（显隐两套共用一份）。</summary>
     private bool _visible = true;
     // 状态1（组件）：这个槽位整件换成指定的网格
     private string? _previewMdf;
     private string? _previewMask;
 
-    public MannequinState(AppHost host, WorkspaceState workspace, SceneAssembler assembler, CharacterPanelModeState panelMode)
+    public MannequinState(AppHost host, WorkspaceState workspace, SceneAssembler assembler)
     {
         _host = host;
         _workspace = workspace;
         _assembler = assembler;
-        _panelMode = panelMode;
         // 假人恒定加载：启动就有性别（默认女），开关只切显隐，不再有「没有假人」这个态
         _gender = "F";
-        foreach (var category in Categories) _slots[category] = null;
     }
 
     public event Action? Changed;
@@ -61,15 +80,16 @@ public sealed partial class MannequinState
         }
     }
 
+    /// <summary>当前性别那套的发型。</summary>
     public string? Hair
     {
         get
         {
-            lock (_gate) return _hair;
+            lock (_gate) return CurrentLocked().Hair;
         }
     }
 
-    /// <summary>假人本体显示中？（身体 / 头 / 头发 / 6 槽装备）</summary>
+    /// <summary>假人本体显示中？（身体 / 头 / 头发 / 7 槽装备）</summary>
     public bool Visible
     {
         get
@@ -77,9 +97,6 @@ public sealed partial class MannequinState
             lock (_gate) return _visible;
         }
     }
-
-    /// <summary>筛选锁用的性别：只有假人显示着才锁筛选；藏起来时用户在看「剩下的装备」。</summary>
-    public string? FilterGender => Visible ? Gender : null;
 
     public void SetVisible(bool visible)
     {
@@ -93,11 +110,12 @@ public sealed partial class MannequinState
 
     public void ToggleVisible() => SetVisible(!Visible);
 
+    /// <summary>当前性别那套的七个槽（null = 不穿）。</summary>
     public IReadOnlyDictionary<string, string?> Slots
     {
         get
         {
-            lock (_gate) return new Dictionary<string, string?>(_slots, StringComparer.Ordinal);
+            lock (_gate) return new Dictionary<string, string?>(CurrentLocked().Slots, StringComparer.Ordinal);
         }
     }
 
@@ -116,44 +134,17 @@ public sealed partial class MannequinState
             .ToArray();
     }
 
+    /// <summary>换性别：只切到那个性别自己那套记录（另一套原样留着），不抄槽位、不动 Workspace 选中。</summary>
     public void SetGender(string? gender)
     {
-        gender = gender is "M" or "F" ? gender : null;
+        if (gender is not ("M" or "F")) return;
         var changed = false;
-
         lock (_gate)
         {
-            BeginChangeLocked();
-            try
-            {
-                if (string.Equals(_gender, gender, StringComparison.Ordinal))
-                {
-                    if (gender != null) return;
-                    changed = ClearSlotsLocked();
-                }
-                else
-                {
-                    _gender = gender;
-                    changed = true;
-                    if (gender == null)
-                    {
-                        ClearSlotsLocked();
-                    }
-                    // 非空性别**不动槽位**：槽里存的是样式名（不分男女），装配层按当前性别解析
-                    // （`SceneAssembler` 找不到就跳过）→ 装备跟着切、对面没有的就脱掉（值留着）、切回去再穿上。
-                    // 早先这里会 `RemoveIncompatibleSlotsLocked` 把对面没有的槽删掉，切回去就没了。
-                }
-            }
-            finally
-            {
-                EndChangeLocked();
-            }
+            if (string.Equals(_gender, gender, StringComparison.Ordinal)) return;
+            _gender = gender;
+            changed = true;
         }
-
-        // 换性别后，把当前选中的那件重新穿上（否则切男女后身上是空的）。
-        // 只穿同性别的那行：工作区里可能还选着旧性别的行，经 Wear 会把性别又切回去。
-        if (gender != null && SameGender(_workspace.Selected, gender)) Wear(_workspace.Selected);
-
         if (changed) Changed?.Invoke();
     }
 
@@ -206,26 +197,16 @@ public sealed partial class MannequinState
         SetGender(gender);
     }
 
+    /// <summary>
+    /// 把一件装备穿到对应槽位：先切到 <paramref name="row"/> 的性别那套记录（互不共用），再把这一件落到该槽；
+    /// 隐藏状态下只切记录、不自动显示假人。左栏样式列表 / 批量 / NPC 列表的装备行都走这一个入口
+    /// （NPC 列表的接线后面再改）。
+    /// </summary>
     public void Wear(StyleRow? row)
     {
-        var gender = Gender;
-        if (row == null || gender == null) return;
-        lock (_gate) BeginChangeLocked();
-        try
-        {
-            if (!SameGender(row, gender))
-            {
-                // 另一性别的行（隐藏假人时列表 / 批量的性别筛选解锁，能点到）：假人跟着切性别，
-                // 身上的装备按样式名跟着换，对面没有的就脱掉（槽位值留着）。
-                SetGender(row.Gender);
-                if (Gender != row.Gender) return;   // 数据异常（性别不是 M/F）就不穿
-            }
-            SetSlot(row.Category, row.Style);
-        }
-        finally
-        {
-            lock (_gate) EndChangeLocked();
-        }
+        if (row == null || row.Gender is not ("M" or "F")) return;
+        SetGender(row.Gender);
+        SetSlot(row.Category, row.Style);
     }
 
     /// <summary>这一行属于这个性别？（空行 / 空性别都不算）</summary>
@@ -233,6 +214,7 @@ public sealed partial class MannequinState
         row != null && gender != null &&
         string.Equals(row.Gender, gender, StringComparison.Ordinal);
 
+    /// <summary>改当前性别那套的一个槽位（空 = 不穿）。样式按当前性别查（<see cref="FindStyle"/>）。</summary>
     public void SetSlot(string category, string? styleName)
     {
         if (!SceneAssembler.PartsByCategory.ContainsKey(category)) return;
@@ -248,9 +230,7 @@ public sealed partial class MannequinState
 
         lock (_gate)
         {
-            BeginChangeLocked();
-            try { _slots[category] = picked?.Style; }
-            finally { EndChangeLocked(); }
+            CurrentLocked().Slots[category] = picked?.Style;
         }
 
         if (picked != null) _workspace.Select(picked);
@@ -266,16 +246,11 @@ public sealed partial class MannequinState
     };
 
     /// <summary>
-    /// 整套穿上：套装里的分类直接落到装备槽（空部位 = 置空，不穿），再把 NPC 自带的发型设上。
-    /// 与 <see cref="SetSlot"/> 的区别只有两点：一次多个槽一起设、**不改左侧「当前装备」**——
-    /// 逐个调 SetSlot 会连着选中几次，最后停在「内衣」那一件上。
+    /// 整套穿上（NPC 列表那套旧入口，现在没人调）：先切到 NPC 本人的性别那套，再一次设多个槽 + 发型；
+    /// 不改左侧「当前装备」。
     /// </summary>
     public bool ApplyCostume(NpcEntry? npc, NpcCostume costume)
     {
-        // 选 NPC 预设 = 「看这个人穿什么」：先把假人性别切到**他本人的**性别。
-        // 套装里的样式哈希是按他自己性别的样式表写的：1055 个 NPC 里 275 个的套装在另一性别一条都对不上，
-        // 其中 182 个整套都中不了 —— 不切性别的话「女假人 + 男 NPC（如罗德里克：只有男版 Tops_2163/Pants_2063）」
-        // 整件解不出来，看上去就是这个 NPC 没有装备。
         var npcGender = GenderCode(npc?.Gender);
         if (npcGender != null && !string.Equals(Gender, npcGender, StringComparison.Ordinal))
             SetGender(npcGender);
@@ -287,34 +262,30 @@ public sealed partial class MannequinState
         var changed = false;
         lock (_gate)
         {
-            BeginChangeLocked();
-            try
-            {
+            var outfit = CurrentLocked();
             foreach (var category in CostumeCategories)
             {
                 var name = resolved.TryGetValue(category, out var value) ? value : null;
-                if (string.Equals(_slots[category], name, StringComparison.Ordinal)) continue;
-                _slots[category] = name;
+                if (string.Equals(outfit.Slots[category], name, StringComparison.Ordinal)) continue;
+                outfit.Slots[category] = name;
                 changed = true;
             }
 
             // 内衣槽恒为空：套 NPC 时连先前手动选的那件也清掉（否则「套完还穿着内衣」）
             foreach (var category in CostumeSkipCategories)
             {
-                if (_slots[category] == null) continue;
-                _slots[category] = null;
+                if (outfit.Slots[category] == null) continue;
+                outfit.Slots[category] = null;
                 changed = true;
             }
 
             // 头发：取这个 NPC 第一份外观的 `_HairStyle`（`NpcTable.ReadHair` 已换成发型网格名）。
             // 空 = 这个 NPC 没配头发（`_HairStyle = 0` 或网格不存在），保留用户当前发型，不猜。
-            if (!string.IsNullOrWhiteSpace(npc?.Hair) && !string.Equals(_hair, npc!.Hair, StringComparison.Ordinal))
+            if (!string.IsNullOrWhiteSpace(npc?.Hair) && !string.Equals(outfit.Hair, npc!.Hair, StringComparison.Ordinal))
             {
-                _hair = npc.Hair;
+                outfit.Hair = npc.Hair;
                 changed = true;
             }
-            }
-            finally { EndChangeLocked(); }
         }
 
         if (changed) Changed?.Invoke();
@@ -326,21 +297,21 @@ public sealed partial class MannequinState
 
     /// <summary>
     /// 「NPC 套装」页的假人同步：把性别、发型与那五个槽直接设成中栏那一套（其余槽 = 背包/内衣清空），
-    /// **不碰 `Workspace.Selected`**（与 <see cref="SetSlot"/> 的区别：那里会顺手选中样式行）。
+    /// **不碰 `Workspace.Selected`**。写的是那个性别自己那套记录（另一性别那套不动）。
     /// 槽值按当前性别查行（`WorkspaceState.RowOf`），查不到/性别未知就置空 = 不穿，不猜。
     /// </summary>
     public bool ApplyNpcPreset(string? gender, string? hair, IReadOnlyDictionary<string, string?> slots)
     {
-        if (gender is not ("M" or "F")) gender = null;
         var changed = false;
         lock (_gate)
         {
-            if (gender != null && !string.Equals(_gender, gender, StringComparison.Ordinal))
+            if (gender is "M" or "F" && !string.Equals(_gender, gender, StringComparison.Ordinal))
             {
                 _gender = gender;
                 changed = true;
             }
             var g = _gender;
+            var outfit = CurrentLocked();
             foreach (var category in Categories)
             {
                 string? next = null;
@@ -350,14 +321,14 @@ public sealed partial class MannequinState
                     var row = _workspace.RowOf(name!, g);
                     if (row != null && string.Equals(row.Category, category, StringComparison.Ordinal)) next = name;
                 }
-                if (string.Equals(_slots[category], next, StringComparison.Ordinal)) continue;
-                _slots[category] = next;
+                if (string.Equals(outfit.Slots[category], next, StringComparison.Ordinal)) continue;
+                outfit.Slots[category] = next;
                 changed = true;
             }
             // 头发：同 ApplyCostume——有就设，空 = 不改（没配头发不猜）
-            if (!string.IsNullOrWhiteSpace(hair) && !string.Equals(_hair, hair, StringComparison.Ordinal))
+            if (!string.IsNullOrWhiteSpace(hair) && !string.Equals(outfit.Hair, hair, StringComparison.Ordinal))
             {
-                _hair = hair;
+                outfit.Hair = hair;
                 changed = true;
             }
         }
@@ -365,33 +336,33 @@ public sealed partial class MannequinState
         return changed;
     }
 
-    /// <summary>清空身上所有装备（重置装备）。</summary>
+    /// <summary>清空当前性别那套的所有装备（重置装备）——另一性别那套不动。</summary>
     public void ResetSlots()
     {
         bool changed;
         lock (_gate)
         {
-            BeginChangeLocked();
-            try { changed = ClearSlotsLocked(); }
-            finally { EndChangeLocked(); }
+            var outfit = CurrentLocked();
+            changed = false;
+            foreach (var category in Categories)
+            {
+                if (outfit.Slots[category] == null) continue;
+                outfit.Slots[category] = null;
+                changed = true;
+            }
         }
         if (changed) Changed?.Invoke();
     }
 
-
-    /// <summary>拍快照（切状态前调用）。</summary>
+    /// <summary>改当前性别那套的发型。</summary>
     public void SetHair(string? hair)
     {
         var value = string.IsNullOrWhiteSpace(hair) ? null : hair.Trim();
         lock (_gate)
         {
-            BeginChangeLocked();
-            try
-            {
-                if (string.Equals(_hair, value, StringComparison.Ordinal)) return;
-                _hair = value;
-            }
-            finally { EndChangeLocked(); }
+            var outfit = CurrentLocked();
+            if (string.Equals(outfit.Hair, value, StringComparison.Ordinal)) return;
+            outfit.Hair = value;
         }
         Changed?.Invoke();
     }
@@ -411,9 +382,10 @@ public sealed partial class MannequinState
         IReadOnlyDictionary<string, SceneAssembler.OverridePart>? previewParts;
         lock (_gate)
         {
+            var outfit = CurrentLocked();
             gender = _gender;
-            hair = _hair;
-            slots = new Dictionary<string, string?>(_slots, StringComparer.Ordinal);
+            hair = outfit.Hair;
+            slots = new Dictionary<string, string?>(outfit.Slots, StringComparer.Ordinal);
             previewMdf = _previewMdf;
             previewMask = _previewMask;
             previewParts = _previewParts;
@@ -426,17 +398,8 @@ public sealed partial class MannequinState
             Visible: Visible, FocusPart: previewFocus));
     }
 
-    private bool ClearSlotsLocked()
-    {
-        var changed = false;
-        foreach (var category in Categories)
-        {
-            if (_slots[category] == null) continue;
-            _slots[category] = null;
-            changed = true;
-        }
-        return changed;
-    }
+    /// <summary>当前性别那套记录。调用方须持 <see cref="_gate"/>。</summary>
+    private Outfit CurrentLocked() => _outfits[_gender];
 
     /// <summary>按「分类 + 样式名 + 性别」取行：查行的入口统一走 <see cref="WorkspaceState.RowOf"/>。</summary>
     private StyleRow? FindStyle(string category, string styleName, string gender) =>

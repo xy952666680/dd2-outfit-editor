@@ -12,17 +12,11 @@ internal static partial class Program
         string[] pantsParts = ["lg", "wl"];
         string[] topsParts = ["am", "bd", "bt", "wb"];
 
-        // 网格列表：假人有性别就锁到它，且不显示部位
-        var rowsLocked = FilterScope.ForRows("Pants", "M", "F", cats);
-        Check("filter.rows.mannequinLock",
-            rowsLocked.Value.Category == "Pants" && rowsLocked.Value.Gender == "F" &&
-            rowsLocked.IsLocked(FilterField.Gender) &&
-            rowsLocked.ReasonOf(FilterField.Gender) == FilterLockReason.Mannequin && !rowsLocked.ShowPart);
-
-        var rowsFree = FilterScope.ForRows("", "M", null, cats);
+        // 网格列表：性别 = 用户自己选的，假人不再锁性别筛选；不显示部位
+        var rowsFree = FilterScope.ForRows("Pants", "M", cats);
         Check("filter.rows.freeGender",
-            rowsFree.Value.Gender == "M" && !rowsFree.IsLocked(FilterField.Gender) &&
-            !rowsFree.IsLocked(FilterField.Category));
+            rowsFree.Value.Category == "Pants" && rowsFree.Value.Gender == "M" &&
+            !rowsFree.IsLocked(FilterField.Gender) && rowsFree.Locks.Count == 0 && !rowsFree.ShowPart);
 
         // 字段面板：默认跟随当前件；换装备后部位落在新分类里
         var itemFollow = FilterScope.ForItem(null, null, "Pants", "lg", false, cats, pantsParts);
@@ -38,14 +32,14 @@ internal static partial class Program
             itemLocked.IsLocked(FilterField.Category) && itemLocked.IsLocked(FilterField.Part) &&
             itemLocked.ReasonOf(FilterField.Part) == FilterLockReason.CrossEquip);
 
-        // 批量·原组件：部位必须属于所选分类；性别跟假人
-        var srcBad = FilterScope.ForBatchSource("Pants", "am", "", null, cats, pantsParts);
+        // 批量·原组件：部位必须属于所选分类；性别不再被假人锁
+        var srcBad = FilterScope.ForBatchSource("Pants", "am", "", cats, pantsParts);
         Check("filter.batchSrc.partNotInCategory", srcBad.Value.Part == "", srcBad.Value.Part);
 
-        var srcLocked = FilterScope.ForBatchSource("Pants", "wl", "M", "F", cats, pantsParts);
-        Check("filter.batchSrc.mannequinLock",
-            srcLocked.Value.Gender == "F" && srcLocked.IsLocked(FilterField.Gender) &&
-            srcLocked.ShowAllParts);
+        var srcFree = FilterScope.ForBatchSource("Pants", "wl", "M", cats, pantsParts);
+        Check("filter.batchSrc.freeGender",
+            srcFree.Value.Gender == "M" && !srcFree.IsLocked(FilterField.Gender) && srcFree.Locks.Count == 0 &&
+            srcFree.ShowAllParts);
 
         // 批量·目标：跨装备锁定开着 = 只读镜像，三个字段都锁
         var dst = FilterScope.ForBatchTarget("Pants", "wl", "M", crossEquipLock: true, cats, pantsParts);

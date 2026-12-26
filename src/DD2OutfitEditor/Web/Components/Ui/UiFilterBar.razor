@@ -110,7 +110,6 @@
     /// <summary>锁原因的提示：原因 → 语言包键，映射只有这一处。</summary>
     private string? LockTitle(FilterField field) => Scope.ReasonOf(field) switch
     {
-        FilterLockReason.Mannequin => L.T("mq.genderLocked"),
         FilterLockReason.TargetComponent => L.T("filter.lock.target"),
         FilterLockReason.CrossEquip => L.T("filter.lock.crossEquip"),
         _ => null,
