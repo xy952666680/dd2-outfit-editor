@@ -106,6 +106,16 @@ public sealed class NpcDraftHistory
         }
     }
 
+    /// <summary>清某个 NPC 各套的 undo + redo（角色面板 应用 / 取消 / 恢复 都是「只当前 NPC」粒度）。</summary>
+    public void ClearNpc(uint npcId)
+    {
+        lock (_gate)
+        {
+            foreach (var key in _undo.Keys.Where(k => k.NpcId == npcId).ToArray()) _undo.Remove(key);
+            foreach (var key in _redo.Keys.Where(k => k.NpcId == npcId).ToArray()) _redo.Remove(key);
+        }
+    }
+
     /// <summary>清全部（表重读、草稿重建时）。</summary>
     public void ClearAll()
     {

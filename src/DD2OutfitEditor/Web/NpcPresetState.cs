@@ -38,6 +38,9 @@ public sealed class NpcPresetState : IDisposable
     /// <summary>撤销 / 重做还原到「体型滑块值」那一步时发出（载体 = 要写回面板 `_bodyValues` 的整份值）。</summary>
     public event Action<IReadOnlyDictionary<string, double>>? BodyRestored;
 
+    /// <summary>当前 NPC 的草稿被整体清掉（角色面板 取消 / 恢复）时发出：面板把体型草稿也清回该 NPC 原值。</summary>
+    public event Action? NpcChangesCleared;
+
     private uint _selectedId;       // 0 = 没选
     private int _costumeIndex;      // 0 起
     private int _appearanceIndex;   // 0 起（界面 `·p{N}` = N − 1）
@@ -61,6 +64,9 @@ public sealed class NpcPresetState : IDisposable
     private uint _cloneNpcId;
     private int _cloneCostume;
     private bool _previewSource;
+
+    // 「对照」按下状态：假人显示当前 NPC 的原表外观（原始七槽 + 原始发型）；只影响 3D
+    private bool _compareOriginal;
 
     public uint SelectedId { get { lock (_gate) return _selectedId; } }
 
@@ -187,6 +193,7 @@ public sealed class NpcPresetState : IDisposable
             var sameNpc = _selectedId == npcId;
             _selectedId = npcId;
             _appearanceIndex = nextApp;
+            _compareOriginal = false;   // 换 NPC / 换外观：对照弹起
             if (!sameNpc) _costumeIndex = 0;
             if (exists && !sameNpc) DraftLocked(npcId, 0);
         }
@@ -257,63 +264,15 @@ public sealed class NpcPresetState : IDisposable
             .ToArray();
     }
 
-    /// <summary>「应用」：把**全部** (NPC, 套) 的草稿一次性提交进已应用改动（草稿没改动回 false、什么都不记）。
+    /// <summary>「应用」（中栏）：把**全部** (NPC, 套) 的草稿一次性提交进已应用改动（草稿没改动回 false、什么都不记）。
     /// 提交后草稿清空（重新选该套时按「原表 + 已应用」起）。</summary>
     public bool Apply()
     {
         var changed = false;
         lock (_gate)
         {
-            foreach (var id in _drafts.Keys.ToArray())
-            {
-                var byDraft = _drafts[id];
-                foreach (var idx in byDraft.Keys.ToArray())
-                {
-                    var draft = byDraft[idx];
-                    var original = Baseline(id, idx, withApplied: false);
-                    if (!_applied.TryGetValue(id, out var bySet)) _applied[id] = bySet = new();
-                    if (!bySet.TryGetValue(idx, out var over)) bySet[idx] = over = new(StringComparer.Ordinal);
-                    foreach (var c in MannequinState.NpcPresetCategories)
-                    {
-                        var value = draft.GetValueOrDefault(c);
-                        if (string.Equals(value, original.GetValueOrDefault(c), StringComparison.Ordinal))
-                        {
-                            if (over.Remove(c)) changed = true;
-                        }
-                        else if (!over.TryGetValue(c, out var cur) || !string.Equals(cur, value, StringComparison.Ordinal))
-                        {
-                            over[c] = value;
-                            changed = true;
-                        }
-                    }
-                    if (over.Count == 0) bySet.Remove(idx);
-                    if (bySet.Count == 0) _applied.Remove(id);
-                }
-            }
-            // 头发草稿一并提交（外观级：和原表外观的 `_HairStyle` 比，不同才记进已应用）
-            foreach (var id in _hairDrafts.Keys.ToArray())
-            {
-                var byApp = _hairDrafts[id];
-                foreach (var app in byApp.Keys.ToArray())
-                {
-                    var value = byApp[app];
-                    var original = HairBaselineLocked(id, app, withApplied: false);
-                    if (string.Equals(value, original, StringComparison.Ordinal))
-                    {
-                        if (_hairApplied.TryGetValue(id, out var applied) && applied.Remove(app) && applied.Count == 0)
-                            _hairApplied.Remove(id);
-                    }
-                    else
-                    {
-                        if (!_hairApplied.TryGetValue(id, out var applied)) _hairApplied[id] = applied = new();
-                        if (!applied.TryGetValue(app, out var cur) || !string.Equals(cur, value, StringComparison.Ordinal))
-                        {
-                            applied[app] = value;
-                            changed = true;
-                        }
-                    }
-                }
-            }
+            foreach (var id in _drafts.Keys.ToArray()) changed |= CommitDraftsLocked(id);
+            foreach (var id in _hairDrafts.Keys.ToArray()) changed |= CommitDraftsLocked(id);
             _hairDrafts.Clear();
             _drafts.Clear();
             if (_selectedId != 0) _history.Clear(_selectedId, _costumeIndex);   // 应用只清当前这套的历史
@@ -370,6 +329,170 @@ public sealed class NpcPresetState : IDisposable
         SyncMannequin();
         Changed?.Invoke();
         return true;
+    }
+
+    // ── 角色面板四按钮（只当前 NPC：应用 / 取消 / 恢复 / 对照） ──────────────────
+
+    /// <summary>当前 NPC 有草稿改动（任一槽位草稿或头发草稿 ≠ 上次应用后）。</summary>
+    public bool CurrentNpcHasDraft
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_selectedId == 0) return false;
+                if (_drafts.TryGetValue(_selectedId, out var bySet))
+                    foreach (var (idx, draft) in bySet)
+                    {
+                        var baseline = Baseline(_selectedId, idx, withApplied: true);
+                        foreach (var c in MannequinState.NpcPresetCategories)
+                            if (!string.Equals(draft.GetValueOrDefault(c), baseline.GetValueOrDefault(c), StringComparison.Ordinal))
+                                return true;
+                    }
+                if (_hairDrafts.TryGetValue(_selectedId, out var byApp))
+                    foreach (var (app, value) in byApp)
+                        if (!string.Equals(value, HairBaselineLocked(_selectedId, app, withApplied: true), StringComparison.Ordinal))
+                            return true;
+                return false;
+            }
+        }
+    }
+
+    /// <summary>当前 NPC 有已应用改动（任一已应用的套或头发）。</summary>
+    public bool CurrentNpcHasApplied
+    {
+        get
+        {
+            lock (_gate)
+                return _selectedId != 0 && (_applied.ContainsKey(_selectedId) || _hairApplied.ContainsKey(_selectedId));
+        }
+    }
+
+    /// <summary>「对照」按下状态：假人显示当前 NPC 的**原表**外观（原始七槽 + 原始发型），只影响 3D。</summary>
+    public bool CompareOriginal
+    {
+        get { lock (_gate) return _compareOriginal; }
+    }
+
+    /// <summary>切换「对照原始外观」：按下时假人换原表外观，弹起回草稿；当前 NPC 没改动时点不动。</summary>
+    public void ToggleCompareOriginal()
+    {
+        lock (_gate)
+        {
+            if (_selectedId == 0) return;
+            if (!_compareOriginal && !CurrentNpcHasDraft && !CurrentNpcHasApplied) return;
+            _compareOriginal = !_compareOriginal;
+        }
+        SyncMannequin();
+        Changed?.Invoke();
+    }
+
+    /// <summary>角色面板「应用」：只把**当前 NPC** 的各套草稿 + 该 NPC 的头发草稿提交进已应用；别的 NPC 草稿不动。清当前 NPC 的步历史。</summary>
+    public bool ApplyCurrentNpc()
+    {
+        var changed = false;
+        lock (_gate)
+        {
+            if (_selectedId == 0) return false;
+            var id = _selectedId;
+            changed = CommitDraftsLocked(id);
+            _drafts.Remove(id);
+            _hairDrafts.Remove(id);
+            _history.ClearNpc(id);
+        }
+        SyncMannequin();
+        if (changed) Changed?.Invoke();
+        return changed;
+    }
+
+    /// <summary>角色面板「取消」：当前 NPC 全部草稿（各套槽位 + 头发）回上次应用后、步历史清空、对照弹起；别的 NPC 不动。</summary>
+    public void CancelCurrentNpc()
+    {
+        lock (_gate)
+        {
+            if (_selectedId == 0) return;
+            var id = _selectedId;
+            _drafts.Remove(id);
+            _hairDrafts.Remove(id);
+            _history.ClearNpc(id);
+            _compareOriginal = false;
+        }
+        NpcChangesCleared?.Invoke();   // 面板把体型草稿也清回该 NPC 原值
+        SyncMannequin();
+        Changed?.Invoke();
+    }
+
+    /// <summary>角色面板「恢复」：删掉当前 NPC 的全部已应用改动（各套 + 头发）回原表、草稿与步历史一并清掉、对照弹起。</summary>
+    public void RestoreCurrentNpc()
+    {
+        lock (_gate)
+        {
+            if (_selectedId == 0) return;
+            var id = _selectedId;
+            _applied.Remove(id);
+            _hairApplied.Remove(id);
+            _drafts.Remove(id);
+            _hairDrafts.Remove(id);
+            _history.ClearNpc(id);
+            _compareOriginal = false;
+        }
+        NpcChangesCleared?.Invoke();
+        SyncMannequin();
+        Changed?.Invoke();
+    }
+
+    /// <summary>把某个 NPC 的草稿（各套槽位 + 头发）提交进已应用；返回是否真的有变化。调用方须持锁。</summary>
+    private bool CommitDraftsLocked(uint id)
+    {
+        var changed = false;
+        if (_drafts.TryGetValue(id, out var byDraft))
+        {
+            foreach (var idx in byDraft.Keys.ToArray())
+            {
+                var draft = byDraft[idx];
+                var original = Baseline(id, idx, withApplied: false);
+                if (!_applied.TryGetValue(id, out var bySet)) _applied[id] = bySet = new();
+                if (!bySet.TryGetValue(idx, out var over)) bySet[idx] = over = new(StringComparer.Ordinal);
+                foreach (var c in MannequinState.NpcPresetCategories)
+                {
+                    var value = draft.GetValueOrDefault(c);
+                    if (string.Equals(value, original.GetValueOrDefault(c), StringComparison.Ordinal))
+                    {
+                        if (over.Remove(c)) changed = true;
+                    }
+                    else if (!over.TryGetValue(c, out var cur) || !string.Equals(cur, value, StringComparison.Ordinal))
+                    {
+                        over[c] = value;
+                        changed = true;
+                    }
+                }
+                if (over.Count == 0) bySet.Remove(idx);
+                if (bySet.Count == 0) _applied.Remove(id);
+            }
+        }
+        if (_hairDrafts.TryGetValue(id, out var hairByApp))
+        {
+            foreach (var app in hairByApp.Keys.ToArray())
+            {
+                var value = hairByApp[app];
+                var original = HairBaselineLocked(id, app, withApplied: false);
+                if (string.Equals(value, original, StringComparison.Ordinal))
+                {
+                    if (_hairApplied.TryGetValue(id, out var applied) && applied.Remove(app) && applied.Count == 0)
+                        _hairApplied.Remove(id);
+                }
+                else
+                {
+                    if (!_hairApplied.TryGetValue(id, out var applied)) _hairApplied[id] = applied = new();
+                    if (!applied.TryGetValue(app, out var cur) || !string.Equals(cur, value, StringComparison.Ordinal))
+                    {
+                        applied[app] = value;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        return changed;
     }
 
     // ── NPC编辑 草稿步历史（底栏：修改 X 步 / 撤销 / 重做） ────────────────────
@@ -429,6 +552,7 @@ public sealed class NpcPresetState : IDisposable
                 if (!_hairDrafts.TryGetValue(_selectedId, out var byApp)) _hairDrafts[_selectedId] = byApp = new();
                 byApp[_appearanceIndex] = restored.Hair;
             }
+            if (_compareOriginal && !CurrentNpcHasDraft && !CurrentNpcHasApplied) _compareOriginal = false;   // 改动没了自动弹起
         }
         if (restored.Body != null) BodyRestored?.Invoke(restored.Body);
         SyncMannequin();
@@ -577,16 +701,23 @@ public sealed class NpcPresetState : IDisposable
         return apps[appearanceIndex].Hair;
     }
 
-    /// <summary>把假人七槽（+ 性别 + 草稿发型）同步成当前草稿；「切换预览」按下时改穿克隆来源 NPC 的外观。</summary>
+    /// <summary>把假人七槽（+ 性别 + 草稿发型）同步成当前草稿；「切换预览」按下时改穿克隆来源 NPC 的外观；
+    /// 「对照」按下时改成该 NPC 的原表外观（原始七槽 + 原始发型）。</summary>
     private void SyncMannequin()
     {
         var npc = Selected;
         if (npc == null) return;
-        uint srcId; int srcIdx; bool preview; string? draftHair;
+        uint srcId; int srcIdx; bool preview; string? draftHair; Dictionary<string, string?> slots;
         lock (_gate)
         {
             srcId = _cloneNpcId; srcIdx = _cloneCostume; preview = _previewSource;
-            draftHair = HairLocked(_selectedId, _appearanceIndex);
+            var compare = _compareOriginal && _selectedId != 0;
+            draftHair = compare
+                ? HairBaselineLocked(_selectedId, _appearanceIndex, withApplied: false)
+                : HairLocked(_selectedId, _appearanceIndex);
+            slots = compare
+                ? Baseline(_selectedId, _costumeIndex, withApplied: false)
+                : new Dictionary<string, string?>(DraftLocked(_selectedId, _costumeIndex), StringComparer.Ordinal);
         }
         if (preview && srcId != 0)
         {
@@ -597,7 +728,7 @@ public sealed class NpcPresetState : IDisposable
                 return;
             }
         }
-        _mannequin.ApplyNpcPreset(MannequinState.GenderCode(npc.Gender), draftHair, Slots);
+        _mannequin.ApplyNpcPreset(MannequinState.GenderCode(npc.Gender), draftHair, slots);
     }
 
     private void OnTableLoaded()
@@ -619,6 +750,7 @@ public sealed class NpcPresetState : IDisposable
             _drafts.Clear();   // 表重读：草稿按新基线重建（已应用的那些格保留）
             _hairDrafts.Clear();
             _history.ClearAll();
+            _compareOriginal = false;
         }
         SyncMannequin();
         Changed?.Invoke();

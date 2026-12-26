@@ -100,6 +100,15 @@ internal static partial class Program
         // 空栈撤销 / 重做回 false
         Check("npcHist.empty", !h.TryUndo(4001, 0, out var none) && none == null && !h.TryRedo(4001, 0, out _));
 
+        // ClearNpc：只清这个 NPC 各套的栈，别的 NPC 不动（角色面板 应用 / 取消 / 恢复 只作用当前 NPC）
+        Check("npcHist.clearNpc.a", h.RecordSlots(6001, 0, NpcSlots("Tops_001"), NpcSlots("Tops_002")));
+        Check("npcHist.clearNpc.b", h.RecordSlots(6001, 1, NpcSlots("Tops_001"), NpcSlots("Tops_003")));
+        Check("npcHist.clearNpc.c", h.RecordSlots(6002, 0, NpcSlots("Tops_001"), NpcSlots("Tops_004")));
+        h.ClearNpc(6001);
+        Eq("npcHist.clearNpc.set0", 0, h.StepCount(6001, 0));
+        Eq("npcHist.clearNpc.set1", 0, h.StepCount(6001, 1));
+        Eq("npcHist.clearNpc.other", 1, h.StepCount(6002, 0));
+
         // ClearAll 清所有
         h.ClearAll();
         Check("npcHist.clearAll", !h.CanUndo(1001, 1) && !h.CanUndo(1002, 0) && !h.CanRedo(2001, 0));
