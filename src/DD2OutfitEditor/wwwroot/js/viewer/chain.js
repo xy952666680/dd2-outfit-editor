@@ -3,7 +3,7 @@
 
 let rootRef = null;
 let instances = [];
-let enabled = false;
+let enabled = true;              // 物理全局开启（原角色面板「物理」开关已删，不再有 UI 关它）
 let bodyBones = [];
 let bodySnapshots = [];          // 兼容旧依赖（resync 时拍）；探针不再用它
 let lastBodyBonesChanged = null; // null = 物理没在跑 / 本帧没测；数字 = 物理窗口内身体骨变化根数

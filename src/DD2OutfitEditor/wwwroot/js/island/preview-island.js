@@ -7,14 +7,13 @@ import { setMeshes, overlayTris } from '../viewer/highlight.js';
 import * as body from '../viewer/body.js';
 import * as chain from '../viewer/chain.js';
 import * as anim from '../viewer/animation.js';
-import * as pose from '../viewer/pose.js';
 import { createCharacter } from '../viewer/character.js';
 import { S } from '../core/state.js';
 
-// **体型 / 姿势两个功能的开关由设置决定**（settings.json 的 BodyPose，默认关；MannequinPanel 的页签跟着锁）。
-// 光锁按钮不够：关着时这一层也要拒收推来的值（applyBodyValues / applyPoseValues / setBodyValue / setPoseValue），
-// 骨才不会被改。复位（resetBody / resetPose）总是允许 —— 关开关时 C# 会先推复位。
-// 值的唯一真值在 C#（MannequinPanel / PosePanel 的内存 + ViewerPrefs 落盘）；JS 只执行，不写 prefs 的 body/pose。
+// **体型功能的开关由设置决定**（settings.json 的 BodyPose，默认关；MannequinPanel 的体型页签跟着锁）。
+// 光锁按钮不够：关着时这一层也要拒收推来的值（applyBodyValues / setBodyValue），
+// 骨才不会被改。复位（resetBody）总是允许 —— 关开关时 C# 会先推复位。
+// 值的唯一真值在 C#（MannequinPanel 的内存 + ViewerPrefs 落盘）；JS 只执行，不写 prefs 的 body。
 // 开关只有一份：C# 启动时 / 每次切换经 `setBodyPoseEnabled(on)` 推过来（真值在 C# 的 `Settings.BodyPose`）。
 let bodyPoseEnabled = false;
 
@@ -373,15 +372,12 @@ function init(canvasId) {
 
   initialized = true;
   void body.load();
-  void pose.load();
-  // 体型重放之后要重记姿势 base（base 是“体型形状”的 local TRS），链组也要重算。
-  body.setApplyHook(() => { chain.resync(); pose.captureBase(root); });
-  // 每帧顺序：清掉上一帧姿势 → 动画写骨 → 姿势叠加 → 链物理 → 渲染。
-  // body.applyTo 是事件驱动（拖拽/重建），排在两者之前。
+  // 体型重放之后链组要重算。
+  body.setApplyHook(() => { chain.resync(); });
+  // 每帧顺序：动画写骨 → 链物理 → 渲染。
+  // body.applyTo 是事件驱动（拖拽/重建），排在这两者之前。
   setFrameHook(dt => {
-    pose.restoreBase();
     anim.update(dt);
-    pose.applyAdditive();
     chain.update(dt);
   });
   const wrap = document.getElementById('cvWrap');
@@ -453,7 +449,6 @@ async function showMannequin(payload) {
     syncError();
     await body.load();
     body.setGender(payload?.gender);
-    pose.setGender(payload?.gender);
 
     const items = payload?.meshes || [];
     const chainData = await Promise.all(items.map(async item => ({
@@ -624,7 +619,6 @@ function clearMannequin() {
   chain.clear();
   anim.stop();                      // 停动画并清续播状态
   anim.attachRoot(null, null, null);
-  pose.detach();                    // 骨已不在图里，别再往旧引用写 TRS
   showScene('edit', []);
 }
 
@@ -664,7 +658,6 @@ function clear() {
   chain.clear();
   anim.stop();
   anim.attachRoot(null, null, null);
-  pose.detach();
   clearPreview();
 }
 
@@ -844,10 +837,10 @@ function inspect() {
   };
 }
 
-/* 体型 / 姿势功能总开关（真值在 C# 的 Settings.BodyPose，设置弹窗切换后推过来）。
-   这里只是一道闸：关着时 setBodyValue / applyBodyValues / setPoseValue / applyPoseValues 拒收；
-   复位、恢复、落盘全部由 C# 决定（值唯一真值在 C#：MannequinPanel._bodyValues / PosePanel._values）——
-   JS 不再自己 reset()、不再写 prefs 的 body/pose。 */
+/* 体型功能总开关（真值在 C# 的 Settings.BodyPose，设置弹窗切换后推过来）。
+   这里只是一道闸：关着时 setBodyValue / applyBodyValues 拒收；
+   复位、恢复、落盘全部由 C# 决定（值唯一真值在 C#：MannequinPanel._bodyValues）——
+   JS 不再自己 reset()、不再写 prefs 的 body。 */
 function setBodyPoseEnabled(on) {
   bodyPoseEnabled = !!on;
   return bodyPoseEnabled;
@@ -910,7 +903,7 @@ window.__dd2Island = {
     body.setValue(key, value);
     body.applyTo(root);
     body.syncDom();
-    return true;                                 // prefs 落盘归 C#（JS 不再写 body/pose）
+    return true;                                 // prefs 落盘归 C#（JS 不再写 body）
   },
   applyBodyValues: function (values) {
     if (!bodyPoseEnabled) return body.getValues();  // 关着：推来的值一律不灌进骨
@@ -970,29 +963,12 @@ window.__dd2Island = {
     } catch (e) { out.push({ err: String(e) }); }
     return out;
   },
-  // 全量滑块探针：体型（骨数/幅度/方向/关联/当前实际偏移）+ 姿势（各采样点幅度）
+  // 全量滑块探针：体型（骨数/幅度/方向/关联/当前实际偏移）
   inspectSliders: function (onlyActive) {
-    return { body: body.inspectSliders(!!onlyActive), pose: pose.auditFields() };
+    return { body: body.inspectSliders(!!onlyActive) };
   },
-  // 3.6 姿势：只改 JS 里的偏移层，不重建场景；值不进导出/MOD 包（落盘归 C# 的 prefs.pose）
-  setPoseValue: function (key, value) {
-    if (!bodyPoseEnabled) return false;          // 姿势功能关着（设置里开）
-    pose.setValue(key, value);
-    return true;
-  },
-  applyPoseValues: function (values) {
-    if (!bodyPoseEnabled) return pose.getValues();   // 关着：推来的姿势值不灌回骨
-    pose.setValues(values || {});
-    return pose.getValues();
-  },
-  poseValues: function () { return pose.getValues(); },
-  resetPose: function () {
-    // 复位总是允许（关开关时 C# 会先复位再关闸）
-    return pose.reset();
-  },
-  inspectPose: function () { return pose.inspect(); },
   setChainEnabled: function (on) { chain.setEnabled(on); return chain.isEnabled(); },
-  /* 体型 / 姿势功能开关（C# Settings.BodyPose 推过来）；返回当前状态 */
+  /* 体型功能开关（C# Settings.BodyPose 推过来）；返回当前状态 */
   setBodyPoseEnabled: setBodyPoseEnabled,
   bodyPoseEnabled: function () { return bodyPoseEnabled; },
   chainEnabled: function () { return chain.isEnabled(); },

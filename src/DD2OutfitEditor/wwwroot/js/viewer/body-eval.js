@@ -11,7 +11,6 @@
 //   5. heightFactor = 身高内部值 / default（180）只作参考信息；位置靠父骨缩放自然推开，不再乘它
 
 export const HEIGHT_KEY = 'General_Height_Height';
-export const IDENTITY_Q = [0, 0, 0, 1];
 
 function num(v, d = 0) {
   return typeof v === 'number' && Number.isFinite(v) ? v : d;

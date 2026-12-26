@@ -61,7 +61,7 @@ export function captureState() {
   };
 }
 
-export function playing() {
+function playing() {
   return !!action && action.isRunning();
 }
 

@@ -51,7 +51,6 @@ export async function load() {
 export function ready() { return catalog != null; }
 export function setGender(g) { gender = (g === 'M' || g === 'F') ? g : null; }
 export function setApplyHook(fn) { applyHook = typeof fn === 'function' ? fn : null; }
-export function getGender() { return gender; }
 
 export function setValues(next) {
   if (!next || typeof next !== 'object') return;

@@ -65,6 +65,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<MeshEditBinding>();
         builder.Services.AddSingleton<NpcEquipEditState>();
         builder.Services.AddSingleton<NpcPresetState>();
+        builder.Services.AddSingleton<CharacterPanelModeState>();
 
         var app = builder.Build();
 

@@ -157,7 +157,7 @@
     "favOnTip": "Remove from favorites"
   },
   "viewer": {
-    "hint": "Drag to orbit · wheel to zoom · right-drag to pan",
+    "hint": "Left-drag to orbit · right-drag to pan · wheel to zoom · middle-click to reset",
     "groups": "Groups",
     "loading": "Loading mesh…",
     "none": "This style has no mesh",
@@ -355,8 +355,6 @@
   },
   "mq": {
     "npc": "NPC",
-    "chainOn": "Chain physics",
-    "chainOnShort": "Physics",
     "animLoad": "Load",
     "animPlay": "Play",
     "animStop": "Stop",
@@ -373,6 +371,11 @@
     "animBalance": "Track count mismatch: ",
     "animError": "Motion error",
     "title": "Character panel",
+    "simulate": "Simulate",
+    "simulateTip": "Simulate: preview the mannequin wearing gear (clicking an item puts it on)",
+    "npcEdit": "NPC Edit",
+    "npcEditTip": "NPC Edit: entry to NPC editing (exclusive with Simulate)",
+    "npcEditOnly": "Only available in NPC Edit mode",
     "none": "-",
     "loading": "Assembling…",
     "stats": "{n} parts · {v} verts",
@@ -381,20 +384,10 @@
     "tabGear": "Gear",
     "tabBody": "Body",
     "frozen": "Frozen: temporarily unavailable",
-    "tabPose": "Pose",
     "tabAction": "Action",
     "soon": "Coming soon",
     "pickGender": "Pick M / F first",
     "light": "Light",
-    "cameraReset": "Reset camera",
-    "cameraResetShort": "Fit",
-    "showTex": "Texture",
-    "poseReset": "Reset pose",
-    "poseNoData": "No pose data (run the pose calibration first)",
-    "poseStatus": "{0} bones · {1} active · motion {2}",
-    "poseAnimOn": "playing",
-    "poseAnimOff": "stopped",
-    "poseMissing": "{0} target bones missing (skeleton mismatch)",
     "bodyReset": "Reset body",
     "animStatic": "static",
     "animStaticHint": "Limbs stay near the T-pose (≤5°) throughout; likely a fingers/local overlay layer",
@@ -547,7 +540,7 @@
     "pickSource": "Pick a source component",
     "pickTarget": "Pick a target component"
   },
-    "mode": {
+  "mode": {
     "mme": "MME Edit",
     "file": "Mesh Edit",
     "mmeTip": "MME editing: outfits, materials, masks, mannequin",
@@ -642,12 +635,6 @@
     "exporting": "Exporting…",
     "exportLogsOk": "Exported {0} to Desktop",
     "exportLogsFail": "Export failed: {0}"
-  },
-  "pose": {
-    "_Age": "Motion range",
-    "_SexUpperBody": "Elbow direction",
-    "_SexLowerBody": "Knee direction",
-    "_SpineBend": "Stance lean"
   },
   "close": {
     "title": "Save changes?",

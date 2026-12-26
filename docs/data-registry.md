@@ -20,7 +20,7 @@
 | body_scan | 35 | F5 单变量扫描：每条滑块 ±max 各推几根骨（先全部归零再单条推） |
 | body_scan_bones | 841 | F5 扫描逐骨明细：位移/旋转/缩放三组差值（只列超过噪声底的骨） |
 | body_trace_measured | 763 | — |
-| datasets | 6 | 每个探针产物一条：路径/类型/字节/修改时间/sha256/顶层键/数组长度/被哪些文件提到 |
+| datasets | 5 | 每个探针产物一条：路径/类型/字节/修改时间/sha256/顶层键/数组长度/被哪些文件提到 |
 | face_edits | 55 | 脸部 55 条 FusionValue：Name/Display/Min/Max/Default/当前值 |
 | face_joint_data | 3942 | 脸部表逐字段：species、关节、edit、字段名、x/y/z/w |
 | joint_names | 233 | 骨架 60 个关节名（getJointByName 能用的那套） |
@@ -153,7 +153,6 @@
 | body-sliders.json | 509548 | 2026-12-06 06:01 | ✓ | 48ede4ceb878 |
 | body-sliders.next.json | 454486 | 2026-12-06 04:41 | ✓ | a17546624d92 |
 | body-sliders.json | 205851 | 2026-12-04 16:23 | ✓ | 3039cc9ea02d |
-| pose-sliders.json | 101022 | 2026-12-05 04:32 | ✓ | 2b6fdbf1e195 |
 
 ## 维护
 

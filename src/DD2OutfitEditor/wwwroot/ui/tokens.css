@@ -120,6 +120,7 @@
     --w-vp-gap: 40px;         /* 弹窗离视口边的留白（TopBar .tb-modal，controls.css .ui-modal 同值） */
     --w-vp-gap-gate: 32px;    /* 闸门卡片离视口边的留白（GateOverlay） */
     --w-val: 34px;            /* 角色面板滑块数值列宽（MannequinPanel .mq-val） */
+    --w-light-slider: 140px;  /* 3D 岛灯光浮空控件弹出的滑条宽（LightControl .vp-light-range） */
     --w-mq-lab: 46px;         /* 角色面板行标签列宽（MannequinPanel .mqlab，装备页字盒对齐用） */
     --h-xf-list: 258px;       /* 字段面板分组列表最大高（OtherFields .xf-glist，9 行起滚） */
     --min-h-ab-hint: 16px;    /* 底栏提示行最小高（ActionBar .ab-hint，防抖动） */

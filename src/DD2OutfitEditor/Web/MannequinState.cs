@@ -7,7 +7,7 @@ using DD2OutfitEditor.Core;
 namespace DD2OutfitEditor.Web;
 
 /// <summary>Blazor 假人面板的状态：性别、头发和六个装备槽位。</summary>
-public sealed class MannequinState
+public sealed partial class MannequinState
 {
     /// <summary>六个装备槽（顺序 = 分类候选框的固定顺序）。</summary>
     public static readonly string[] Categories = StyleTerms.CategoryOrder;
@@ -121,22 +121,30 @@ public sealed class MannequinState
 
         lock (_gate)
         {
-            if (string.Equals(_gender, gender, StringComparison.Ordinal))
+            BeginChangeLocked();
+            try
             {
-                if (gender != null) return;
-                changed = ClearSlotsLocked();
-            }
-            else
-            {
-                _gender = gender;
-                changed = true;
-                if (gender == null)
+                if (string.Equals(_gender, gender, StringComparison.Ordinal))
                 {
-                    ClearSlotsLocked();
+                    if (gender != null) return;
+                    changed = ClearSlotsLocked();
                 }
-                // 非空性别**不动槽位**：槽里存的是样式名（不分男女），装配层按当前性别解析
-                // （`SceneAssembler` 找不到就跳过）→ 装备跟着切、对面没有的就脱掉（值留着）、切回去再穿上。
-                // 早先这里会 `RemoveIncompatibleSlotsLocked` 把对面没有的槽删掉，切回去就没了。
+                else
+                {
+                    _gender = gender;
+                    changed = true;
+                    if (gender == null)
+                    {
+                        ClearSlotsLocked();
+                    }
+                    // 非空性别**不动槽位**：槽里存的是样式名（不分男女），装配层按当前性别解析
+                    // （`SceneAssembler` 找不到就跳过）→ 装备跟着切、对面没有的就脱掉（值留着）、切回去再穿上。
+                    // 早先这里会 `RemoveIncompatibleSlotsLocked` 把对面没有的槽删掉，切回去就没了。
+                }
+            }
+            finally
+            {
+                EndChangeLocked();
             }
         }
 
@@ -200,14 +208,22 @@ public sealed class MannequinState
     {
         var gender = Gender;
         if (row == null || gender == null) return;
-        if (!SameGender(row, gender))
+        lock (_gate) BeginChangeLocked();
+        try
         {
-            // 另一性别的行（隐藏假人时列表 / 批量的性别筛选解锁，能点到）：假人跟着切性别，
-            // 身上的装备按样式名跟着换，对面没有的就脱掉（槽位值留着）。
-            SetGender(row.Gender);
-            if (Gender != row.Gender) return;   // 数据异常（性别不是 M/F）就不穿
+            if (!SameGender(row, gender))
+            {
+                // 另一性别的行（隐藏假人时列表 / 批量的性别筛选解锁，能点到）：假人跟着切性别，
+                // 身上的装备按样式名跟着换，对面没有的就脱掉（槽位值留着）。
+                SetGender(row.Gender);
+                if (Gender != row.Gender) return;   // 数据异常（性别不是 M/F）就不穿
+            }
+            SetSlot(row.Category, row.Style);
         }
-        SetSlot(row.Category, row.Style);
+        finally
+        {
+            lock (_gate) EndChangeLocked();
+        }
     }
 
     /// <summary>这一行属于这个性别？（空行 / 空性别都不算）</summary>
@@ -230,7 +246,9 @@ public sealed class MannequinState
 
         lock (_gate)
         {
-            _slots[category] = picked?.Style;
+            BeginChangeLocked();
+            try { _slots[category] = picked?.Style; }
+            finally { EndChangeLocked(); }
         }
 
         if (picked != null) _workspace.Select(picked);
@@ -267,6 +285,9 @@ public sealed class MannequinState
         var changed = false;
         lock (_gate)
         {
+            BeginChangeLocked();
+            try
+            {
             foreach (var category in CostumeCategories)
             {
                 var name = resolved.TryGetValue(category, out var value) ? value : null;
@@ -290,6 +311,8 @@ public sealed class MannequinState
                 _hair = npc.Hair;
                 changed = true;
             }
+            }
+            finally { EndChangeLocked(); }
         }
 
         if (changed) Changed?.Invoke();
@@ -344,7 +367,12 @@ public sealed class MannequinState
     public void ResetSlots()
     {
         bool changed;
-        lock (_gate) changed = ClearSlotsLocked();
+        lock (_gate)
+        {
+            BeginChangeLocked();
+            try { changed = ClearSlotsLocked(); }
+            finally { EndChangeLocked(); }
+        }
         if (changed) Changed?.Invoke();
     }
 
@@ -355,8 +383,13 @@ public sealed class MannequinState
         var value = string.IsNullOrWhiteSpace(hair) ? null : hair.Trim();
         lock (_gate)
         {
-            if (string.Equals(_hair, value, StringComparison.Ordinal)) return;
-            _hair = value;
+            BeginChangeLocked();
+            try
+            {
+                if (string.Equals(_hair, value, StringComparison.Ordinal)) return;
+                _hair = value;
+            }
+            finally { EndChangeLocked(); }
         }
         Changed?.Invoke();
     }

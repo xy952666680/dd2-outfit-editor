@@ -157,7 +157,7 @@
     "favOnTip": "取消收藏"
   },
   "viewer": {
-    "hint": "左键拖动旋转 · 滚轮缩放 · 右键平移",
+    "hint": "左键旋转 · 右键位移 · 滚轮缩放 · 中键复位",
     "groups": "分组",
     "loading": "正在读取网格…",
     "none": "这个样式还没有选网格",
@@ -355,8 +355,6 @@
   },
   "mq": {
     "npc": "NPC",
-    "chainOn": "挂件链条物理",
-    "chainOnShort": "物理",
     "animLoad": "加载",
     "animPlay": "播放",
     "animStop": "停止",
@@ -373,6 +371,11 @@
     "animBalance": "轨道数对不上：",
     "animError": "动作错误",
     "title": "角色面板",
+    "simulate": "模拟",
+    "simulateTip": "模拟：预览假人穿装备（点左栏装备就穿到假人身上）",
+    "npcEdit": "NPC编辑",
+    "npcEditTip": "NPC编辑：NPC 修改入口（与模拟互斥）",
+    "npcEditOnly": "仅 NPC 编辑模式下可用",
     "none": "-",
     "loading": "正在装配…",
     "stats": "{n} 件 · {v} 顶点",
@@ -381,20 +384,10 @@
     "tabGear": "装备",
     "tabBody": "体型",
     "frozen": "已冻结：暂不可用",
-    "tabPose": "姿势",
     "tabAction": "动作",
     "soon": "待开发",
     "pickGender": "先勾选 男 / 女",
     "light": "灯光",
-    "cameraReset": "相机复位",
-    "cameraResetShort": "复位",
-    "showTex": "贴图",
-    "poseReset": "重置姿势",
-    "poseNoData": "没有姿势数据（先跑姿势标定）",
-    "poseStatus": "骨 {0} 根 · 生效 {1} 根 · 动画{2}",
-    "poseAnimOn": "播放中",
-    "poseAnimOff": "已停止",
-    "poseMissing": "缺 {0} 根目标骨（骨架不匹配）",
     "bodyReset": "重置体型",
     "animStatic": "静态",
     "animStaticHint": "这条动作的四肢一直在 T-pose 附近（≤5°），游戏里不会这样播，多半是只播手指/局部的叠加层",
@@ -547,7 +540,7 @@
     "pickSource": "选择原组件",
     "pickTarget": "选择目标组件"
   },
-    "mode": {
+  "mode": {
     "mme": "MME 编辑",
     "file": "网格修改",
     "mmeTip": "MME 编辑：换装 / 材质 / 掩码 / 假人",
@@ -642,12 +635,6 @@
     "exporting": "导出中…",
     "exportLogsOk": "已导出 {0}（桌面）",
     "exportLogsFail": "导出失败：{0}"
-  },
-  "pose": {
-    "_Age": "动作幅度",
-    "_SexUpperBody": "手肘朝向",
-    "_SexLowerBody": "膝盖朝向",
-    "_SpineBend": "姿势倾斜度"
   },
   "close": {
     "title": "保存改动？",

@@ -341,8 +341,8 @@
             });
 
             // ---- 3D/视图偏好：JS 只管 light（防抖 800ms 走 /api/prefs，关闭前 keepalive 兜底） ----
-            // 体型/姿势值不在这里：它们的唯一真值在 C#（MannequinPanel / PosePanel 的内存 + ViewerPrefs.Update 落盘），
-            // 由 C# 主动推给岛；JS 不再读写 prefs 的 Body/Pose（2026-12-20 收口）。
+            // 体型值不在这里：它的唯一真值在 C#（MannequinPanel 的内存 + ViewerPrefs.Update 落盘），
+            // 由 C# 主动推给岛；JS 不再读写 prefs 的 Body（2026-12-20 收口）。
             window.__dd2Prefs = (function () {
                 var state = { light: 1.35 };
                 var timer = null;

@@ -75,7 +75,7 @@
 | `.ui-seg > button` | 24 | 6 | — | 12 | 外框圆角 5，段间 1px 用 `inset` 阴影分隔 |
 | `.ui-seg--fill > button` | `min-height: 24` | 6 / 上下 3 | — | 12 | 字放不下就在段内折行，不裁不缩 |
 | `.ui-row` | `min-height: 24` | 3（上下 1） | 3 | 12 | 列表项 / 可选组件；`gap: 6` |
-| `.ui-range`（滑块） | 面板定（`--h-range` 22） | — | — | — | 基础外观只有强调色 / 光标 / `box-sizing`；`margin` / 宽高 / `flex` 由面板按行布局写（`.po-range` / `.mq-light` / `.mq-body .ui-range`） |
+| `.ui-range`（滑块） | 面板定（`--h-range` 22） | — | — | — | 基础外观只有强调色 / 光标 / `box-sizing`；`margin` / 宽高 / `flex` 由面板按行布局写（`.vp-light-range` / `.mq-light` / `.mq-body .ui-range`） |
 | `.ui-field` | `min-height: 24` | 0 | — | 12 | 「标签 + 控件」一行；行距 `--sp-1` = **3**（**已知漂移**：CSS 注释写「行距 4 → 28」，代码是 3 → 27） |
 | `.ui-q`（问号） | 14 × 14 | — | 50%（圆） | 12 | 提示气泡宽 260、`top: 18` |
 | `.ui-badge` | 16 | 5 | 3 | 12 | — |

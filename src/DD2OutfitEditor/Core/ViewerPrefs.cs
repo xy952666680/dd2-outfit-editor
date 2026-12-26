@@ -20,9 +20,6 @@ public sealed class ViewerPrefs
     /// <summary>体型滑块值：key = BodyEditID（如 General_Height_Height），value = 游戏原值。</summary>
     public Dictionary<string, double>? Body { get; set; }
 
-    /// <summary>姿势滑块值：key = Pretender 字段名（_Age / _SpineBend …），value = -1..1。只存视觉状态。</summary>
-    public Dictionary<string, double>? Pose { get; set; }
-
     /// <summary>上次播放的动作集（motlist 名）。只存名字，不存时间/暂停——那些是 JS 的视觉状态。</summary>
     public string? AnimName { get; set; }
 
@@ -48,7 +45,7 @@ public sealed class ViewerPrefs
         }
     }
 
-    /// <summary>旧版本把偏好放在 data/prefs.json：首次访问时搬过来，免得用户灯光/姿势设置丢一次。</summary>
+    /// <summary>旧版本把偏好放在 data/prefs.json：首次访问时搬过来，免得用户灯光/体型设置丢一次。</summary>
     private static void MigrateLegacy()
     {
         try
@@ -92,12 +89,12 @@ public sealed class ViewerPrefs
         }
     }
 
-    // 落盘闸：/api/prefs（JS 的视图偏好）与 Body/Pose（C# 写）可能同时来，统一在这里串行，别互相覆盖。
+    // 落盘闸：/api/prefs（JS 的视图偏好）与 Body（C# 写）可能同时来，统一在这里串行，别互相覆盖。
     private static readonly object SaveGate = new();
     private static System.Threading.Timer? _debounceTimer;
     private static readonly Dictionary<string, Action<ViewerPrefs>> _pending = new(StringComparer.Ordinal);
 
-    /// <summary>串行写：Load → change → Save。JS 的 /api/prefs 与 C# 的 Body/Pose 都走它。</summary>
+    /// <summary>串行写：Load → change → Save。JS 的 /api/prefs 与 C# 的 Body 都走它。</summary>
     public static void Update(Action<ViewerPrefs> change)
     {
         lock (SaveGate)
@@ -145,7 +142,7 @@ public sealed class ViewerPrefs
 
     /// <summary>
     /// /api/prefs 的合并：只收 JS 管的那几项（Light；AnimName 只在非空时跟）。
-    /// <b>Body / Pose 不从这里进</b>——它们的唯一写者是 C#（MannequinPanel / PosePanel 走 Update），
+    /// <b>Body 不从这里进</b>——它的唯一写者是 C#（MannequinPanel 走 Update），
     /// JS 请求里即使带旧值也不许把 C# 刚写的覆盖回去。
     /// </summary>
     public void MergeFrom(ViewerPrefs other)

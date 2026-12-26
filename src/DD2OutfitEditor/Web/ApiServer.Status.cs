@@ -76,7 +76,7 @@ public sealed partial class ApiServer
         });
 
         // 3D/视图偏好：页面在改动后防抖 800ms 或关闭前 POST 一次，C# 只落盘
-        // （只合并 JS 管的 Light，Body/Pose 的唯一写者是 C#，见 ViewerPrefs.MergeFrom）
+        // （只合并 JS 管的 Light，Body 的唯一写者是 C#，见 ViewerPrefs.MergeFrom）
         app.MapGet("/api/prefs", () =>
         {
             var p = ViewerPrefs.Load();

@@ -31,13 +31,10 @@ public sealed class Settings
     /// <summary>材质候选只列「全命中」的 mdf2（旧版 mmFilterFull，默认开）。</summary>
     public bool FullOnly { get; set; } = true;
 
-    /// <summary>3D 显示贴图（关掉只看分组色，默认开）。</summary>
-    public bool ShowTex { get; set; } = true;
-
     /// <summary>点最小化时收进托盘（不占任务栏）。</summary>
     public bool MinimizeToTray { get; set; }
 
-    /// <summary>体型 / 姿势功能（实验性，默认关）：关着时角色面板那两个页签锁定、岛侧 setBodyPoseEnabled(false) 拒收调用。</summary>
+    /// <summary>体型功能（实验性，默认关）：关着时角色面板体型页签锁定、岛侧 setBodyPoseEnabled(false) 拒收调用。</summary>
     public bool BodyPose { get; set; }
 
     /// <summary>自动保存间隔（分钟）：0=关、5、15、30。</summary>

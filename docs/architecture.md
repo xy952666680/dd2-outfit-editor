@@ -50,7 +50,7 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 |---|---|---|---|
 | ① | 数据源 | pak → 内存里的只读样式表 | §3 |
 | ② | 数据编辑 | 只读表 → 可改的工作副本 + 差异 | §4 |
-| ③ | 3D 计算 | 选择+改值 → 几何/骨骼/材质/姿势 | §5 |
+| ③ | 3D 计算 | 选择+改值 → 几何/骨骼/材质/体型 | §5 |
 | ④ | 3D 输出 | Group → 屏幕像素 | §6 |
 | ⑤ | UI | 输入与呈现 | §7 |
 | ⑥ | 外壳 | 进程、窗口、服务、启动 | §8 |
@@ -99,7 +99,7 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 | `ModIndex` | 「被 mod 影响过的样式」统计：MME JSON + `natives/` 散文件，按「样式｜性别」去重 |
 | `NpcTable` | 读 pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（RSZ `via.UserData`）→ 每个 NPC 的…。细节见下文「`NpcTable`」。 |
 | `MotlistCompat` | 动作兼容表（`data/motlist-compat.json`）：`Ensure`（没有缓存才扫）/ `Invalidate` / `Entries` / `Compatible`（`Pct >= 90`）/ `ScanProgress` / `Changed`；启动管线 3/3 阶段用它，`AnimationPanel` 订阅 `Changed`（列表另按 `humanoidMinPct = 80` 即 `Pct >= 80` 过滤，两条判据并存） |
-| `BodySliderCatalog` / `PoseSliderCatalog` | 读 `wwwroot/data/body-sliders.json` / `pose-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。细节见下文「`BodySliderCatalog` / `PoseSliderCatalog`」。 |
+| `BodySliderCatalog` | 读 `wwwroot/data/body-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。细节见下文「`BodySliderCatalog`」。 |
 | `CompanionReader` | 伴侣/附带文件读取 |
 
 #### `NpcTable`
@@ -107,9 +107,9 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 读 pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（RSZ `via.UserData`）→ 每个 NPC 的 `_CharacterID` / `_Costumes[]._XxxStyle` / `_Appearances[]` 的 `_HairStyle` + `_Gender` + `_Species`；`CostumeData` 里**没有头发 / 性别 / 种族字段**，后三者都只在外观数组里。**性别与种族的值是名字哈希**（`app.Gender`：`Male=2776536455` / `Female=1910070090`；`app.Species`：`Human=2501532887` / `Beastman=3666037007`，来自游戏根 `Enums_Internal.hpp`，`ParseEnumNames` 解析），所以「0=男 1=女」这种下标猜法一律错；读不到就留空。多份外观性别不一致的按第一份显示并计数（实测 6 个）。`NpcCostumeMap.Resolve` 把样式哈希换成 `StyleRow`；名字三级：探针 `npc.names` → 游戏根 `Enums_Internal.hpp` 的 `app::CharacterID` 枚举名 → 数字 id。每轮载入读完发 `Loaded`（面板据此刷新）；**只在 `AppHost.LoadGame` 里读**（与样式表同一轮、`Phase=Ready` 之前，`_loadGate` 串行化）——没有「面板首帧按需读」那条路径
 
 
-#### `BodySliderCatalog` / `PoseSliderCatalog`
+#### `BodySliderCatalog`
 
-读 `wwwroot/data/body-sliders.json` / `pose-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。`body-sliders.json` = v2：由 `tools/build-body-sliders-from-edittable.py` 从 pak 的 `EditTable` 源表重建（输入 `res/probe/data/body-edittable/`，带 `source_range`/`clamp`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`；`drives` 来自源表 `_Children`（Fat_Upper / Arms_Thickness / Legs_Thickness）；共 36 条 / 32 可见；肌肉程度走 `Ch000BodyWeightData` 权重、表里无骨端点、预览没通路 → 不生成）；`pose-sliders.json` 仍是探针产出（登记在 `docs/data-registry.sqlite`）
+读 `wwwroot/data/body-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。`body-sliders.json` = v2：由 `tools/build-body-sliders-from-edittable.py` 从 pak 的 `EditTable` 源表重建（输入 `res/probe/data/body-edittable/`，带 `source_range`/`clamp`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`；`drives` 来自源表 `_Children`（Fat_Upper / Arms_Thickness / Legs_Thickness）；共 36 条 / 32 可见；肌肉程度走 `Ch000BodyWeightData` 权重、表里无骨端点、预览没通路 → 不生成）。姿势模块已整套删除（`PosePanel` 组件、滑块目录、3D additive 层、`pose-sliders.json` 数据、`ViewerPrefs.Pose` 都没了）
 
 
 ### 流程（启动时一次性）
@@ -319,11 +319,11 @@ record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
 
 ---
 
-## 5. ③ 3D 计算（几何 · 骨骼 · 材质 · 姿势 · 物理）
+## 5. ③ 3D 计算（几何 · 骨骼 · 材质 · 体型 · 物理）
 
 ### 职责
 
-把「当前选择 + 当前改值」算成可渲染对象：几何、骨树与蒙皮、材质贴图、体型/姿势偏移、挂件物理。
+把「当前选择 + 当前改值」算成可渲染对象：几何、骨树与蒙皮、材质贴图、体型偏移、挂件物理。
 **只算不画**：不碰 `root`、不写导出、不读 DOM。
 
 ### 内部结构
@@ -350,7 +350,6 @@ JS 侧（决定「怎么建」）：
 | `viewer/mesh.js:applyMaterials` | **材质注入唯一出口**：albedo / normal / MaskMap / mdf2.BaseColor / 无 albedo 的金属兜底 / 假人皮肤与眼睛（`skinMdfOf()` 把 `*_000_<f\|m>[_mannequin]` 回退到 `*_200_<f\|m>`，按材质名逐条取 `AlbedoMap`/`BaseMap`）/ 睫毛掩码 / 全局贴图开关。单件预览与假人都走它 |
 | `viewer/body-eval.js` | **体型求值器（纯函数：不 import THREE / 不碰 DOM / 不 fetch）**：`internalOf`（钳 → `ui2f` → `clamp`）→ `rati…。细节见下文「`viewer/body-eval.js`」。 |
 | `viewer/body.js` | 体型滑块：状态 + 逐骨调 `localOf` 写 THREE 骨（`position = p`、`scale` 一律 rest、`quaternion = rest.q × 旋转…。细节见下文「`viewer/body.js`」。 |
-| `viewer/pose.js` | 姿势滑块 = mixer 之后的 additive 偏移（读 `wwwroot/data/pose-sliders.json`） |
 | `viewer/animation.js` | `THREE.AnimationClip` 装配与播放（C# 只给扁平关键帧，秒已换算） |
 | `viewer/chain.js` | 挂件链条 verlet 物理（只驱动挂件自己的链骨）；带黑匣子：每帧比当前位置与建链时记的 `restWorld`，偏 >5cm 记一行（见本节坑） |
 | `viewer/preview.js` | 装配网关：让批量等调用方复用同一套装配 |
@@ -377,7 +376,7 @@ SceneAssembler.Assemble(Request)
                 ▼ JSRuntime.InvokeAsync("__dd2Island.showMannequin", payload)
 mesh.js assemblePreview → 取网格数据 → 建几何/材质 → Group[]
                 ▼
-character.js 上骨 + 蒙皮；island 装配 + 掩码，材质统一由 mesh.js:applyMaterials 注入；body.js / pose.js 改 TRS
+character.js 上骨 + 蒙皮；island 装配 + 掩码，材质统一由 mesh.js:applyMaterials 注入；body.js 改 TRS
                 ▼
 交给 ④（scene.show）
 ```
@@ -439,7 +438,7 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   角色 root 是单位阵）。骨名全对得上、只有 root 的 rest 不同 → 共享骨树用角色的 root，几何被拧到别处
   （那件「裤衩」出现在 `[0,-0.89,0.82]`，整个人体在原点附近）。修法：`character.js` 的 `addMesh` 算出
   `rootDelta`（本网格 root 的 rest 矩阵），`bindMesh` 把它左乘进 `bindMatrix`——静止时两侧抵消、几何回到
-  作者摆放的位置，动画/姿势/链条只动骨头，Δ 不参与。探针 `inspectSkeleton()` 每网格带 `rootDelta` 标记。
+  作者摆放的位置，动画/链条只动骨头，Δ 不参与。探针 `inspectSkeleton()` 每网格带 `rootDelta` 标记。
 - **`.ui-btn.on` 不能被 hover 盖掉**：`controls.css` 里悬停选择器写成 `:hover:not(:disabled):not(.on)`，
   否则鼠标停在选中按钮上时底色变回 `--bg-hover`，用户根本看不出哪个是选中的（`.hover:not(:disabled)` 的
   选择器权重比 `.on` 高）。
@@ -610,7 +609,7 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
 | `show(kind, items)` / `reconcile(kind, {add, remove})` | 整组替换 / 增量对账 |
 | `frameAll()` / `frameVisible(group)` / `fitDistance()` / `updateCamera()` | 取景 |
 | `highlightGid(gid, on, scroll = false)`（实现住 `viewer/highlight.js`，`scene.js` 转出；`scroll` 只有 3D 拾取那一路传 true） | 行/部位高亮（emissive 混色，先存原值再还原；不碰显隐） |
-| `setTextures(on)` / `texturesVisible()` | 贴图开关 |
+| `setTextures(on)` / `texturesVisible()` | 贴图开关（角色面板的「贴图」按钮已删、全局恒开：`S.texOn` 默认 true） |
 | `setKeyLight(v)` | 主光强度（纯视图） |
 | `addFrameHook` / `removeFrameHook` / `setFrameHook` | 每帧回调 |
 
@@ -644,7 +643,7 @@ renderer.outputColorSpace = SRGBColorSpace；toneMapping = ACESFilmic；exposure
 background = #000000（读 tokens.css 的 --bg-3d；取不到退回 #000）
 环境（PMREM 预过滤）：STOPS_NEUTRAL 给全场；STOPS_METAL（蓝紫）只给裸金属件 → S.metalEnv
 灯光：Hemisphere(0xffffff, 0x22262e, 0.55)
-      key  DirectionalLight(0xffffff, 1.35) @ (.8, 1.4, 1.2)   ← UI 可调
+      key  DirectionalLight(0xffffff, 1.35) @ (.8, 1.4, 1.2)   ← UI 可调（3D 岛左上角灯光浮空控件 LightControl）
       fill DirectionalLight(0xdfe4ec, 0.38) @ (-1.2, -.3, -.8)
 能力：S.caps = { webgl2, bptc, rgtc, s3tc }（WebView2 的压缩贴图扩展）
 ```
@@ -704,17 +703,14 @@ C# push（ViewerPanel.PushAsync）→ __dd2Island.show / showMannequin / setMask
 |---|---|---|
 | 页面骨架 | `Pages/Home.razor` | 四栏 grid（300fr 300fr 300fr 600fr）+ 三个分界条；按 `EditorModeState`/`BatchSession` 切面板：栏1 列表、栏2 编辑 / 预设 / 网格修改 / 批量目标、栏3 角色面板（`MannequinPanel`）、栏4 3D（`ViewerPanel`）。**四栏是所有页面的通用框架** |
 | 路由与布局 | `Routes.razor`、`Layout/MainLayout.razor` | 只有 `Home` 一个页面；布局不做业务 |
-| 面板 | `ListPanel` `EditorPanel` `PartFields` `OtherFields` `ViewerPanel` `BatchPanel` `FileEditPanel` `PosePanel` `AnimationPanel` `MannequinPanel` `TopBar` `TitleBarButtons` `ModeSwitch` `NpcListToggle` `BatchToggle` `SettingsDialog` `GateOverlay` | 各自区域的布局与接线 |
+| 面板 | `ListPanel` `EditorPanel` `PartFields` `OtherFields` `ViewerPanel` `LightControl` `BatchPanel` `FileEditPanel` `AnimationPanel` `MannequinPanel` `TopBar` `TitleBarButtons` `ModeSwitch` `NpcListToggle` `BatchToggle` `SettingsDialog` `GateOverlay` | 各自区域的布局与接线 |
 | 网格修改页（网格分组） | `FileEditPanel` + `Web/FileEditState` + `ui/file-edit.css` | 落盘的替换件在「网格管理」的「网格修改（N）」段每行一颗「还原」（`NewAssetState.RevertReplace` → `FileEditState.InvalidateMesh`）。网格修改页**绑定网格、不绑定装备**：左栏展开区点网格行 → `MeshEditBinding.Open(MeshEditTarget(Mesh, Part, Sub, Gender, Style))` + `EditorModeState.Switch(EditorMode.FileEdit)`；顶栏 `ModeSwitch` 的「网格修改」段还在（以后取消），没有绑定网格时中栏只给 `fileEdit.pickMesh` 空提示。顶栏第一行 = 网格名（`.fe-item`，收藏的网格金色 `.fav`），第二行 = `部位代码 · 性别`（部位硬编码 `AM` / `BD` …，不翻译不加注释）。编辑页「部位件分组」下面主件 / 子件一行右端也有「编辑」按钮（`group.edit`，右对齐 `.pf-gedit`；当前网格按 `Workspace.MaskMode` 取主件或子件）→ 同一个 `MeshEditBinding.Open` + `Switch(FileEdit)`；切进网格修改页后 `ListPanel` 渲染完用 `__dd2List.revealSel` 把左栏高亮行（`.lp-row.sel` / `.lp-drow.sel`）拉回屏中。中栏树只画这一张网格：网格 → 组（gid，`Workspace.GroupName` 查组名）→ submesh（`Submesh N | 材质名`）→ 连通块（`MeshGroupSurgery.ReadTree` 的 LOD0 树），没有装备层。**眼睛逐项改 3D 预览**（不写样式行掩码、不写文件）：`FileEditState.SetHidden(mesh, [(源 submesh, 连通块号)], hidden)` → `ApplyPreview` 给 payload 的该网格加 `hiddenComponents`（源 submesh 下标 → 要藏的连通块号）→ 岛 `preview-island.js:applyHiddenComponents` 只在索引缓冲里滤掉那些连通块的三角形（顶点缓冲不动；连通块号与 C# `MeshGroupSurgery.ComponentLabels` 同一套 union-find，按最小顶点号排序）。树行可折叠（网格 / 组 / submesh 头部的 `.fe-chev` 箭头，`arrow-down.svg` mask，收起转 -90°；折叠状态是面板本地的 `_collapsed` 集合，键 `m|mesh` / `g|mesh|gid` / `s|mesh|gid|idx`）；展开线走 `.fe-g` 格子（每层 12px：`.v` 整格竖线、`.e` 上半竖线+横折=最后一个兄弟、`.ec` 整格竖线+横折=下面还有兄弟；叶子行用 `.fe-chev-sp` 占位对齐）。眼睛按行：组 = 它的全部连通块、submesh = 它自己的、连通块 = 它自己、网格行 = 整张；全部藏在最左同一列（`.fe-eye` + `eye-on/eye-off.svg` mask）；行盒走全局规则——左右边距 12（`.fe-body { padding: var(--sp-3) 0; margin-right: var(--sp-2) }`：滚动区不设左右 padding，右侧 6 写 margin-right 让**滚动条离栏边 6**，走 controls.css 全局滚动条槽 18 [左 6 透明 + 条 12]，和 `.lp-list` 同一套；`.fe-mesh { margin-left: var(--sp-3) }` 给行左 12 → 行盒 = 栏左+12 … 栏右−24（margin 6 + 滚动槽 18），与左栏 `.lp-row` 同一条线）、盒内与内容边距 6（四类行 `.fe-mesh-head/.fe-group-head/.fe-sub-head/.fe-comp` 都 `padding: 0 var(--sp-2)`，眼睛落 栏左+18、按钮落行盒右−6；实测 col 290..639、body 290..632 [margin-right 6]、滚动条右 632 = 栏右−6、row 302..614、eye 308、组管理按钮右 614）。**组管理按钮 = 行盒高 24、顶行盒右边**（去掉 `data-size="sm"`，`.fe-mesh-head { padding-right: 0 }`；实测按钮 561..609 / 182..206，高 24 = 行盒高、右 = 行盒右）。**组件行（网格行 `.fe-mesh-head`）不给描边和阴影、悬停不做特效**：hover 只管组内行 `.fe-group-head:not(.sel)` / `.fe-sub-head:not(.sel)` / `.fe-comp:not(.sel)`（背景 `--bg-hover` + `outline: 1px var(--accent)`），网格行悬停什么都不变（实测：force :hover 下 mesh-head 底色透明、outline none；其余三行有底有描边）。**选区（多选）**：`FileEditPanel._selected: HashSet<string>`（键 `mesh|gid|source|comp`，换绑定的网格清空）；点一行 = 切换（这页本身就是 Ctrl 式多选，不用按 Ctrl：行内连通块全在选区 → 取消，否则 → 全选）；Shift+点 = 从锚点（最近一次点击的行）到这一行的范围（按当前可见树序 `FlatRows()`，替换选区）；选组 = 它的全部连通块、选 submesh = 它的连通块；选中态走通用样式（组内行 `.fe-group-head.sel` / `.fe-sub-head.sel` / `.fe-comp.sel` 一个样式 = `--accent-bg` 底 + `inset --accent` 1px，同 `.lp-row.sel`）；眼睛 / 折叠箭头按钮都 `@onclick:stopPropagation` 不触发行选中。**高亮选项一次性拖动**：拖动源行的连通块全在选区里 → `_dragKind="sel"` → drop 到组头 `FileEdit.MoveComponents(mesh, [(fromGid, source, comp)…], toGid)`（`MeshGroupDraft.MoveComponents` 批量挪 + `Absorb`；同组 / 重复 / 目标不存在跳过；一条没挪返回 false 不算步）→ 选区键跟着改到目标组（只挪与目标组同一张网格的连通块）。**拖动时全组折叠**（用户口径：「是全组折叠啊 不是其他组折叠」）：`OnDragStart` 把所有网格的全部组 `g|mesh|gid` 都塞进 `_collapsed`（被拖的那组也折）。源行随之被拆出 DOM → 源节点上的 dragend 冒泡不到 document（Blazor 委托收不到）→ 另挂 JS 兜底 `__dd2Island.fileEditDragGuard(dotNetRef)`（document 捕获监听 dragend / mouseup / mousemove / Esc，拖完后第一个信号回调 `[JSInvokable] OnDragGuardEnd` 只还原折叠、不动拖拽状态），drop 走 Blazor 的 `OnDropGroup`→`OnDragEnd` 还原；`_dragCollapsed` 是拖动前快照。实测真鼠标（CDP `Input.dispatchMouseEvent`）：拖动中 44 sub / 499 颗 → 0 / 0（23 组只剩组头）→ 落到 Group 23：修改 1 步、Group 23 10→11 颗、树展开回 45 sub；松开在空白处取消 → 下一次 mousemove 还原 44 / 499（原生拖拽里取消不补发 mouseup、dragend 发在被拆掉的源节点上）。**拖拽贴边自动滚动**：同一份 JS 兜底里挂 `dragover`（document 捕获）记指针位置，指针进 `.fe-body` 顶/底感应区（`EDGE = 24` = 行高，x 要在 `.fe-body` 内）就用 `requestAnimationFrame` 按帧改 `scrollTop`——越靠边越快（`step = 2 + (1 − 距边/24) × 16`，最大 18px/帧）；指针回中间即停，滚到头停；拖完（guard 的 `off()`）一并 `cancelAnimationFrame`。实测（视口 560、拖动中折叠态 scrollHeight 753 / clientH 341 → 可滚 412）：底边 dragover 0.5 s → scrollTop 0→412（到底）；中间 → 停住 412=412；顶边 0.5 s → 回 0；Esc 还原折叠后 scrollTop 0。实测（Tops_007 am）：点 Group 14 → 9 颗连通块 + 组行 + sub 行全选中；再点 → 归零；点 sub#0 → 10 颗；点连通块 0 + Shift 点连通块 5 → 6 颗；加选跨组 1 颗 → 7 颗；拖前 44 sub / 499 连通块 → 拖动中 1 sub / 10 连通块（23 组只剩被拖那组）→ 落到 Group 23：修改 1 步、Group 23 = 4 sub / 17 连通块、Group 13 剩 4 颗、选区 7 颗跟着进 23；撤销 → 0 步、13 回 10 颗、23 回 10 颗。岛里连通块编号只对原始索引（`__dd2FullIndex`）算一次钉住，过滤/恢复都从它重建（拿过滤后的索引重算会重新编号）。**3D 部位高亮（行悬停）**：`__dd2Island.hoverFileEdit({ mesh, parts: [{ sub, comps }] }, on)` —— 网格/组/submesh 行给 `comps: null` 走 `highlight.js:setMeshes`（材质 emissive 混色，和编辑页同一个观感）；连通块行给 `comps: [块号]` 走 `highlight.js:overlayTris`（共用原网格顶点/骨骼属性、只换索引的临时叠加网格，绑同一 skeleton + bindMatrix）；`setMeshes`/`clearHl` 同时清叠加；行自身描边走 CSS `:hover`。顶栏与编辑页 `.efixed` 同一套（标题 / 副标题 / 第三行）：第三行是「应用」「全部撤销」两颗按钮（左对齐 12），都只针对这一张绑定的网格：应用 = `FileEditState.Apply(mesh, part, sub)`（部位 / 主副来自绑定）；`ViewerPanel.BuildDesired` 在网格修改页给整件（全部位）+ `Focus=null` —— 关掉假人本体时 `current` 全部照画，不再跟着假人一起消失。步历史（`FileEditState` 每网格一份 undo/redo 栈，元素是 `MeshGroupDraft.Snapshot()` 的 Before/After 深拷贝 + 全局递增 Seq；「新建组」空组不进计划不算一步）：底栏 `padding:12px` + 行盒 24 → 文字「修改 X 步」（超长省略，X = 这批网格未撤销的 undo 步数）| flex 自动 |「撤销」「重做」两颗 `.ui-btn`（跨网格按 Seq 先撤销最近一步、重做下一步）；「应用 / 全部撤销 / 换数据 / 丢弃草稿」都清对应网格的步历史。左栏底栏 `.lp-count` 同步为上下 18、左右 18、行盒 12（外高 49）。拖拽先落草稿（`Core/Editing/MeshGroupDraft`：组→组合并；submesh / 连通块→组换组，目标组同源 submesh 自动吸收，连通块拖进新组自动建 submesh；拖空的 submesh 自动删、空掉的旧组跟着删；网格行的「组管理」按钮开弹窗（壳用网格管理的 `.na-mask/.na-dlg` 上标题 / 中列表 / 下按钮）：列表按**部位固定组表**（`WorkspaceState.GroupTable` → `MaskView.Groups`，查 `TopsAmPartFlags` 等）逐位列出全部组，每项卡片 = `Group {位号} {组名}` + 下一行 `包含 submesh x`，右侧「开启 / 关闭」按钮（开启 = 这个组存在；关闭 = 删掉它；组里有 submesh 时锁死在开启、按钮禁用）；卡片刻意排版 6|字盒12|6|字盒12|6，按钮 24 高上下居中（上右下 9）。字色只有一个绿：组号 / 按钮字 = 文字绿 `--fg`，组名与「包含 submesh」= 灰 `--fg-dim`，框线只在框上用：卡片边框 / 按钮边框开 = 描边绿 `--accent`；关 = 字与框全灰（`--fg-dim` / `--fg-off`）。描边绿（`--accent` / `--line*`）不许出现在 `color` 上。下按钮「取消」「确定」：确定才把这一批开 / 关一次写进草稿（`MeshGroupDraft.ApplyGroupEdits`，一个 `HistoryStep`，可撤销 / 重做），取消全退。（不提供新建组 / 改名的编辑：能用的组号与组名由部位表固定决定；新开的空组按 gid 插进组列表——插在最后一个 `Gid ≤ 新号` 的组后面、没有就最前，不追加到末尾。**空组要落盘**：组管理里开启的组 / 新开的占位组在计划里留一条 `Submeshes = []` → 手术给每个 LOD 建一个 0 条 submesh 的 `MeshGroup`（`submeshCount/vertexCount/indicesCount = 0`，按计划组序插好），`ToPlan()` 不再丢空组（`IsDirty` 因此把「开了一个新组」算改动、应用可点）；`/api/mesh` 的 `groups` 只有有几何的条目，所以 `MeshJson` 另带 `gids`（本 LOD 全量组号含空组），`MeshLookup.ReadGidsAsync` 优先读它；落盘后 `MeshLookup.Invalidate(mesh)` 撤掉 gid 缓存（原先只在 `StylesChanged` 清），否则退回编辑页「部位件分组」还是旧组表、新开的组列不出来。提示语是 `fileEdit.applied`（「已写入 {0}」），不是 `fileEdit.appliedN`（那是批量页的词条）。）树里「＋ 新建组」已换成「组管理」；空组不进计划），点「应用」才 `MeshGroupSurgery.Apply` → `NewAssetState.WriteMesh` 写盘，新建的 gid 自动补进该部位（主/子）掩码位（`WorkspaceState.SetPartMaskBits`）。写盘成功后 `SceneAssembler.ClearGidCache` + `FileEditState.GeometryVersion` 让 3D 重取几何 |**拖拽先落草稿**（`Core/Editing/MeshGroupDraft`：组→组合并；submesh / 连通块→组换组，目标组同源 submesh 自动吸收，连通块拖进新组自动建 submesh；拖空的 submesh 自动删、空掉的旧组跟着删；「＋ 新建组」立空组当落点，空组不进计划），点「应用」才 `MeshGroupSurgery.Apply` → `NewAssetState.WriteMesh` 写盘，新建的 gid 自动补进该部位（主/子）掩码位（`WorkspaceState.SetPartMaskBits`）。写盘成功后 `SceneAssembler.ClearGidCache` + `FileEditState.GeometryVersion` 让 3D 重取几何 |
-| 角色面板标题行 | `MannequinPanel` 头部 | 三段：标题 · 显示/隐藏（假人本体开关，选中=显示、未选中=隐藏，默认显示）· 男/女。各段 `.ui-seg` 之间 12px（`var(--sp-3)`），段内紧排；点当前性别不再切显隐（手势与按钮打架）。**物理默认开**：`_chainOn = true`，首次渲染带重试把 `setChainEnabled(true)` 推给岛 |
+| 角色面板顶部三行 | `MannequinPanel` 头部 `.mq-top` | 高度节奏对齐左栏顶栏（上 18、左右 12、下 12 到分界线，行间 12，背景 `--bg-panel-head`）：① 标题行锁 18 高（`.mq-title` 18 号粗体 + 左缩 6）· 右端男/女分段 `.ui-seg`（24 高，用上下 −3 负外边距收回 18 高）；② `隐藏` / `模拟` / `NPC编辑` 三个**独立按钮**（`.ui-btn ui-tog`，左对齐、间距 12）：`隐藏`（亮 = 假人显示中，默认亮；点一下隐藏、再点显示；文案固定「隐藏」，提示 `mq.visible`）· `模拟`（穿装备预览，即原预览行为，默认亮）· `NPC编辑`（NPC 修改入口），后两个是互斥模式（`CharacterPanelModeState`：`SetSimulate` / `SetNpcEdit`，同时只有一个亮）；③ `应用` / `取消` / `恢复` / `对照` 四按钮（同装备修改页 `.e-actions`，左对齐间距 12；**作用在 NPC 修改上，只在 NPC编辑 模式下可用**——NPC 修改逻辑后续接入，现在开着也只是可用、点了没有动作；提示 `mq.npcEditOnly`） |
 | 角色面板 装备页签 | `MannequinPanel` 装备行 | 六个分类行 = 标签 + 下拉 + 末尾「编辑」（`.ui-btn` 默认档 **24 高**，不是 sm；贴右；按钮右边缘距面板边界无滚动条 **12**、有滚动条时「→6→条12→6→边界」；下拉左边缘落 12、类别字落 18，都是 12+6）。点「编辑」把这一格穿的样式切成左侧当前装备 —— 与点列表行同一个入口 `Workspace.Select(Workspace.RowOf(样式, 性别))`；**这一格就是当前装备时按钮保持 `.on` 选中态**（与显示/隐藏同一套高亮）。**批量页锁住**（`Batch.Active` → `disabled`，title 换 `mq.editLocked`）；空槽也禁用 |
-| 角色面板（假人卡片）几何 | `MannequinPanel` 的 `.mq-panel` | **四栏骨架的栏 3**：独立常驻栏，宽高 100%、底色 `--bg-panel`、`padding: 0 12 12`（和栏 1 / 栏 2 同一个口）；栏宽归 `Home.razor` 的 grid（默认 300、下限 300，可经「栏2|栏3」分界条拖）。**不再是 3D 上的浮层**：没有折叠态 / 淡显 / 「固定」按钮（`prefs.json` 的 `Pin` 字段已随之删除，`--bg-glass` / `--w-mq-col` / `--h-mq-collapsed` 三个 token 一并删）。内容 flex 撑满，只有 `.mq-scroll` 滚 |
-| 角色面板 行序 | `MannequinPanel` | 自上而下：标题行 → 灯光 → 贴图/物理/复位 → **性别/种族/套装**（前两个是 NPC 列表的筛选，`null` = 不筛；第三个是候选套数）→ **NPC 列表**（整行）→ 页签 → 装备列表 |
+| 角色面板（假人卡片）几何 | `MannequinPanel` 的 `.mq-panel` | **四栏骨架的栏 3**：独立常驻栏，宽高 100%、底色 `--bg-panel`、`padding: 0`（顶栏 `.mq-top` 自带 18/12/12 内边距，正文 `.mq-pane` 自带左右下 12，底栏通栏）；栏宽归 `Home.razor` 的 grid（默认 300、下限 300，可经「栏2|栏3」分界条拖）。**不再是 3D 上的浮层**：没有折叠态 / 淡显 / 「固定」按钮（`prefs.json` 的 `Pin` 字段已随之删除，`--bg-glass` / `--w-mq-col` / `--h-mq-collapsed` 三个 token 一并删）。内容 flex 撑满，只有 `.mq-scroll` 滚 |
+| 角色面板 行序 | `MannequinPanel` | 顶部三行（见上）→ 分界线 → 正文：页签行（`装备 / 体型 / 动作`，页签样式不变）→ 装备（六槽 + 头发 + 重置装备）/ 体型（二级页签 + 滑块 + 重置体型）/ 动作（`AnimationPanel`）→ 底栏（`.fe-bar`：修改 N 步 + 撤销 / 重做，高度同左栏 `.lp-count`；状态在 `MannequinState.History`，口径同装备修改页——步数只数撤销栈）。**已删除**：灯光滑块行（挪到 3D 岛左上角 `LightControl`）、贴图 / 物理 / 复位 三按钮（贴图与物理全局恒开、复位绑 3D 中键）、整个姿势页签与 `PosePanel`、NPC 选择组件（性别/种族/套装 筛选 + NPC 列表 + 展开区） |
+| 3D 岛 灯光浮空控件 | `LightControl`（`ViewerPanel` 的 `#cvWrap` 内，左上角） | 一个太阳图标的亮度按钮 `.vp-light-btn`（24 高，`.on` = 弹出中）；点一下按钮右边弹出滑条 `.vp-light-range`（`UiSlider`，class 带 `.mq-light`——App.razor 的 JS 胶水按它读写 `prefs.light` / `setLight`；不传 Value，值由 JS 写 DOM），再点收起；范围 / 默认值不变（0..3 / 1.35；宽 `--w-light-slider` 140）。3D 鼠标：左键旋转 · 右键平移 · 滚轮缩放 · **中键复位**（`resetOrbit()` + `frameAll(true)`，在 `viewer/scene.js` 的 mousedown button 1，中键不再参与平移）；左下角提示 `viewer.hint` 同文案 |
 | NPC 套装页（预设编辑） | `NpcListPanel` + `NpcPresetPanel` + `Web/NpcPresetState` + `ui/npc-preset.css` | 顶栏 `ModeSwitch` 第三段「NPC 套装」或左栏标题行右端的列表切换按钮（`NpcListToggle` → `EditorModeState.ToggleNpcList`，样式列表下显示「NPC」（提示 `切换为NPC列表`）、NPC 列表下显示「样式」（提示 `切换为样式列表`），无选中态，互切、回切还原切前模式）→ `EditorMode.Npc`：左栏 = NPC 列表（骨架同 `ListPanel`：标题 / 筛选行 `.np-filters` 三段（性别·种族 两个下拉 + 排序两态按钮 `.mq-npc-sort`，默认 ⇄ 首字母，与角色面板那颗同口径）/ 搜索行 `.lp-srow`（**NPC 搜索框 : 「已改」两态按钮 = 2 : 1**，开关紧跟搜索框后；选中只看已改 NPC，`NpcQuery.EditedOnly` + `NpcPresetState.EditedIds`） / 列表 / 底部按**套**统计 `共 N 套 · 当前 M 套` + `已改 K 套`（不按 NPC 口径；已改数为 0 时整段不显示，与样式列表 `lp-edited-count` 同规则）；行 = 名字(+套数) / 已改徽标 / 性别 / 收藏星（`.lp-star`，`Favorites.ToggleNpc`，收藏置顶 + 名称金色），判定只走 `NpcFilter.Apply`）；**选中即展开**（同 ListPanel：`Preset.SelectedId == npc.Id` 的那行套 `.lp-acc.open` 金框，普通 `@foreach`、没有折叠也没有箭头）：展开区按套列出该 NPC 每套的装备 —— `套N`（`NpcCostume.Index`，1 起；**空套也照列标题**；**可点** = `Preset.SelectCostume(index)`，与中栏 `套装▾` 同一个状态，选中行 `.np-cost-head.sel` 高亮 + 3D 预览该套；换 NPC 时 `Preset.Select` 把套号回 0 → 默认高亮套1 / 预览套1；套行高亮与装备行 `.np-eq.sel` 两套同时存在、互不清除）下面每件一行、行首树状连接线（复用 `.fe-g` 的 `e`/`ec`）：`Tops 物品名` / `Pants 物品名` …，分类固定顺序 `StyleTerms.SortCategories`（Tops Pants Helm Facewear Mantle Underwear Backpack，背包 / 内衣也列），样式按 NPC 性别（`MannequinState.GenderCode`）从 `Host.Styles.styles` 按名字哈希解析（解析不到的槽跳过）；**点装备名** = `Workspace.Select(样式行)` + `Mannequin.Wear(row)` + `NpcEquipEditState.Open(row)`（直接给快照行，Select 内部自取工作副本 / 克隆，不靠 `RowOf` 查表；**模式不切、仍是 `Npc`：左栏留在 NPC 列表**（NPC 行仍展开高亮，那件装备行另加 `.np-eq.sel`），中栏由 `Home` 按 `NpcEquip.IsOpen` 换成 `EditorPanel`、的「当前装备」行也放开）；再点 NPC 行（`Pick` → `Close`）、点顶栏「NPC 套装」（`ToNpc` → `Close`）或切离 NPC 模式（`NpcEquipEditState` 监听 `Modes.Changed` 自动清）就回 NPC 套装页；中栏 NPC 套装页这轮不动。中栏 = `NpcPresetPanel`（第 1 行 NPC 名、第 2 行 `Id · 性别 · 种族`、第 3 行 `应用` / `取消`；`装备列表` 与五部位 头盔/面饰/披风/上衣/裤子 各是**上下两行**（`.np-field`：标签一行 + `UiSelect` 一行，同 `PartFields` 的 `.pf-field` 口径；选择框离边 **12**、标签文字离边 **18**（margin 12 + 标签左 6），框占满整行；装备列表那一框 = 套装按钮，选第 1..N 套；部位框候选 = 该 NPC 性别该分类的样式，首项 `-` = 不穿）；分界线；NPC 克隆 = 标题 `替换NPC套装`（绿字 `--fg`）/ 筛选行（`.np-cfilters`：性别 / 种族 / 套装 三个下拉 + 排序两态按钮 `.mq-npc-sort`，四段均分一行，左右边距 12、间距 12；性别·种族·排序喂 `NpcFilter.Apply` 筛来源候选，**套装 = 选完来源 NPC 后选他那几套的选择框（同角色面板的 套装▾，没选来源时禁用显示 `-`），不是筛选**）/ NPC 选择框（选项 = `名字 (套数)`，被筛掉的当前选择仍保留显示）/ `套用`（克隆区那颗按钮的文案，`npcPreset.cloneApply`，跟顶部「应用」区分）+ `切换预览`（紧跟在克隆「套用」后面的 `ui-btn ui-tog` 开关：按下 = 假人改穿克隆来源 NPC 那一套的外观（性别+发型+五槽，`NpcPresetState.PreviewSource`），弹起 = 回当前 NPC 的草稿外观；没选来源时禁用））。**背包、内衣不显示、不克隆、不改**。草稿进 `NpcPresetState`（`Select` / `SelectCostume` / `SetSlot` / `Apply` / `Cancel` / `ApplyClone`）：**草稿按 (NPC, 套) 各存一份**（`_drafts`），切换 NPC / 切换套装不丢操作；中栏改动只落当前那格草稿，点 `应用` 把**全部草稿一次性**记进 `_applied`（导出弹窗 NPC 列 + 左下角 `已改 N 套` + 导出按钮可用都看它；`HasDraftChanges` = 任意 NPC / 任意套有未应用改动）；`取消` 只把当前这套草稿回上次应用后的状态（别的 NPC / 套暂存不动）；克隆的 `套用` **只把来源 NPC 所选那套五格替换进当前草稿**（假人同步），**不记录、不取代顶部「应用」**——要进导出列表还得再点顶部「应用」。3D：每次草稿变化走 `MannequinState.ApplyNpcPreset(性别码, 发型, 五槽)`（性别/发型/五槽直接设，背包内衣清空，**不碰 `Workspace.Selected`**），`ViewerPanel.BuildDesired` 在 `EditorMode.Npc` 恒回 null（只画假人自己的槽：选套走 `ApplyNpcPreset`；点装备行 `Mannequin.Wear(row)` 把那件穿进对应槽位，改装备字段经工作副本实时反映在 3D）；中栏底部无底栏（导出 / 恢复默认 已移到顶栏） |
-| 角色面板 NPC / 套装行 | `MannequinPanel` 的 `.mq-npcflt` + `.mq-npcrow`（贴图行下面、页签上面） | 筛选行三格：`性别▾`（性别/男/女）· `种族▾`（种族/人形/兽人）· `套装▾`（1/2/3…，宽 `--w-npc-set` 46，无 NPC 时禁用）。下面是 **NPC 列表**：点那一格**向下撑开**（`.mq-npc-exp`，占位下推页签/装备列表，**不是 absolute 浮层**）；**选候选不收起**（搜索词 / 排序 / 筛选都留着，方便连着挑），折叠 / 展开**只有点最上面那一格 NPC 按钮**才切换，第一行 = 搜索框 + 排序按钮（默认 ⇄ 首字母，两态 `.on`），下面「ID 左 / 性别·种族 右」的行，`max-height: calc(10 × 24 + 9 × 6 + 12)` = 306（只露 10 行、多的框内滚；行之间 6、盒内边 6）；行首括号数字 = 他有几套（>1 才显示）。样式在 `wwwroot/ui/npc.css`。**搜索只认真名**（`NpcEntry.HasName`：名字表里内容是 `ch300936` 那种编号本身的也算「没名字」，见 `NpcTable.IsCodeName`）——编号、性别、种族、套数都不搜，空搜索 = 全匹配；**首字母排序**按**当前界面语言**的排序规则排真名（zh-CN 出拼音序），没名字的整批按原始顺序排最后；**默认 = 表里的原始顺序**（`NpcTable` 不再按码位序预排）。筛选/搜索/排序只作用于候选、**不改已选的 NPC**，判定全在 `Core/Data/NpcFilter.Apply`（razor 里不写 `Where` / `OrderBy`）。选中即 `MannequinState.ApplyCostume`：**先按 NPC 本人的性别切假人性别**（`GenderCode("Male")="M"` / `"Female"="F"`，读不到不猜）——
-套装里的样式哈希是按他自己性别的样式表写的，1055 个 NPC 里 275 个的套装在另一性别一条都对不上、其中 182 个整套都中不了
-（例：罗德里克只有男版 `Tops_2163` / `Pants_2063`；不切性别 → 「女假人 + 男 NPC」整套空，看着像「这个 NPC 没有装备」）；
-**六个分类**（`CostumeCategories` = 去掉内衣）一次落到装备槽，**套装里没给的分类置空（不穿）**，然后**清空左侧「当前装备」的选中态**（`Workspace.Select(null)`——只清选中，工作副本 / 差异 / 导出不动；留着会和套装在同一部位上抢，用户报「切预设把当前装备顶掉」）。**发型也一起换**：取该 NPC 第一份外观的 `_Appearances[]._HairStyle`，枚举名 `Style_028` → 网格 `hair_028`（**不是哈希**，实测 68 种取值在 `hair_*` 的 murmur3 里 0 命中），1055 个 NPC 里 1036 个有发型，其余保留用户当前发型；多外观的 NPC 取第一份。**内衣槽恒为空**：表里 1655 套有 1649 套带 `_UnderwearStyle`（1647 个能解析到 `Underwear_000/001`），照抄一定会穿上，所以 `CostumeSkipCategories` 里的槽既不套用、也显式清空（连先前手动选的也清）。数据源 `Core/Data/NpcTable.cs`（pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`，RSZ `via.UserData`；名字表读游戏根 `Enums_Internal.hpp`，没有就显示数字 id） |
 | 装备修改页头尾（草稿 / 应用模型，同网格修改） | `EditorPanel` + `WorkspaceState.Draft.cs` + `TopBar` | **头部 `.efixed` 三行**：① 标题（`[编号] 名称` + 收藏星 `.ui-star`）② `样式 · 性别` ③ 原部位页签位置改成 **应用 / 取消 / 恢复 / 对照** 四按钮（左对齐间距 12；`应用` = `Workspace.CommitDraft()` 写 edits.json 立即落盘并清步历史，禁用于无草稿；`取消` = `Workspace.CancelDraft()` 草稿回上次应用后，禁用无草稿；`恢复` = `Workspace.ResetSelected()` 删除这件在 edits.json 的落盘数据并回原件、立即落盘，禁用无落盘改动；`对照` = `Workspace.ToggleOriginal()` 原「原始」两态，无差异禁用）。**部位页签（AM、BD、其他）下放到中栏正文第一行** `.e-parts`（`ui-seg`，左右顶边 12，各按钮 `flex:1` 均分整行，下方到内容 12）。**草稿模型**：`_working` 是内存草稿（不写 edits.json，关程序丢弃），`_applied` 是已落盘那份（Reload = 原件 + edits.json；批量 `ApplyBatch` / 网格手术 `SetPartMaskBits` 各自即时落盘并同步 `_applied`）；每次槽位 / 掩码 / 材质 / Extra 改动记一步，步历史按「当前选中这件」的 key 分开存（`DraftStepCount` / `CanUndoDraft` / `CanRedoDraft` / `UndoDraft` / `RedoDraft`）；已落盘相关的 `CollectEditsLocked` / `ExportEntries` / `EditedCount` 只读 `_applied`，列表徽标 `IsEdited` 仍看草稿+落盘。**底栏**换成与网格修改页同款 `.fe-bar`：`修改 N 步` + `撤销` / `重做`（`fileEdit.steps/undo/redo` 文案，常驻）。原 删掉：全局「导出」「恢复默认 (N)」移到 `TopBar`（ModeSwitch 后），MME目录按钮取消。 |
 | 样式列表展开（组件） | `ListPanel` + `Web/StyleComponents` + `ui/lists.css` | **左栏标题行（`.lp-titlerow`）右端有列表切换按钮**（`NpcListToggle` → `EditorModeState.ToggleNpcList`，无选中态）：样式列表下显示「NPC」（提示 `切换为NPC列表`）、NPC 列表下显示「样式」（提示 `切换为样式列表`）；在两边互切，切回来还原切去之前的模式。标题行高锁标题字 18（`height: var(--fs-md)`），24 高的 `.ui-btn` 用 `margin-block: calc((var(--fs-md) - var(--h-md)) / 2)`（上下各 −3）收回行高，**顶栏几何不因按钮变高而下沉 6px**。**选中即展开（没有折叠状态）：高亮的行恒展开该样式的组件列表**；没有展开箭头。点行 / 键盘 ↑/↓ 换行 / 选中被别处改走（角色面板「编辑」等）都展开新的高亮行；键盘 ↑/↓ 只换装备行、不换绑定网格。点装备行 = 置当前焦点（选中 / 穿装）+ 编辑栏回装备修改页（`EditorMode.Mme`）；**点展开区网格行 = 网格修改页绑定这张网格**（`MeshEditBinding`，部位取 `[AM]` 的小写 key、主/子取 `IsSub`）并切 `EditorMode.FileEdit`。**展开区高亮行跟着「当前项」走**（`.sel` 同一套底色）：网格修改页绑定着这一行的某张网格 → 高亮那张网格行（`.lp-drow.sel`），否则默认高亮装备行（初次切到这件装备时高亮装备行）。 展开内容 = 这件装备各部位的**网格**（不是组）：按 `row.Parts` 顺序，每部位主件在前、子件在后（显示不区分）；一行 = `[部位代码]`（`part.ToUpper` 加方括号，如 `[AM]`，落编号列，同装备行 `[001]` 的写法）+ 网格名（如 `tops_003_am_f`，落装备名列；槽位哈希 id 经 `WorkspaceState.NameOf` 翻回名字，和 `PartFields` 同一条路）+ **主/子**标签（落装备行的性别列，`list.mainTag` / `list.subTag`，灰字 `--fg-mute`；`IsSub` = 子件网格）+ 每行末尾一颗收藏星（落收藏列，和父行星上下对齐）→ `Favorites.ToggleMesh(mesh)`（键 `mesh:<网格名>`）。**徽标列 = 网格自己的「已改」标签**（`.lp-edited`，同装备行 `list.editedBadge`）：`NewAssetState.IsReplaced(mesh)`（网格修改落盘的替换件）或有未应用草稿 `FileEditState.IsDirty(mesh)` 就显示（`ListPanel.MeshEdited`；订 `NewAssetState.Changed` / `FileEditState.Changed` 刷新）。 **装备行 + 它的网格行一起装在同一个大框里**（`.lp-acc.open`；照批量「目标组件」候选框 `.bp-cands` 的观感：`--bg-raise` 底 + `inset 0 0 0 1px --warn` **金框**（当前行 = 焦点框，同批量焦点框口径）+ 圆角，描边走 `.lp-acc.open::after` 覆盖层不占布局）；组件区自己不再另画框，框内装备行不再叠自己的选中描边（底色照旧）；框内只有当前项那一行有 `.sel` 底色（装备行或网格行，同一个 `--accent-bg`）。网格行 `.lp-drow` 高 24、**行间 0**、悬停整行 `--bg-hover` 无描边、整行可点（`.lp-drow` cursor pointer，点 = 网格修改页绑定这张网格）；不联动 3D、不改掩码、不列组。 读取走 `Web/StyleComponents.Get(style, gender)`：每次从 `WorkspaceState.RowOf` 的**工作副本**现取（槽位哈希 id → `NameOf` 网格名），**不缓存**——在编辑页或批量里替换了网格，展开区的网格名跟着变（`ListPanel` 在 `Workspace.Changed` 时重取并比对新旧，变了就刷新展开区）；列表**不再用 Virtualize**（展开区变高），普通 `@foreach @key=row` 渲染（约 1800 行），`__dd2List.reveal` 直接 `scrollIntoView` |
 | 收藏 | `FavoritesStore` + `EditorPanel` / `NpcPresetPanel` 标题行 + `ListPanel` / `NpcListPanel` 行 + `UiSelect` | 按行收藏（装备 `样式|性别`、NPC `npc:<id>`）：**同一个逻辑**。编辑页标题行（装备编辑 `.e-title` / 网格修改 `.fe-title` / NPC 套装 `.np-title`）名称右边一颗收藏星 `.ui-star`（`controls.css`，18×18 = `--sp-4`、mask 同 `star-on/off.svg` 金色 `--warn`，贴右 `margin-left:auto` + `margin-right: 6` → 右缘距面板边 18，不撑高标题行）：分别 `Favorites.Toggle(row)` / `ToggleMesh(mesh)` / `ToggleNpc(npc)`。左栏样式行末尾（性别列之后）是收藏星 `.lp-star`：金色 `--warn` + mask（`star-off.svg` 空心 = 未收藏 / `star-on.svg` 实心 = 已收藏），点它只 `Favorites.Toggle(row)`、`stopPropagation` 不选中行；收藏后照旧置顶 + 名称金色。**所有展示可收藏对象的地方一律跟随收藏画金**（`--warn`）：NPC 列表展开区装备行 `.np-eq-name.fav`、批量两栏 `.lp-row.fav .lp-name`、网格修改页树头 `.fe-mesh-name.fav`、导出弹窗 `.ex-name.fav`（装备按 `row.Key`、NPC 按 `FavoritesStore.KeyOfNpc(row.NpcId)`，用 `Favorites.Contains`），加上前面各标题行 `.ui-star` 与下拉框 `.ui-select-label/.ui-select-row.fav`。NPC 列表行末也有同一颗星（`Favorites.ToggleNpc`，键 `npc:<id>`，`stopPropagation` 不选中 NPC；收藏置顶走 `PinNpcs`、名称金色 `.lp-row.fav .lp-name`）。展开区里每个网格行末尾也有同一颗星（`Favorites.ToggleMesh(mesh)`，键 `mesh:<网格名>`，见「样式列表展开」行）：收藏后该网格名画金色（`.lp-drow.fav .lp-name` = `--warn`），编辑页 `PartFields` 的网格 / 子网格下拉候选经 `Favorites.PinMeshes` 置顶并标 `Favorite`（候选行与框里当前值金色，同 `UiSelect` 既有收藏口径）。金色名称 `--warn`：编辑页 `.e-item.fav`、网格修改页 `.fe-item.fav`（只变色）、NPC 套装标题 `.np-name.fav`、左栏 `.lp-row.fav .lp-name`（装备列表与 NPC 列表共用；无名称行仍是 `.noitem` 斜体、只换颜色）、角色面板 NPC 候选/选中 `.mq-npc-row.fav .mq-npc-id` / `.mq-npc-pick .mq-npc-id.fav`。置顶规则只有 `FavoritesStore.Pin` / `PinNpcs` 一份（收藏在前、其余在后、组内原序）：编辑页列表与 NPC 列表在筛选/搜索之后套用；下拉候选同样先 Pin 再建 `SelectOption(…, Favorite: true)`，`UiSelect` 候选行 `.ui-select-row.fav` 与框里当前值 `.ui-select-label.fav` 画金色（角色面板六槽装备、NPC 套装五部位、NPC 来源下拉）。状态落 exe 同级 `favorites.json`（`Version` + `Items`（装备键与 `npc:<id>` 同表），`AtomicFile.WriteJson`；高版本只读不写并备份） |
@@ -766,12 +762,12 @@ grid-template-columns: 300fr 300fr 300fr 600fr      /* 1500 基准 = 300/300/300
 
 落盘失败、`edits.json` 版本不认这类「数据面出问题」，统一在顶栏说（保存键变红 / `tb-hint` 一行），不在 3D 区或弹窗里重复。
 
-**体型 / 姿势两个页签挂在设置开关 `Settings.BodyPose` 后（默认关，实验性）**：设置弹窗「编辑」小节那一行只 `UpdateSettings` + `NotifySettingsChanged`（`ToggleBodyPoseAsync`，不再直接调 JS）；
+**体型页签挂在设置开关 `Settings.BodyPose` 后（默认关，实验性）**：设置弹窗「编辑」小节那一行只 `UpdateSettings` + `NotifySettingsChanged`（`ToggleBodyPoseAsync`，不再直接调 JS）；
 `MannequinPanel` 的 `OnSettingsChanged` → `ApplyBodyPoseSettingAsync` 是唯一反应处：先推闸 `__dd2Island.setBodyPoseEnabled(on)`，再按新状态推值 —— **关**：C# 内存 `_bodyValues` 与 `prefs.Body` / `prefs.Pose` 一起归中性（`ViewerPrefs.Update`），再 `resetBody` + `resetPose`；**开**：把 `_bodyValues` 整份 `applyBodyValues`、prefs 里的 Pose 整份 `applyPoseValues`；
-**值的唯一真值在 C#**：体型在 `MannequinPanel._bodyValues`、姿势在 `PosePanel._values`（初值从 `prefs.json` 读，`OnInput` 后由 C# 写 `ViewerPrefs.Update`，拖动期间防抖 800ms、`Dispose` 时 `FlushDebounced`）；`/api/prefs` 的 `MergeFrom` 只收 JS 管的 `Light`（`AnimName` 非空才跟），**Body/Pose 不从 HTTP 进来**；
-JS 侧 `setBodyPoseEnabled` 只是闸（`bodyPoseEnabled=false` 时 `setBodyValue/applyBodyValues/setPoseValue/applyPoseValues` 拒收；`resetBody/resetPose` 总允许）；JS 不再自己 `reset()`、不再写 prefs 的 body/pose；
-`MannequinPanel` 首帧带重试推开关（同 `setChainEnabled` 那套，20×200ms），开着时顺带把 C# 的体型/姿势值推给岛（JS 启动时不再从 `/api/prefs` 读 body/pose）。
-关着时 `MannequinPanel` 两个页签 `disabled`（`data-tip` 落 `mq.frozen`）且 `_tab` 落回 `gear`。冻结态只认 C# 那份（不要写死 JS 常量 `BODY_POSE_FROZEN`）。
+**值的唯一真值在 C#**：体型在 `MannequinPanel._bodyValues`（初值从 `prefs.json` 读，`OnInput` 后由 C# 写 `ViewerPrefs.Update`，拖动期间防抖 800ms、`Dispose` 时 `FlushDebounced`）；`/api/prefs` 的 `MergeFrom` 只收 JS 管的 `Light`（`AnimName` 非空才跟），**Body 不从 HTTP 进来**；
+JS 侧 `setBodyPoseEnabled` 只是闸（`bodyPoseEnabled=false` 时 `setBodyValue/applyBodyValues` 拒收；`resetBody` 总允许）；JS 不再自己 `reset()`、不再写 prefs 的 body；
+`MannequinPanel` 首帧带重试推开关（20×200ms），开着时顺带把 C# 的体型值推给岛（JS 启动时不再从 `/api/prefs` 读 body）。
+关着时 `MannequinPanel` 的体型页签 `disabled`（`data-tip` 落 `mq.frozen`）且 `_tab` 落回 `gear`。冻结态只认 C# 那份（不要写死 JS 常量 `BODY_POSE_FROZEN`）。
 
 `App.razor` 是**静态 SSR 外壳**（没有 `@rendermode`，每个 HTTP 请求渲染一次就丢）：它不许订阅 `Localizer.Changed` 这类长生命周期的单例事件——那样每刷新一次页面就泄漏一个 handler。需要跟随语言的只有 `window.__dd2I18n` 与 `__dd2SetLanguage`，都在 JS 侧。
 
@@ -1249,7 +1245,7 @@ src/DD2OutfitEditor/
 │  ├─ Editing/      WorkspaceState（8 个 partial：核心 / Lookup / Editing / Mask / Extra / Locks / Persistence / Export）· EditStore · StyleDiff · ExtraFields · StyleFilter · FilterScope · BatchReplace · ListNav · SelectNav · NpcPresetEdit
 │  ├─ Preview/      PreviewSpec（一份数据：网格 + 每件掩码 + 焦点；`PreviewPair.Sub` = 子件与主件同名不叠，两页共用）· EditorPreview（编辑页策略）· BatchPreview（批量页策略）
 │  │                OverrideKeys（覆盖键 `分类|部位`，SceneAssembler 与 PartTable 共用这一份）
-│  ├─ Scene/        SceneAssembler · ScenePayload · Fixtures · Body/Pose/Mot 目录 · RestPose
+│  ├─ Scene/        SceneAssembler · ScenePayload · Fixtures · Body/Mot 目录 · RestPose
 │  ├─ Export/       ExportService · Packer · LogExporter
 │  │                PfbBuilder（零件壳）· IShellBuilder / RszShellBuilder（壳生成插座）· NewAssetService（网格管理四件套）· FmmBundle（FMM 包形状：条目全部平铺在 zip 根，分组靠 `NameAsBundle=<MOD名>`，无根条目）· NpcPresetPack（NPC 预设包：b1.NpcPresets 整表覆盖）
 │  │                AssetRegistry（导入资产登记表：id ↔ 内容特征 sha256，见 §9.1）
@@ -1259,14 +1255,14 @@ src/DD2OutfitEditor/
 │  └─ 根：AppHost · AppPaths · AtomicFile（安全写文件 + JSON 三档格式）· BundledGz（随包 .gz 唯一读法）· InstallCheck（软件完整性）· Settings · StartupPipeline · ViewerPrefs · UiLint · ArchLint · WebAssets
 ├─ wwwroot/                    编译期嵌进 exe（改它必须 rebuild；开发期可用 --web-from-disk 从磁盘读，仅 Debug）
 │  ├─ js/core/     api.js cache.js hooks.js state.js util.js     （不 import three/scene）
-│  ├─ js/viewer/   scene.js mesh.js body-eval.js body.js pose.js
+│  ├─ js/viewer/   scene.js mesh.js body-eval.js body.js
 │  │               animation.js chain.js preview.js character.js highlight.js
 │  ├─ js/island/   preview-island.js                              （C# ↔ 3D 唯一桥）
 │  ├─ ui/          tokens.css controls.css lists.css parts.css batch.css new-asset.css npc.css file-edit.css npc-preset.css
 │  │               new-asset.css npc.css file-edit.css chevron-down.svg
 │  ├─ fonts/                      SarasaMonoSC-Regular.woff2 · SarasaMonoSC-Bold.woff2（全局等宽，400/700）
 │  ├─ three.min.js                （r160 本地，不走 CDN）
-│  └─ data/        body-sliders.json pose-sliders.json
+│  └─ data/        body-sliders.json
 
 src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；663 条断言：Program.cs 核心 + 12 个领域 partial — Assets/BodySliders/Editing/Export/Favorites/Masks/MeshGroups/NpcPresets/Preview/Replace/Runtime/Storage）
 tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + ui-audit（可选）一条命令
@@ -1324,9 +1320,10 @@ Program ──▶ Shell ──▶ Core
 | `EditStore` | 落盘 |
 | `WorkspaceState` | 编辑态 |
 | `MeshLookup` | 网格名 → 路径/依赖 |
-| `MotCatalog` | 姿势目录 |
+| `MotCatalog` | 动作目录 |
 | `SceneAssembler` | 场景装配 |
-| `MannequinState`（`Web/`） | UI 会话态：假人体型/性别（`Changed` 是性别锁来源；筛选锁读 `FilterGender` = 显示中才给性别）；不是领域对象，Core 不引用它 |
+| `MannequinState`（`Web/`） | UI 会话态：假人体型/性别（`Changed` 是性别锁来源；筛选锁读 `FilterGender` = 显示中才给性别）+ 角色面板底栏的步历史（`MannequinState.History.cs`：`StepCount` / `CanUndo` / `CanRedo` / `Undo` / `Redo`，快照 = 性别+发型+六槽，口径同 `WorkspaceState.Draft` 步数只数撤销栈；`Wear` 内换性别+落槽合并一步，`Visible` / `ApplyNpcPreset` / `SetPreviewParts` 不记步）；不是领域对象，Core 不引用它 |
+| `CharacterPanelModeState`（`Web/`） | 角色面板第 2 行 `模拟` / `NPC编辑` 两个互斥模式（`CharacterPanelMode`：`Simulate` 默认 / `NpcEdit`；`SetSimulate` / `SetNpcEdit` / `IsSimulate` / `IsNpcEdit` / `Changed`）；第 3 行四按钮的可用性看 `IsNpcEdit` |
 | `EditorModeState` | 当前模式（只换标；假人穿着是 `MannequinState` 的状态，**跨模式共享、切模式不重置**） |
 | `BatchSession` | 批量会话 |
 | `NewAssetState`（`Web/`） | 「网格管理」导入库的会话态：已导入清单 / 候选 / 名字↔哈希 / 文件索引 / 引用查询与恢复；Core 侧逻辑在 `NewAssetService`，身份登记在 `AssetRegistry` |
@@ -1353,11 +1350,11 @@ NPC 穿法（离线、不用进游戏）：
           + _Appearances[]._HairStyle → 发型网格名）
         → 名字取游戏根 Enums_Internal.hpp 的 app::CharacterID 枚举（缺文件就显示数字 id）
         → NpcCostumeMap.Resolve（样式哈希 → StyleRow）→ MannequinState.ApplyCostume → 六个装备槽
-滑块/姿势等游戏内真值：
+滑块等游戏内真值：
    游戏内 REFramework 探针（res/probe/autorun/dd2_probe.lua，F9 一次抓全五类）
         → reframework/data/dd2_{body,face,pose,skeleton,creator}.json
         → 登记 docs/data-registry.sqlite（文件元数据 / 原始数值 / SQL 现算统计）
-        → wwwroot/data/*-sliders.json → BodySliderCatalog / PoseSliderCatalog → 3D 岛
+        → wwwroot/data/body-sliders.json → BodySliderCatalog → 3D 岛
 体型滑块参数（v2：与运行时 dump 逐值相同，另带 clamp / influence / scale_formula；生成器 `tools/build-body-sliders-from-edittable.py`）：
    游戏 .pak 的 natives/STM/AppSystem/CharaEdit/ch000/EditTable/BodyEditTable_{Female,Male}.user.3
        （_EditDatas：key/hash/_Range/_Joints 的 U/L T/R/S/_Children；同目录还有
@@ -1562,7 +1559,6 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 
 ## 18. 尚未实现 / 边界
 
-- **姿势语义未完整**（功能挂在 §7 的设置开关 `BodyPose` 后，默认关）：`get_Joints()` 返回 192 个 `via.Joint` 但 `name/p/q/s` 为 nil；`root:getJointByName(name)` 可取（127 根成功），每骨缩放公式仍缺。
 - **捏人预览不可测**：`IsEditModel=False`、`BuildNo=-1`、PartSwapper 对象无 Mesh → 只能在大世界测。
 - **Nexus 全站 403**（Cloudflare），外部参考只走 GitHub。
 - WebGL 读像素全 0 → 画面断言靠截图。
@@ -1610,7 +1606,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `res/paths/dd2.list.gz` | **随包静态资产**（`--dump-paths` 生成） | gzip 路径表 | — | 没有就用 pak 内 MANIFEST |
 | `data/material-index.json` / `motlist-compat.json` | `MaterialIndex` / `MotlistCompat` | JSON 缓存（材质索引签名 = 解析规则版本 + mdf 数 + pak 文件名；`Reset()` 只清内存不删缓存） | — | 重建即可（未命中约 3.3s） |
 | `data/webview2/**` | WebView2（Chromium） | Chromium 缓存 | — | `PruneIfLarge()` 超 150 MB 清理 |
-| `docs/data-registry.sqlite` + `wwwroot/data/pose-sliders.json` | 探针脚本 → 生成链路 | SQLite / JSON | — | 生成物，**勿手改**；改完要重新 build |
+| `docs/data-registry.sqlite` | 探针脚本 → 生成链路 | SQLite / JSON | — | 生成物，**勿手改**；改完要重新 build |
 | `wwwroot/data/body-sliders.json` | `tools/build-body-sliders-from-edittable.py`（输入 `res/probe/data/body-edittable/`） | JSON v2（`source_range`/`clamp`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`） | — | 生成物，**勿手改**；`--check` 验一致；改完要重新 build |
 
 **结论**：三个「用户数据」文件（edits/settings/prefs）都是 C# 独占写 + `AtomicFile` 原子替换，JS 从不直接写文件。

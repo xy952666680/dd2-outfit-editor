@@ -152,7 +152,7 @@
     "favOnTip": "お気に入りを解除"
   },
   "viewer": {
-    "hint": "ドラッグで回転 · ホイールで拡大 · 右ドラッグで移動",
+    "hint": "左ドラッグで回転 · 右ドラッグで移動 · ホイールで拡大 · 中クリックでリセット",
     "groups": "グループ",
     "loading": "メッシュ読み込み中…",
     "none": "このスタイルにはメッシュがありません",
@@ -312,9 +312,12 @@
   },
   "mq": {
     "npc": "NPC",
-    "chainOn": "チェーン物理",
-    "chainOnShort": "物理",
     "title": "キャラクターパネル",
+    "simulate": "シミュレート",
+    "simulateTip": "シミュレート：装備を着せたプレビュー（左の装備を選ぶと仮人形に着せます）",
+    "npcEdit": "NPC編集",
+    "npcEditTip": "NPC編集：NPC 変更の入口（シミュレートと排他）",
+    "npcEditOnly": "NPC 編集モードでのみ使用可能",
     "none": "-",
     "loading": "読み込み中…",
     "stats": "{n} 点 · {v} 頂点",
@@ -323,20 +326,10 @@
     "tabGear": "装備",
     "tabBody": "体型",
     "frozen": "凍結中：現在は使用できません",
-    "tabPose": "姿勢",
     "tabAction": "動作",
-    "poseReset": "姿勢をリセット",
-    "poseNoData": "姿勢データがありません（先に姿勢キャリブレーション）",
-    "poseStatus": "ボーン {0} 本 · 適用 {1} 本 · 動作{2}",
-    "poseAnimOn": "再生中",
-    "poseAnimOff": "停止",
-    "poseMissing": "対象ボーン {0} 本が見つかりません（骨格不一致）",
     "soon": "準備中",
     "pickGender": "先に 男 / 女 を選択",
     "light": "照明",
-    "cameraReset": "カメラをリセット",
-    "cameraResetShort": "戻す",
-    "showTex": "テクスチャ",
     "animStatic": "静的",
     "animStaticHint": "四肢がずっと T-pose 付近（5°以内）です。指などの局部レイヤーの可能性が高い",
     "animSetHint": "モーションセット：人型のみ、プレイヤー骨格との互換性順",
@@ -483,7 +476,7 @@
     "pickSource": "元コンポーネントを選択",
     "pickTarget": "置換先コンポーネントを選択"
   },
-    "mode": {
+  "mode": {
     "mme": "MME 編集",
     "file": "メッシュ編集",
     "mmeTip": "MME 編集：装備・素材・マスク・マネキン",
@@ -578,12 +571,6 @@
     "exporting": "書き出し中…",
     "exportLogsOk": "デスクトップに {0} を書き出しました",
     "exportLogsFail": "書き出しに失敗：{0}"
-  },
-  "pose": {
-    "_Age": "動作の振れ幅",
-    "_SexUpperBody": "肘の向き",
-    "_SexLowerBody": "膝の向き",
-    "_SpineBend": "姿勢の傾き"
   },
   "close": {
     "title": "変更を保存しますか？",

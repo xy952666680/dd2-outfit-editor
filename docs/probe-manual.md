@@ -183,7 +183,7 @@ python tools/registry.py prune                      # 清 datasets 里指向已�
 
 三条规矩：
 
-- `res/probe/data/body-sliders.json`、`wwwroot/data/pose-sliders.json` **都是生成物，别手改**；
+- `res/probe/data/body-sliders.json` **是生成物，别手改**（姿势滑块的 `pose-sliders.json` 已随姿势模块删除）；
   `wwwroot/data/body-sliders.json`（v2）由 `tools/build-body-sliders-from-edittable.py` 从 `res/probe/data/body-edittable/` 的源表导出生成（`--check` 验一致）。
   要改数据就改库，再导出。
 - **跑完探针立刻 `import`**，别手写 SQL。import 是全量替换对应表；解析出 0 行会中止、不动现有数据。

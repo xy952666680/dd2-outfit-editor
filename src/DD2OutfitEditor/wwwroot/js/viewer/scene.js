@@ -98,14 +98,21 @@ export function initViewer() {
   ndc = new THREE.Vector2();
 
   cv.addEventListener('contextmenu', e => e.preventDefault());
-  // 左键旋转，右键/中键平移
+  // 左键旋转，右键平移，中键 = 复位视角（角度 + 取景一起回默认，不参与平移）
   cv.addEventListener('mousedown', e => {
     if (e.button === 0) dragging = 'rot';
-    else if (e.button === 2 || e.button === 1) dragging = 'pan';
+    else if (e.button === 2) dragging = 'pan';
+    else if (e.button === 1) {
+      e.preventDefault();                     // 挡掉浏览器中键自动滚动
+      resetOrbit();
+      frameAll(true);
+      return;
+    }
     else return;
     e.preventDefault();
     lx = e.clientX; ly = e.clientY;
   });
+  cv.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
   addEventListener('mouseup', () => { dragging = null; });
   cv.addEventListener('mousemove', e => {
     if (dragging === 'rot') {
