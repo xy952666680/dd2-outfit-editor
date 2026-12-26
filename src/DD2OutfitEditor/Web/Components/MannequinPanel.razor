@@ -14,7 +14,8 @@
      ② 隐藏 / 模拟 / NPC编辑 三个独立按钮（左对齐、间距 12）：假人显隐 · 穿装备预览 · NPC 修改入口（后两个互斥）；
      ③ 应用 / 取消 / 恢复 / 对照（作用在 NPC 修改上，只在 NPC编辑 模式下可用）。
    正文：页签 装备 / 体型 / 动作（体型页签跟着设置开关 Settings.BodyPose）+ 对应内容。
-   底栏：修改 N 步 + 撤销 / 重做（同装备修改页 .fe-bar，步历史在 MannequinState.History）。 *@
+   底栏（.fe-bar，步历史在 MannequinState.History）：模拟 = 重置装备 / 重置体型（等分整行）；
+   NPC编辑 = 修改 N 步 + 撤销 / 重做（重置由顶部 取消 / 恢复 代替）。 *@
 
 <style>
     .mq-panel {
@@ -137,9 +138,6 @@
         font-size: var(--fs-body);
         font-variant-numeric: tabular-nums;
     }
-    /* 页内底部按钮（重置装备 / 重置体型）：**固定** —— flex 默认 shrink 1，面板矮时会被挤扁；
-       上方距滚动区 12 */
-    .mq-body-reset { margin-top: var(--sp-3); width: 100%; flex: none; }
     .mq-empty {
         padding: var(--sp-3) 0;
         color: var(--fg-mute);
@@ -153,26 +151,8 @@
         font-size: var(--fs-body);
         line-height: 1;              /* 字盒 = 12（装备页：字盒 12 → 6 → 行盒 24） */
     }
-    .mq-cam {
-        width: auto;
-        height: var(--h-md);
-        box-sizing: border-box;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0 var(--sp-2);
-        gap: var(--sp-1);
-        border: 0;
-        border-radius: var(--r-2);
-        box-shadow: inset 0 0 0 1px var(--line);
-        background: var(--bg-1);
-        color: var(--fg);
-        font: inherit;
-        font-size: var(--fs-body);
-        line-height: 1;
-        cursor: default;
-    }
-    .mq-cam:hover { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-fg); }
+    /* 模拟态底栏两颗重置按钮：等分整行（间距由 .fe-bar 的 gap 给） */
+    .mq-reset { flex: 1 1 0; min-width: 0; }
 </style>
 
 <div class="mq-panel">
@@ -252,7 +232,6 @@
                     </div>
                 }
             </div>
-            <button type="button" class="mq-cam mq-body-reset" @onclick="OnBodyReset">@L.T("mq.bodyReset")</button>
         }
     }
     else if (_tab == "action")
@@ -292,18 +271,26 @@
             <UiSelect Value="@Mannequin.Hair" Options="@HairOptions()" ValueChanged="OnHairChanged" />
         </div>
         </div>
-        <button type="button" class="mq-cam mq-body-reset" @onclick="Mannequin.ResetSlots">@L.T("mq.gearReset")</button>
     }
     }
     </div>
 
-    @* 底栏：修改 N 步 + 撤销 / 重做（同装备修改页 .fe-bar；高度同左栏 .lp-count） *@
+    @* 底栏（.fe-bar，高度同左栏 .lp-count）：模拟 = 重置装备 / 重置体型（正文页里不再有这两颗按钮）；
+       NPC编辑 = 修改 N 步 + 撤销 / 重做（重置由顶部 取消 / 恢复 代替） *@
     <footer class="fe-bar">
-        <span class="fe-bar-text">@L.T("fileEdit.steps", Mannequin.StepCount)</span>
-        <button type="button" class="ui-btn" disabled="@(!Mannequin.CanUndo)"
-                @onclick="() => Mannequin.Undo()">@L.T("fileEdit.undo")</button>
-        <button type="button" class="ui-btn" disabled="@(!Mannequin.CanRedo)"
-                @onclick="() => Mannequin.Redo()">@L.T("fileEdit.redo")</button>
+        @if (PanelMode.IsNpcEdit)
+        {
+            <span class="fe-bar-text">@L.T("fileEdit.steps", Mannequin.StepCount)</span>
+            <button type="button" class="ui-btn" disabled="@(!Mannequin.CanUndo)"
+                    @onclick="() => Mannequin.Undo()">@L.T("fileEdit.undo")</button>
+            <button type="button" class="ui-btn" disabled="@(!Mannequin.CanRedo)"
+                    @onclick="() => Mannequin.Redo()">@L.T("fileEdit.redo")</button>
+        }
+        else
+        {
+            <button type="button" class="ui-btn mq-reset" @onclick="() => Mannequin.ResetSlots()">@L.T("mq.gearReset")</button>
+            <button type="button" class="ui-btn mq-reset" @onclick="OnBodyReset">@L.T("mq.bodyReset")</button>
+        }
     </footer>
 </div>
 
