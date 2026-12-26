@@ -29,6 +29,7 @@ public sealed partial class MannequinState
 
     private readonly AppHost _host;
     private readonly WorkspaceState _workspace;
+    private readonly CharacterPanelModeState _panelMode;
     private readonly object _gate = new();
     private readonly Dictionary<string, string?> _slots = new(StringComparer.Ordinal);
     private string? _gender;
@@ -39,11 +40,12 @@ public sealed partial class MannequinState
     private string? _previewMdf;
     private string? _previewMask;
 
-    public MannequinState(AppHost host, WorkspaceState workspace, SceneAssembler assembler)
+    public MannequinState(AppHost host, WorkspaceState workspace, SceneAssembler assembler, CharacterPanelModeState panelMode)
     {
         _host = host;
         _workspace = workspace;
         _assembler = assembler;
+        _panelMode = panelMode;
         // 假人恒定加载：启动就有性别（默认女），开关只切显隐，不再有「没有假人」这个态
         _gender = "F";
         foreach (var category in Categories) _slots[category] = null;

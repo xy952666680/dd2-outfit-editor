@@ -3,8 +3,10 @@ namespace DD2OutfitEditor.Web;
 /// <summary>
 /// 角色面板底部「修改 N 步 + 撤销 / 重做」的步历史（口径照装备修改页 <c>WorkspaceState.Draft</c>）：
 /// <list type="bullet">
-/// <item>一步 = 一次对假人外观（性别 / 发型 / 槽位）的改动：<see cref="SetGender"/> / <see cref="SetSlot"/> /
-///       <see cref="SetHair"/> / <see cref="ResetSlots"/> / <see cref="Wear"/> 各记一步（<see cref="Wear"/> 内部连调
+/// <item>**只统计 NPC编辑 模式下的操作**（<see cref="CharacterPanelModeState.IsNpcEdit"/>）：模拟模式下的改动
+///       （选装备槽 / 发型 / 性别 / 重置 / 点左栏穿装）一律不记步，步数保持原样；</item>
+/// <item>一步 = 一次对假人外观（性别 / 发型 / 槽位）的改动：<c>SetGender</c> / <c>SetSlot</c> /
+///       <c>SetHair</c> / <c>ResetSlots</c> / <c>Wear</c> 各记一步（<c>Wear</c> 内部连调
 ///       性别 + 槽位只算一步：`BeginChangeLocked` / `EndChangeLocked` 按深度合并）；</item>
 /// <item>步数 <see cref="StepCount"/> 只数撤销栈（撤销一步就少一步，重做栈不计数）；</item>
 /// <item>撤销 / 重做按快照回退整份外观，<see cref="Visible"/>（显隐）不进历史；</item>
@@ -84,7 +86,8 @@ public sealed partial class MannequinState
     /// <summary>进入一次改动（最外层才拍快照；嵌套调用只加深深度，合并成一步）。调用方须持 <see cref="_gate"/>。</summary>
     private void BeginChangeLocked()
     {
-        if (_histDepth++ == 0) _histPending = CaptureLocked();
+        // 模拟模式不记步：只在 NPC编辑 模式下拍快照（模拟态的改动不进撤销栈）
+        if (_histDepth++ == 0) _histPending = _panelMode.IsNpcEdit ? CaptureLocked() : null;
     }
 
     /// <summary>离开一次改动：最外层收尾时比对新旧快照，变了就压进撤销栈并清空重做栈。调用方须持 <see cref="_gate"/>。</summary>
