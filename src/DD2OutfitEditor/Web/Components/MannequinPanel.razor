@@ -1,5 +1,6 @@
 ﻿@inject MannequinState Mannequin
 @inject CharacterPanelModeState PanelMode
+@inject NpcPresetState Preset
 @inject BatchSession Batch
 @inject WorkspaceState Workspace
 @inject Localizer L
@@ -340,6 +341,9 @@
         ["M"] = new(StringComparer.Ordinal),
         ["F"] = new(StringComparer.Ordinal),
     };
+    /* 上一次载入过身形滑块的 NPC 外观（id + appearance 下标）：选中同一行不重复载入（改套装 / 重绘不冲掉用户拖过的值） */
+    private uint _bodyNpcId;
+    private int _bodyAppearance = -1;
     private string _lastBodyGender = "F";
     private string BodyGender => Mannequin.Gender is "M" or "F" ? Mannequin.Gender! : "F";
     private Dictionary<string, double> CurrentBody => _bodyValues[BodyGender];
@@ -349,6 +353,7 @@
         _bodyPoseWasOn = BodyPoseOn;
         _lastBodyGender = BodyGender;
         Mannequin.Changed += OnMannequinChanged;
+        Preset.Changed += OnPresetChanged;
         PanelMode.Changed += OnMannequinChanged;
         Workspace.Changed += OnWorkspaceChanged;
         Batch.Changed += OnWorkspaceChanged;      // 进/出批量页：「编辑」按钮的禁用状态要跟着变
@@ -363,9 +368,52 @@
                     if (saved.TryGetValue(g, out var map) && map != null)
                         foreach (var slider in BodySliderCatalog.Sliders)
                             if (map.TryGetValue(slider.Key, out var value))
-                                _bodyValues[g][slider.Key] = Math.Clamp(value, slider.Min, slider.Max);
+                                _bodyValues[g][slider.Key] = Math.Clamp(value, slider.RangeMin(g), slider.RangeMax(g));
         }
         catch { /* 偏好损坏不影响面板 */ }
+        ApplySelectedNpcBody();   // 若进来时已选着 NPC（组件重建）：把它的身形滑块载进来
+    }
+
+    private void OnPresetChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            var loaded = ApplySelectedNpcBody();
+            if (loaded && BodyPoseOn)
+            {
+                try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
+                catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
+            }
+            if (!_disposed) StateHasChanged();
+        });
+    }
+
+    /// <summary>
+    /// 点 NPC（或换到它的另一份外观）→ 把这份外观的 `_BodyEdit` 读出来填进体型滑块（内部值 → UI 刻度，
+    /// <see cref="NpcBodyValues.ToUi"/>，按外观 `_Gender` 的 gain/range 换算）。返回 true = 这次真的换了 NPC 外观。
+    /// 只换内存里的值 + 由调用方推 3D；不写 prefs（点 NPC 只是看它的身形，用户拖滑块才会落盘）。
+    /// </summary>
+    private bool ApplySelectedNpcBody()
+    {
+        var npc = Preset.Selected;
+        if (npc == null)
+        {
+            _bodyNpcId = 0;
+            _bodyAppearance = -1;
+            return false;
+        }
+        if (npc.AllAppearances.Count == 0) return false;
+        var ai = Math.Clamp(Preset.SelectedAppearance, 0, npc.AllAppearances.Count - 1);
+        if (npc.Id == _bodyNpcId && ai == _bodyAppearance) return false;
+        _bodyNpcId = npc.Id;
+        _bodyAppearance = ai;
+        var app = npc.AllAppearances[ai];
+        var gender = MannequinState.GenderCode(app.Gender);
+        if (gender == null) return false;
+        var map = NpcBodyValues.ToUi(app, gender, BodySliderCatalog.Sliders);
+        foreach (var kv in map) _bodyValues[gender][kv.Key] = kv.Value;
+        return true;
     }
 
     private void OnMannequinChanged()
@@ -622,6 +670,7 @@
         _disposed = true;
         ViewerPrefs.FlushDebounced();   // 攒着的体型防抖写兜底落盘
         Mannequin.Changed -= OnMannequinChanged;
+        Preset.Changed -= OnPresetChanged;
         PanelMode.Changed -= OnMannequinChanged;
         Batch.Changed -= OnWorkspaceChanged;
         Workspace.Changed -= OnWorkspaceChanged;

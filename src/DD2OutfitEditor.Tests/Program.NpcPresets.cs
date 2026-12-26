@@ -84,6 +84,19 @@ internal static partial class Program
         Check("npcBody.read.facePositionNotInBody", body0.All(e => e.Hash != BodySliderCatalog.FacePositionHash));
         Check("npcBody.read.empty", NpcTable.BodyEntriesOf(appInsts[1]).Count == 0 && NpcTable.FacePositionOf(appInsts[1]) == null);
 
+        // 读出来显示：内部值 → 面板 UI 值（按外观性别的 gain/range；缺键 neutral；脸部位置单独填；量化后回算不丢值）
+        {
+            var app = new NpcAppearance(0, "x", "Male", null, null,
+                [new NpcBodyEntry(1497737450u, 170), new NpcBodyEntry(1673052757u, 73), new NpcBodyEntry(999u, 5)], -55);
+            var ui = NpcBodyValues.ToUi(app, "M", BodySliderCatalog.Sliders);
+            Eq("npcBody.toUi.height", 170d, ui["General_Height_Height"]);
+            Eq("npcBody.toUi.bust", 272d, ui["Core_Torso_Bust__Size"]);       // M gain 0.268：73/0.268=272.4 → 步长 1 → 272
+            Eq("npcBody.toUi.face", 55d, ui["Face_General_Face__Up__1__Down"]); // ui2f 取反：内部 −55 → UI 55
+            Eq("npcBody.toUi.neutral", 0d, ui["General_Height_Torso__Length"]); // 缺键 = neutral
+            var bust = BodySliderCatalog.Sliders.First(s => s.Key == "Core_Torso_Bust__Size");
+            Eq("npcBody.toUi.roundTrip", 73d, Math.Round(BodySliderMath.UiToInternal(bust, "M", ui[bust.Key])));
+        }
+
         // 各类拒绝路径：都给错误码、不交字节
         var dup = NpcPresetEdit.Apply(fixture, []);
         Eq("npcPreset.err.empty", NpcPresetEdit.ErrNothingToEdit, dup.Error);
