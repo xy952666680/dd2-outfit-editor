@@ -34,14 +34,19 @@
     flex-direction: column;
 }
 .np-cost-head {
-    height: var(--h-md);
     display: flex;
     align-items: center;
-    padding-left: var(--sp-2);            /* 与 NPC 名同一条 18 线（.lp-acc 左 12 + 6） */
+    height: var(--h-md);
+    padding: 0 var(--sp-2);               /* 与 np-eq 同一条 18 线（.lp-acc 左 12 + 6） */
+    border-radius: var(--r-2);
     color: var(--fg);
     font-size: var(--fs-body);
     line-height: 1;
+    cursor: pointer;
 }
+.np-cost-head:hover { background: var(--bg-hover); }
+/* 当前在编辑 / 预览的那一套（与装备行 .np-eq.sel 互不影响，可同时高亮） */
+.np-cost-head.sel { background: var(--accent-bg); }
 .np-eq {
     display: flex;
     align-items: center;

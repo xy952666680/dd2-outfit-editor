@@ -60,7 +60,8 @@
                         @foreach (var costume in CostumesOf(npc))
                         {
                             <div class="np-cost" @key="@(npc.Id + "|" + costume.Index)">
-                                <div class="np-cost-head">@("套" + costume.Index)</div>
+                                <div class="np-cost-head @(Preset.CostumeIndex == costume.Index - 1 ? "sel" : "")"
+                                     @onclick="() => PickCostume(costume.Index - 1)">@("套" + costume.Index)</div>
                                 @for (var i = 0; i < costume.Equip.Count; i++)
                                 {
                                     var eq = costume.Equip[i];
@@ -143,6 +144,12 @@
 
     private string GenderText(NpcEntry npc) =>
         string.IsNullOrEmpty(npc.Gender) ? "" : L.T("npc.gender." + npc.Gender);
+
+    /// <summary>
+    /// 点「套N」行 = 选这一套（与中栏 套装▾ 同一个状态 `Preset.SelectCostume`，0 起）→ 假人同步、3D 预览这一套；
+    /// 高亮 `.np-cost-head.sel` 跟 `Preset.CostumeIndex`，和装备行 `.np-eq.sel` 两套高亮互不影响。
+    /// </summary>
+    private void PickCostume(int index) => Preset.SelectCostume(index);
 
     private void Pick(NpcEntry npc)
     {
