@@ -1,5 +1,6 @@
 @inject Localizer L
 @inject AppHost Host
+@inject FavoritesStore Favorites
 @inject IJSRuntime JS
 @implements IDisposable
 
@@ -108,6 +109,8 @@
     .ex-row.np-npcrow { grid-template-columns: minmax(0, 1fr) auto; }
     .ex-num { color: var(--fg-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .ex-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    /* 收藏的装备 / NPC：名称金色（同左栏 .lp-row.fav 口径） */
+    .ex-name.fav { color: var(--warn); }
     .ex-name.noitem { color: var(--fg-off); font-style: italic; }
     .ex-g { display: flex; gap: var(--sp-2); justify-self: end; white-space: nowrap; color: var(--fg-dim); }
     .ex-g .f { color: var(--gender-f-fg); }
@@ -187,7 +190,7 @@
                         var on = _selected.Contains(row.Key);
                         <div class="ex-row @(on ? "sel" : "")" @onclick="() => Toggle(row.Key)">
                             <span class="ex-num">[@row.Number.ToString("D3")]</span>
-                            <span class="ex-name @(row.HasItem ? "" : "noitem")">@row.Label</span>
+                            <span class="ex-name @(row.HasItem ? "" : "noitem") @(Favorites.Contains(row.Key) ? "fav" : "")">@row.Label</span>
                             <span class="ex-g">
                                 @foreach (var g in row.Genders)
                                 {
@@ -220,7 +223,7 @@
                         var key = NpcKey(row);
                         var on = _npcSelected.Contains(key);
                         <div class="ex-row np-npcrow @(on ? "sel" : "")" @onclick="() => ToggleNpc(key)">
-                            <span class="ex-name">@row.Name · @L.T("npcPreset.setN", row.CostumeIndex + 1)</span>
+                            <span class="ex-name @(Favorites.Contains(FavoritesStore.KeyOfNpc(row.NpcId)) ? "fav" : "")">@row.Name · @L.T("npcPreset.setN", row.CostumeIndex + 1)</span>
                             <span class="ex-g">
                                 @if (!string.IsNullOrEmpty(row.GenderCode))
                                 {
@@ -319,6 +322,13 @@
             ? FmmBundle.DefaultName
             : Host.Settings.ModName!.Trim();
         _dir = Host.Settings.ModsDir ?? "";
+        Favorites.Changed += OnFavoritesChanged;
+    }
+
+    private void OnFavoritesChanged()
+    {
+        if (_busy) return;
+        _ = InvokeAsync(StateHasChanged);
     }
 
     protected override void OnParametersSet()
@@ -446,6 +456,7 @@
 
     public void Dispose()
     {
+        Favorites.Changed -= OnFavoritesChanged;
         _selected.Clear();
         _npcSelected.Clear();
     }

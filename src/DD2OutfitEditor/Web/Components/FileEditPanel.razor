@@ -504,7 +504,7 @@
                 <button type="button" class="fe-chev @(meshClosed ? "closed" : "")"
                         data-tip="@L.T("fileEdit.foldTip")"
                         @onclick="() => ToggleCollapse(meshKey)"></button>
-                <span class="fe-mesh-name" data-tip="@mesh">@mesh</span>
+                <span class="fe-mesh-name @(Favorites.IsFavoriteMesh(mesh) ? "fav" : "")" data-tip="@mesh">@mesh</span>
                 <span class="fe-mesh-part">@PartCode(part)@(sub ? " · " + L.T("fileEdit.subMeshTag") : "")</span>
                 <span class="fe-gap"></span>
                 <button type="button" class="ui-btn" @onclick="() => OpenGroupDialog(mesh, part)">@L.T("fileEdit.groupManage")</button>

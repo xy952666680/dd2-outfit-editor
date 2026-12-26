@@ -173,6 +173,8 @@
     font-weight: 700;
     color: var(--fg);
 }
+/* 收藏的网格：树头里的网格名也画金色（与标题行 .fe-item.fav 同口径） */
+.fe-mesh-name.fav { color: var(--warn); }
 
 .fe-mesh-part {
     flex: none;

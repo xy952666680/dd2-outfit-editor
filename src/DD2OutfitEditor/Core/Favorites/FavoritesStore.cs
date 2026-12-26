@@ -40,8 +40,9 @@ public sealed class FavoritesStore
     /// <summary>收藏键只有这一处：`样式|性别`（与 edits.json / 锁表的行键同格式）。</summary>
     public static string KeyOf(StyleRow row) => row.Style + "|" + row.Gender;
 
-    /// <summary>NPC 收藏键：`npc:` + 角色 id（与 `样式|性别` 键空间不会撞）。</summary>
-    public static string KeyOfNpc(NpcEntry npc) => "npc:" + npc.Id.ToString(CultureInfo.InvariantCulture);
+    /// <summary>收藏键：NPC = `npc:` + 角色 id（与 `样式|性别` 键空间不会撞）。</summary>
+    public static string KeyOfNpc(uint id) => "npc:" + id.ToString(CultureInfo.InvariantCulture);
+    public static string KeyOfNpc(NpcEntry npc) => KeyOfNpc(npc.Id);
 
     /// <summary>组件（网格）收藏键：`mesh:` + 网格名（如 `mesh:tops_003_am_f`；网格名自带性别后缀，不再带性别）。</summary>
     public static string KeyOfMesh(string mesh) => "mesh:" + mesh;

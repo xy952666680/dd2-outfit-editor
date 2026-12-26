@@ -3,6 +3,7 @@
 @inject BatchSession Batch
 @inject WorkspaceState Workspace
 @inject MannequinState Mannequin
+@inject FavoritesStore Favorites
 @inject Localizer L
 @inject AppHost Host
 @inject IJSRuntime JS
@@ -82,7 +83,7 @@
                 {
                     var item = Batch.Items[index];
                     var itemIndex = index;
-                    <div class="lp-row has-ctl bp-li @(Batch.SrcHl == itemIndex ? "hl" : "")"
+                    <div class="lp-row has-ctl bp-li @(Batch.SrcHl == itemIndex ? "hl" : "") @(Favorites.IsFavorite(item.Row) ? "fav" : "")"
                          @key="item"
                          @onclick="() => Batch.HighlightItem(itemIndex)"
                          @ondblclick="() => ToggleOpenAsync(itemIndex)">
@@ -183,7 +184,7 @@ else if (Batch.Active)
                     if (!item.On) continue;
                     var open = Batch.OpenIndex == itemIndex;
                     <div class="bp-acc @(Batch.DstHl == itemIndex ? "hl" : "")" @key="item">
-                        <div class="lp-row has-ctl bp-li"
+                        <div class="lp-row has-ctl bp-li @(Favorites.IsFavorite(item.Row) ? "fav" : "")"
                              @onclick="() => ToggleItemOpenAsync(itemIndex)">
                             <button type="button" class="lp-ctl arrow" data-tip="@L.T("batch.expand")">@(open ? "▼" : "▶")</button>
                             <span class="lp-num">[@item.Row.Number.ToString("D3")]</span>
@@ -307,6 +308,7 @@ else if (Batch.Active)
     {
         _lastCrossEquipLock = Host.Settings.CrossEquipLock;
         Batch.Changed += OnChanged;
+        Favorites.Changed += OnChanged;
         L.Changed += OnChanged;
         Mannequin.Changed += OnChanged;
         // 跨装备锁定只改设置，不发 Batch.Changed：这里自己接，目标栏的锁才会跟着开关走
@@ -589,6 +591,7 @@ else if (Batch.Active)
         try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "batch"); } catch (JSDisconnectedException) { } catch (JSException) { }
         _selfRef?.Dispose();
         Batch.Changed -= OnChanged;
+        Favorites.Changed -= OnChanged;
         L.Changed -= OnChanged;
         Mannequin.Changed -= OnChanged;
         Host.SettingsChanged -= OnSettingsChanged;

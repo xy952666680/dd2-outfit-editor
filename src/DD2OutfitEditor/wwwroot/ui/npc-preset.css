@@ -73,6 +73,8 @@
     text-overflow: ellipsis;
     color: var(--fg);
 }
+/* 收藏的装备：名称金色（与样式列表 .lp-row.fav .lp-name 同口径） */
+.np-eq-name.fav { color: var(--warn); }
 
 /* 中栏面板骨架（与文件修改页 .fe 同一套尺寸） */
 .np {

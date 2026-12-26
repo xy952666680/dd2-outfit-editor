@@ -71,7 +71,7 @@
                                          @onclick="() => OpenStyle(eq.Row)">
                                         <span class="fe-g @(last ? "e" : "ec")"></span>
                                         <span class="np-eq-cat">@StyleTerms.Category(eq.Category)</span>
-                                        <span class="np-eq-name" data-tip="@eq.Row.DisplayTip">@eq.Row.DisplayName</span>
+                                        <span class="np-eq-name @(Favorites.IsFavorite(eq.Row) ? "fav" : "")" data-tip="@eq.Row.DisplayTip">@eq.Row.DisplayName</span>
                                     </div>
                                 }
                             </div>
