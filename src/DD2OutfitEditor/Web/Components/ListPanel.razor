@@ -158,6 +158,8 @@
         SyncSelectedFromWorkspace();
         RefreshComponents();
         RebuildFilter();
+        // 带着当前装备挂载（从 NPC 列表 / 网格修改页切回来、批量退出）→ 渲染完把高亮行拉回屏中
+        if (Modes.Mode == EditorMode.Mme && _selected != null) _revealActive = true;
     }
 
     /// <summary>展开区高亮行跟着「当前项」走：网格修改页绑定了这个样式的某张网格 → 高亮那张网格行；否则高亮装备行。</summary>

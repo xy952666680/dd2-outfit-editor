@@ -177,14 +177,16 @@
         return result;
     }
 
-    /// <summary>点展开区装备名 = 选中那件装备 + 穿到假人 + 切回装备修改页（左栏随之回样式列表并展开它）。</summary>
+    /// <summary>
+    /// 点展开区装备名 = 选中那件装备 + 切回装备修改页（左栏随之回样式列表并展开它）+ 假人穿上。
+    /// 直接给 Workspace.Select 快照行（内部自己取工作副本 / 克隆，不靠 RowOf 查表，查不到也不会静默不动）；
+    /// 先切模式再穿，保证左栏一定切回样式列表；左栏挂载后自己把选中行 revealSel 拉回屏中。
+    /// </summary>
     private void OpenStyle(StyleRow row)
     {
-        var target = Workspace.RowOf(row.Style, row.Gender);
-        if (target == null) return;
-        Workspace.Select(target);
-        Mannequin.Wear(target);
+        Workspace.Select(row);
         Modes.Switch(EditorMode.Mme);
+        Mannequin.Wear(row);
     }
 
     private void OnGender(string? value)
