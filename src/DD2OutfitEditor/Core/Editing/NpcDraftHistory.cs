@@ -1,14 +1,16 @@
 namespace DD2OutfitEditor.Core;
 
-/// <summary>一步撤销 / 重做要还原的快照：五槽草稿或体型滑块值，另一份为 null（那一份不动）。</summary>
+/// <summary>一步撤销 / 重做要还原的快照：槽位草稿 / 体型滑块值 / 头发（外观级），为 null 的那一份不动；<c>HairChanged</c> 为真时 <c>Hair</c> 的值（可 null = 无发型）写回。</summary>
 public sealed record NpcDraftSnapshot(
     IReadOnlyDictionary<string, string?>? Slots,
-    IReadOnlyDictionary<string, double>? Body);
+    IReadOnlyDictionary<string, double>? Body,
+    bool HairChanged = false,
+    string? Hair = null);
 
 /// <summary>
 /// NPC 编辑（角色面板「NPC编辑」模式）的草稿步历史：按 (NPC, 套) 各存一份 undo / redo 栈，纯内存、不落盘（关软件即丢）。
-/// 一步 = 一个槽改了 / 一次克隆套用 / 一次体型滑块（拖动松手或数值框提交）；同值不记步；记新步清该键的 redo 栈。
-/// 只记草稿（NPC 套装草稿 + 面板里的体型值），不碰已应用改动。
+/// 一步 = 一个槽改了 / 一次克隆套用 / 一次体型滑块（拖动松手或数值框提交）/ 一次头发选择；同值不记步；记新步清该键的 redo 栈。
+/// 只记草稿（NPC 套装草稿 + 面板里的体型值 + 外观级的头发），不碰已应用改动。
 /// </summary>
 public sealed class NpcDraftHistory
 {
@@ -37,6 +39,16 @@ public sealed class NpcDraftHistory
         var a = new Dictionary<string, double>(after.Count, StringComparer.Ordinal);
         foreach (var (k, v) in after) a[k] = v;
         lock (_gate) Push((npcId, costume), new Step(new NpcDraftSnapshot(null, b), new NpcDraftSnapshot(null, a)));
+        return true;
+    }
+
+    /// <summary>记一步头发改动（before / after = 发型网格名，null = 无发型；头发是外观级，步挂在该 NPC 当前这套的栈上）。同值不记、返回 false。</summary>
+    public bool RecordHair(uint npcId, int costume, string? before, string? after)
+    {
+        var b = string.IsNullOrWhiteSpace(before) ? null : before!.Trim();
+        var a = string.IsNullOrWhiteSpace(after) ? null : after!.Trim();
+        if (string.Equals(b, a, StringComparison.Ordinal)) return false;
+        lock (_gate) Push((npcId, costume), new Step(new NpcDraftSnapshot(null, null, true, b), new NpcDraftSnapshot(null, null, true, a)));
         return true;
     }
 

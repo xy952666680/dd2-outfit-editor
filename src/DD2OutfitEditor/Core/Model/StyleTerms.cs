@@ -6,10 +6,10 @@ namespace DD2OutfitEditor.Core;
 /// </summary>
 public static class StyleTerms
 {
-    /// <summary>分类固定顺序（所有候选框共用）：Tops Pants Helm Facewear Mantle Underwear。</summary>
+    /// <summary>分类固定顺序（所有候选框 / 装备页签共用）：Tops Pants Helm Facewear Mantle Underwear Backpack（背包补最后）。</summary>
     public static readonly string[] CategoryOrder =
     [
-        "Tops", "Pants", "Helm", "Facewear", "Mantle", "Underwear",
+        "Tops", "Pants", "Helm", "Facewear", "Mantle", "Underwear", "Backpack",
     ];
 
     /// <summary>分类显示 = 硬编码原值。</summary>

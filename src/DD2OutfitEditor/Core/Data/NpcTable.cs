@@ -342,6 +342,17 @@ public sealed class NpcTable
     /// **不是哈希**：`app.HairStyle` 的取值和 `hair_000` 的 murmur3 是两套空间（实测 68 种取值 0 命中），
     /// 只能按枚举编号拼名字。
     /// </summary>
+    /// <summary>`_HairStyle` 字段名（外观级 `app.HairStyle` 枚举值，不是样式哈希）。</summary>
+    public const string HairStyleField = "_HairStyle";
+
+    /// <summary>发型网格名 → `app.HairStyle` 枚举值（<see cref="ParseHairStyleNames"/> 的逆；缺文件空表）。</summary>
+    public static Dictionary<string, uint> HairStyleValues(string? gameDir)
+    {
+        var rev = new Dictionary<string, uint>(StringComparer.Ordinal);
+        foreach (var (value, name) in HairStyleNames(gameDir)) rev[name] = value;
+        return rev;
+    }
+
     public static Dictionary<uint, string> ParseHairStyleNames(string hppText)
     {
         var map = new Dictionary<uint, string>();

@@ -296,7 +296,7 @@
                 {
                     var source = Host.Files.ProbePath(NpcTable.TablePath)?.data;
                     if (source == null) return new PackResult(null, "npc_table_missing", 0, 0);
-                    var applied = NpcPresetEdit.Apply(source, NpcPreset.EditsFor(req.NpcRows));
+                    var applied = NpcPresetEdit.Apply(source, NpcPreset.EditsFor(req.NpcRows), NpcTable.HairStyleValues(Host.Settings.GameDir));
                     if (applied.Error != null || applied.Bytes == null)
                         return new PackResult(null, applied.Error ?? "npc_apply_failed", 0, 0);
                     npcTable = applied.Bytes;

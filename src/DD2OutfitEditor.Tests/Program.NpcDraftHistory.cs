@@ -1,4 +1,4 @@
-using DD2OutfitEditor.Core;
+﻿using DD2OutfitEditor.Core;
 
 namespace DD2OutfitEditor.Tests;
 
@@ -77,6 +77,19 @@ internal static partial class Program
         Check("npcHist.copy.record", h.RecordBody(3001, 0, live, NpcBody(190)));
         live["General_Height_Height"] = 999;
         Check("npcHist.copy.undo", h.TryUndo(3001, 0, out var cp) && cp?.Body?["General_Height_Height"] == 180);
+
+        // 头发一步：快照只带 Hair（槽位 / 体型为 null），可清成 null，同值不记
+        Check("npcHist.hair.record", h.RecordHair(5001, 0, "hair_011", "hair_028"));
+        Check("npcHist.hair.same", !h.RecordHair(5001, 0, "hair_028", "hair_028"));
+        Check("npcHist.hair.undo", h.TryUndo(5001, 0, out var h1));
+        Check("npcHist.hair.undo.value", h1 is { HairChanged: true, Hair: "hair_011", Slots: null, Body: null });
+        Check("npcHist.hair.redo", h.TryRedo(5001, 0, out var h2) && h2 is { HairChanged: true, Hair: "hair_028" });
+        Check("npcHist.hair.clear", h.RecordHair(5001, 0, "hair_028", null));
+        Check("npcHist.hair.undo.clear", h.TryUndo(5001, 0, out var h3) && h3 is { HairChanged: true, Hair: "hair_028" });
+        Check("npcHist.hair.redo.clear", h.TryRedo(5001, 0, out var h4) && h4 is { HairChanged: true, Hair: null });
+        // 槽位步不带头发：Slots 步里 HairChanged = false
+        Check("npcHist.slot.noHair", h.RecordSlots(5002, 0, NpcSlots("Tops_001"), NpcSlots("Tops_002")));
+        Check("npcHist.slot.noHair.undo", h.TryUndo(5002, 0, out var s1) && s1 is { HairChanged: false, Hair: null } && s1.Slots != null);
 
         // 清当前只清这一个 (NPC, 套)
         h.Clear(1001, 0);

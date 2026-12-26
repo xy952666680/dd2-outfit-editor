@@ -4,8 +4,14 @@ using ReeLib;
 
 namespace DD2OutfitEditor.Core;
 
-/// <summary>一条 NPC 预设改动：哪个 NPC 的第几套（1 起）、各分类换成哪件样式（null / 空 = 不穿、写 0）。</summary>
-public sealed record NpcEdit(uint NpcId, int CostumeIndex, IReadOnlyDictionary<string, string?> Styles);
+/// <summary>一条 NPC 预设改动：哪个 NPC 的第几套（1 起）、各分类换成哪件样式（null / 空 = 不穿、写 0）。
+/// <paramref name="Hairs"/> = 这个 NPC 的外观级头发改动（<c>_HairStyle</c>，外观下标 0 起；样式 = 发型网格名，null = 无发型写 0）。</summary>
+public sealed record NpcEdit(
+    uint NpcId, int CostumeIndex, IReadOnlyDictionary<string, string?> Styles,
+    IReadOnlyList<NpcHairEdit>? Hairs = null);
+
+/// <summary>一条头发改动：这个 NPC 的第 <paramref name="AppearanceIndex"/> 份外观（0 起）的 `_HairStyle` 换成 <paramref name="Style"/>（发型网格名；null / 空 = 0）。</summary>
+public sealed record NpcHairEdit(int AppearanceIndex, string? Style);
 
 /// <summary>
 /// NPC 预设写回（纯逻辑，可测）：把 <c>EditDataTable_Npc.user.3</c> 里某个 NPC 某套的几个 <c>_XxxStyle</c>
@@ -31,6 +37,8 @@ public static class NpcPresetEdit
     public const string ErrCostumeOutOfRange = "costume_out_of_range";
     public const string ErrUnknownCategory = "unknown_category";
     public const string ErrFieldNotFound = "field_not_found";
+    public const string ErrAppearanceOutOfRange = "appearance_out_of_range";
+    public const string ErrUnknownHair = "unknown_hair";
     public const string ErrLocateMismatch = "locate_mismatch";
     public const string ErrVerifyFailed = "verify_failed";
 
@@ -39,7 +47,11 @@ public static class NpcPresetEdit
 
     private sealed record Cell(int Slot, uint NpcId, int CostumeIndex, int InstanceIndex, int FieldIndex, uint OldValue, uint NewValue);
 
-    public static Result Apply(byte[] original, IEnumerable<NpcEdit> edits)
+    private sealed record HairCell(uint NpcId, int AppearanceIndex, int InstanceIndex, int FieldIndex, uint OldValue, uint NewValue);
+
+    /// <summary>把改动落到 <c>EditDataTable_Npc.user.3</c> 的字节上。
+    /// <paramref name="hairValues"/> = 发型网格名 → <c>app.HairStyle</c> 枚举值（<see cref="NpcTable.HairStyleValues"/>；没有头发改动可传 null）。</summary>
+    public static Result Apply(byte[] original, IEnumerable<NpcEdit> edits, IReadOnlyDictionary<string, uint>? hairValues = null)
     {
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(edits);
@@ -60,6 +72,8 @@ public static class NpcPresetEdit
             if (id != 0) npcInstances.TryAdd(id, inst);
         }
         var before = Snapshot(table);
+        var hairCells = new Dictionary<(int Inst, int Field), HairCell>();
+        var hairBefore = HairSnapshot(table);
 
         // edits → 计划格（按目标实例下标 + 字段下标去重，后写的赢）
         var cells = new Dictionary<(int Inst, int Field), Cell>();
@@ -82,24 +96,43 @@ public static class NpcPresetEdit
                 if (newValue == oldValue) continue;
                 cells[(row.Index, fieldIndex)] = new Cell(slot, edit.NpcId, edit.CostumeIndex, row.Index, fieldIndex, oldValue, newValue);
             }
+            if (edit.Hairs == null) continue;
+            var apps = AppearanceRows(npc);
+            foreach (var hair in edit.Hairs)
+            {
+                if (hair.AppearanceIndex < 0 || hair.AppearanceIndex >= apps.Count) return Fail(ErrAppearanceOutOfRange);
+                var appRow = apps[hair.AppearanceIndex];
+                var hairField = Array.FindIndex(appRow.Fields, f => f.name == NpcTable.HairStyleField);
+                if (hairField < 0) return Fail(ErrFieldNotFound);
+                var hairName = string.IsNullOrWhiteSpace(hair.Style) ? null : hair.Style!.Trim();
+                uint newHair;
+                if (hairName == null) newHair = 0;
+                else if (hairValues == null || !hairValues.TryGetValue(hairName, out newHair)) return Fail(ErrUnknownHair);
+                var oldHair = NpcTable.UIntField(appRow, NpcTable.HairStyleField);
+                if (newHair == oldHair) continue;
+                hairCells[(appRow.Index, hairField)] = new HairCell(edit.NpcId, hair.AppearanceIndex, appRow.Index, hairField, oldHair, newHair);
+            }
         }
-        if (cells.Count == 0) return new Result((byte[])original.Clone(), null, 0);
+        if (cells.Count == 0 && hairCells.Count == 0) return new Result((byte[])original.Clone(), null, 0);
 
-        var offsets = LocateFieldOffsets(table, cells.Keys);
+        var keys = cells.Keys.Concat(hairCells.Keys).ToArray();
+        var offsets = LocateFieldOffsets(table, keys);
         if (offsets == null) return Fail(ErrLocateMismatch);
 
         var patched = (byte[])original.Clone();
-        foreach (var cell in cells.Values)
+        foreach (var (instanceIndex, fieldIndex, oldValue, newValue) in
+                 cells.Values.Select(c => (c.InstanceIndex, c.FieldIndex, c.OldValue, c.NewValue))
+                      .Concat(hairCells.Values.Select(c => (c.InstanceIndex, c.FieldIndex, c.OldValue, c.NewValue))))
         {
-            if (!offsets.TryGetValue((cell.InstanceIndex, cell.FieldIndex), out var off) || off < 0 || off + 4 > patched.Length)
+            if (!offsets.TryGetValue((instanceIndex, fieldIndex), out var off) || off < 0 || off + 4 > patched.Length)
                 return Fail(ErrLocateMismatch);
             var fileValue = BitConverter.ToUInt32(original, (int)off);
-            if (fileValue != cell.OldValue)
+            if (fileValue != oldValue)
             {
-                AppPaths.Log($"npc preset: 偏移 {off} 上的值 {fileValue} ≠ 解析旧值 {cell.OldValue}（拒写）");
+                AppPaths.Log($"npc preset: 偏移 {off} 上的值 {fileValue} ≠ 解析旧值 {oldValue}（拒写）");
                 return Fail(ErrLocateMismatch);
             }
-            Array.Copy(BitConverter.GetBytes(cell.NewValue), 0, patched, (int)off, 4);
+            Array.Copy(BitConverter.GetBytes(newValue), 0, patched, (int)off, 4);
         }
 
         // 读回自证：所有格（含没改的）逐值等于「原值 + 计划改动」
@@ -113,9 +146,17 @@ public static class NpcPresetEdit
             AppPaths.Log("npc preset: 读回与原表不一致（拒写）");
             return Fail(ErrVerifyFailed);
         }
+        var hairAfter = HairSnapshot(back);
+        var hairExpected = hairBefore.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray());
+        foreach (var cell in hairCells.Values) hairExpected[cell.NpcId][cell.AppearanceIndex] = cell.NewValue;
+        if (!SameHair(hairExpected, hairAfter))
+        {
+            AppPaths.Log("npc preset: 读回的头发与原表不一致（拒写）");
+            return Fail(ErrVerifyFailed);
+        }
 
-        AppPaths.Log($"npc preset: {cells.Count} 个字段改好（{string.Join(",", cells.Values.Select(c => $"{c.NpcId}#{c.CostumeIndex}.{NpcTable.SlotFields[c.Slot].Category}"))}）");
-        return new Result(patched, null, cells.Count);
+        AppPaths.Log($"npc preset: {cells.Count + hairCells.Count} 个字段改好（{string.Join(",", cells.Values.Select(c => $"{c.NpcId}#{c.CostumeIndex}.{NpcTable.SlotFields[c.Slot].Category}").Concat(hairCells.Values.Select(c => $"{c.NpcId}#p{c.AppearanceIndex + 1}.{NpcTable.HairStyleField}")))}）");
+        return new Result(patched, null, cells.Count + hairCells.Count);
     }
 
     /// <summary>失败结果（只给错误码，字节为 null）。</summary>
@@ -147,6 +188,45 @@ public static class NpcPresetEdit
         foreach (var item in rows)
             if (item is RszInstance row) list.Add(row);
         return list;
+    }
+
+    /// <summary>这个 NPC 的 `_Appearances` 行（0 起，与 <see cref="NpcAppearance.Index"/> 同一顺序）。</summary>
+    private static List<RszInstance> AppearanceRows(RszInstance npc)
+    {
+        var list = new List<RszInstance>();
+        var at = Array.FindIndex(npc.Fields, f => f.name == "_Appearances");
+        if (at < 0 || at >= npc.Values.Length || npc.Values[at] is not IList rows) return list;
+        foreach (var item in rows)
+            if (item is RszInstance row) list.Add(row);
+        return list;
+    }
+
+    /// <summary>全表头发快照：npcId → 每份外观的 `_HairStyle` 枚举值（0 起）。</summary>
+    private static Dictionary<uint, uint[]> HairSnapshot(UserFile table)
+    {
+        var map = new Dictionary<uint, uint[]>();
+        foreach (var inst in table.RSZ.InstanceList)
+        {
+            if (inst.RszClass?.name != NpcTable.DataClassName) continue;
+            var id = NpcTable.UIntField(inst, "_CharacterID");
+            if (id == 0 || map.ContainsKey(id)) continue;
+            var apps = AppearanceRows(inst);
+            var values = new uint[apps.Count];
+            for (var i = 0; i < values.Length; i++) values[i] = NpcTable.UIntField(apps[i], NpcTable.HairStyleField);
+            map[id] = values;
+        }
+        return map;
+    }
+
+    private static bool SameHair(Dictionary<uint, uint[]> a, Dictionary<uint, uint[]> b)
+    {
+        if (a.Count != b.Count) return false;
+        foreach (var (id, xs) in a)
+        {
+            if (!b.TryGetValue(id, out var ys) || ys.Length != xs.Length) return false;
+            for (var i = 0; i < xs.Length; i++) if (xs[i] != ys[i]) return false;
+        }
+        return true;
     }
 
     /// <summary>全表快照：npcId → 每套的 7 个样式哈希（按 <see cref="NpcTable.SlotFields"/> 顺序）。</summary>

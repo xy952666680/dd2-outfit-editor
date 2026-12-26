@@ -258,6 +258,16 @@
                                   Change="args => OnBodyChange(slider, args)" />
                     </div>
                 }
+                @* 头发 = 外观的一部分（和体型 / 脸同级）：放头部子页签最后一项；模拟改假人、NPC编辑 改当前 NPC 外观的草稿 *@
+                @if (_bodyTab == "head")
+                {
+                    <div class="mq-f">
+                        <div class="mq-fhead">
+                            <span class="mqlab">@L.T("mq.hair")</span>
+                        </div>
+                        <UiSelect Value="@(CurrentHair ?? "")" Options="@HairOptions()" ValueChanged="@OnHairChanged" />
+                    </div>
+                }
             </div>
         }
     }
@@ -292,11 +302,6 @@
                 </div>
             </div>
         }
-
-        <div class="mq-f">
-            <span class="mqlab">@L.T("mq.hair")</span>
-            <UiSelect Value="@Mannequin.Hair" Options="@HairOptions()" ValueChanged="OnHairChanged" />
-        </div>
         </div>
     }
     }
@@ -523,7 +528,10 @@
     private IReadOnlyList<SelectOption> SlotOptions(string category)
     {
         var list = new List<SelectOption> { new("", L.T("mq.none")) };
-        foreach (var style in Favorites.Pin(Mannequin.SlotStyles(category)))
+        IReadOnlyList<StyleRow> rows = PanelMode.IsNpcEdit && Preset.SelectedId != 0
+            ? Preset.Candidates(category)
+            : Mannequin.SlotStyles(category);
+        foreach (var style in Favorites.Pin(rows))
             list.Add(new SelectOption(style.Style, StyleText(style), Favorite: Favorites.IsFavorite(style)));
         return list;
     }
@@ -693,7 +701,8 @@
 
     private void OnSlotChanged(string category, string? value)
     {
-        Mannequin.SetSlot(category, value);
+        if (PanelMode.IsNpcEdit && Preset.SelectedId != 0) Preset.SetSlot(category, value);
+        else Mannequin.SetSlot(category, value);
     }
 
     /// <summary>
@@ -709,11 +718,22 @@
         if (Workspace.RowOf(name!, gender) is { } row) Workspace.Select(row);
     }
 
-    private void OnHairChanged(string? value) =>
-        Mannequin.SetHair(value);
+    private void OnHairChanged(string? value)
+    {
+        if (PanelMode.IsNpcEdit && Preset.SelectedId != 0) Preset.SetHair(value);
+        else Mannequin.SetHair(value);
+    }
 
-    private string? SlotValue(string category) =>
-        Mannequin.Slots.TryGetValue(category, out var value) ? value : null;
+    /* 当前头发：NPC编辑 = 当前 NPC 外观的草稿发型；模拟 = 假人那套的发型 */
+    private string? CurrentHair => PanelMode.IsNpcEdit && Preset.SelectedId != 0 ? Preset.Hair : Mannequin.Hair;
+
+    /* 当前槽值：NPC编辑 = 当前 NPC 那套的草稿；模拟 = 假人那套的穿戴记录 */
+    private string? SlotValue(string category)
+    {
+        if (PanelMode.IsNpcEdit && Preset.SelectedId != 0)
+            return Preset.Slots.TryGetValue(category, out var draft) ? draft : null;
+        return Mannequin.Slots.TryGetValue(category, out var value) ? value : null;
+    }
 
     private static string StyleText(StyleRow style) => style.DisplayText;
 

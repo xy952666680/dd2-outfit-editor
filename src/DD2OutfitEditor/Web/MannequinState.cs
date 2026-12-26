@@ -15,19 +15,8 @@ namespace DD2OutfitEditor.Web;
 /// </summary>
 public sealed class MannequinState
 {
-    /// <summary>七个装备槽（顺序 = 分类候选框的固定顺序）。</summary>
+    /// <summary>七个装备槽（顺序 = 分类候选框的固定顺序：Tops Pants Helm Facewear Mantle Underwear Backpack）。</summary>
     public static readonly string[] Categories = StyleTerms.CategoryOrder;
-
-    /// <summary>
-    /// NPC 套装不应用的槽：内衣。表里 1655 套有 1649 套带 `_UnderwearStyle`（1647 个还能解析到
-    /// `Underwear_000` / `Underwear_001`），照抄一定会给假人穿上内衣。用户口径：「选了 NPC 之后
-    /// 不要给我穿上内衣，内衣槽恒为空」——所以这一槽既不套用、也显式清空（连先前手动选的也清掉）。
-    /// </summary>
-    public static readonly string[] CostumeSkipCategories = ["Underwear"];
-
-    /// <summary>NPC 套装实际落到的槽（= <see cref="Categories"/> 去掉 <see cref="CostumeSkipCategories"/>）。</summary>
-    public static readonly string[] CostumeCategories =
-        Categories.Where(c => !CostumeSkipCategories.Contains(c, StringComparer.Ordinal)).ToArray();
 
     // 与旧 viewer/mannequin.js 的 HIDE_TARGET 完全一致。
 
@@ -217,7 +206,7 @@ public sealed class MannequinState
     /// <summary>改当前性别那套的一个槽位（空 = 不穿）。样式按当前性别查（<see cref="FindStyle"/>）。</summary>
     public void SetSlot(string category, string? styleName)
     {
-        if (!SceneAssembler.PartsByCategory.ContainsKey(category)) return;
+        if (Array.IndexOf(Categories, category) < 0) return;
         var gender = Gender;
         if (gender == null) return;
 
@@ -263,19 +252,11 @@ public sealed class MannequinState
         lock (_gate)
         {
             var outfit = CurrentLocked();
-            foreach (var category in CostumeCategories)
+            foreach (var category in Categories)
             {
                 var name = resolved.TryGetValue(category, out var value) ? value : null;
                 if (string.Equals(outfit.Slots[category], name, StringComparison.Ordinal)) continue;
                 outfit.Slots[category] = name;
-                changed = true;
-            }
-
-            // 内衣槽恒为空：套 NPC 时连先前手动选的那件也清掉（否则「套完还穿着内衣」）
-            foreach (var category in CostumeSkipCategories)
-            {
-                if (outfit.Slots[category] == null) continue;
-                outfit.Slots[category] = null;
                 changed = true;
             }
 
@@ -292,11 +273,11 @@ public sealed class MannequinState
         return changed;
     }
 
-    /// <summary>「NPC 套装」页中栏能编辑的五个槽（顺序 = 界面行序：头盔 / 面饰 / 披风 / 上衣 / 裤子）；背包、内衣被忽略（不列、不克隆）。</summary>
-    public static readonly string[] NpcPresetCategories = ["Helm", "Facewear", "Mantle", "Tops", "Pants"];
+    /// <summary>NPC 编辑的七个装备槽（顺序 = 装备页签行序：Tops Pants Helm Facewear Mantle Underwear Backpack）；草稿 / 写回 / 预览都按这份。</summary>
+    public static readonly string[] NpcPresetCategories = StyleTerms.CategoryOrder;
 
     /// <summary>
-    /// 「NPC 套装」页的假人同步：把性别、发型与那五个槽直接设成中栏那一套（其余槽 = 背包/内衣清空），
+    /// NPC 编辑的假人同步：把性别、发型与七个槽直接设成草稿那一套（槽值 null = 不穿；<paramref name="hair"/> null / 空 = 不显示头发），
     /// **不碰 `Workspace.Selected`**。写的是那个性别自己那套记录（另一性别那套不动）。
     /// 槽值按当前性别查行（`WorkspaceState.RowOf`），查不到/性别未知就置空 = 不穿，不猜。
     /// </summary>
@@ -325,10 +306,11 @@ public sealed class MannequinState
                 outfit.Slots[category] = next;
                 changed = true;
             }
-            // 头发：同 ApplyCostume——有就设，空 = 不改（没配头发不猜）
-            if (!string.IsNullOrWhiteSpace(hair) && !string.Equals(outfit.Hair, hair, StringComparison.Ordinal))
+            // 头发是外观的一部分：草稿给什么就是什么（null / 空 = 无发型）
+            var hairNext = string.IsNullOrWhiteSpace(hair) ? null : hair!.Trim();
+            if (!string.Equals(outfit.Hair, hairNext, StringComparison.Ordinal))
             {
-                outfit.Hair = hair;
+                outfit.Hair = hairNext;
                 changed = true;
             }
         }

@@ -307,16 +307,15 @@ internal static partial class Program
             Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, null, null), false) == null);
     }
 
-    // ---- NPC 套装不穿内衣：内衣槽恒为空 ----
+    // ---- 装备槽补满：7 槽（含背包、内衣），模拟与 NPC 编辑同一张表 ----
     private static void NpcCostumeSlots()
     {
-        // 表里 1655 套有 1649 套带 _UnderwearStyle（1647 个能解析到 Underwear_000/001），
-        // 照抄就会给假人穿上内衣。用户口径：选了 NPC 之后内衣槽恒为空。
-        Eq("npcCostume.skip", "Underwear", string.Join(",", DD2OutfitEditor.Web.MannequinState.CostumeSkipCategories));
-        Eq("npcCostume.apply", "Tops,Pants,Helm,Facewear,Mantle",
-            string.Join(",", DD2OutfitEditor.Web.MannequinState.CostumeCategories));
-        Check("npcCostume.slot-exists", DD2OutfitEditor.Web.MannequinState.Categories.Contains("Underwear"));
-        // 分类候选框固定顺序：Tops Pants Helm Facewear Mantle Underwear，其余补后；文案硬编码原值
+        // 装备页签 / 假人 / NPC 预设都按 StyleTerms.CategoryOrder 的 7 槽（背包补最后）；不再跳内衣
+        Eq("npcCostume.slots", "Tops,Pants,Helm,Facewear,Mantle,Underwear,Backpack",
+            string.Join(",", DD2OutfitEditor.Web.MannequinState.Categories));
+        Eq("npcPreset.slots", "Tops,Pants,Helm,Facewear,Mantle,Underwear,Backpack",
+            string.Join(",", DD2OutfitEditor.Web.MannequinState.NpcPresetCategories));
+        // 分类候选框固定顺序：Tops Pants Helm Facewear Mantle Underwear Backpack；文案硬编码原值
         Eq("styleTerms.order", "Tops,Pants,Helm,Facewear,Mantle,Underwear,Backpack",
             string.Join(",", DD2OutfitEditor.Core.StyleTerms.SortCategories(["Backpack", "Mantle", "Tops", "Underwear", "Helm", "Facewear", "Pants"])));
         Eq("styleTerms.part", "AM", DD2OutfitEditor.Core.StyleTerms.Part("am"));

@@ -24,7 +24,7 @@ public sealed class StylesBuilder
         ["Pants"] = ["_FootPartsEnable"],
     };
 
-    private static readonly string[] ExtraCats = ["Helm", "Mantle", "Facewear", "Underwear"];
+    private static readonly string[] ExtraCats = ["Helm", "Mantle", "Facewear", "Underwear", "Backpack"];
     private static readonly Dictionary<string, string> CatDir = new()
     {
         ["Helm"] = "helms", ["Mantle"] = "mantles", ["Backpack"] = "backpacks",
@@ -150,7 +150,7 @@ public sealed class StylesBuilder
             }
         }
 
-        // ---- 头盔 / 披风 / 面饰 / 内衣（probe13）----
+        // ---- 头盔 / 披风 / 面饰 / 内衣 / 背包（probe13）----
         if (File.Exists(p13))
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(p13));

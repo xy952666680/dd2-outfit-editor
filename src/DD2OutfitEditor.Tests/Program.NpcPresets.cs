@@ -1,4 +1,4 @@
-using DD2OutfitEditor.Core;
+﻿using DD2OutfitEditor.Core;
 using ReeLib;
 
 namespace DD2OutfitEditor.Tests;
@@ -67,6 +67,39 @@ internal static partial class Program
         Check("npcPreset.noop.ok", r5.Error == null && r5.Bytes != null, r5.Error);
         Eq("npcPreset.noop.changed", 0, r5.Changed);
         Eq("npcPreset.noop.diffBytes", 0, DiffBytes(fixture, r5.Bytes!));
+
+        // 头发（外观级 `_HairStyle`，app.HairStyle 枚举值不是哈希）：按 AppearanceIndex 写该外观那一格 + 读回校验
+        var hairVals = new Dictionary<string, uint>(StringComparer.Ordinal) { ["hair_028"] = 2521048866u };
+        var rh = NpcPresetEdit.Apply(fixture,
+            [new NpcEdit(1001, 1, new Dictionary<string, string?>(), [new NpcHairEdit(0, "hair_028")])], hairVals);
+        Check("npcHair.write.ok", rh.Error == null && rh.Bytes != null, rh.Error);
+        Eq("npcHair.write.changed", 1, rh.Changed);
+        var hd = DiffBytes(fixture, rh.Bytes!);
+        Check("npcHair.write.diffBytes", hd > 0 && hd <= 4, $"diff={hd}");
+        Eq("npcHair.write.value", 2521048866u, ReadHair(rh.Bytes!, parser, 1001, 0));
+        Eq("npcHair.write.otherNpc", 0u, ReadHair(rh.Bytes!, parser, 1002, 0));
+        Eq("npcHair.write.topsUntouched", StylesBuilder.HashName("Tops_001"), ReadNpcPresets(rh.Bytes!, parser, out _)[1001][0]["Tops"]);
+        // 清头发 = 写 0（不需要枚举表）
+        var rc = NpcPresetEdit.Apply(rh.Bytes!, [new NpcEdit(1001, 1, new Dictionary<string, string?>(), [new NpcHairEdit(0, null)])]);
+        Check("npcHair.clear.ok", rc.Error == null && rc.Bytes != null, rc.Error);
+        Eq("npcHair.clear.value", 0u, ReadHair(rc.Bytes!, parser, 1001, 0));
+        // 改成当前值 = 没改
+        var rnoop = NpcPresetEdit.Apply(fixture, [new NpcEdit(1001, 1, new Dictionary<string, string?>(), [new NpcHairEdit(0, null)])], hairVals);
+        Eq("npcHair.noop.changed", 0, rnoop.Changed);
+        // 未知发型名 / 外观下标越界 → 错误码、不交字节
+        var ru = NpcPresetEdit.Apply(fixture,
+            [new NpcEdit(1001, 1, new Dictionary<string, string?>(), [new NpcHairEdit(0, "hair_999")])], hairVals);
+        Eq("npcHair.unknown", NpcPresetEdit.ErrUnknownHair, ru.Error ?? "");
+        var ro = NpcPresetEdit.Apply(fixture,
+            [new NpcEdit(1001, 1, new Dictionary<string, string?>(), [new NpcHairEdit(1, "hair_028")])], hairVals);
+        Eq("npcHair.appearanceRange", NpcPresetEdit.ErrAppearanceOutOfRange, ro.Error ?? "");
+        // 槽位 + 头发一起改 → 两格都落
+        var rboth = NpcPresetEdit.Apply(fixture,
+            [new NpcEdit(1001, 1, new Dictionary<string, string?>(StringComparer.Ordinal) { ["Tops"] = "Tops_010" }, [new NpcHairEdit(0, "hair_028")])], hairVals);
+        Check("npcHair.both.ok", rboth.Error == null && rboth.Bytes != null, rboth.Error);
+        Eq("npcHair.both.changed", 2, rboth.Changed);
+        Eq("npcHair.both.tops", StylesBuilder.HashName("Tops_010"), ReadNpcPresets(rboth.Bytes!, parser, out _)[1001][0]["Tops"]);
+        Eq("npcHair.both.hair", 2521048866u, ReadHair(rboth.Bytes!, parser, 1001, 0));
 
         // 体型读表：`_BodyEdit` 原始条目（顺序原样、不换算）+ 脸部位置（在 `_FaceEdit`，不在 `_BodyEdit`）
         Eq("npcBody.facePositionHash", 3546631858u, BodySliderCatalog.FacePositionHash);
@@ -193,6 +226,24 @@ internal static partial class Program
             map[id] = rows;
         }
         return map;
+    }
+
+    /// <summary>测试侧的读头发：某 NPC 某外观的 `_HairStyle` 枚举值。</summary>
+    private static uint ReadHair(byte[] bytes, RszParser parser, uint npcId, int appearanceIndex)
+    {
+        var user = NpcTable.ReadTable(bytes, parser);
+        if (user == null) return 0;
+        foreach (var inst in user.RSZ.InstanceList)
+        {
+            if (inst.RszClass?.name != NpcTable.DataClassName) continue;
+            if (NpcTable.UIntField(inst, "_CharacterID") != npcId) continue;
+            var at = Array.FindIndex(inst.Fields, f => f.name == "_Appearances");
+            if (at < 0 || inst.Values[at] is not System.Collections.IList apps) return 0;
+            var rows = apps.OfType<RszInstance>().ToList();
+            if (appearanceIndex < 0 || appearanceIndex >= rows.Count) return 0;
+            return NpcTable.UIntField(rows[appearanceIndex], NpcTable.HairStyleField);
+        }
+        return 0;
     }
 
     /// <summary>离线造一张迷你 EditDataTable_Npc.user.3：NPC 1001（两套）/ 1002（一套），每套填 Tops + Pants。</summary>
