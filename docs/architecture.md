@@ -822,7 +822,7 @@ thumb 用 `background-clip: padding-box` + `border-left: 6 transparent` 裁出�
 document 上挂**一个** keydown 委托，只认 ↑/↓，且**焦点在 `input` / `textarea` / 可编辑元素上时一律装死**；
 焦点在自绘下拉（`.ui-select`，触发框或弹层）里、或弹层开着（`.ui-select.open`）时也不接管——↑/↓ 归下拉自己走候选（关着按 ↑↓ 直接切值、开着按 ↑↓ 换高亮、Enter 选中、Esc 关）；
 弹窗开着（`.ex-mask` / `.ui-mask` / `.cask` / `[role=dialog]`）同样不接管。
-委托用 `owner` 记「现在谁在听」：编辑页左栏 `attach("list", …)`、批量两栏 `attach("batch", …)`，
+委托用 `owner` 记「现在谁在听」：编辑页样式列表与 NPC 列表都 `attach("list", …)`（两者互斥挂载，同一时刻只有一个在听）、批量两栏 `attach("batch", …)`，
 `detach(name)` 只清自己那一份（进出批量时两个组件的卸载顺序不定，按名字退订才不会把新主人踢掉）。
 JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁」只有一处实现在算**：
 编辑页 = `Core/Editing/ListNav.cs` 的 `Step`（范围 = 当前筛选后的列表、到头停住不循环、没选中时 ↓ 落第一条 /
@@ -836,9 +836,9 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 「不需要展开弹窗 直接在选择框上上下切」。键被这一处吃掉后不许漏到背后的行列表——
 漏了就是「不能上下选，会直接滑到装备列表里」。
 **上下键只移动「现在看哪一行」，一个字都不改勾选状态**——勾选只由复选框决定（批量）。
-落点仍走点行那条路：编辑页 `Select`（`Workspace.Select` + `Mannequin.Wear`）、批量 `HighlightItem`。
+落点仍走点行那条路：编辑页 `Select`（`Workspace.Select` + `Mannequin.Wear`）、NPC 列表 `Pick`（`Preset.Select` + `NpcEquipEditState.Close`：下一个 NPC 选中、默认套1 高亮/预览）、批量 `HighlightItem`。
 选中之后 `__dd2List.reveal` / `revealSel` 把那一行滚进可视区（`ListPanel` 挂载时若 `Modes.Mode == Mme && _selected != null` 就置 `_revealActive`，从网格修改页等切回来也把选中行拉回屏中）：编辑页列表不虚拟化（展开区会让行变高，普通 `@foreach @key=row`），
-行一直在 DOM 里、直接 `scrollIntoView`（函数里按 `ItemSize`(31) 估 `scrollTop` 的分支只在行被卸载时用）；NPC 列表也去掉了 Virtualize（选中即展开、行高不定，普通 `@foreach`）；批量两栏也是直接按选择器 `scrollIntoView`。
+行一直在 DOM 里、直接 `scrollIntoView`（函数里按 `ItemSize`(31) 估 `scrollTop` 的分支只在行被卸载时用）；NPC 列表也去掉了 Virtualize（选中即展开、行高不定，普通 `@foreach`；`NpcListPanel.StepRow` 同一套：`ListNav.Step` 走 `_rows`、落点 `Pick`、选中行 `revealSel(".lp-acc.open > .lp-row.sel")` 拉回屏中）；批量两栏也是直接按选择器 `scrollIntoView`。
 
 **批量展开区是这个行的一部分**（`ui/batch.css`）：`.bp-acc` 是行容器（`.lp-row` + `.bp-detail` 都装在里面），
 **焦点 = 描边**（`.bp-acc.hl` / `.bp-list .lp-row.hl`，1px `var(--accent)`（当前 `#305c32`），跟组件框 `.bp-pick.hl` 一套；

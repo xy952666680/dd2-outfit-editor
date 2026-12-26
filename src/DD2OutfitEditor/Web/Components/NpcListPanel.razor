@@ -7,6 +7,7 @@
 @inject NpcEquipEditState EquipEdit
 @inject FavoritesStore Favorites
 @inject Localizer L
+@inject IJSRuntime JS
 @implements IDisposable
 
 @* 「NPC 套装」页左栏：NPC 列表。骨架与样式列表（ListPanel）完全同一套，只是数据源换成 NPC、
@@ -34,7 +35,7 @@
         </div>
     </header>
 
-    <div class="lp-list">
+    <div class="lp-list" @ref="_listRef">
         @foreach (var npc in _rows)
         {
             var open = Preset.SelectedId == npc.Id;
@@ -100,6 +101,10 @@
 
 @code {
     private bool _disposed;
+    private ElementReference _listRef;
+    private DotNetObjectReference<NpcListPanel>? _selfRef;
+    /// <summary>键盘 ↑/↓ 选完 NPC 后，渲染完把选中行拉回屏中（`__dd2List.revealSel`）。</summary>
+    private bool _revealActive;
     private string? _gender;
     private string? _species;
     private string _search = "";
@@ -127,6 +132,50 @@
     }
 
     protected override void OnParametersSet() => Rebuild();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed) return;
+        try
+        {
+            if (firstRender)
+            {
+                _selfRef ??= DotNetObjectReference.Create(this);
+                // 键盘 ↑/↓：与样式列表共用同一个委托（`__dd2Keys`，owner = "list"）；
+                // 两个列表面板互斥挂载，同一时刻只有一个在听
+                await JS.InvokeVoidAsync("__dd2Keys.attach", "list", _selfRef);
+            }
+            if (_revealActive)
+            {
+                _revealActive = false;
+                await JS.InvokeVoidAsync("__dd2List.revealSel", ".lp-acc.open > .lp-row.sel");
+            }
+        }
+        catch (JSException) { }
+    }
+
+    /// <summary>
+    /// 键盘 ↑/↓：与样式列表同一个逻辑 —— 在**当前筛选后的 NPC 列表**里往上 / 往下走一格
+    /// （`ListNav.Step`：到顶 / 到底停住，没选中时 ↓ 落第一条、↑ 落最后一条），
+    /// 落点走与点 NPC 行同一个入口 <see cref="Pick"/>（`Preset.Select` + 关掉装备编辑态），
+    /// 选完把高亮行拉回屏中。
+    /// </summary>
+    [JSInvokable]
+    public void StepRow(int delta)
+    {
+        if (_disposed) return;
+        var rows = _rows;
+        if (rows.Count == 0) return;
+
+        var selectedId = Preset.SelectedId;
+        var current = selectedId == 0 ? ListNav.None : rows.FindIndex(npc => npc.Id == selectedId);
+        var next = ListNav.Step(current, rows.Count, delta);
+        if (next < 0) return;
+
+        _revealActive = true;
+        Pick(rows[next]);
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     private void Rebuild() =>
         _rows = Favorites.PinNpcs(NpcFilter.Apply(Host.Npcs.Entries, new NpcQuery(_gender, _species, _search, _sort, _editedOnly),
@@ -254,6 +303,8 @@
     public void Dispose()
     {
         _disposed = true;
+        try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "list"); } catch (JSDisconnectedException) { } catch (JSException) { }
+        _selfRef?.Dispose();
         Preset.Changed -= OnChanged;
         Host.Npcs.Loaded -= OnChanged;
         Host.StylesChanged -= OnChanged;
