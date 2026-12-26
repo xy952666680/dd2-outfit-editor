@@ -357,6 +357,7 @@
     "npc": "NPC",
     "animLoad": "Load",
     "animPlay": "Play",
+    "animList": "Motion list",
     "animStop": "Stop",
     "animPick": "Pick a motion first",
     "animTracks": "Tracks",

@@ -357,6 +357,7 @@
     "npc": "NPC",
     "animLoad": "加载",
     "animPlay": "播放",
+    "animList": "动作列表",
     "animStop": "停止",
     "animPick": "先选一条动作",
     "animTracks": "轨道",

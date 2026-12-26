@@ -7,9 +7,19 @@
 @implements IAsyncDisposable
 
 <style>
-    /* 行内控件（下拉/按钮）盒边贴容器 12（.mq-panel 的 padding），不再额外缩进；停止按钮只占文字宽，下拉占满剩余。
-       动作列表在第一行（占满剩余高度），这一行在它下面（第二行开始）。 */
-    .an-row { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-3) 0 0; }
+    /* 第一行：标题「动作列表」（文字落 18 = 容器 12 + 左 6），下面才是原有内容（选择框 / 停止按钮在上、列表在下） */
+    .an-title {
+        flex: none;
+        margin-top: var(--sp-3);
+        padding-left: var(--sp-2);
+        height: var(--fs-body);
+        line-height: 1;
+        font-size: var(--fs-body);
+        color: var(--fg);
+        white-space: nowrap;
+    }
+    /* 行内控件（下拉/按钮）盒边贴容器 12（.mq-panel 的 padding），不再额外缩进；停止按钮只占文字宽，下拉占满剩余 */
+    .an-row { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-3) 0 var(--sp-3); }
     .an-row > .ui-btn { flex: none; white-space: nowrap; }
     /* 动作列表：全部展开 + 滚动；行样式跟程序里的列表行一套 */
     /* 整块撑满面板：顶部固定、列表滚、信息区常驻底部 */
@@ -52,22 +62,7 @@
 </style>
 
 <div class="an-wrap">
-@if (_motions.Count > 0)
-{
-    @* 第一行：动作列表（全部展开 + 滚动） *@
-    <div class="an-scroll">
-    <div class="an-list">
-        @foreach (var m in _motions)
-        {
-            <div class="an-item @(m.index == _motionIndex ? "on" : "")" @key="m.index"
-                 @onclick="() => PickAndPlayAsync(m.index)">
-                <span class="an-mname">@MotionLabel(m.name)</span>
-                <span class="an-meta">@($"{m.duration:0.0}s{AmpText(m.index)}")</span>
-            </div>
-        }
-    </div>
-    </div>@* /an-scroll *@
-}
+<div class="an-title">@L.T("mq.animList")</div>
 <div class="an-fixed">
 <div class="an-row">
         <UiSelect Class="an-set" Value="@_name" Disabled="@_loading"
@@ -84,11 +79,27 @@
 {
     <div class="an-err">@_error</div>
 }
-@if (_motions.Count == 0 && !_loading && string.IsNullOrEmpty(_error))
+</div>@* /an-fixed *@
+
+@if (_motions.Count > 0)
+{
+    <div class="an-scroll">
+    <div class="an-list">
+        @foreach (var m in _motions)
+        {
+            <div class="an-item @(m.index == _motionIndex ? "on" : "")" @key="m.index"
+                 @onclick="() => PickAndPlayAsync(m.index)">
+                <span class="an-mname">@MotionLabel(m.name)</span>
+                <span class="an-meta">@($"{m.duration:0.0}s{AmpText(m.index)}")</span>
+            </div>
+        }
+    </div>
+    </div>@* /an-scroll *@
+}
+else if (!_loading && string.IsNullOrEmpty(_error))
 {
     <div class="an-hint">@L.T("mq.animPick")</div>
 }
-</div>@* /an-fixed *@
 </div>@* /an-wrap *@
 
 @code {
