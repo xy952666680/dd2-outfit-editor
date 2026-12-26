@@ -142,6 +142,13 @@
     "subTag": "子"
   },
   "editor": {
+    "apply": "应用",
+    "cancel": "取消",
+    "restore": "恢复",
+    "compare": "对照",
+    "applyTip": "把当前这件（含跨性别镜像）的草稿写入 edits.json 落盘",
+    "cancelTip": "撤销这件未应用的草稿改动（回到上次应用后）",
+    "restoreTip": "删除这件在 edits.json 里的落盘数据，恢复成原始值",
     "empty": "← 左边选一个样式",
     "noName": "（无名称）",
     "locked": "已锁定",

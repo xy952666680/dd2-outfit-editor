@@ -140,6 +140,14 @@ public sealed partial class WorkspaceState
 
             slots[slot] = MaskStored(mask);
             MirrorAllLocked();
+            // 网格手术补位走自己的即时落盘：把这一部位同步进已落盘那份（选中行 + 跨性别镜像）
+            if (_selected != null)
+            {
+                var key = _selectedKey ?? KeyOf(_selected);
+                SyncAppliedPartLocked(key, part, slots);
+                if (CrossGender && _twins.TryGetValue(key, out var twinKey) && _applied.ContainsKey(twinKey))
+                    SyncAppliedPartLocked(twinKey, part, null);
+            }
             _editedCount = null;
             changed = true;
         }
@@ -162,6 +170,7 @@ public sealed partial class WorkspaceState
                 return;
             }
 
+            var draftBefore = CaptureDraftBeforeLocked();
             changed |= ResetMaskLocked(_selected);
             // 与「恢复默认」同口径：跨性别开着时另一性别的掩码也回原值，
             // 否则 mirror 会把对面还没重置的掩码又搬回来，表现成「点默认没反应」。
@@ -169,10 +178,10 @@ public sealed partial class WorkspaceState
             if (!changed) return;
 
             MirrorAllLocked();
+            RecordDraftStepLocked(draftBefore);
             _editedCount = null;
         }
 
-        SaveEdits();
         Changed?.Invoke();
     }
 

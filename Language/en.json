@@ -142,6 +142,13 @@
     "subTag": "sub"
   },
   "editor": {
+    "apply": "Apply",
+    "cancel": "Cancel",
+    "restore": "Restore",
+    "compare": "Compare",
+    "applyTip": "Write this item's draft to edits.json (saved to disk)",
+    "cancelTip": "Discard this item's unapplied draft changes",
+    "restoreTip": "Delete this item's saved edits from edits.json and restore the original",
     "empty": "← pick a style on the left",
     "noName": "(unnamed)",
     "locked": "Locked",

@@ -29,13 +29,13 @@ public sealed partial class WorkspaceState
         }
     }
 
-    /// <summary>全部未锁定且有改动的样式，按样式表原顺序返回；打包时逐条算差异。</summary>
+    /// <summary>全部未锁定且已落盘有改动的样式（草稿不算），按样式表原顺序返回；打包时逐条算差异。</summary>
     public IReadOnlyList<ExportEntry> ExportEntries()
     {
         lock (_gate)
         {
             var entries = new List<ExportEntry>();
-            foreach (var row in _working.Values)
+            foreach (var row in _applied.Values)
             {
                 var diff = StyleDiff.Diff(row, OriginalOfLocked(row), NameOf, IsLocked(row));
                 if (diff != null) entries.Add(new ExportEntry(row, diff));
@@ -52,7 +52,7 @@ public sealed partial class WorkspaceState
             {
                 if (_editedCount is { } cached) return cached;
                 _editedCount = StyleDiff.EditedCount(
-                    _working.Values,
+                    _applied.Values,
                     OriginalOfLocked,
                     NameOf,
                     IsLocked);

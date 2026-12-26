@@ -10,13 +10,14 @@ public sealed partial class WorkspaceState
         {
             if (_selected == null || IsLocked(_selected) || key is null) return false;
 
+            var draftBefore = CaptureDraftBeforeLocked();
             _selected.Extra ??= new Dictionary<string, string>();
             _selected.Extra[key] = value ?? "";
             _editedCount = null;
             MirrorAllLocked();
+            RecordDraftStepLocked(draftBefore);
         }
 
-        SaveEdits();
         Changed?.Invoke();
         return true;
     }
@@ -120,12 +121,13 @@ public sealed partial class WorkspaceState
             var next = update(current) ?? "";
             if (string.Equals(current ?? "", next, StringComparison.Ordinal)) return false;
 
+            var draftBefore = CaptureDraftBeforeLocked();
             _selected.Extra[key] = next;
             _editedCount = null;
             MirrorAllLocked();
+            RecordDraftStepLocked(draftBefore);
         }
 
-        SaveEdits();
         Changed?.Invoke();
         return true;
     }

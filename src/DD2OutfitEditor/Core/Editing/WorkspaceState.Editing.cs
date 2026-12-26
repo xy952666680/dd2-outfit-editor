@@ -14,13 +14,14 @@ public sealed partial class WorkspaceState
                 return false;
             }
 
+            var draftBefore = CaptureDraftBeforeLocked();
             slots[slot] = value ?? "";
             ApplySlotSideEffects(slots, slot, slots[slot]);
-            _editedCount = null;
             MirrorAllLocked();
+            RecordDraftStepLocked(draftBefore);
+            _editedCount = null;
         }
 
-        SaveEdits();
         Changed?.Invoke();
         return true;
     }
@@ -56,6 +57,7 @@ public sealed partial class WorkspaceState
         var count = 0;
         lock (_gate)
         {
+            var touched = new HashSet<string>(StringComparer.Ordinal);
             foreach (var change in changes)
             {
                 var row = change.Row;
@@ -71,10 +73,12 @@ public sealed partial class WorkspaceState
                     continue;
 
                 slots[change.Slot] = change.NewValue;
+                touched.Add(KeyOf(row));
                 count++;
             }
 
-            if (count > 0) _editedCount = null;
+            // 批量页有自己的落盘逻辑：命中的行直接同步进已落盘那份（清掉这些行的草稿步历史）
+            if (count > 0) SyncAppliedLocked(touched);
         }
 
         if (count > 0)
@@ -96,49 +100,45 @@ public sealed partial class WorkspaceState
                 return false;
             }
 
+            var draftBefore = CaptureDraftBeforeLocked();
             if (!mutate(slots)) return false;
             MirrorAllLocked();
+            RecordDraftStepLocked(draftBefore);
             _editedCount = null;
         }
 
-        SaveEdits();
         Changed?.Invoke();
         return true;
     }
 
+    /// <summary>
+    /// 恢复默认 = 删除这件在 edits.json 的落盘数据：working 与已落盘那份都回到原件（跨性别开着时另一性别一起），
+    /// 草稿步历史清空，并立即写盘。
+    /// </summary>
     public void ResetSelected()
     {
-        var changed = false;
         var originalOff = false;
         lock (_gate)
         {
             if (_selected == null) return;
-            changed |= ResetRowLocked(_selected);
-            // 跨性别开着时另一性别一起还原：只还原一侧的话，mirror 会立刻把对面的改动又搬回来
-            if (CrossGender) changed |= ResetTwinLocked(_selected);
+            var key = _selectedKey ?? KeyOf(_selected);
+            foreach (var k in DraftCommitKeysLocked(key))
+            {
+                if (!_originals.TryGetValue(k, out var original)) continue;
+                var originalState = SnapshotOf(original);
+                if (_working.TryGetValue(k, out var row)) RestoreRow(row, originalState);
+                _applied[k] = CloneRow(original);
+                _draftUndo.Remove(k);
+                _draftRedo.Remove(k);
+            }
             _editedCount = null;
             // 还原之后原件 == 改后：「看原件」收回去（否则按钮卡在按不动的选中态）。
             originalOff = Volatile.Read(ref _showOriginal);
             if (originalOff) Volatile.Write(ref _showOriginal, false);
         }
 
-        if (!changed && !originalOff) return;
-        if (changed) SaveEdits();
+        SaveEdits();
+        FlushEdits();
         Changed?.Invoke();
-    }
-
-    private bool ResetRowLocked(StyleRow row)
-    {
-        if (!_originals.TryGetValue(KeyOf(row), out var original)) return false;
-        row.Parts = CloneParts(original.Parts);
-        row.Extra = CloneExtra(original.Extra);
-        return true;
-    }
-
-    private bool ResetTwinLocked(StyleRow row)
-    {
-        if (!_twins.TryGetValue(KeyOf(row), out var twinKey)) return false;
-        if (!_working.TryGetValue(twinKey, out var twin) || IsLocked(twin)) return false;
-        return ResetRowLocked(twin);
     }
 }

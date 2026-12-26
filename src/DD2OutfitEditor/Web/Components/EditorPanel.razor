@@ -21,7 +21,7 @@
         color: var(--fg-mute);
         user-select: none;
     }
-    /* 头部：上 18、左右 12、下 12 到分割线；标题/小字/按钮之间 18 */
+    /* 头部：上 18、左右 12、下 12 到分割线；标题 / 小字 / 四按钮之间 18 */
     .efixed {
         flex: none;
         display: flex;
@@ -30,6 +30,13 @@
         padding: var(--sp-4) var(--sp-3) var(--sp-3);
         border-bottom: 1px solid var(--line);
         background: var(--bg-1);
+    }
+    /* 原部位页签那一行：应用 / 取消 / 恢复 / 对照 四按钮，左对齐间距 12 */
+    .e-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+        min-width: 0;
     }
     /* 标题行固定 18 高：文字行盒受字体度量影响会多 1~2px，写死不靠字体算 */
     .e-title {
@@ -69,8 +76,14 @@
         color: var(--fg-dim);
         font-size: var(--fs-body);
     }
-    /* 页签：一体的分段控件，外观在 controls.css 的 .ui-seg；按内容宽度，不撑满 */
-    .e-tabs { min-width: 0; align-self: flex-start; }
+    /* 部位页签下放到中栏第一行：左右顶边 12，各按钮均分整行；下面到内容间距 12（.e-scroll 上边距 12） */
+    .e-parts {
+        flex: none;
+        display: flex;
+        margin: var(--sp-3) var(--sp-3) 0;
+        min-width: 0;
+    }
+    .e-parts > .ui-tog { flex: 1 1 0; min-width: 0; }
     .ebody {
         position: relative;
         flex: 1 1 auto;
@@ -127,15 +140,27 @@
                         @onclick="() => ToggleFavorite(row)"></button>
             </div>
             <div class="e-sub">@row.Style · @GenderText(row.Gender)</div>
-            <div class="e-tabs ui-seg">
-                @foreach (var part in row.Parts.Keys)
-                {
-                    <button type="button" class="ui-tog @(Workspace.Part == part ? "on" : "")"
-                            @onclick="() => Workspace.SelectPart(part)">@PartText(part)</button>
-                }
-                <button type="button" class="ui-tog @(IsOtherSelected ? "on" : "")"
-                        @onclick="SelectOther">@L.T("btn.other")</button>
+            <div class="e-actions">
+                <button type="button" class="ui-btn" data-kind="primary" disabled="@(!Workspace.HasDraft)"
+                        data-tip="@L.T("editor.applyTip")" @onclick="ApplyDraft">@L.T("editor.apply")</button>
+                <button type="button" class="ui-btn" disabled="@(!Workspace.HasDraft)"
+                        data-tip="@L.T("editor.cancelTip")" @onclick="CancelDraft">@L.T("editor.cancel")</button>
+                <button type="button" class="ui-btn" disabled="@(!Workspace.HasAppliedEdit)"
+                        data-tip="@L.T("editor.restoreTip")" @onclick="RestoreDefault">@L.T("editor.restore")</button>
+                <button type="button" class="ui-btn ui-tog @(Workspace.ShowOriginal ? "on" : "")"
+                        disabled="@(!HasCurrentDiff)" data-tip="@L.T("action.originalTip")"
+                        @onclick="ToggleOriginal">@L.T("editor.compare")</button>
             </div>
+        </div>
+
+        <div class="e-parts ui-seg">
+            @foreach (var part in row.Parts.Keys)
+            {
+                <button type="button" class="ui-tog @(Workspace.Part == part ? "on" : "")"
+                        @onclick="() => Workspace.SelectPart(part)">@PartText(part)</button>
+            }
+            <button type="button" class="ui-tog @(IsOtherSelected ? "on" : "")"
+                    @onclick="SelectOther">@L.T("btn.other")</button>
         </div>
 
         <div class="ebody">
@@ -157,7 +182,14 @@
             }
         </div>
     }
-    <ActionBar />
+    @* 底栏与网格修改页同款：步数统计 + 撤销 / 重做（常驻；每件装备各自一套草稿步历史）。 *@
+    <footer class="fe-bar">
+        <span class="fe-bar-text">@L.T("fileEdit.steps", Workspace.DraftStepCount)</span>
+        <button type="button" class="ui-btn" disabled="@(!Workspace.CanUndoDraft)"
+                @onclick="() => Workspace.UndoDraft()">@L.T("fileEdit.undo")</button>
+        <button type="button" class="ui-btn" disabled="@(!Workspace.CanRedoDraft)"
+                @onclick="() => Workspace.RedoDraft()">@L.T("fileEdit.redo")</button>
+    </footer>
 </section>
 
 @code {
@@ -186,6 +218,13 @@
 
     /// <summary>标题行名称右边那颗收藏星：同左栏列表行的收藏（收藏后列表置顶 + 名称变金色）。</summary>
     private void ToggleFavorite(StyleRow row) => Favorites.Toggle(row);
+
+    /// <summary>应用 = 当前这件草稿写进 edits.json 落盘（同网格修改页 Apply）；取消 = 草稿回到上次应用后；恢复 = 删落盘数据回原件；对照 = 3D 切原件外观。</summary>
+    private void ApplyDraft() => Workspace.CommitDraft();
+    private void CancelDraft() => Workspace.CancelDraft();
+    private void RestoreDefault() => Workspace.ResetSelected();
+    private void ToggleOriginal() => Workspace.ToggleOriginal();
+    private bool HasCurrentDiff => Workspace.CurrentDiff != null;
 
     private void OnLanguageChanged()
     {

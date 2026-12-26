@@ -170,16 +170,17 @@ public sealed partial class WorkspaceState : IDisposable
         }
     }
 
-    /// <summary>把当前选中样式的改动同步到同名另一性别；开启跨性别修改时立即对齐。</summary>
+    /// <summary>把当前选中样式的改动同步到同名另一性别；开启跨性别修改时立即对齐（草稿层面，不落盘）。</summary>
     public void SyncCrossGender()
     {
         lock (_gate)
         {
+            var before = CaptureDraftBeforeLocked();
             MirrorAllLocked();
+            RecordDraftStepLocked(before);
             _editedCount = null;
         }
 
-        SaveEdits();
         Changed?.Invoke();
     }
 
@@ -227,11 +228,17 @@ public sealed partial class WorkspaceState : IDisposable
             if (_selected != null) selectedKey = KeyOf(_selected);
 
             var rebuilt = new Dictionary<string, StyleRow>(StringComparer.Ordinal);
+            var applied = new Dictionary<string, StyleRow>(StringComparer.Ordinal);
             foreach (var (key, original) in _originals)
+            {
                 rebuilt[key] = CloneRow(original);
+                applied[key] = CloneRow(original);
+            }
 
             _working = rebuilt;
+            _applied = applied;
             _twins = BuildTwins(_working.Values);
+            ResetDraftStateLocked();
             _selected = selectedKey != null && rebuilt.TryGetValue(selectedKey, out var selected)
                 ? selected
                 : null;
@@ -241,6 +248,7 @@ public sealed partial class WorkspaceState : IDisposable
         }
 
         SaveEdits();
+        FlushEdits();
         Changed?.Invoke();
     }
 
@@ -290,6 +298,11 @@ public sealed partial class WorkspaceState : IDisposable
             else if (_edits.LoadWarning != null)
                 AppPaths.Log($"edits not loaded ({_edits.LoadWarning}); backup={_edits.LastBackupPath}");
 
+            // 已落盘那份 = 原件 + edits.json；草稿/步历史从零开始（没应用过的草稿不跨代）
+            _applied = new Dictionary<string, StyleRow>(StringComparer.Ordinal);
+            foreach (var (key, row) in _working) _applied[key] = CloneRow(row);
+            ResetDraftStateLocked();
+
             if (_host.Styles == null)
             {
                 _selected = null;
@@ -336,9 +349,10 @@ public sealed partial class WorkspaceState : IDisposable
         }
     }
 
+    /// <summary>edits.json 只写「已应用」那份（草稿在 working 里，不落盘）。</summary>
     private EditsPayload CollectEditsLocked() =>
         EditStore.Collect(
-            _working.Values,
+            _applied.Values,
             OriginalOfLocked,
             IsLocked,
             DateTimeOffset.UtcNow);

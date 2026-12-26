@@ -137,6 +137,13 @@
     "subTag": "子"
   },
   "editor": {
+    "apply": "適用",
+    "cancel": "キャンセル",
+    "restore": "復元",
+    "compare": "比較",
+    "applyTip": "この装備の下書きを edits.json に保存",
+    "cancelTip": "未適用の下書き変更を取り消す",
+    "restoreTip": "この装備の保存済みデータを edits.json から削除して元に戻す",
     "empty": "← 左のリストから選んでください",
     "noName": "（名称なし）",
     "locked": "ロック中",
