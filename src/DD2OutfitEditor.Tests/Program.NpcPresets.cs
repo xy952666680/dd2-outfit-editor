@@ -101,6 +101,76 @@ internal static partial class Program
         Eq("npcHair.both.tops", StylesBuilder.HashName("Tops_010"), ReadNpcPresets(rboth.Bytes!, parser, out _)[1001][0]["Tops"]);
         Eq("npcHair.both.hair", 2521048866u, ReadHair(rboth.Bytes!, parser, 1001, 0));
 
+        // 体型 / 脸部写回（外观 `_BodyEdit` / `_FaceEdit` 稀疏数组：改已有条目 + 追加新条目，count + 8 字节/项）
+        {
+            var emptyStyles = new Dictionary<string, string?>();
+            // 1001 外观 0：改身高 170→200 + 追加新键 -42（数组 2→3 条，+8 字节）
+            var rb = NpcPresetEdit.Apply(fixture,
+                [new NpcEdit(1001, 1, emptyStyles, null,
+                    [new NpcAppearanceEdit(0, NpcTable.BodyEditField, [new NpcValueEdit(1497737450u, 200), new NpcValueEdit(3456789012u, -42)])])]);
+            Check("npcBodyWrite.ok", rb.Error == null && rb.Bytes != null, rb.Error);
+            Eq("npcBodyWrite.changed", 2, rb.Changed);
+            Eq("npcBodyWrite.grow", fixture.Length + 8, rb.Bytes!.Length);
+            var b1 = ReadEntries(rb.Bytes!, parser, 1001, 0, NpcTable.BodyEditField);
+            Eq("npcBodyWrite.count", 3, b1.Count);
+            Eq("npcBodyWrite.v0", "1497737450=200", $"{b1[0].Hash}={b1[0].Value}");
+            Eq("npcBodyWrite.v1Keep", "1673052757=73", $"{b1[1].Hash}={b1[1].Value}");
+            Eq("npcBodyWrite.v2Appended", "3456789012=-42", $"{b1[2].Hash}={b1[2].Value}");
+            Eq("npcBodyWrite.faceUntouched", -55, NpcTable.FacePositionOf(FindApp(rb.Bytes!, parser, 1001, 0)));
+            Eq("npcBodyWrite.otherNpcUntouched", 0, ReadEntries(rb.Bytes!, parser, 1002, 0, NpcTable.BodyEditField).Count);
+            Eq("npcBodyWrite.topsUntouched", StylesBuilder.HashName("Tops_001"), ReadNpcPresets(rb.Bytes!, parser, out _)[1001][0]["Tops"]);
+
+            // 1002 外观 0 原本是空数组：追加 1 条（0→1 条）
+            var rb2 = NpcPresetEdit.Apply(fixture,
+                [new NpcEdit(1002, 1, emptyStyles, null,
+                    [new NpcAppearanceEdit(0, NpcTable.BodyEditField, [new NpcValueEdit(1497737450u, 160)])])]);
+            Check("npcBodyWrite.empty.ok", rb2.Error == null && rb2.Bytes != null, rb2.Error);
+            Eq("npcBodyWrite.empty.changed", 1, rb2.Changed);
+            Eq("npcBodyWrite.empty.grow", fixture.Length + 8, rb2.Bytes!.Length);
+            var b2 = ReadEntries(rb2.Bytes!, parser, 1002, 0, NpcTable.BodyEditField);
+            Eq("npcBodyWrite.empty.count", 1, b2.Count);
+            Eq("npcBodyWrite.empty.value", "1497737450=160", b2.Count > 0 ? $"{b2[0].Hash}={b2[0].Value}" : "");
+            Eq("npcBodyWrite.empty.srcUntouched", 2, ReadEntries(rb2.Bytes!, parser, 1001, 0, NpcTable.BodyEditField).Count);
+
+            // 脸部位置：`_FaceEdit` 改值（-55 → 33），体型不动
+            var rb3 = NpcPresetEdit.Apply(fixture,
+                [new NpcEdit(1001, 1, emptyStyles, null,
+                    [new NpcAppearanceEdit(0, NpcTable.FaceEditField, [new NpcValueEdit(3546631858u, 33)])])]);
+            Check("npcBodyWrite.face.ok", rb3.Error == null && rb3.Bytes != null, rb3.Error);
+            Eq("npcBodyWrite.face.changed", 1, rb3.Changed);
+            Eq("npcBodyWrite.face.value", 33, NpcTable.FacePositionOf(FindApp(rb3.Bytes!, parser, 1001, 0)));
+            Eq("npcBodyWrite.face.length", fixture.Length, rb3.Bytes!.Length);
+
+            // 同值 = 没改（回原样字节）
+            var rb4 = NpcPresetEdit.Apply(fixture,
+                [new NpcEdit(1001, 1, emptyStyles, null,
+                    [new NpcAppearanceEdit(0, NpcTable.BodyEditField, [new NpcValueEdit(1497737450u, 170)])])]);
+            Eq("npcBodyWrite.noop.changed", 0, rb4.Changed);
+            Eq("npcBodyWrite.noop.same", 0, DiffBytes(fixture, rb4.Bytes!));
+
+            // 字段名不对 / 外观越界 → 错误码
+            var rb5 = NpcPresetEdit.Apply(fixture,
+                [new NpcEdit(1001, 1, emptyStyles, null,
+                    [new NpcAppearanceEdit(0, "_Nope", [new NpcValueEdit(1u, 1)])])]);
+            Eq("npcBodyWrite.badField", NpcPresetEdit.ErrFieldNotFound, rb5.Error ?? "");
+            var rb6 = NpcPresetEdit.Apply(fixture,
+                [new NpcEdit(1001, 1, emptyStyles, null,
+                    [new NpcAppearanceEdit(1, NpcTable.BodyEditField, [new NpcValueEdit(1u, 1)])])]);
+            Eq("npcBodyWrite.badAppearance", NpcPresetEdit.ErrAppearanceOutOfRange, rb6.Error ?? "");
+
+            // 槽位 + 头发 + 体型一起改 → 同一趟都落
+            var rbAll = NpcPresetEdit.Apply(fixture,
+                [new NpcEdit(1001, 1,
+                    new Dictionary<string, string?>(StringComparer.Ordinal) { ["Tops"] = "Tops_010" },
+                    [new NpcHairEdit(0, "hair_028")],
+                    [new NpcAppearanceEdit(0, NpcTable.BodyEditField, [new NpcValueEdit(1497737450u, 190)])])], hairVals);
+            Check("npcBodyWrite.all.ok", rbAll.Error == null && rbAll.Bytes != null, rbAll.Error);
+            Eq("npcBodyWrite.all.changed", 3, rbAll.Changed);
+            Eq("npcBodyWrite.all.tops", StylesBuilder.HashName("Tops_010"), ReadNpcPresets(rbAll.Bytes!, parser, out _)[1001][0]["Tops"]);
+            Eq("npcBodyWrite.all.hair", 2521048866u, ReadHair(rbAll.Bytes!, parser, 1001, 0));
+            Eq("npcBodyWrite.all.body", "1497737450=190", ReadEntries(rbAll.Bytes!, parser, 1001, 0, NpcTable.BodyEditField).FirstOrDefault() is { } be ? $"{be.Hash}={be.Value}" : "");
+        }
+
         // 体型读表：`_BodyEdit` 原始条目（顺序原样、不换算）+ 脸部位置（在 `_FaceEdit`，不在 `_BodyEdit`）
         Eq("npcBody.facePositionHash", 3546631858u, BodySliderCatalog.FacePositionHash);
         var bodyUser = NpcTable.ReadTable(fixture, parser);
@@ -226,6 +296,30 @@ internal static partial class Program
             map[id] = rows;
         }
         return map;
+    }
+
+    /// <summary>测试侧的读 `_BodyEdit` / `_FaceEdit` 原始条目。</summary>
+    private static IReadOnlyList<NpcBodyEntry> ReadEntries(byte[] bytes, RszParser parser, uint npcId, int appearanceIndex, string field)
+    {
+        var app = FindApp(bytes, parser, npcId, appearanceIndex);
+        return app == null ? [] : NpcTable.FieldEntries(app, field);
+    }
+
+    /// <summary>测试侧的找外观实例：某 NPC 第 appearanceIndex 份外观（找不着回 null）。</summary>
+    private static RszInstance? FindApp(byte[] bytes, RszParser parser, uint npcId, int appearanceIndex)
+    {
+        var user = NpcTable.ReadTable(bytes, parser);
+        if (user == null) return null;
+        foreach (var inst in user.RSZ.InstanceList)
+        {
+            if (inst.RszClass?.name != NpcTable.DataClassName) continue;
+            if (NpcTable.UIntField(inst, "_CharacterID") != npcId) continue;
+            var at = Array.FindIndex(inst.Fields, f => f.name == "_Appearances");
+            if (at < 0 || inst.Values[at] is not System.Collections.IList apps) return null;
+            var rows = apps.OfType<RszInstance>().ToList();
+            return appearanceIndex >= 0 && appearanceIndex < rows.Count ? rows[appearanceIndex] : null;
+        }
+        return null;
     }
 
     /// <summary>测试侧的读头发：某 NPC 某外观的 `_HairStyle` 枚举值。</summary>

@@ -200,13 +200,13 @@
                     disabled="@(!PanelMode.IsNpcEdit || !Preset.CurrentNpcHasDraft)"
                     data-tip="@L.T("mq.npcEditOnly")" @onclick="() => Preset.ApplyCurrentNpc()">@L.T("editor.apply")</button>
             <button type="button" class="ui-btn"
-                    disabled="@(!PanelMode.IsNpcEdit || !(Preset.CurrentNpcHasDraft || NpcBodyDirty))"
+                    disabled="@(!PanelMode.IsNpcEdit || !Preset.CurrentNpcHasDraft)"
                     data-tip="@L.T("mq.npcEditOnly")" @onclick="() => Preset.CancelCurrentNpc()">@L.T("editor.cancel")</button>
             <button type="button" class="ui-btn"
                     disabled="@(!PanelMode.IsNpcEdit || !Preset.CurrentNpcHasApplied)"
                     data-tip="@L.T("mq.npcEditOnly")" @onclick="() => Preset.RestoreCurrentNpc()">@L.T("editor.restore")</button>
             <button type="button" class="ui-btn ui-tog @(Preset.CompareOriginal ? "on" : "")"
-                    disabled="@(!PanelMode.IsNpcEdit || !(Preset.CurrentNpcHasDraft || NpcBodyDirty || Preset.CurrentNpcHasApplied))"
+                    disabled="@(!PanelMode.IsNpcEdit || !(Preset.CurrentNpcHasDraft || Preset.CurrentNpcHasApplied))"
                     data-tip="@L.T("mq.npcEditOnly")" @onclick="() => Preset.ToggleCompareOriginal()">@L.T("editor.compare")</button>
         </div>
     </div>
@@ -439,10 +439,11 @@
         var app = npc.AllAppearances[ai];
         var gender = MannequinState.GenderCode(app.Gender);
         if (gender == null) return false;
-        var map = NpcBodyValues.ToUi(app, gender, BodySliderCatalog.Sliders);
-        var dst = _npcBody[gender];   // 只写 NPC编辑 那份；模拟的 _bodyValues 不动
+        var view = Preset.NpcBodyUi;   // 草稿 → 已应用 → 原表（Preset 拥有 NPC 体型数据）
+        var dst = _npcBody[gender];    // 只写 NPC编辑 那份显示缓存；模拟的 _bodyValues 不动
         dst.Clear();
-        foreach (var kv in map) dst[kv.Key] = kv.Value;
+        foreach (var slider in BodySliderCatalog.Sliders)
+            dst[slider.Key] = view.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
         _bodyStepBefore = null;   // 载入身形不是编辑动作：进行中的滑块操作作废、不算步
         return true;
     }
@@ -485,29 +486,6 @@
             }
             if (!_disposed) StateHasChanged();
         });
-    }
-
-    /// <summary>当前 NPC 的体型草稿（`_npcBody`）相对该 NPC 外观原值有不同？（决定 取消 / 对照 可不可点）</summary>
-    private bool NpcBodyDirty
-    {
-        get
-        {
-            if (!PanelMode.IsNpcEdit) return false;
-            var npc = Preset.Selected;
-            if (npc == null || npc.AllAppearances.Count == 0) return false;
-            var ai = Math.Clamp(Preset.SelectedAppearance, 0, npc.AllAppearances.Count - 1);
-            var app = npc.AllAppearances[ai];
-            var gender = MannequinState.GenderCode(app.Gender) ?? BodyGender;
-            var baseMap = NpcBodyValues.ToUi(app, gender, BodySliderCatalog.Sliders);
-            var cur = _npcBody[gender];
-            foreach (var slider in BodySliderCatalog.Sliders)
-            {
-                var b = baseMap.TryGetValue(slider.Key, out var bv) ? bv : slider.Neutral;
-                var v = cur.TryGetValue(slider.Key, out var cv) ? cv : slider.Neutral;
-                if (Math.Abs(v - b) > 1e-6) return true;
-            }
-            return false;
-        }
     }
 
     /// <summary>推给岛的体型值：NPC编辑 对照中 → 该 NPC 原表身形（不写回 `_npcBody`）；否则 = 当前激活那份（`BodySnapshot()`）。</summary>

@@ -345,6 +345,20 @@ public sealed class NpcTable
     /// <summary>`_HairStyle` 字段名（外观级 `app.HairStyle` 枚举值，不是样式哈希）。</summary>
     public const string HairStyleField = "_HairStyle";
 
+    /// <summary>体型条目数组字段名（外观 `AppearanceData._BodyEdit`，稀疏 `EditValueData` 数组）。</summary>
+    public const string BodyEditField = "_BodyEdit";
+
+    /// <summary>脸部条目数组字段名（外观 `AppearanceData._FaceEdit`，结构同 `_BodyEdit`，脸部位置那条在这）。</summary>
+    public const string FaceEditField = "_FaceEdit";
+
+    /// <summary>`_BodyEdit` / `_FaceEdit` 这类 `EditValueData` 数组字段的原始条目（顺序原样、重复 key 保留）。</summary>
+    public static IReadOnlyList<NpcBodyEntry> FieldEntries(RszInstance row, string field)
+    {
+        var at = Array.FindIndex(row.Fields, f => f.name == field);
+        if (at < 0 || at >= row.Values.Length) return [];
+        return ReadBodyList(row.Values[at]);
+    }
+
     /// <summary>发型网格名 → `app.HairStyle` 枚举值（<see cref="ParseHairStyleNames"/> 的逆；缺文件空表）。</summary>
     public static Dictionary<string, uint> HairStyleValues(string? gameDir)
     {

@@ -57,6 +57,12 @@ public sealed class NpcPresetState : IDisposable
     // 已应用的头发改动（同形）：有键 = 应用过（值可 null = 无发型）
     private readonly Dictionary<uint, Dictionary<int, string?>> _hairApplied = new();
 
+    // 体型 / 脸部草稿（外观级）：npcId → 外观下标 → 滑块 key → UI 值（有键 = 用户改过；缺键 = 基线）
+    private readonly Dictionary<uint, Dictionary<int, Dictionary<string, double>>> _bodyDrafts = new();
+
+    // 已应用的体型 / 脸部改动（同形；只在和原表不同时保留）
+    private readonly Dictionary<uint, Dictionary<int, Dictionary<string, double>>> _bodyApplied = new();
+
     // NPC编辑 模式的草稿步历史：按 (NPC, 套) 各存一份 undo / redo（纯内存，关软件即丢；模拟不记步）
     private readonly NpcDraftHistory _history = new();
 
@@ -96,6 +102,19 @@ public sealed class NpcPresetState : IDisposable
             {
                 if (_selectedId == 0) return new Dictionary<string, string?>(StringComparer.Ordinal);
                 return new Dictionary<string, string?>(DraftLocked(_selectedId, _costumeIndex), StringComparer.Ordinal);
+            }
+        }
+    }
+
+    /// <summary>当前 NPC 当前外观的体型滑块 UI 值（草稿 → 已应用 → 原表外观；所有滑块键齐全；没选 NPC 回空表）。</summary>
+    public IReadOnlyDictionary<string, double> NpcBodyUi
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_selectedId == 0) return new Dictionary<string, double>(StringComparer.Ordinal);
+                return BodyViewLocked(_selectedId, _appearanceIndex);
             }
         }
     }
@@ -170,6 +189,10 @@ public sealed class NpcPresetState : IDisposable
                 foreach (var (id, byApp) in _hairDrafts)
                     foreach (var (app, value) in byApp)
                         if (!string.Equals(value, HairBaselineLocked(id, app, withApplied: true), StringComparison.Ordinal))
+                            return true;
+                foreach (var (id, byApp) in _bodyDrafts)
+                    foreach (var (app, draft) in byApp)
+                        if (!BodyEqual(draft, BodyBaselineLocked(id, app, withApplied: true)))
                             return true;
                 return false;
             }
@@ -273,7 +296,9 @@ public sealed class NpcPresetState : IDisposable
         {
             foreach (var id in _drafts.Keys.ToArray()) changed |= CommitDraftsLocked(id);
             foreach (var id in _hairDrafts.Keys.ToArray()) changed |= CommitDraftsLocked(id);
+            foreach (var id in _bodyDrafts.Keys.ToArray()) changed |= CommitDraftsLocked(id);
             _hairDrafts.Clear();
+            _bodyDrafts.Clear();
             _drafts.Clear();
             if (_selectedId != 0) _history.Clear(_selectedId, _costumeIndex);   // 应用只清当前这套的历史
         }
@@ -353,6 +378,10 @@ public sealed class NpcPresetState : IDisposable
                     foreach (var (app, value) in byApp)
                         if (!string.Equals(value, HairBaselineLocked(_selectedId, app, withApplied: true), StringComparison.Ordinal))
                             return true;
+                if (_bodyDrafts.TryGetValue(_selectedId, out var bodyByApp))
+                    foreach (var (app, draft) in bodyByApp)
+                        if (!BodyEqual(draft, BodyBaselineLocked(_selectedId, app, withApplied: true)))
+                            return true;
                 return false;
             }
         }
@@ -364,7 +393,7 @@ public sealed class NpcPresetState : IDisposable
         get
         {
             lock (_gate)
-                return _selectedId != 0 && (_applied.ContainsKey(_selectedId) || _hairApplied.ContainsKey(_selectedId));
+                return _selectedId != 0 && (_applied.ContainsKey(_selectedId) || _hairApplied.ContainsKey(_selectedId) || _bodyApplied.ContainsKey(_selectedId));
         }
     }
 
@@ -398,6 +427,7 @@ public sealed class NpcPresetState : IDisposable
             changed = CommitDraftsLocked(id);
             _drafts.Remove(id);
             _hairDrafts.Remove(id);
+            _bodyDrafts.Remove(id);
             _history.ClearNpc(id);
         }
         SyncMannequin();
@@ -414,10 +444,11 @@ public sealed class NpcPresetState : IDisposable
             var id = _selectedId;
             _drafts.Remove(id);
             _hairDrafts.Remove(id);
+            _bodyDrafts.Remove(id);
             _history.ClearNpc(id);
             _compareOriginal = false;
         }
-        NpcChangesCleared?.Invoke();   // 面板把体型草稿也清回该 NPC 原值
+        NpcChangesCleared?.Invoke();   // 面板把体型显示重新载入（清掉草稿后 = 已应用 / 原值）
         SyncMannequin();
         Changed?.Invoke();
     }
@@ -431,8 +462,10 @@ public sealed class NpcPresetState : IDisposable
             var id = _selectedId;
             _applied.Remove(id);
             _hairApplied.Remove(id);
+            _bodyApplied.Remove(id);
             _drafts.Remove(id);
             _hairDrafts.Remove(id);
+            _bodyDrafts.Remove(id);
             _history.ClearNpc(id);
             _compareOriginal = false;
         }
@@ -492,6 +525,28 @@ public sealed class NpcPresetState : IDisposable
                 }
             }
         }
+        if (_bodyDrafts.TryGetValue(id, out var bodyByApp))
+        {
+            foreach (var app in bodyByApp.Keys.ToArray())
+            {
+                var draft = bodyByApp[app];
+                var original = BodyBaselineLocked(id, app, withApplied: false);
+                if (BodyEqual(draft, original))
+                {
+                    if (_bodyApplied.TryGetValue(id, out var applied) && applied.Remove(app) && applied.Count == 0)
+                        _bodyApplied.Remove(id);
+                }
+                else
+                {
+                    if (!_bodyApplied.TryGetValue(id, out var applied)) _bodyApplied[id] = applied = new();
+                    if (!applied.TryGetValue(app, out var cur) || !BodyEqual(cur, draft))
+                    {
+                        applied[app] = CopyBody(draft);
+                        changed = true;
+                    }
+                }
+            }
+        }
         return changed;
     }
 
@@ -517,7 +572,8 @@ public sealed class NpcPresetState : IDisposable
 
     public bool Redo() => StepHistory(undo: false);
 
-    /// <summary>体型滑块一步（只在 NPC编辑 模式、选了 NPC 时记；before / after = 当前性别那套的整份值）。</summary>
+    /// <summary>体型 / 脸部滑块一步（只在 NPC编辑 模式、选了 NPC 时记；before / after = 当前外观的整份 UI 值）：
+    /// 记进步历史，同时把 after 存成当前外观的体型草稿（应用 / 导出 / 按钮状态都看它）。</summary>
     public bool RecordBodyStep(IReadOnlyDictionary<string, double> before, IReadOnlyDictionary<string, double> after)
     {
         bool recorded;
@@ -525,8 +581,11 @@ public sealed class NpcPresetState : IDisposable
         {
             if (_selectedId == 0) return false;
             recorded = _history.RecordBody(_selectedId, _costumeIndex, before, after);
+            if (!recorded) return false;
+            if (!_bodyDrafts.TryGetValue(_selectedId, out var byApp)) _bodyDrafts[_selectedId] = byApp = new();
+            byApp[_appearanceIndex] = CopyBody(after);
         }
-        if (recorded) Changed?.Invoke();   // 底栏步数跟着变
+        if (recorded) Changed?.Invoke();   // 底栏步数 / 四按钮跟着变
         return recorded;
     }
 
@@ -552,6 +611,11 @@ public sealed class NpcPresetState : IDisposable
                 if (!_hairDrafts.TryGetValue(_selectedId, out var byApp)) _hairDrafts[_selectedId] = byApp = new();
                 byApp[_appearanceIndex] = restored.Hair;
             }
+            if (restored.Body != null)
+            {
+                if (!_bodyDrafts.TryGetValue(_selectedId, out var bodyByApp)) _bodyDrafts[_selectedId] = bodyByApp = new();
+                bodyByApp[_appearanceIndex] = CopyBody(restored.Body);
+            }
             if (_compareOriginal && !CurrentNpcHasDraft && !CurrentNpcHasApplied) _compareOriginal = false;   // 改动没了自动弹起
         }
         if (restored.Body != null) BodyRestored?.Invoke(restored.Body);
@@ -571,25 +635,25 @@ public sealed class NpcPresetState : IDisposable
             {
                 var n = 0;
                 foreach (var bySet in _applied.Values) n += bySet.Count;
-                foreach (var id in _hairApplied.Keys)
-                    if (!_applied.ContainsKey(id)) n++;   // 只有头发改动（外观级）的 NPC 也算 1
+                foreach (var id in _hairApplied.Keys.Concat(_bodyApplied.Keys).Distinct())
+                    if (!_applied.ContainsKey(id)) n++;   // 只有外观改动（头发 / 体型）的 NPC 也算 1
                 return n;
             }
         }
     }
 
     /// <summary>这个 NPC 有任意一套已应用改动 / 已应用头发改动（左栏行上的「已改」徽标）。</summary>
-    public bool IsEdited(uint npcId) { lock (_gate) return _applied.ContainsKey(npcId) || _hairApplied.ContainsKey(npcId); }
+    public bool IsEdited(uint npcId) { lock (_gate) return _applied.ContainsKey(npcId) || _hairApplied.ContainsKey(npcId) || _bodyApplied.ContainsKey(npcId); }
 
     /// <summary>已改的 NPC id 集合（左栏「已改」开关筛选用，喂 NpcFilter.Apply 的 editedIds）。</summary>
-    public IReadOnlySet<uint> EditedIds { get { lock (_gate) return _applied.Keys.Concat(_hairApplied.Keys).ToHashSet(); } }
+    public IReadOnlySet<uint> EditedIds { get { lock (_gate) return _applied.Keys.Concat(_hairApplied.Keys).Concat(_bodyApplied.Keys).ToHashSet(); } }
 
     /// <summary>导出弹窗 NPC 列的候选行（每个已应用改动的 (NPC, 套) 一行，按整表顺序 + 套号；只有头发改动（外观级）的 NPC 补一行 套1）。</summary>
     public IReadOnlyList<NpcExportRow> ExportRows()
     {
         lock (_gate)
         {
-            if (_applied.Count == 0 && _hairApplied.Count == 0) return [];
+            if (_applied.Count == 0 && _hairApplied.Count == 0 && _bodyApplied.Count == 0) return [];
             var list = new List<NpcExportRow>();
             foreach (var entry in _host.Npcs.Entries)
             {
@@ -599,7 +663,7 @@ public sealed class NpcPresetState : IDisposable
                     foreach (var idx in bySet.Keys.OrderBy(k => k))
                         list.Add(new NpcExportRow(entry.Id, idx, entry.Name, gender));
                 }
-                else if (_hairApplied.ContainsKey(entry.Id))
+                else if (_hairApplied.ContainsKey(entry.Id) || _bodyApplied.ContainsKey(entry.Id))
                 {
                     list.Add(new NpcExportRow(entry.Id, 0, entry.Name, gender));
                 }
@@ -625,11 +689,46 @@ public sealed class NpcPresetState : IDisposable
                     hairs = new List<NpcHairEdit>();
                     foreach (var app in byApp.Keys.OrderBy(k => k)) hairs.Add(new NpcHairEdit(app, byApp[app]));
                 }
-                if (over == null && hairs == null) continue;
+                List<NpcAppearanceEdit>? appEdits = null;
+                if (_bodyApplied.TryGetValue(pick.NpcId, out var bodyByApp) && bodyByApp.Count > 0)
+                {
+                    var npc = _host.Npcs.Entries.FirstOrDefault(e => e.Id == pick.NpcId);
+                    if (npc != null)
+                    {
+                        appEdits = new List<NpcAppearanceEdit>();
+                        foreach (var app in bodyByApp.Keys.OrderBy(k => k))
+                        {
+                            if (app < 0 || app >= npc.AllAppearances.Count) continue;
+                            var appData = npc.AllAppearances[app];
+                            var gender = MannequinState.GenderCode(appData.Gender);
+                            if (gender == null) continue;
+                            var baseUi = NpcBodyValues.ToUi(appData, gender, BodySliderCatalog.Sliders);
+                            var curUi = bodyByApp[app];
+                            var bodyVals = new Dictionary<uint, int>();
+                            var faceVals = new Dictionary<uint, int>();
+                            foreach (var s in BodySliderCatalog.Sliders)
+                            {
+                                if (s.Hash == 0) continue;
+                                var baseV = baseUi.TryGetValue(s.Key, out var bv) ? bv : s.Neutral;
+                                var curV = curUi.TryGetValue(s.Key, out var cv) ? cv : s.Neutral;
+                                if (Math.Abs(curV - baseV) <= 1e-6) continue;
+                                var internalVal = (int)Math.Round(BodySliderMath.UiToInternal(s, gender, curV));
+                                if (s.Hash == BodySliderCatalog.FacePositionHash) faceVals[s.Hash] = internalVal;
+                                else bodyVals[s.Hash] = internalVal;
+                            }
+                            if (bodyVals.Count > 0)
+                                appEdits.Add(new NpcAppearanceEdit(app, NpcTable.BodyEditField, bodyVals.Select(kv => new NpcValueEdit(kv.Key, kv.Value)).ToList()));
+                            if (faceVals.Count > 0)
+                                appEdits.Add(new NpcAppearanceEdit(app, NpcTable.FaceEditField, faceVals.Select(kv => new NpcValueEdit(kv.Key, kv.Value)).ToList()));
+                        }
+                        if (appEdits.Count == 0) appEdits = null;
+                    }
+                }
+                if (over == null && hairs == null && appEdits == null) continue;
                 list.Add(new NpcEdit(
                     pick.NpcId, pick.CostumeIndex + 1,
                     over?.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal) ?? new Dictionary<string, string?>(),
-                    hairs));
+                    hairs, appEdits));
             }
         }
         return list;
@@ -680,6 +779,58 @@ public sealed class NpcPresetState : IDisposable
                     if (map.ContainsKey(c)) map[c] = value;
         }
         return map;
+    }
+
+    /// <summary>某 NPC 某外观的体型 UI 值：草稿 → 已应用 → 原表外观（所有滑块键齐全）。调用方须持锁。</summary>
+    private Dictionary<string, double> BodyViewLocked(uint npcId, int appearanceIndex)
+    {
+        if (_bodyDrafts.TryGetValue(npcId, out var byApp) && byApp.TryGetValue(appearanceIndex, out var draft))
+            return CopyBody(draft);
+        return BodyBaselineLocked(npcId, appearanceIndex, withApplied: true);
+    }
+
+    /// <summary>体型基线：withApplied 为真 = 原表 + 已应用；假 = 原表外观。调用方须持锁。</summary>
+    private Dictionary<string, double> BodyBaselineLocked(uint npcId, int appearanceIndex, bool withApplied)
+    {
+        if (withApplied && _bodyApplied.TryGetValue(npcId, out var byApp) && byApp.TryGetValue(appearanceIndex, out var applied))
+            return CopyBody(applied);
+        var npc = _host.Npcs.Entries.FirstOrDefault(e => e.Id == npcId);
+        return BodyUiOf(npc, appearanceIndex);
+    }
+
+    /// <summary>某 NPC 某外观的原表体型 UI 值（缺键 = neutral）。</summary>
+    private static Dictionary<string, double> BodyUiOf(NpcEntry? npc, int appearanceIndex)
+    {
+        if (npc != null && appearanceIndex >= 0 && appearanceIndex < npc.AllAppearances.Count)
+        {
+            var app = npc.AllAppearances[appearanceIndex];
+            var gender = MannequinState.GenderCode(app.Gender);
+            if (gender != null) return NpcBodyValues.ToUi(app, gender, BodySliderCatalog.Sliders);
+        }
+        var all = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var s in BodySliderCatalog.Sliders) all[s.Key] = s.Neutral;
+        return all;
+    }
+
+    /// <summary>整份 UI 值拷贝（补齐所有滑块键，缺的填 neutral）。</summary>
+    private static Dictionary<string, double> CopyBody(IReadOnlyDictionary<string, double> src)
+    {
+        var copy = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var s in BodySliderCatalog.Sliders)
+            copy[s.Key] = src.TryGetValue(s.Key, out var v) ? v : s.Neutral;
+        return copy;
+    }
+
+    /// <summary>两份体型 UI 值是否等价（逐滑块，容差 1e-6）。</summary>
+    private static bool BodyEqual(IReadOnlyDictionary<string, double> a, IReadOnlyDictionary<string, double> b)
+    {
+        foreach (var s in BodySliderCatalog.Sliders)
+        {
+            var av = a.TryGetValue(s.Key, out var v1) ? v1 : s.Neutral;
+            var bv = b.TryGetValue(s.Key, out var v2) ? v2 : s.Neutral;
+            if (Math.Abs(av - bv) > 1e-6) return false;
+        }
+        return true;
     }
 
     /// <summary>某 NPC 某外观的头发值：草稿有键看草稿，否则看已应用，否则看原表外观的 `_HairStyle`。调用方须持锁。</summary>
@@ -749,6 +900,7 @@ public sealed class NpcPresetState : IDisposable
             }
             _drafts.Clear();   // 表重读：草稿按新基线重建（已应用的那些格保留）
             _hairDrafts.Clear();
+            _bodyDrafts.Clear();
             _history.ClearAll();
             _compareOriginal = false;
         }
