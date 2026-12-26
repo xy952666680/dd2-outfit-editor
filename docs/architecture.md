@@ -766,7 +766,7 @@ grid-template-columns: 300fr 300fr 300fr 600fr      /* 1500 基准 = 300/300/300
 **体型页签挂在设置开关 `Settings.BodyPose` 后（默认关，实验性）**：设置弹窗「编辑」小节那一行只 `UpdateSettings` + `NotifySettingsChanged`（`ToggleBodyPoseAsync`，不再直接调 JS）；
 `MannequinPanel` 的 `OnSettingsChanged` → `ApplyBodyPoseSettingAsync` 是唯一反应处：先推闸 `__dd2Island.setBodyPoseEnabled(on)`，再按新状态推值 —— **关**：当前性别那套 C# 内存 `_bodyValues[性别]` 与 `prefs.Bodies` 一起归中性（`ViewerPrefs.Update`），再 `resetBody`；**开**：把当前性别那套整份 `applyBodyValues`；
 **值的唯一真值在 C#**：体型在 `MannequinPanel._bodyValues`（**男 / 女两套彻底分开**：`_bodyValues["M"]` / `["F"]`，初值从 `prefs.json` 的 `Bodies` 读、旧单份 `body` 直接丢弃不迁移；`OnInput` 后由 C# 写 `ViewerPrefs.Update`（两套一起写），拖动期间防抖 800ms、`Dispose` 时 `FlushDebounced`；换性别时 `OnMannequinChanged` 把新性别那套 `applyBodyValues` 推给岛）；`/api/prefs` 的 `MergeFrom` 只收 JS 管的 `Light`（`AnimName` 非空才跟），**Bodies 不从 HTTP 进来**；
-JS 侧 `setBodyPoseEnabled` 只是闸（`bodyPoseEnabled=false` 时 `setBodyValue/applyBodyValues` 拒收；`resetBody` 总允许）；JS 不再自己 `reset()`、不再写 prefs 的 bodies；
+JS 侧 `setBodyPoseEnabled` 只是闸（`bodyPoseEnabled=false` 时 `setBodyValue/applyBodyValues` 拒收；`resetBody` 总允许）；三个交互入口（`setBodyValue` / `applyBodyValues` / `resetBody`）只标脏、由 `queueBodyApply()` 在 `requestAnimationFrame` 里一帧最多 `body.applyTo(root)` + `syncDom()` 一次（拖动时每格 input 一次事件，不合并会掉帧）；`ApplyBodyValue` 不再每格 `StateHasChanged`（数值框回写靠 JS `syncDom`）；JS 不再自己 `reset()`、不再写 prefs 的 bodies；
 `MannequinPanel` 首帧带重试推开关（20×200ms），开着时顺带把 C# 当前性别那套体型值推给岛（JS 启动时不再从 `/api/prefs` 读 body）。
 关着时 `MannequinPanel` 的体型页签 `disabled`（`data-tip` 落 `mq.frozen`）且 `_tab` 落回 `gear`。冻结态只认 C# 那份（不要写死 JS 常量 `BODY_POSE_FROZEN`）。
 

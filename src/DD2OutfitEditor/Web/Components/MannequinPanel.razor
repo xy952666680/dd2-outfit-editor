@@ -529,7 +529,7 @@
             }
         }
         SaveBodyPrefs();   // C# 是唯一写者（防抖 800ms）
-        StateHasChanged(); // 数值框回显对齐后的值
+        // 不再每格 StateHasChanged：数值框/滑条的值由 JS syncDom（rAF 合并）回写，省掉拖动期间整面板重渲染
     }
 
     private void OnBodyInput(BodySliderDef slider, ChangeEventArgs args)

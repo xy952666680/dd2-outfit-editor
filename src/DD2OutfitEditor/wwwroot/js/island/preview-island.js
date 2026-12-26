@@ -16,6 +16,20 @@ import { S } from '../core/state.js';
 // 值的唯一真值在 C#（MannequinPanel 的内存 + ViewerPrefs 落盘）；JS 只执行，不写 prefs 的 body。
 // 开关只有一份：C# 启动时 / 每次切换经 `setBodyPoseEnabled(on)` 推过来（真值在 C# 的 `Settings.BodyPose`）。
 let bodyPoseEnabled = false;
+// 拖动期间每个 input 事件都会调 setBodyValue：只标脏，rAF 里一帧最多 apply 一次（否则每格都全量重算骨 + syncDom → 掉帧）
+let bodyApplyQueued = false;
+function queueBodyApply() {
+  if (bodyApplyQueued) return;
+  bodyApplyQueued = true;
+  const run = () => {
+    bodyApplyQueued = false;
+    if (!root) return;
+    body.applyTo(root);
+    body.syncDom();
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+  else Promise.resolve().then(run);
+}
 
 let initialized = false;
 let renderer = null;
@@ -901,22 +915,19 @@ window.__dd2Island = {
   setBodyValue: function (key, value) {
     if (!bodyPoseEnabled) return false;          // 体型功能关着（设置里开）
     body.setValue(key, value);
-    body.applyTo(root);
-    body.syncDom();
+    queueBodyApply();                            // 拖动态：合并到下一帧，一帧最多 apply 一次
     return true;                                 // prefs 落盘归 C#（JS 不再写 body）
   },
   applyBodyValues: function (values) {
     if (!bodyPoseEnabled) return body.getValues();  // 关着：推来的值一律不灌进骨
     body.setValues(values || {});
-    body.applyTo(root);
-    body.syncDom();
+    queueBodyApply();
     return body.getValues();
   },
   resetBody: function () {
     // 复位总是允许（连关开关时那一下也要走它）：回到中性不会改坏任何东西
     body.reset();
-    body.applyTo(root);
-    body.syncDom();
+    queueBodyApply();
     return body.getValues();
   },
   bodyValues: function () { return body.getValues(); },
