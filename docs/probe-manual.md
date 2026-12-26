@@ -30,7 +30,8 @@ NPC 表和样式表走**同一条载入逻辑**：`LoadGame` 成功时在 `Phase
 （身高 140~215、其余 ±100；UI 值换算见 `body-sliders.json` 的 `ui2f`/`clamp`）。数组元素不是 RSZ 实例（`Index=-2`），
 增删条目只改 count 并平移后面字节即可（不碰实例信息表 CRC）；一个 NPC id 行可含多套外观（如 819194497 的
 appearance 0 = 科洛维丝 / 1 = 匹斯提亚），改哪套看 `(id, appearance 下标)`。详见 `docs/architecture.md` §NPC 表约束那条。
-├─ manual/      交互式实测工具，会改游戏内存；**要跑才单独装进 autorun/**（4 个）
+├─ manual/      交互式实测工具，会改游戏内存；**要跑才单独装进 autorun/**（5 个）
+│  ├─ dd2_clamp_map.lua      验 UI 数值 ↔ 内部值换算（setEditValue 扫点读 FusionValue._Value / _Ratio）
 │  ├─ dd2_body_measure.lua   逐滑块三点采样 + 中位数压噪（推荐）
 │  ├─ dd2_body_trace.lua     不设值，只录手拖滑块时骨怎么动（setEditValue 推不动的滑块用它）
 │  ├─ dd2_body_calib.lua     旧型号：逐项置值读 127 关节，噪声大
@@ -121,6 +122,7 @@ appearance 0 = 科洛维丝 / 1 = 匹斯提亚），改哪套看 `(id, appearanc
 | 工具 | 键 | 干什么 | 产物 |
 |---|---|---|---|
 | `dd2_body_measure.lua` | F9 开始 / F10 中止 | 每滑块 neutral / +max / −max 三点，每档等 24 帧连拍 10 帧取中位数 | `dd2_body_measure_g<hash>.json` |
+| `dd2_clamp_map.lua` | F9 开始 / F10 中止 | 对带 clamp 的滑块（胸围/腰宽/手臂长度…）设几档内部值，读回 `getBodyEditValue()` 的 `FusionValue._Value` / `_Ratio`，验「UI 数值 ↔ 内部值」映射（默认点分段还是整段线性） | `dd2_clamp_map.json` |
 | `dd2_body_trace.lua` | F9 开始录 25 秒 | 不设值，只录手拖过程的骨变化 | `dd2_body_trace.json` |
 | `dd2_body_calib.lua` | F9 开始 / F10 中止 | 老型号：逐项置值读 127 关节 | `dd2_body_calib.json` |
 | `dd2_pose_calib.lua` | F7 开始 / F10 中止 | Pretender 四条 apply 路径 gate + ±0.5/±1 四点 sweep | `dd2_pose_calib_<tag>_<时间>.json` |
