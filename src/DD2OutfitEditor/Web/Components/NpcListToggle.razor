@@ -1,0 +1,4 @@
+@inject EditorModeState Modes
+
+@* 左栏标题行右端：样式列表 ↔ NPC 列表 切换按钮。按钮名固定「NPC/样式」，没有选中态。 *@
+<button type="button" class="ui-btn" @onclick="() => Modes.ToggleNpcList()">NPC/样式</button>

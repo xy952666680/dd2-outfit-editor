@@ -4,7 +4,9 @@
 
 <style>
     /* 跟体型页一个口径：名字和数值一行、滑条下一行；列表滚、按钮常驻底部 */
-    .po-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+    .po-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+        /* 同 .mq-scroll：滚动条离面板边界 6 */
+        margin-right: calc(var(--sp-2) - var(--sp-3)); padding-right: var(--sp-2); }
     .po-row {
         display: flex;
         flex-direction: column;

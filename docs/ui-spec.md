@@ -125,7 +125,7 @@
 
 **滚动条策略：一律不预留。** 超屏时内容向左挤压，让出 `6（间隙）+ 10（滚动条宽）`，
 所以「有没有滚动条」不是两种版式，只是行内容右移一条槽的宽度。
-列表类用 `margin-right: 12`（滚动条离栏边 12），不设 `scrollbar-gutter: stable`
+列表类用 `margin-right: 6`（滚动条离栏边 6），不设 `scrollbar-gutter: stable`
 ——它预留的宽度随引擎不同（实测 15），会和自绘 thumb 的 8 分开算，量出来是 13 而不是 6。
 
 **不许另造行度量**：批量两列不是新行，是 `.lp-row` 加 `.has-ctl`；批量部件组不是新行，是 `.pf-gitem`。
@@ -170,7 +170,7 @@
 | 弹窗 | 宽 | 结构 | 出处 |
 |---|---|---|---|
 | `UiModal`（确认弹窗，默认） | `min(460, 100vw - 40)` | 头 40（标题 + ✕）+ 体（滚动，padding 12）+ 底（上 6 / 左右 12） | `ui/controls.css` |
-| 设置弹窗（`UiModal` `Size="sm"` + `CloseText`，无底栏） | `--w-dlg-sm` **320** | 标题行 `12|行盒24|12|1px` = 49，右上是 `.ui-btn`「关闭」代替 ✕；体 顶 18 / 底 12 / 左 12 + `margin-right 12` 让滚动槽；分类间 18、分类字盒 12、行间 6、行盒 24 | `tokens.css` + `ui/controls.css` + `SettingsDialog.razor` |
+| 设置弹窗（`UiModal` `Size="sm"` + `CloseText`，无底栏） | `--w-dlg-sm` **320** | 标题行 `12|行盒24|12|1px` = 49，右上是 `.ui-btn`「关闭」代替 ✕；体 顶 18 / 底 12 / 左 12 + `margin-right 6` 让滚动槽；分类间 18、分类字盒 12、行间 6、行盒 24 | `tokens.css` + `ui/controls.css` + `SettingsDialog.razor` |
 | 导出弹窗 | 两列 = `--w-dlg` × 2 = **800** | 头 `--h-dlg-head` 40 + 两列（各带 40 高列头：列名 / 计数 / 全选 / 全部·女·男）+ 列表 `--h-dlg-list` **306**（固定 10 行，不满也留位；左 = 装备行、右 = NPC 行）+ 底部选项两行（包名 / 目录，行盒间隔 12、左 18 右 12）+ 底行（已选 N 项 + 三键） | `tokens.css` + `architecture.md` §9 |
 | NPC 套装页 | 四栏同主界面 | 左栏 `NpcListPanel`（`.lp` 骨架：筛选行三段均分间距 12、底部 NPC 统计 + 修改计数）；中栏 `NpcPresetPanel`（`.np`：头三行 / 装备列表行 + 套装按钮 / 五部位行 / 分界线 / 克隆三行）；样式在 `wwwroot/ui/npc-preset.css` | `npc-preset.css` + `architecture.md` §7 |
 | 网格管理弹窗 | `--w-dlg-wide` **400** | 用户拍板（880 → 440 → 320 → 400） | `tokens.css` |
@@ -178,11 +178,11 @@
 **导出弹窗右侧有两套尺寸链，都要成立**（实测，别只改一项）：
 
 ```
-有滚动条  性别 ─6─ 行高亮边 ─6─ 滚动条 ─12─ 弹窗边界
-没滚动条  性别 ─6─ 行高亮边 ─12─ 弹窗边界
+有滚动条  性别 ─6─ 行高亮边 ─6─ 滚动条 ─12─ 6─ 弹窗边界
+没滚动条  性别 ─6─ 行高亮边 ─6─ 弹窗边界
 ```
 
-做法：列表 `margin-right: 12` + 滚动条占位 `--w-dlg-sb` **14**（左边 6 用 `border-left: 6px solid transparent`
+做法：列表 `margin-right: 6` + 滚动条占位 `--w-dlg-sb` **14**（左边 6 用 `border-left: 6px solid transparent`
 + `background-clip: padding-box` 裁掉），行本身不给右边距。
 
 ---

@@ -125,14 +125,14 @@
     .bp-selall { flex: none; display: flex; gap: var(--sp-3); margin-right: var(--sp-3); }
     /* 旧规则 `.bp-selall button:hover { border-color }` 已删：子按钮全是 border:0（描边走 inset 阴影），它从未生效 */
     .bp-div { flex: none; height: 1px; margin: 0; background: var(--line); }
-    /* 列表跟编辑页左栏一致：没有框、没有底色；左右各 12（右边 12 是滚动条的位置）。
-       滚动槽 18（左 6 透明 + 条 12）走全局：有滚动条「框边→6→条→12→栏边」，没有滚动条「框边→12→栏边」
+    /* 列表跟编辑页左栏一致：没有框、没有底色；左右各 12（右边 6 是滚动条的位置）。
+       滚动槽 18（左 6 透明 + 条 12）走全局：有滚动条「框边→6→条→12→6→栏边」，没有滚动条「框边→6→栏边」
        —— 行不带右边距，所以两条链都成立（用户 C2 横链）。 */
     .bp-list {
         flex: 1 1 auto;
         min-height: 0;
         overflow-y: auto;
-        margin: 0 var(--sp-3) 0 0;  /* 滚动条距栏右边 12（跟编辑页 .lp-list 同一条规则） */
+        margin: 0 var(--sp-2) 0 0;  /* 滚动条距栏右边 6（跟编辑页 .lp-list 同一条规则） */
         padding: var(--sp-3) 0 var(--sp-2);  /* 顶上 12（分界线到第一行的高亮框） */
         border: 0;
         background: transparent;

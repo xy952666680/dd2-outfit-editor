@@ -19,6 +19,9 @@
         min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
+        /* 同 .mq-scroll：滚动条离面板边界 6 */
+        margin-right: calc(var(--sp-2) - var(--sp-3));
+        padding-right: var(--sp-2);
     }
     .an-info { flex: none; margin-top: var(--sp-2); }
     /* 不自己做滚动：高度交给浮窗的限长（.mq-scroll） */

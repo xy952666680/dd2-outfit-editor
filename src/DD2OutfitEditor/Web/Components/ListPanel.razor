@@ -17,7 +17,10 @@
 
 <section class="lp">
     <header class="lp-head">
-        <div class="lp-title">@L.T("list.title")</div>
+        <div class="lp-titlerow">
+            <div class="lp-title">@L.T("list.title")</div>
+            <NpcListToggle />
+        </div>
         <UiFilterBar Class="lp-filters"
                      ShowCategory ShowGender Equal="false"
                      Scope="@ListScope"

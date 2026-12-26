@@ -32,8 +32,7 @@
         letter-spacing: .2px;
         line-height: 1;
     }
-    /* 正文：顶 12 / 底 12 / 左 12 + margin-right 12 让滚动槽（6 透明 + 条 12）；
-       没有滚动条时内容直接离右边 12。块与块之间 12（包行→线/包框→文件行→资产列表） */
+    /* 正文：顶 12 / 底 12 / 左 12 + margin-right 6 让滚动槽（6 透明 + 条 12）；没有滚动条时内容直接离右边 6。块与块之间 12 */
     .na-body {
         flex: 1 1 auto;
         min-height: 0;
@@ -42,7 +41,7 @@
         display: flex;
         flex-direction: column;
         gap: var(--sp-3);
-        margin-right: var(--sp-3);
+        margin-right: var(--sp-2);
         padding: var(--sp-3) 0 var(--sp-3) var(--sp-3);
     }
     /* 行：左边|12|标签|空白|按钮|6|滚动槽|12|右边 */

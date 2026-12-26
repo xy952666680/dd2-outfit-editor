@@ -17,6 +17,8 @@
         border-bottom: 1px solid var(--line);
         background: var(--bg-panel-head);
     }
+    /* 标题行：标题在左、右端「NPC/样式」切换按钮（样式列表 ↔ NPC 列表，无选中态） */
+    .lp-titlerow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-width: 0; }
     /* 标题文字落在 18 = 12(块) + 6(块内) */
     .lp-title { font-size: var(--fs-md); font-weight: 700; letter-spacing: .2px; line-height: 1; padding-left: var(--sp-2); }
     /* 筛选条本身的长相在 UiFilterBar，这里只负责宽度 */
@@ -47,7 +49,7 @@
     .lp-list {
         flex: 1; min-height: 0;
         overflow-y: auto;
-        margin-right: var(--sp-3);          /* 滚动条离栏边 12 */
+        margin-right: var(--sp-2);          /* 滚动条离栏边 6 */
         padding: var(--sp-2) 0;             /* 上下 6：加上块内 6，文字距分界线各 12 */
     }
 

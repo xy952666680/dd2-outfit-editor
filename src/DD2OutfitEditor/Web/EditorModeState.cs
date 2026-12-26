@@ -22,11 +22,28 @@ public sealed class EditorModeState
 
     public EditorMode Mode { get; private set; } = EditorMode.Mme;
 
+    private EditorMode _beforeNpc = EditorMode.Mme;
+
     /// <summary>切到指定状态：只换标，不动假人穿着（穿着是假人自己的状态，跨状态共享）。</summary>
     public void Switch(EditorMode mode)
     {
         if (Mode == mode) return;
         Mode = mode;
+        Changed?.Invoke();
+    }
+
+    /// <summary>左栏「NPC/样式」按钮：样式列表 ↔ NPC 列表；从 NPC 切回来回到切去之前的模式（网格修改 / 装备编辑）。</summary>
+    public void ToggleNpcList()
+    {
+        if (Mode == EditorMode.Npc)
+        {
+            Mode = _beforeNpc == EditorMode.Npc ? EditorMode.Mme : _beforeNpc;
+        }
+        else
+        {
+            _beforeNpc = Mode;
+            Mode = EditorMode.Npc;
+        }
         Changed?.Invoke();
     }
 }
