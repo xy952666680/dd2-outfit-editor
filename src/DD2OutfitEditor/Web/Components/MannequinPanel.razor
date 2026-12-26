@@ -112,7 +112,7 @@
         gap: var(--sp-2);
         padding-left: var(--sp-2);
         line-height: 1;
-        height: var(--fs-body);          /* 行高收到 12，名字到滑条才是准 6 */
+        height: var(--h-sm);             /* 行高 = 数值框高（20），名字到滑条间距不变 */
         font-size: var(--fs-body);
     }
     .mq-fhead .mqlab { line-height: 1; }
@@ -139,6 +139,13 @@
         font-size: var(--fs-body);
         font-variant-numeric: tabular-nums;
     }
+    /* 体型数值框：可填（.ui-input 的框），矮一档到 20，去掉 number 自带的上下箭头 */
+    .mq-num {
+        height: var(--h-sm);
+        padding: 0 var(--sp-2);
+        font-variant-numeric: tabular-nums;
+    }
+    .mq-num::-webkit-inner-spin-button, .mq-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     .mq-empty {
         padding: var(--sp-3) 0;
         color: var(--fg-mute);
@@ -235,10 +242,16 @@
                     <div class="mq-f" @key="slider.Key">
                         <div class="mq-fhead">
                             <span class="mqlab">@slider.Label</span>
-                            <span class="mq-val" data-body-out="@slider.Key">@BodyText(slider)</span>
+                            @* 数值可填：回车 / 失焦提交，按滑块步长对齐并夹到工具范围（BodySliderMath.Quantize） *@
+                            <input class="ui-input mq-val mq-num" type="number" data-body-out="@slider.Key"
+                                   min="@Num(slider.Min)" max="@Num(slider.Max)" step="@Num(slider.Step)"
+                                   value="@BodyText(slider)"
+                                   @onchange="args => OnBodyNumber(slider, args)" />
                         </div>
+                        @* 轨道绿段 = 游戏 UI 能拖的范围（slider.UiRangeMin/Max），超出段白色；滑条值 = 工具实际范围（slider.Min/Max） *@
                         <UiSlider data-body-key="@slider.Key"
-                                  Min="@slider.Min" Max="@slider.Max" Step="1"
+                                  Min="@slider.Min" Max="@slider.Max" Step="@slider.Step"
+                                  BandMin="@slider.UiRangeMin" BandMax="@slider.UiRangeMax"
                                   Value="@BodyValue(slider)"
                                   Input="args => OnBodyInput(slider, args)" />
                     </div>
@@ -494,14 +507,15 @@
     private double BodyValue(BodySliderDef slider) =>
         CurrentBody.TryGetValue(slider.Key, out var value) ? value : slider.Neutral;
 
-    private string BodyText(BodySliderDef slider) =>
-        Math.Round(BodyValue(slider)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private string BodyText(BodySliderDef slider) => Num(BodyValue(slider));
 
-    private void OnBodyInput(BodySliderDef slider, ChangeEventArgs args)
+    private static string Num(double v) =>
+        v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>滑条拖动（input 事件）/ 数值框提交（change 事件）共用：按步长对齐、夹到范围、联动 drives、推给 3D。</summary>
+    private void ApplyBodyValue(BodySliderDef slider, double value)
     {
-        if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out var value)) return;
-        value = Math.Clamp(value, slider.Min, slider.Max);
+        value = BodySliderMath.Quantize(slider, value);
         CurrentBody[slider.Key] = value;
         // 主滑块（有 Drives）自己没有关节，但也得把值告诉 JS：
         // 否则 JS 侧的 syncDom() 会拿中立值把滑块写回去，看着像"自动回中"
@@ -515,6 +529,26 @@
             }
         }
         SaveBodyPrefs();   // C# 是唯一写者（防抖 800ms）
+        StateHasChanged(); // 数值框回显对齐后的值
+    }
+
+    private void OnBodyInput(BodySliderDef slider, ChangeEventArgs args)
+    {
+        if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var value)) return;
+        ApplyBodyValue(slider, value);
+    }
+
+    /// <summary>数值框可填：回车 / 失焦触发 change；解析不了就重绘把原值写回框里。</summary>
+    private void OnBodyNumber(BodySliderDef slider, ChangeEventArgs args)
+    {
+        if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var value))
+        {
+            StateHasChanged();
+            return;
+        }
+        ApplyBodyValue(slider, value);
     }
 
     /* 重置体型：只把**当前性别**那套归中性，另一性别那套不动 */

@@ -4,7 +4,9 @@
 // 数据：wwwroot/data/body-sliders.json（v2，由 tools/build-body-sliders-from-edittable.py 从 pak 的
 //       EditTable/BodyEditTable_{Female,Male}.user.3 等源表重建）。
 // 规则（口径见 docs/architecture.md §5 / 技能 references/body-sliders.md §10）：
-//   1. UI 值 → 按 slider.min/max 钳 → ui2f（只有腰高 / 胸部聚拢 / 脸部位置不是恒等）→ clamp（源表 EditValueClamp）
+//   1. UI 值 → 按 slider.min/max 钳 → ui2f（只有腰高 / 胸部聚拢 / 脸部位置不是恒等）→ clamp（源表 EditValueClamp，按性别；
+//      女胸围 UI ±100 铺到 clamp −30..60）。FusionValue._Ratio 探针在女胸围 UI 100 读到 1.0，但那是滑条刻度层，
+//      用户手拖最大最小的实测（body_trace_measured 女胸围整段 Δs_y≈0.347 vs 端点 Δ1.708）证明 _Ratio 之后还有一层 → clamp 不能去
 //   2. 分段 _Ratio：v<def → (v−def)/(def−min)；v>def → (v−def)/(max−def)（两段分母不同，如身高 140/180/215）
 //   3. 缩放：绝对目标比 = 1 + Σ (端点 s − 1)·|R|（加性）；落 local 由调用方除以父级绝对比
 //   4. 位移：Σ 端点 t·|R|（加性）；旋转：端点四元数按 |R| 缩放后相乘

@@ -1,6 +1,6 @@
 {
  "version": 2,
- "generated_at": "2026-12-26 04:56:35",
+ "generated_at": "2026-12-26 20:35:18",
  "source": "pak: natives/STM/AppSystem/CharaEdit/ch000/EditTable/BodyEditTable_{Female,Male}.user.3 + EditValueClamp + BodyScaleFormula + EditInfluenceMap（见 res/probe/data/body-edittable/）",
  "orientation": "raw source（upper=源表 _Upper / lower=源表 _Lower，未做翻转）；方向换算看 ui2f",
  "ui2f": {
@@ -9251,7 +9251,11 @@
    "min": 140.0,
    "max": 215.0,
    "neutral": 180.0,
-   "step": 1
+   "step": 1,
+   "ui_range": [
+    160.0,
+    215.0
+   ]
   },
   {
    "key": "General_Height_Height__Adjust",
@@ -31652,10 +31656,14 @@
    "hidden": false,
    "category": "upper",
    "order": 204,
-   "min": 0.0,
+   "min": -100.0,
    "max": 100.0,
    "neutral": 0.0,
-   "step": 1
+   "step": 0.5,
+   "ui_range": [
+    0.0,
+    100.0
+   ]
   },
   {
    "key": "Core_Torso_Bust__Vertical",

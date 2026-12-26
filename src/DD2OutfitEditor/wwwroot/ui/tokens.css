@@ -67,6 +67,8 @@
     --accent-bg: #16241b;      /* 高亮（选中底） = everpine 菜单左列深绿 */
     --accent-fg: #83c092;      /* 选中/主按钮上的字 = 正文色 --fg（已改绿的保持） */
     --link: #808080;           /* 链接 / 目标文字（统一 rgb(128,128,128)） */
+    --range-in: #305c32;       /* 体型滑块轨道绿段 = 游戏 UI 允许范围（同描边绿） */
+    --range-out: #ffffff;      /* 体型滑块轨道白段 = 超出游戏 UI 限值的可调段 */
 
     /* 状态色（金色统一 #d8a13a：文字 / 描边 / 品牌点同值） */
     --warn: #d8a13a;
@@ -107,6 +109,8 @@
     /* 面板级尺寸：从各面板 <style> 收上来的实测值（不是刻度档位；改版式要重量再改） */
     --h-badge: 22px;          /* 顶栏 MOD 徽标高（TopBar .mme-badge） */
     --h-range: 22px;          /* 滑块高（PosePanel .po-range / 体型滑条 .mq-body .ui-range） */
+    --h-track: 4px;           /* 体型滑块轨道厚（controls.css .ui-range--band） */
+    --h-thumb: 12px;          /* 体型滑块圆点（controls.css .ui-range--band） */
     --w-split: 7px;           /* 四栏分界条热区宽（Home .sp，跨在边框上左右各 3） */
     --w-grip: 6px;            /* 窗口缩放热区厚（App .rsz-*） */
     --w-titlebtn: 48px;       /* 标题栏窗口键 48×48（= 12+24+12，顶天立地）（App .wbtn） */
@@ -120,7 +124,7 @@
     --w-gate-btn-min: 100px;  /* 闸门按钮最小宽（GateOverlay） */
     --w-vp-gap: 40px;         /* 弹窗离视口边的留白（TopBar .tb-modal，controls.css .ui-modal 同值） */
     --w-vp-gap-gate: 32px;    /* 闸门卡片离视口边的留白（GateOverlay） */
-    --w-val: 34px;            /* 角色面板滑块数值列宽（MannequinPanel .mq-val） */
+    --w-val: 48px;            /* 角色面板滑块数值列宽（MannequinPanel .mq-val，可填数字框，容得下 -100 / 12.5） */
     --w-light-slider: 140px;  /* 3D 岛灯光浮空控件弹出的滑条宽（LightControl .vp-light-range） */
     --w-mq-lab: 46px;         /* 角色面板行标签列宽（MannequinPanel .mqlab，装备页字盒对齐用） */
     --h-xf-list: 258px;       /* 字段面板分组列表最大高（OtherFields .xf-glist，9 行起滚） */

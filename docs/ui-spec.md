@@ -75,7 +75,7 @@
 | `.ui-seg > button` | 24 | 6 | — | 12 | 外框圆角 5，段间 1px 用 `inset` 阴影分隔 |
 | `.ui-seg--fill > button` | `min-height: 24` | 6 / 上下 3 | — | 12 | 字放不下就在段内折行，不裁不缩 |
 | `.ui-row` | `min-height: 24` | 3（上下 1） | 3 | 12 | 列表项 / 可选组件；`gap: 6` |
-| `.ui-range`（滑块） | 面板定（`--h-range` 22） | — | — | — | 基础外观只有强调色 / 光标 / `box-sizing`；`margin` / 宽高 / `flex` 由面板按行布局写（`.vp-light-range` / `.mq-light` / `.mq-body .ui-range`） |
+| `.ui-range`（滑块） | 面板定（`--h-range` 22） | — | — | — | 基础外观只有强调色 / 光标 / `box-sizing`；`margin` / 宽高 / `flex` 由面板按行布局写（`.vp-light-range` / `.mq-light` / `.mq-body .ui-range`）。`.ui-range--band`（体型页，UiSlider 传了 BandMin/BandMax）：轨道厚 `--h-track` 4、圆点 `--h-thumb` 12，轨道按 `--band-l`/`--band-r` 百分比分绿段 `--range-in`（游戏 UI 能拖的范围）与白段 `--range-out`（超出 UI 限值的可调段） |
 | `.ui-field` | `min-height: 24` | 0 | — | 12 | 「标签 + 控件」一行；行距 `--sp-1` = **3**（**已知漂移**：CSS 注释写「行距 4 → 28」，代码是 3 → 27） |
 | `.ui-q`（问号） | 14 × 14 | — | 50%（圆） | 12 | 提示气泡宽 260、`top: 18` |
 | `.ui-badge` | 16 | 5 | 3 | 12 | — |
@@ -242,7 +242,8 @@ NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行
 `--h-badge` 22（顶栏 MOD 徽标）· `--h-range` 22（滑块）· `--w-split` 7（四栏分界热区）· `--w-grip` 6（窗口缩放热区）·
 `--w-titlebtn` 48（窗口键 48×48）· `--w-drag-min` 80（标题栏拖动热区最小宽）· `--w-cask` 380（关闭询问卡片）·
 `--w-tb-hint` 220 · `--w-tb-modal` 430 · `--w-gate` 520（闸门卡）· `--h-gate-btn` 32 · `--w-gate-btn-min` 100 ·
-`--w-vp-gap` 40（弹窗离视口边）· `--w-vp-gap-gate` 32（闸门离视口边）· `--w-val` 34（角色面板数值列）·
+`--w-vp-gap` 40（弹窗离视口边）· `--w-vp-gap-gate` 32（闸门离视口边）· `--w-val` 48（角色面板数值框，可填数字）·
+`--h-track` 4（体型滑块轨道厚）· `--h-thumb` 12（体型滑块圆点）·
 `--w-mq-lab` 46（角色面板标签列）· `--h-xf-list` 258（字段分组列表最大高）· `--min-h-ab-hint` 16（底栏提示最小高）。
 
 ---

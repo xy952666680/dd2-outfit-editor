@@ -163,6 +163,32 @@
     cursor: default;
 }
 
+/* 分段着色滑块（体型页，UiSlider 传了 BandMin/BandMax 才挂）：轨道按 --band-l / --band-r（百分比，内联写）
+   分成绿段（游戏 UI 能拖的范围，--range-in）与白段（超出 UI 限值、只有工具能拖到的段，--range-out）。
+   没传 Band 的滑块（灯光）仍走上面的原生 accent-color 外观。 */
+.ui-range--band {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+}
+.ui-range--band::-webkit-slider-runnable-track {
+    height: var(--h-track);
+    border-radius: var(--r-2);
+    background: linear-gradient(to right,
+        var(--range-out) 0 var(--band-l, 0%),
+        var(--range-in) var(--band-l, 0%) var(--band-r, 100%),
+        var(--range-out) var(--band-r, 100%) 100%);
+}
+.ui-range--band::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: var(--h-thumb);
+    height: var(--h-thumb);
+    margin-top: calc((var(--h-track) - var(--h-thumb)) / 2);
+    border-radius: 50%;
+    background: var(--fg);
+}
+
 /* 分段控件：一个外框 + 若干段，看起来是一个整体按钮（模式切换 / 页签共用） */
 .ui-seg {
     display: inline-flex;

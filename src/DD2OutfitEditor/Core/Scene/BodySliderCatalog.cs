@@ -6,10 +6,21 @@ namespace DD2OutfitEditor.Core;
 /// 体型滑块目录：只读 wwwroot/data/body-sliders.json（v2，tools/build-body-sliders-from-edittable.py 从 pak 的 EditTable 源表重建）。
 /// 这里只提供 UI 需要的 key/文案/分类/范围，真正的 TRS 在 JS body.js 里按关节写。
 /// </summary>
+/// <summary>
+/// 一条体型滑块。Min/Max = 工具滑块的实际范围（内部量程折回 UI 刻度；胸部聚拢 −100..100，身高 140..215）；
+/// UiMin/UiMax = `ui_range`（游戏 UI 能拖的范围；缺省 = Min/Max：身高 160..215、胸部聚拢 0..100）；
+/// Step = 滑块步长（胸部聚拢 0.5，其余 1）；Ui2fA/Ui2fB = 顶层 `ui2f[key]`（默认恒等 1,0）。
+/// 换算见 BodySliderMath。
+/// </summary>
 public sealed record BodySliderDef(
     string Key, string Label, string Category, string Section, string Subsection,
     double Min, double Max, double Neutral, int Order, string[] Drives, bool Hidden,
-    uint Hash = 0);
+    uint Hash = 0, double Step = 1, double UiMin = double.NaN, double UiMax = double.NaN,
+    double Ui2fA = 1, double Ui2fB = 0)
+{
+    public double UiRangeMin => double.IsNaN(UiMin) ? Min : UiMin;
+    public double UiRangeMax => double.IsNaN(UiMax) ? Max : UiMax;
+}
 
 public static class BodySliderCatalog
 {
@@ -40,6 +51,13 @@ public static class BodySliderCatalog
             using var doc = JsonDocument.Parse(bytes);
             if (!doc.RootElement.TryGetProperty("sliders", out var arr) || arr.ValueKind != JsonValueKind.Array)
                 return [];
+            var ui2f = new Dictionary<string, (double A, double B)>(StringComparer.Ordinal);
+            if (doc.RootElement.TryGetProperty("ui2f", out var u2) && u2.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in u2.EnumerateObject())
+                    if (prop.Value.ValueKind == JsonValueKind.Array && prop.Value.GetArrayLength() == 2)
+                        ui2f[prop.Name] = (prop.Value[0].GetDouble(), prop.Value[1].GetDouble());
+            }
             var list = new List<BodySliderDef>();
             foreach (var item in arr.EnumerateArray())
             {
@@ -54,9 +72,20 @@ public static class BodySliderCatalog
                 uint Hash() => item.TryGetProperty("hash", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetUInt32(out var h) ? h : 0u;
                 var key = Get("key");
                 if (string.IsNullOrEmpty(key)) continue;
+                var min = Num("min", -100);
+                var max = Num("max", 100);
+                var uiMin = min;
+                var uiMax = max;
+                if (item.TryGetProperty("ui_range", out var ur) && ur.ValueKind == JsonValueKind.Array && ur.GetArrayLength() == 2)
+                {
+                    uiMin = ur[0].GetDouble();
+                    uiMax = ur[1].GetDouble();
+                }
+                var (a, b) = ui2f.TryGetValue(key, out var m) ? m : (1.0, 0.0);
                 list.Add(new BodySliderDef(
                     key, Get("label"), Get("category"), Get("section"), Get("subsection"),
-                    Num("min", -100), Num("max", 100), Num("neutral", 0), (int)Num("order", 0), Drives(), Hidden(), Hash()));
+                    min, max, Num("neutral", 0), (int)Num("order", 0), Drives(), Hidden(), Hash(),
+                    Num("step", 1), uiMin, uiMax, a, b));
             }
             return list;
         }

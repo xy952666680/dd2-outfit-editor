@@ -276,7 +276,12 @@ export function syncDom() {
     const v = num(values[key], s.neutral);
     el.value = String(v);
     const out = document.querySelector('[data-body-out="' + key + '"]');
-    if (out) out.textContent = String(Math.round(v));
+    if (out) {
+      // 数值框（可填）与只读文本两种壳都认：INPUT 写 value，其它写 textContent；步长 0.5 的滑块保留一位小数
+      const text = String(Math.round(v * 100) / 100);
+      if (out.tagName === 'INPUT') out.value = text;
+      else out.textContent = text;
+    }
   }
 }
 

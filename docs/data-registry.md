@@ -25,7 +25,7 @@
 | face_joint_data | 3942 | 脸部表逐字段：species、关节、edit、字段名、x/y/z/w |
 | joint_names | 233 | 骨架 60 个关节名（getJointByName 能用的那套） |
 | mesh_gid_cases | 9 | gid 拆组实例读数（pants_9000 / tops_9004 / tops_516 / LOD 差异） |
-| observations | 73 | 实测结论，每条附可复现的 SQL |
+| observations | 74 | 实测结论，每条附可复现的 SQL |
 | probes | 28 | 探针脚本、输出文件名、运行时间、state 的 ok、脚本首行注释 |
 | scale_groups | 59 | BodyScaleFormula 39 组的成员（含单关节组） |
 | scale_keys | 39 | BodyScaleKey 39 个：key_hash ↔ 名字（General/UpperBody/…） |
@@ -34,7 +34,7 @@
 | sliders | 36 | 当前滑块目录 + 骨数 + scaleGroups 数量 |
 | ui_scene_readings | 5 | UI 场景读数（组数/三角面/顶点数，随 UI 现状，重写 UI 时清空重建） |
 
-## 实测结论（73 条，每条附可复算的 SQL）
+## 实测结论（74 条，每条附可复算的 SQL）
 
 | 主题 | 结论 | 来源 |
 |---|---|---|
@@ -109,8 +109,9 @@
 | 旧类型库-CRC对照 | 内置 res/rsz 类型库比当前游戏旧：app.charaedit.ch000 20 个类里 19 个 CRC 对不上（如 CostumeData 文件 4085488696 vs 库 2033464192）→ 该类表禁止整份 WriteTo 重写。 | res/rsz/rsz_template.json.gz vs EditDataTable_Npc.user.3 |
 | 腰高（Torso__Length）端点定义 | 编辑器「腰高」= General_Height_Torso__Length；端点按 body-sliders.json / slider_joints：F/M 各 22 根骨均非单位（如腿骨 0.94、C_Spine_2_Edit_Muscle_A 1.095、Hip ty -0.05038；完整值见 slider_joints 表）。旧的手拖/ F5「腰高只动 Hip ±18.2mm」是工具迭代前的旧数据，已删。 | src/DD2OutfitEditor/wwwroot/data/body-sliders.json → docs/data-registry.sqlite slider_joints |
 | UI滑块刻度-胸聚拢(2846328871) | 游戏 UI 拖动「胸部聚拢」到 0/25/50/75/100 → FusionValue._Value 为 0/−25/−50/−75/−100、_Ratio 同值/100：UI→内部纯取反(ui2f [-1,0])，UI 0 即内部 0，不是 50↔0；其余 34 条 body、55 条 face 不动。 | 游戏目录 reframework/data/dd2_ui_slider_map.json（探针 res/probe/manual/dd2_ui_slider_map.lua，2026-12-26 手动 F8 记录） |
-| UI滑块刻度-女胸围(1673052757) | 女性「胸部尺寸」UI 拖到 100 → FusionValue._Value 100、_Ratio 1.0：EditValueClamp 表 Range(-30,60) 在游戏 UI 拖动和值管线均不生效，UI 刻度就是内部值 ±100（原样 1:1）。 | 游戏目录 reframework/data/dd2_ui_slider_map.json（探针 res/probe/manual/dd2_ui_slider_map.lua，2026-12-26 手动 F8 记录） |
+| UI滑块刻度-女胸围(1673052757) | 女性「胸部尺寸」UI 拖到 100 → FusionValue._Value 100、_Ratio 1.0。这是「滑条刻度层」读数（_Value=内部值恒等、_Ratio 过默认量程归一）；不能据此说 EditValueClamp 不生效——落骨实测与之矛盾，见「UI滑块刻度-女胸围 vs 落骨实测(修正)」。 | 游戏目录 reframework/data/dd2_ui_slider_map.json（探针 res/probe/manual/dd2_ui_slider_map.lua，2026-12-26 手动 F8 记录） |
 | UI滑块刻度-身高(1497737450) | 探针记录时身高 FusionValue._Value=160、_Ratio=-0.5：游戏 UI 身高下限 160（Range 160~215），而 HeightMin 常量 140、_Ratio 按 140/180/215 分段。 | 游戏目录 reframework/data/dd2_ui_slider_map.json（探针 res/probe/manual/dd2_ui_slider_map.lua，2026-12-26 手动 F8 记录） |
+| UI滑块刻度-女胸围 vs 落骨实测(修正) | 用户早先「全滑块拖最大最小」的 F4 录制（body_trace_measured）：女胸围整段拖动的骨缩放变化 Δs_y≈0.347（Pec_BOffset），而源表端点 upper 2.0 / lower 0.292 的 Δ=1.708——游戏实际落骨效果远小于 _Ratio=±1 的端点预测（同表其它滑块 实测Δ/表Δ 中位 1.0，女胸围只有 0.20）。⇒ _Ratio 之后还有一层（clamp/权重）没被 FusionValue 暴露；预览 internalOf 恢复按 EditValueClamp 夹值（女胸围 UI ±100 铺到内部 −30..60 → ratio −0.3..0.6；-100 不再得出 0.29 的离谱缩放）。读回/写 NPC 表仍不夹（NPC 存量女胸围 −85..73 超出 clamp）。 | docs/data-registry.sqlite body_trace_measured（源 dd2_body_trace_F.json 已删）+ body-sliders.json clamp |
 
 ## 探针执行记录
 

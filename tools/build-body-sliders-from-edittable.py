@@ -9,8 +9,14 @@
   Influence_f.json / _m.json                    `BodyEditInfluenceMapTable` —— edit → edit 的 `_Min`/`_Max` 调制
 
 和 `tools/build-body-sliders-from-table.py` 的区别：那份吃的是运行时 dump（`_BodyEditJointDB`），两者逐值相同；
-这份只认源表，并带上 clamp / `_Children` / influence / scale_formula。旧 json 的 FLIP（腰高、胸部聚拢）不进数据——
+这份只认源表，并带上 `_Children` / influence / scale_formula / `ui2f`。旧 json 的 FLIP（腰高、胸部聚拢）不进数据——
 方向换算只在 `body-eval.js` 的 `UI2F` 一处（这里写 `ui2f`）。
+源表 `BodyEditValueClampTable`（女胸围 Range(-30,60) 等）**进生成物 `clamp{F,M}`**，供 `body-eval.js` 的 `internalOf`
+在 ui2f 之后夹（UI ±100 铺到 clamp 两端：女胸围 −30..60）。注意 FusionValue._Value/_Ratio 是滑条刻度层读数
+（女胸围 UI 100 → _Ratio 1.0），不是落骨比例——用户早先「全滑块拖最大最小」的实测（`body_trace_measured` 女胸围整段
+Δs_y≈0.347，源表端点 Δ 1.708）说明 _Ratio 之后还有一层，不能据此去掉 clamp（见 data-registry「UI滑块刻度」+「修正」）。
+UI 侧每条的 `min/max` = 工具滑块实际范围（内部量程折回 UI 刻度，胸部聚拢 −100..100）；可选 `ui_range` = 游戏 UI
+能拖的范围（身高 160..215、胸部聚拢 0..100，缺省 = min/max）；`step` = 滑块步长（胸部聚拢 0.5，缺省 1）。
 
 用法：python tools/build-body-sliders-from-edittable.py [--check]
 """
@@ -39,6 +45,7 @@ UI = {
         "hidden": False,
         "min": 140.0,
         "max": 215.0,
+        "ui_range": [160.0, 215.0],
         "neutral": 180.0
     },
     "General_Height_Height__Adjust": {
@@ -307,9 +314,11 @@ UI = {
         "category": "upper",
         "order": 204,
         "hidden": False,
-        "min": 0.0,
+        "min": -100.0,
         "max": 100.0,
-        "neutral": 0.0
+        "ui_range": [0.0, 100.0],
+        "neutral": 0.0,
+        "step": 0.5
     },
     "Core_Torso_Bust__Vertical": {
         "label": "胸部位置",
@@ -576,8 +585,10 @@ def build():
             raise SystemExit("no source for slider " + key)
         item.update({
             "label": ui["label"], "hidden": ui["hidden"], "category": ui["category"], "order": ui["order"],
-            "min": ui["min"], "max": ui["max"], "neutral": ui["neutral"], "step": 1,
+            "min": ui["min"], "max": ui["max"], "neutral": ui["neutral"], "step": ui.get("step", 1),
         })
+        if "ui_range" in ui:
+            item["ui_range"] = ui["ui_range"]
         sliders.append(item)
 
     return {

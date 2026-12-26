@@ -36,6 +36,14 @@ check('catalog.version', catalog.version === 2, catalog.version);
 check('catalog.count', catalog.sliders.length === 36, catalog.sliders.length);
 const height = sliderOf(catalog, HEIGHT_KEY);
 check('height.source_range', height && nearArr(height.source_range, [140, 180, 215]), height && height.source_range);
+// 工具范围 vs 游戏 UI 范围（ui_range；缺省 = min/max）+ 步长 + clamp 已弃用
+check('height.uiRange', height && nearArr(height.ui_range, [160, 215]) && height.min === 140 && height.max === 215 && height.step === 1);
+const bustDist = sliderOf(catalog, 'Core_Torso_Bust__Distance');
+check('bustDist.range', bustDist && bustDist.min === -100 && bustDist.max === 100 && nearArr(bustDist.ui_range, [0, 100]) && bustDist.step === 0.5,
+  bustDist && JSON.stringify([bustDist.min, bustDist.max, bustDist.ui_range, bustDist.step]));
+check('catalog.clamp', sliderOf(catalog, 'Core_Torso_Bust__Size')?.clamp.F.join() === '-30,60' && sliderOf(catalog, 'Core_Torso_Bust__Size')?.clamp.M.join() === '-80,110');
+check('catalog.stepOrDefault', catalog.sliders.every(s => typeof s.step === 'number' && s.step > 0),
+  catalog.sliders.filter(s => !(typeof s.step === 'number' && s.step > 0)).map(s => s.key));
 const waist = sliderOf(catalog, 'General_Height_Torso__Length');
 check('waist.visible', waist && waist.hidden === false && waist.label === '腰高');
 check('waist.key', waist && waist.hash === 3845860653);
@@ -116,14 +124,16 @@ check('ratio.height.internal.140', near(ratioOfValue(height, 140), -1));
   check('waist-neg.spine.s', near(r.bones.get('Spine_2').s[0], spineUpper, 1e-9));
 }
 
-// ---- 胸部聚拢：UI 0~100 ↔ 内部 −0.5~−100（ui2f = -0.995·ui − 0.5） ----
+// ---- 胸部聚拢：UI −100..100 ↔ 内部 100..−100（ui2f = [-1,0]；游戏 UI 拖动只到 0..100，见 ui_range） ----
 {
   const bust = sliderOf(catalog, 'Core_Torso_Bust__Distance');
   check('bustDist.ui100', near(internalOf(catalog, 'F', bust, 100), -100, 1e-9));
   check('bustDist.ui0', near(internalOf(catalog, 'F', bust, 0), 0, 1e-9));
 }
 
-// ---- 源表 EditValueClamp：胸部尺寸 F 限 [-30, 60] ----
+// ---- 源表 EditValueClamp（预览夹值，保留）：胸部尺寸 F 限 [-30, 60]、M [-80, 110] ----
+// 读数说明：FusionValue._Ratio 在 UI 100 读到 1.0 是滑条刻度层；落骨实测（body_trace_measured 女胸围整段 Δs_y≈0.347
+// vs 端点 Δ1.708）说明 _Ratio 之后还有一层，所以 internalOf 仍按 clamp 夹（UI ±100 铺到 clamp 两端）。
 {
   const bustSize = sliderOf(catalog, 'Core_Torso_Bust__Size');
   check('clamp.bustSize.F', near(internalOf(catalog, 'F', bustSize, 100), 60, 1e-9));

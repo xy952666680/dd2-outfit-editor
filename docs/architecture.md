@@ -109,7 +109,7 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 
 #### `BodySliderCatalog`
 
-读 `wwwroot/data/body-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。`body-sliders.json` = v2：由 `tools/build-body-sliders-from-edittable.py` 从 pak 的 `EditTable` 源表重建（输入 `res/probe/data/body-edittable/`，带 `source_range`/`clamp`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`；`drives` 来自源表 `_Children`（Fat_Upper / Arms_Thickness / Legs_Thickness）；共 36 条 / 32 可见；肌肉程度走 `Ch000BodyWeightData` 权重、表里无骨端点、预览没通路 → 不生成）。姿势模块已整套删除（`PosePanel` 组件、滑块目录、3D additive 层、`pose-sliders.json` 数据、`ViewerPrefs.Pose` 都没了）
+读 `wwwroot/data/body-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。`body-sliders.json` = v2：由 `tools/build-body-sliders-from-edittable.py` 从 pak 的 `EditTable` 源表重建（输入 `res/probe/data/body-edittable/`，带 `source_range`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`；UI 侧每条带 `min`/`max`（工具滑块实际范围 = 内部量程折回 UI 刻度：一般 ±100、身高 140..215、胸部聚拢 −100..100）、可选 `ui_range`（游戏 UI 能拖的范围：身高 160..215、胸部聚拢 0..100，缺省 = min/max）与 `step`（胸部聚拢 0.5，缺省 1）；`clamp{F,M}`（源表 EditValueClamp）进生成物，供预览在 `ui2f` 后夹值（女胸围 UI ±100 铺到 −30..60——`FusionValue._Ratio` 读数是滑条刻度层，女胸围 UI 100 → 1.0，而手拖最大最小的实测 `body_trace_measured` 女胸围整段 Δs_y≈0.347 vs 端点 Δ1.708，说明 `_Ratio` 之后还有一层，clamp 不能去；见 `data-registry`「UI滑块刻度」+「修正」）；`drives` 来自源表 `_Children`（Fat_Upper / Arms_Thickness / Legs_Thickness）；共 36 条 / 32 可见；肌肉程度走 `Ch000BodyWeightData` 权重、表里无骨端点、预览没通路 → 不生成）。滑块 UI（`MannequinPanel` 体型页）：滑条范围 = `min`/`max`、步长 = `step`（`UiSlider` 的 `Step`）；行尾数值框可填（`.mq-num`，回车 / 失焦提交 → `BodySliderMath.Quantize` 按步长对齐并夹到范围，拖滑条与填数字共用 `ApplyBodyValue`）；滑条轨道 `.ui-range--band`（`UiSlider` 的 `BandMin/BandMax` = `UiRangeMin/Max`）按百分比分色：绿段 = 游戏 UI 能拖的范围（身高 160..215、胸部聚拢 0..100）、白段 = 超出 UI 限值只有工具能拖的可调段。UI 值 ↔ 内部值换算：`BodySliderMath`（`UiToInternal`：钳 → `ui2f`，**不夹 clamp**，给读回 / 写 NPC 表用——NPC 存量可超 clamp；`InternalToUi`；`Quantize`）；预览 `viewer/body-eval.js` 的 `internalOf` 在同一换算后再按 `clamp[性别]` 夹（女胸围 UI ±100 → 内部 −30..60 → ratio −0.3..0.6）。姿势模块已整套删除（`PosePanel` 组件、滑块目录、3D additive 层、`pose-sliders.json` 数据、`ViewerPrefs.Pose` 都没了）
 
 
 ### 流程（启动时一次性）
@@ -311,7 +311,7 @@ record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
 - **NPC 表（`EditDataTable_Npc.user.3`）只许就地补丁、不许 REE-Lib 整份写回**：`UserFile.WriteTo` 把实例信息表（`typeId + crc`）的 CRC 列换成内置类型库那份——随包 `res/rsz/rsz_template.json.gz` 与上游 `REE-Lib-Resources` 的 dd2 库同一份、比当前游戏旧（实例条数、CRC 对不上的类数与示例见 `data-registry` 的「NPC表-实例信息表」「旧类型库-CRC对照」）；数据负载 5.19 MB 重写后与原文件逐字节相同（只差补丁的 8 字节），所以「读回一致」拦不住——进游戏症状是**全身衣服乱**。就地 4 字节补丁不碰 CRC、头部只差 REE-Lib 对齐的 4 字节也不碰，实测游戏读松散文件生效（`DD2PakBridge.log` 的 `loose: natives/STM/AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`）。要整份写回得先把那 20 个类的 `crc` 改成游戏文件里的值（或等上游出新库），且旧安装的 `data/rsz_template.json` 缓存会盖过换了的新 gz（`BundledGz.EnsureExtracted` 的 `LooksValid` 不看版本）
 - **NPC 体型（`EditDataTable_Npc.user.3` → `_Appearances[]._BodyEdit`）结构、补丁法与实测（功能待接入，模块 `NpcBodyEdit` 按此做）**：
   - 字段：`app.charaedit.ch000.AppearanceData._BodyEdit`（行 132，`Struct` 数组）；数组前 1 个 `u32` count，元素 `app.CharacterEditDefine.EditValueData { u32 _EditKeyHash; s16 _Value; 2B 填充 }`，**步长 8 字节**。**稀疏**：只存非默认的滑块（科洛维丝原 11 条 / 匹斯提亚 29 条 / 上限 35 个身体 edit key，不含脸部表那条）；缺键 = 中性（身高 180、其余 0）。
-  - `_Value` 是**游戏内部值**（身高 140~215、其余 ±100）：UI 最大值 = `ui2f`（腰高 / 胸部聚拢 / 脸部位置为 `[-1,0]`，即 UI +100 → 内部 −100）后再按 `body-sliders.json` 的 `clamp[F|M]` 夹（如胸围 F 60）；性别取该 appearance 的 `_Gender`（`1910070090`=女 / `2776536455`=男）。
+  - `_Value` 是**游戏内部值**（身高 140~215、其余 ±100）：UI 值 ↔ 内部值只差 `ui2f`（腰高 / 胸部聚拢 / 脸部位置为 `[-1,0]`，即 UI +100 → 内部 −100；其余恒等）；`FusionValue._Ratio` 是滑条刻度层读数（女胸围 UI 100 → `_Ratio` 1.0，`data-registry`「UI滑块刻度」），但落骨实测（`body_trace_measured` 女胸围整段 Δs_y≈0.347 vs 端点 Δ1.708）说明 `_Ratio` 之后还有一层，所以 **`clamp[性别]` 仍保留**（预览夹值：UI ±100 铺到 clamp 两端；读回 / 写 NPC 表不夹，NPC 存量可超 clamp 如女胸围 −85..73）；换算与步长对齐走 `BodySliderMath`（`UiToInternal` / `InternalToUi` / `Quantize`，和 `body-eval.js` 同一换算）；性别取该 appearance 的 `_Gender`（`1910070090`=女 / `2776536455`=男）。
   - 定位：与 `NpcPresetEdit` 同法（`InstanceList` 顺序复放 `ReadRszField` 求字段绝对偏移，要求 `Index == position`）。数组元素**不是** RSZ 实例（`Index=-2`，不计入 `InstanceList` / 实例信息表），所以改值可 2 字节原地；**增/删条目只改 count 并把数组后数据整体平移**（每增 1 条 +8 字节），RSZ 头不存文件大小、实例信息表 CRC 不动 —— 与「整份 WriteTo 会换 CRC」那条禁令无关。
   - 必须按 **`(NPC id, appearance 下标)`** 定位：一个 `EditDataTable.Data` 行（`_CharacterID`）可含多个 `_Appearances`（如 819194497 = appearance 0 科洛维丝 + appearance 1 匹斯提亚；1055 个 id 装 1142 个名字），改一个外观不能碰同 id 的别套。
   - 校验：REE-Lib 重解析 → 全 NPC 逐值快照（仅目标外观变）→ 数组后尾部字节（该例 3.6 MB）逐字节一致。
@@ -1264,7 +1264,7 @@ src/DD2OutfitEditor/
 src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；663 条断言：Program.cs 核心 + 12 个领域 partial — Assets/BodySliders/Editing/Export/Favorites/Masks/MeshGroups/NpcPresets/Preview/Replace/Runtime/Storage）
 tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + ui-audit（可选）一条命令
 tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
-tools/body-eval-selftest.mjs   体型求值器自检（node 零依赖：默认=rest / 身高 215 / 腰高 ±100 / clamp / 旋转；check.sh 第 3 步里跑）
+tools/body-eval-selftest.mjs   体型求值器自检（node 零依赖：默认=rest / 身高 215 / 腰高 ±100 / 范围与步长 / clamp 预览夹值 / 旋转；check.sh 第 3 步里跑）
 tools/ui-clean.mjs / tools/ui-clean.baseline  UI 清理检查（node 零依赖：wwwroot/ui/*.css 死样式 / 孤儿 .razor / 未用 JS 导出；基线只减不增；check.sh 第 6 步）
 tools/build-body-sliders-from-edittable.py   pak EditTable 源表 → wwwroot/data/body-sliders.json（v2）；--check 验一致
 ```
@@ -1352,7 +1352,7 @@ NPC 穿法（离线、不用进游戏）：
         → reframework/data/dd2_{body,face,pose,skeleton,creator}.json
         → 登记 docs/data-registry.sqlite（文件元数据 / 原始数值 / SQL 现算统计）
         → wwwroot/data/body-sliders.json → BodySliderCatalog → 3D 岛
-体型滑块参数（v2：与运行时 dump 逐值相同，另带 clamp / influence / scale_formula；生成器 `tools/build-body-sliders-from-edittable.py`）：
+体型滑块参数（v2：与运行时 dump 逐值相同，另带 clamp / influence / scale_formula / ui_range / step；生成器 `tools/build-body-sliders-from-edittable.py`）：
    游戏 .pak 的 natives/STM/AppSystem/CharaEdit/ch000/EditTable/BodyEditTable_{Female,Male}.user.3
        （_EditDatas：key/hash/_Range/_Joints 的 U/L T/R/S/_Children；同目录还有
         EditValueClamp/BodyEditValueClampTable_f|m.user.3 · BodyScaleFormula.user.3 ·
@@ -1604,7 +1604,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `data/material-index.json` / `motlist-compat.json` | `MaterialIndex` / `MotlistCompat` | JSON 缓存（材质索引签名 = 解析规则版本 + mdf 数 + pak 文件名；`Reset()` 只清内存不删缓存） | — | 重建即可（未命中约 3.3s） |
 | `data/webview2/**` | WebView2（Chromium） | Chromium 缓存 | — | `PruneIfLarge()` 超 150 MB 清理 |
 | `docs/data-registry.sqlite` | 探针脚本 → 生成链路 | SQLite / JSON | — | 生成物，**勿手改**；改完要重新 build |
-| `wwwroot/data/body-sliders.json` | `tools/build-body-sliders-from-edittable.py`（输入 `res/probe/data/body-edittable/`） | JSON v2（`source_range`/`clamp`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`） | — | 生成物，**勿手改**；`--check` 验一致；改完要重新 build |
+| `wwwroot/data/body-sliders.json` | `tools/build-body-sliders-from-edittable.py`（输入 `res/probe/data/body-edittable/`） | JSON v2（`source_range`/`clamp`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`/`ui_range`/`step`） | — | 生成物，**勿手改**；`--check` 验一致；改完要重新 build |
 
 **结论**：三个「用户数据」文件（edits/settings/prefs）都是 C# 独占写 + `AtomicFile` 原子替换，JS 从不直接写文件。
 **不保存（仅视图态，重开即丢）**：相机角度、假人六个槽当前穿了哪件、贴图缓存。新增「用户集合数据」（收藏之类）另起 exe 同级 `<name>.json`（不放 `data/` 缓存目录），照 `ViewerPrefs` 的做法：`Version` + 高版本只读 + 坏文件当空表 + `AtomicFile.WriteJson`。
