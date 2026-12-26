@@ -63,6 +63,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<NewAssetState>();
         builder.Services.AddSingleton<FileEditState>();
         builder.Services.AddSingleton<MeshEditBinding>();
+        builder.Services.AddSingleton<NpcEquipEditState>();
         builder.Services.AddSingleton<NpcPresetState>();
 
         var app = builder.Build();

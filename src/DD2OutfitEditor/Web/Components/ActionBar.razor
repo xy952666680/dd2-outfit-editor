@@ -1,5 +1,6 @@
 @inject WorkspaceState Workspace
 @inject EditorModeState Modes
+@inject NpcEquipEditState NpcEquip
 @inject AppHost Host
 @inject MeshLookup MeshLookup
 @inject IJSRuntime JS
@@ -50,7 +51,7 @@
 }
 
 <div class="ab">
-    @if (Modes.Mode != EditorMode.Npc)
+    @if (Modes.Mode != EditorMode.Npc || NpcEquip.IsOpen)
     {
     <div class="ab-row">
         <span class="ab-label">@L.T("action.local")</span>

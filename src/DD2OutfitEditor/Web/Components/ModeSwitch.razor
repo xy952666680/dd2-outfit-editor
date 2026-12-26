@@ -1,4 +1,5 @@
 @inject EditorModeState Modes
+@inject NpcEquipEditState NpcEquip
 @inject BatchSession Batch
 @inject Localizer L
 @implements IDisposable
@@ -32,10 +33,11 @@
         Modes.Switch(EditorMode.FileEdit);
     }
 
-    /// <summary>进 NPC 套装（预设编辑）：批量开着先退批量，再把模式切过去。</summary>
+    /// <summary>进 NPC 套装（预设编辑）：批量开着先退批量，再把模式切过去；已在 NPC 模式改装备时退回 NPC 套装页。</summary>
     private void ToNpc()
     {
         if (Batch.Active) Batch.Exit();
+        NpcEquip.Close();
         Modes.Switch(EditorMode.Npc);
     }
 

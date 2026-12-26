@@ -4,6 +4,7 @@
 @inject MeshLookup MeshLookup
 @inject BatchSession Batch
 @inject EditorModeState Modes
+@inject NpcEquipEditState NpcEquip
 @inject FileEditState FileEdit
 @inject IJSRuntime JS
 @inject Localizer L
@@ -78,6 +79,7 @@
         Host.StylesChanged += OnWorkspaceChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
         Batch.Changed += OnBatchChanged;
         Modes.Changed += OnWorkspaceChanged;
+        NpcEquip.Changed += OnWorkspaceChanged;
         FileEdit.Changed += OnWorkspaceChanged;
         L.Changed += OnLanguageChanged;
     }
@@ -432,8 +434,9 @@
     {
         if (Batch.Active) return Batch.Preview;
 
-        // 「NPC 套装」页：3D 只看假人自己的槽（中栏草稿同步进来的五槽），不画「当前装备」那一条
-        if (Modes.Mode == EditorMode.Npc) return null;
+        // 「NPC 套装」页：3D 只看假人自己的槽（中栏草稿同步进来的五槽），不画「当前装备」那一条；
+        // 但在 NPC 列表里点了装备行（NpcEquipEditState 开着、中栏是装备修改页）时照编辑页走预览。
+        if (Modes.Mode == EditorMode.Npc && !NpcEquip.IsOpen) return null;
 
         var row = Workspace.Selected;
         // 「看原始外观」= 整件换回原件槽位；选择本身在 `EditorPreview.Build` 里，这里只递两行数据。
@@ -484,6 +487,7 @@
         Host.StylesChanged -= OnWorkspaceChanged;
         Batch.Changed -= OnBatchChanged;
         Modes.Changed -= OnWorkspaceChanged;
+        NpcEquip.Changed -= OnWorkspaceChanged;
         FileEdit.Changed -= OnWorkspaceChanged;
         L.Changed -= OnLanguageChanged;
     }

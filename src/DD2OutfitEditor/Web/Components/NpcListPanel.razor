@@ -4,6 +4,7 @@
 @inject WorkspaceState Workspace
 @inject MannequinState Mannequin
 @inject EditorModeState Modes
+@inject NpcEquipEditState EquipEdit
 @inject FavoritesStore Favorites
 @inject Localizer L
 @implements IDisposable
@@ -64,7 +65,7 @@
                                 {
                                     var eq = costume.Equip[i];
                                     var last = i == costume.Equip.Count - 1;
-                                    <div class="np-eq" @key="@(npc.Id + "|" + costume.Index + "|" + eq.Category)"
+                                    <div class="np-eq @(EquipEdit.IsTarget(eq.Row) ? "sel" : "")" @key="@(npc.Id + "|" + costume.Index + "|" + eq.Category)"
                                          @onclick="() => OpenStyle(eq.Row)">
                                         <span class="fe-g @(last ? "e" : "ec")"></span>
                                         <span class="np-eq-cat">@StyleTerms.Category(eq.Category)</span>
@@ -119,6 +120,8 @@
         Host.Npcs.Loaded += OnChanged;
         Host.StylesChanged += OnChanged;
         Favorites.Changed += OnChanged;
+        Modes.Changed += OnChanged;
+        EquipEdit.Changed += OnChanged;
         L.Changed += OnChanged;
     }
 
@@ -141,7 +144,11 @@
     private string GenderText(NpcEntry npc) =>
         string.IsNullOrEmpty(npc.Gender) ? "" : L.T("npc.gender." + npc.Gender);
 
-    private void Pick(NpcEntry npc) => Preset.Select(npc.Id);
+    private void Pick(NpcEntry npc)
+    {
+        Preset.Select(npc.Id);
+        EquipEdit.Close();   // 点 NPC 行 = 回 NPC 套装页（若中栏正在改某件装备则关掉编辑态）
+    }
 
     /// <summary>
     /// 展开区：这个 NPC 的每一套 → 该套可列出的装备（固定分类顺序 Tops Pants Helm Facewear Mantle Underwear Backpack；
@@ -178,15 +185,16 @@
     }
 
     /// <summary>
-    /// 点展开区装备名 = 选中那件装备 + 切回装备修改页（左栏随之回样式列表并展开它）+ 假人穿上。
-    /// 直接给 Workspace.Select 快照行（内部自己取工作副本 / 克隆，不靠 RowOf 查表，查不到也不会静默不动）；
-    /// 先切模式再穿，保证左栏一定切回样式列表；左栏挂载后自己把选中行 revealSel 拉回屏中。
+    /// 点展开区装备名 = 中栏换装备修改页（`EditorPanel`）并选中这行 + 假人穿上，
+    /// **模式不切：仍是 Npc，左栏留在 NPC 列表**（`NpcEquipEditState.Open` → Home 中栏换 EditorPanel）。
+    /// 直接给 `Workspace.Select` 快照行（内部自取工作副本 / 克隆，不靠 `RowOf` 查表；没有静默 return）。
+    /// 再点 NPC 行（`Pick`）或切离 NPC 模式自动关，回 NPC 套装页。
     /// </summary>
     private void OpenStyle(StyleRow row)
     {
         Workspace.Select(row);
-        Modes.Switch(EditorMode.Mme);
         Mannequin.Wear(row);
+        EquipEdit.Open(row);
     }
 
     private void OnGender(string? value)
@@ -243,6 +251,8 @@
         Host.Npcs.Loaded -= OnChanged;
         Host.StylesChanged -= OnChanged;
         Favorites.Changed -= OnChanged;
+        Modes.Changed -= OnChanged;
+        EquipEdit.Changed -= OnChanged;
         L.Changed -= OnChanged;
     }
 }

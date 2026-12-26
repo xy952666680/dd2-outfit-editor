@@ -54,6 +54,8 @@
     line-height: 1;
 }
 .np-eq:hover { background: var(--bg-hover); }
+/* 当前在中栏改的那件装备行（NPC 列表留在原地，展开区里高亮这一行） */
+.np-eq.sel { background: var(--accent-bg); }
 .np-eq-cat {
     flex: none;
     color: var(--fg-dim);

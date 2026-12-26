@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @inject BatchSession Batch
 @inject EditorModeState Modes
+@inject NpcEquipEditState NpcEquip
 @inject Localizer L
 @inject AppHost Host
 @inject IJSRuntime JS
@@ -79,7 +80,14 @@
         }
         else if (Modes.Mode == EditorMode.Npc)
         {
-            <NpcPresetPanel />
+            @if (NpcEquip.IsOpen)
+            {
+                <EditorPanel />
+            }
+            else
+            {
+                <NpcPresetPanel />
+            }
         }
         else
         {
@@ -108,6 +116,7 @@
         Batch.Changed += OnBatchChanged;
 
         Modes.Changed += OnBatchChanged;
+        NpcEquip.Changed += OnBatchChanged;
         L.Changed += OnLanguageChanged;
     }
 
@@ -155,6 +164,7 @@
         Batch.Changed -= OnBatchChanged;
 
         Modes.Changed -= OnBatchChanged;
+        NpcEquip.Changed -= OnBatchChanged;
         L.Changed -= OnLanguageChanged;
         _colRef?.Dispose();
         _colRef = null;
