@@ -30,6 +30,9 @@ public sealed class NpcPresetState : IDisposable
 
     public event Action? Changed;
 
+    /// <summary>撤销 / 重做还原到「体型滑块值」那一步时发出（载体 = 要写回面板 `_bodyValues` 的整份值）。</summary>
+    public event Action<IReadOnlyDictionary<string, double>>? BodyRestored;
+
     private uint _selectedId;       // 0 = 没选
     private int _costumeIndex;      // 0 起
     private int _appearanceIndex;   // 0 起（界面 `·p{N}` = N − 1）
@@ -39,6 +42,9 @@ public sealed class NpcPresetState : IDisposable
 
     // 已应用改动：npcId → 套下标 → 分类 → 样式名（null = 不穿）；只存与原表不同的格
     private readonly Dictionary<uint, Dictionary<int, Dictionary<string, string?>>> _applied = new();
+
+    // NPC编辑 模式的草稿步历史：按 (NPC, 套) 各存一份 undo / redo（纯内存，关软件即丢；模拟不记步）
+    private readonly NpcDraftHistory _history = new();
 
     // 克隆区选中的来源（NPC id + 套下标，0 / -1 = 没选）与「切换预览」开关
     private uint _cloneNpcId;
@@ -192,7 +198,9 @@ public sealed class NpcPresetState : IDisposable
         {
             if (_selectedId == 0) return;
             var draft = DraftLocked(_selectedId, _costumeIndex);
+            var before = new Dictionary<string, string?>(draft, StringComparer.Ordinal);
             draft[category] = name;
+            _history.RecordSlots(_selectedId, _costumeIndex, before, draft);
         }
         SyncMannequin();
         Changed?.Invoke();
@@ -245,6 +253,7 @@ public sealed class NpcPresetState : IDisposable
                 }
             }
             _drafts.Clear();
+            if (_selectedId != 0) _history.Clear(_selectedId, _costumeIndex);   // 应用只清当前这套的历史
         }
         if (changed) Changed?.Invoke();
         return changed;
@@ -259,6 +268,7 @@ public sealed class NpcPresetState : IDisposable
             {
                 bySet.Remove(_costumeIndex);
                 if (bySet.Count == 0) _drafts.Remove(_selectedId);
+                _history.Clear(_selectedId, _costumeIndex);   // 取消只清当前这套的历史
             }
         }
         SyncMannequin();
@@ -285,8 +295,69 @@ public sealed class NpcPresetState : IDisposable
         {
             if (_selectedId != target.Id) return false;
             var draft = DraftLocked(target.Id, targetIdx);
+            var before = new Dictionary<string, string?>(draft, StringComparer.Ordinal);
             foreach (var (category, name) in map) draft[category] = name;
+            _history.RecordSlots(target.Id, targetIdx, before, draft);   // 一次克隆套用算一步
         }
+        SyncMannequin();
+        Changed?.Invoke();
+        return true;
+    }
+
+    // ── NPC编辑 草稿步历史（底栏：修改 X 步 / 撤销 / 重做） ────────────────────
+
+    /// <summary>当前选中的 (NPC, 套) 还没撤销的步数（底栏「修改 N 步」；只数槽位 / 克隆 / 体型滑块，redo 不计数）。</summary>
+    public int StepCount
+    {
+        get { lock (_gate) return _selectedId == 0 ? 0 : _history.StepCount(_selectedId, _costumeIndex); }
+    }
+
+    public bool CanUndo
+    {
+        get { lock (_gate) return _selectedId != 0 && _history.CanUndo(_selectedId, _costumeIndex); }
+    }
+
+    public bool CanRedo
+    {
+        get { lock (_gate) return _selectedId != 0 && _history.CanRedo(_selectedId, _costumeIndex); }
+    }
+
+    public bool Undo() => StepHistory(undo: true);
+
+    public bool Redo() => StepHistory(undo: false);
+
+    /// <summary>体型滑块一步（只在 NPC编辑 模式、选了 NPC 时记；before / after = 当前性别那套的整份值）。</summary>
+    public bool RecordBodyStep(IReadOnlyDictionary<string, double> before, IReadOnlyDictionary<string, double> after)
+    {
+        bool recorded;
+        lock (_gate)
+        {
+            if (_selectedId == 0) return false;
+            recorded = _history.RecordBody(_selectedId, _costumeIndex, before, after);
+        }
+        if (recorded) Changed?.Invoke();   // 底栏步数跟着变
+        return recorded;
+    }
+
+    /// <summary>撤销 / 重做当前 (NPC, 套) 最近一步：槽位快照写回草稿、体型快照经 <see cref="BodyRestored"/> 交给面板，假人同步。</summary>
+    private bool StepHistory(bool undo)
+    {
+        NpcDraftSnapshot? restored;
+        lock (_gate)
+        {
+            if (_selectedId == 0) return false;
+            var ok = undo
+                ? _history.TryUndo(_selectedId, _costumeIndex, out restored)
+                : _history.TryRedo(_selectedId, _costumeIndex, out restored);
+            if (!ok || restored == null) return false;
+            if (restored.Slots != null)
+            {
+                var draft = DraftLocked(_selectedId, _costumeIndex);
+                foreach (var c in MannequinState.NpcPresetCategories)
+                    draft[c] = restored.Slots.TryGetValue(c, out var value) ? value : null;
+            }
+        }
+        if (restored.Body != null) BodyRestored?.Invoke(restored.Body);
         SyncMannequin();
         Changed?.Invoke();
         return true;
@@ -431,6 +502,7 @@ public sealed class NpcPresetState : IDisposable
                 if (_appearanceIndex > maxApp) _appearanceIndex = maxApp;
             }
             _drafts.Clear();   // 表重读：草稿按新基线重建（已应用的那些格保留）
+            _history.ClearAll();
         }
         SyncMannequin();
         Changed?.Invoke();

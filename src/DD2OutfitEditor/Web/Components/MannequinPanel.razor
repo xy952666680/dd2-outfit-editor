@@ -254,7 +254,8 @@
                                   Min="@slider.RangeMin(Mannequin.Gender)" Max="@slider.RangeMax(Mannequin.Gender)" Step="@slider.Step"
                                   BandMin="@slider.Min" BandMax="@slider.Max"
                                   Value="@BodyValue(slider)"
-                                  Input="args => OnBodyInput(slider, args)" />
+                                  Input="args => OnBodyInput(slider, args)"
+                                  Change="args => OnBodyChange(slider, args)" />
                     </div>
                 }
             </div>
@@ -311,10 +312,10 @@
         }
         else if (PanelMode.IsNpcEdit)
         {
-            @* NPC编辑 与 模拟 完全独立：步数 / 撤销 / 重做 等 NPC 编辑逻辑接入后再接（现在恒 0 步、按钮禁用）——不统计模拟侧操作 *@
-            <span class="fe-bar-text">@L.T("fileEdit.steps", 0)</span>
-            <button type="button" class="ui-btn" disabled="true">@L.T("fileEdit.undo")</button>
-            <button type="button" class="ui-btn" disabled="true">@L.T("fileEdit.redo")</button>
+            @* NPC编辑 与 模拟 完全独立：只数 NPC编辑 自己的草稿步（槽位 / 克隆套用 / 体型滑块，按 (NPC, 套) 各存一份）——模拟不记步 *@
+            <span class="fe-bar-text">@L.T("fileEdit.steps", Preset.StepCount)</span>
+            <button type="button" class="ui-btn" disabled="@(!Preset.CanUndo)" @onclick="() => Preset.Undo()">@L.T("fileEdit.undo")</button>
+            <button type="button" class="ui-btn" disabled="@(!Preset.CanRedo)" @onclick="() => Preset.Redo()">@L.T("fileEdit.redo")</button>
         }
         else if (_tab == "body")
         {
@@ -345,6 +346,8 @@
     private uint _bodyNpcId;
     private int _bodyAppearance = -1;
     private string _lastBodyGender = "F";
+    /* 一次体型滑块操作（按下→松手 / 数值框提交）开始前的整份值：drag 中的 input 只记第一次，松手（change）才收成一步 */
+    private Dictionary<string, double>? _bodyStepBefore;
     private string BodyGender => Mannequin.Gender is "M" or "F" ? Mannequin.Gender! : "F";
     private Dictionary<string, double> CurrentBody => _bodyValues[BodyGender];
 
@@ -354,6 +357,7 @@
         _lastBodyGender = BodyGender;
         Mannequin.Changed += OnMannequinChanged;
         Preset.Changed += OnPresetChanged;
+        Preset.BodyRestored += OnBodyRestored;
         PanelMode.Changed += OnMannequinChanged;
         Workspace.Changed += OnWorkspaceChanged;
         Batch.Changed += OnWorkspaceChanged;      // 进/出批量页：「编辑」按钮的禁用状态要跟着变
@@ -413,6 +417,7 @@
         if (gender == null) return false;
         var map = NpcBodyValues.ToUi(app, gender, BodySliderCatalog.Sliders);
         foreach (var kv in map) _bodyValues[gender][kv.Key] = kv.Value;
+        _bodyStepBefore = null;   // 载入身形不是编辑动作：进行中的滑块操作作废、不算步
         return true;
     }
 
@@ -584,7 +589,18 @@
     {
         if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var value)) return;
+        BeginBodyStep();
         ApplyBodyValue(slider, value);
+    }
+
+    /// <summary>滑条松手（change 事件）：拖动期间只记开始前的值，松手才收成一步（NPC编辑 模式记进预设的草稿历史）。</summary>
+    private void OnBodyChange(BodySliderDef slider, ChangeEventArgs args)
+    {
+        if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var value)) return;
+        BeginBodyStep();
+        ApplyBodyValue(slider, value);
+        CommitBodyStep();
     }
 
     /// <summary>数值框可填：回车 / 失焦触发 change；解析不了就重绘把原值写回框里。</summary>
@@ -596,12 +612,48 @@
             StateHasChanged();
             return;
         }
+        BeginBodyStep();
         ApplyBodyValue(slider, value);
+        CommitBodyStep();   // 一次提交算一步
+    }
+
+    /// <summary>一次体型操作开始：还没拍过才拍当前整份值（拖动中多格 input 只拍第一次）。</summary>
+    private void BeginBodyStep() => _bodyStepBefore ??= BodySnapshot();
+
+    /// <summary>一次体型操作收尾：值真的变了、且正在 NPC编辑 模式下就记一步草稿历史（模拟不记步）。</summary>
+    private void CommitBodyStep()
+    {
+        var before = _bodyStepBefore;
+        _bodyStepBefore = null;
+        if (before == null) return;
+        if (!PanelMode.IsNpcEdit || Preset.SelectedId == 0) return;
+        Preset.RecordBodyStep(before, BodySnapshot());
+    }
+
+    /// <summary>撤销 / 重做还原到体型那一步：把值写回当前性别那套、推给 3D、防抖落 prefs。</summary>
+    private void OnBodyRestored(IReadOnlyDictionary<string, double> body)
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            var dst = CurrentBody;
+            foreach (var slider in BodySliderCatalog.Sliders)
+                dst[slider.Key] = body.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
+            _bodyStepBefore = null;
+            SaveBodyPrefs();
+            if (BodyPoseOn)
+            {
+                try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
+                catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
+            }
+            if (!_disposed) StateHasChanged();
+        });
     }
 
     /* 重置体型：只把**当前性别**那套归中性，另一性别那套不动 */
     private void OnBodyReset()
     {
+        _bodyStepBefore = null;   // 重置只出现在模拟底栏、不记步
         foreach (var slider in BodySliderCatalog.Sliders)
             CurrentBody[slider.Key] = slider.Neutral;
         _ = JS.InvokeVoidAsync("__dd2Island.resetBody");
@@ -671,6 +723,7 @@
         ViewerPrefs.FlushDebounced();   // 攒着的体型防抖写兜底落盘
         Mannequin.Changed -= OnMannequinChanged;
         Preset.Changed -= OnPresetChanged;
+        Preset.BodyRestored -= OnBodyRestored;
         PanelMode.Changed -= OnMannequinChanged;
         Batch.Changed -= OnWorkspaceChanged;
         Workspace.Changed -= OnWorkspaceChanged;

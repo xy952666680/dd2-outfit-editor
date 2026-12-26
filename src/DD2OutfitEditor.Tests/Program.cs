@@ -69,6 +69,7 @@ internal static partial class Program
         ProbeSwitchStrings();
         MeshGroupSurgeryPure();
         NpcPresets();
+        NpcDraftHistoryTests();
         Favorites();
         BodySliders();
 
