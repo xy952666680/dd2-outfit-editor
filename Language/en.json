@@ -358,6 +358,8 @@
     "animLoad": "Load",
     "animPlay": "Play",
     "animList": "Motion list",
+    "animFavTip": "Favorite this motion (pinned to top, name turns gold)",
+    "animFavOnTip": "Remove favorite",
     "animStop": "Stop",
     "animPick": "Pick a motion first",
     "animTracks": "Tracks",

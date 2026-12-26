@@ -47,11 +47,16 @@ public sealed class FavoritesStore
     /// <summary>组件（网格）收藏键：`mesh:` + 网格名（如 `mesh:tops_003_am_f`；网格名自带性别后缀，不再带性别）。</summary>
     public static string KeyOfMesh(string mesh) => "mesh:" + mesh;
 
+    /// <summary>动作收藏键：`anim:` + 动作集名 + `#` + motion 全名（如 `anim:ch00_000_com#ch00_000_com_idle_loop`）。</summary>
+    public static string KeyOfAnim(string setName, string motionName) => "anim:" + setName + "#" + motionName;
+
     public bool IsFavorite(StyleRow row) => Contains(KeyOf(row));
 
     public bool IsFavoriteNpc(NpcEntry npc) => Contains(KeyOfNpc(npc));
 
     public bool IsFavoriteMesh(string mesh) => Contains(KeyOfMesh(mesh));
+
+    public bool IsFavoriteAnim(string setName, string motionName) => Contains(KeyOfAnim(setName, motionName));
 
     public bool Contains(string key)
     {
@@ -71,6 +76,9 @@ public sealed class FavoritesStore
 
     /// <summary>切换组件（网格）收藏并立即落盘；返回切换后的状态。</summary>
     public bool ToggleMesh(string mesh) => ToggleKey(KeyOfMesh(mesh));
+
+    /// <summary>切换动作收藏并立即落盘；返回切换后的状态。</summary>
+    public bool ToggleAnim(string setName, string motionName) => ToggleKey(KeyOfAnim(setName, motionName));
 
     private bool ToggleKey(string key)
     {

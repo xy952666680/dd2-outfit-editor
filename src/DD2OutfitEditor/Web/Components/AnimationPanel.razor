@@ -1,6 +1,7 @@
 @inject MotCatalog Mot
 @inject MannequinState Mannequin
 @inject AppHost Host
+@inject FavoritesStore Favorites
 @inject Localizer L
 @inject IJSRuntime JS
 @using System.Text.Json
@@ -25,26 +26,27 @@
     /* 整块撑满面板：顶部固定、列表滚、信息区常驻底部 */
     .an-wrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
     .an-fixed { flex: none; }
+    /* 列表隐藏滚动条（滚轮/拖动仍可滚，同中栏 .e-scroll）：行右缘直接到面板 12 内边距，不再给条让位 */
     .an-scroll {
         flex: 1 1 auto;
         min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
-        /* 同 .mq-scroll：滚动条离面板边界 6 */
-        margin-right: calc(var(--sp-2) - var(--sp-3));
-        padding-right: var(--sp-2);
+        scrollbar-width: none;
     }
-    /* 不自己做滚动：高度交给浮窗的限长（.mq-scroll） */
+    .an-scroll::-webkit-scrollbar { width: 0; height: 0; }
+    /* 第一行距上方 12（.an-row 的 margin-bottom）、最后一行距底栏分界线 12（.mq-pane 的 padding-bottom） */
     .an-list {
         display: flex;
         flex-direction: column;
         gap: var(--sp-2);
-        margin: 0 0 var(--sp-3);
+        margin: 0;
     }
+    /* 行结构：框边|6|名称(flex 吸收空白)|静态|12|时间|12|星标|6|框边（行盒外框不动、hover/.on 同原逻辑） */
     .an-item {
         display: flex;
         align-items: center;
-        gap: var(--sp-2);
+        gap: 0;
         height: var(--h-md);
         padding: 0 var(--sp-2);
         border-radius: var(--r-2);
@@ -55,8 +57,15 @@
     .an-item:hover { background: var(--bg-hover); }
     .an-item.on { background: var(--accent-bg); color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent); }
     .an-mname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .an-meta { flex: none; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
-    .an-item.on .an-meta { color: var(--accent-fg); }
+    /* 收藏的动作名金色（同列表行 .lp-row.fav .lp-name） */
+    .an-mname.fav { color: var(--warn); }
+    /* 静态标签 = 「已改」徽标样式（.lp-edited 纯字金色），在时间左侧 */
+    .an-static { flex: none; }
+    /* 时间：固定 00.0s 规格、灰字等宽数字；左侧 12 到静态（没静态时到名称空白） */
+    .an-time { flex: none; margin-left: var(--sp-3); color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+    .an-item.on .an-time { color: var(--accent-fg); }
+    /* 行尾收藏星：距时间 12，星右缘到框边 6 由行 padding-right 给 */
+    .an-item > .lp-star { flex: none; margin-left: var(--sp-3); }
     .an-err { color: var(--danger); font-size: var(--fs-sm); }
     .an-hint { color: var(--fg-off); font-size: var(--fs-sm); margin: var(--sp-1) 0; }
 </style>
@@ -85,12 +94,20 @@
 {
     <div class="an-scroll">
     <div class="an-list">
-        @foreach (var m in _motions)
+        @foreach (var m in Rows())
         {
+            var fav = Favorites.IsFavoriteAnim(_name, m.name);
             <div class="an-item @(m.index == _motionIndex ? "on" : "")" @key="m.index"
                  @onclick="() => PickAndPlayAsync(m.index)">
-                <span class="an-mname">@MotionLabel(m.name)</span>
-                <span class="an-meta">@($"{m.duration:0.0}s{AmpText(m.index)}")</span>
+                <span class="an-mname @(fav ? "fav" : "")">@MotionLabel(m.name)</span>
+                @if (IsStatic(m.index))
+                {
+                    <span class="an-static lp-edited">@L.T("mq.animStatic")</span>
+                }
+                <span class="an-time">@FormatTime(m.duration)</span>
+                <button type="button" class="lp-star @(fav ? "on" : "")"
+                        data-tip="@(fav ? L.T("mq.animFavOnTip") : L.T("mq.animFavTip"))"
+                        @onclick="() => ToggleFav(m)" @onclick:stopPropagation="true"></button>
             </div>
         }
     </div>
@@ -108,6 +125,7 @@ else if (!_loading && string.IsNullOrEmpty(_error))
 
     private string _name = "ch00_000_com";
     private string _timeText = "";
+    private IReadOnlyList<MotMotionJson> _rows = [];
     private List<MotMotionJson> _motions = new();
     private int _motionIndex;
     private bool _loading;
@@ -135,7 +153,24 @@ else if (!_loading && string.IsNullOrEmpty(_error))
         LoadSets();
         // 首次启动可能在后台扫表，扫完刷新候选
         MotlistCompat.Changed += OnCompatChanged;
+        Favorites.Changed += OnFavoritesChanged;   // 收藏变了：置顶重排 + 名称金色 / 星刷新
     }
+
+    /// <summary>当前动作集各 motion 的展示顺序：收藏在前、其余在后（两组各自保持原顺序，规则只在 FavoritesStore.Pin）。</summary>
+    private IReadOnlyList<MotMotionJson> Rows() =>
+        _rows = Favorites.Pin(_motions, m => FavoritesStore.KeyOfAnim(_name, m.name));
+
+    private void OnFavoritesChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleFav(MotMotionJson m) => Favorites.ToggleAnim(_name, m.name);
+
+    /// <summary>动作行的时间列：固定 `00.0s` 规格（两位整数 + 一位小数，如 `05.0s` / `13.3s`）。</summary>
+    private static string FormatTime(double seconds) =>
+        seconds.ToString("00.0", System.Globalization.CultureInfo.InvariantCulture) + "s";
 
     /// <summary>
     /// 动作集下拉：只列人形那批（与玩家骨架兼容度 ≥80%），按兼容度降序。
@@ -298,12 +333,9 @@ else if (!_loading && string.IsNullOrEmpty(_error))
         catch { /* 幅度算不出来不影响播放 */ }
     }
 
-    /// <summary>列表里的幅度标记：空 = 还没算完；四肢不动标「静态」，否则显示度数。</summary>
-    private string AmpText(int index)
-    {
-        if (_amps == null || !_amps.TryGetValue(index, out var deg)) return "";
-        return deg <= StaticDeg ? " · " + L.T("mq.animStatic") : " · " + deg.ToString("0.#") + "°";
-    }
+    /// <summary>这条动作是不是「静态」（四肢偏离 T-pose ≤ StaticDeg）：幅度还没算完时不算。</summary>
+    private bool IsStatic(int index) =>
+        _amps != null && _amps.TryGetValue(index, out var deg) && deg <= StaticDeg;
 
     private async Task LoadAsync(bool play = false)
     {
@@ -450,6 +482,7 @@ else if (!_loading && string.IsNullOrEmpty(_error))
     public ValueTask DisposeAsync()
     {
         try { MotlistCompat.Changed -= OnCompatChanged; } catch { /* ignore */ }
+        try { Favorites.Changed -= OnFavoritesChanged; } catch { /* ignore */ }
         try { _poll?.Cancel(); } catch { /* ignore */ }
         _poll = null;
         _disposed = true;
