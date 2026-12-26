@@ -105,7 +105,7 @@ end
 -- 状态（必须在所有 re.* 注册之前声明）
 -- ---------------------------------------------------------------------------
 
-local state = { phase = "idle", ci = 0, vi = 0, wait = 0 }
+local state = { phase = "idle", ci = 1, vi = 0, wait = 0 }   -- Lua 数组 1 起：ci 从 1 开始
 local body_edit, ctx, model_editor = nil, nil, nil
 local original = {}          -- hash -> 原值
 local result = nil
@@ -229,7 +229,7 @@ local function init()
 end
 
 local function next_step()
-	-- 进入下一个 (case, value)
+	-- 进入下一个 (case, value)；ci / vi 都按 Lua 习惯从 1 起
 	while true do
 		state.vi = state.vi + 1
 		local case = CASES[state.ci]
@@ -292,12 +292,12 @@ re.on_application_entry("UpdateBehavior", function()
 		if state.wait > 0 then state.wait = state.wait - 1; return end
 		local p = state.pending
 		local case = CASES[p.ci]
-		if result.cases[p.ci + 1] == nil then
-			result.cases[p.ci + 1] = { hash = case.hash, name = case.name, steps = {} }
+		if result.cases[p.ci] == nil then
+			result.cases[p.ci] = { hash = case.hash, name = case.name, steps = {} }
 		end
 		local fusion, err = read_fusion_for(case.hash)
 		if fusion == nil then fusion_missing = fusion_missing + 1 end
-		table.insert(result.cases[p.ci + 1].steps, { set = p.value, found = fusion ~= nil, err = err, fusion = fusion })
+		table.insert(result.cases[p.ci].steps, { set = p.value, found = fusion ~= nil, err = err, fusion = fusion })
 		steps_done = steps_done + 1
 		state.pending = nil
 		state.phase = "next"
