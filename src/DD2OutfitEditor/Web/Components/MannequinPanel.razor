@@ -11,7 +11,7 @@
 
 @* 四栏骨架的栏 3（角色面板）：独立常驻栏，满高。
    顶部三行（对齐左栏顶栏的行高节奏：标题行 18 · 控件行 24 · 行间 12 · 上 18 下 12）：
-     ① 标题「角色面板」左 + 男/女分段右；
+     ① 标题「角色面板」（只有标题，没有性别分段）；
      ② 隐藏 / 模拟 / NPC编辑 / 动作 四个独立按钮（左对齐、间距 12）：假人显隐 · 穿装备预览 · NPC 修改入口 · 独立动作页（后三个互斥）；
      ③ 应用 / 取消 / 恢复 / 对照（作用在 NPC 修改上，只在 NPC编辑 模式下可用）。
    正文：动作模式整页换 <AnimationPanel>（第一行动作列表、第二行选择框+停止）；其余模式是页签 装备 / 体型 / 克隆（体型页签跟着
@@ -43,7 +43,7 @@
         border-bottom: 1px solid var(--line);
         background: var(--bg-panel-head);
     }
-    /* 第 1 行：标题行锁 18 高；右端性别分段 24 高用上下 -3 负外边距收回 18（同 .lp-titlerow > .ui-btn） */
+    /* 第 1 行：标题行锁 18 高 */
     .mq-head {
         display: flex;
         align-items: center;
@@ -52,7 +52,6 @@
         min-width: 0;
         height: var(--fs-md);
     }
-    .mq-head > .ui-seg { margin-block: calc((var(--fs-md) - var(--h-md)) / 2); }
     .mq-title {
         width: auto;
         padding-left: var(--sp-2);       /* 标题文字落 18 = 12(块) + 6(块内) */
@@ -147,11 +146,6 @@
         font-variant-numeric: tabular-nums;
     }
     .mq-num::-webkit-inner-spin-button, .mq-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-    .mq-empty {
-        padding: var(--sp-3) 0;
-        color: var(--fg-mute);
-        text-align: center;
-    }
     .mqlab {
         white-space: nowrap;
         width: var(--w-mq-lab);
@@ -173,12 +167,6 @@
     <div class="mq-top">
         <div class="mq-head">
             <span class="mq-title">@L.T("mq.title")</span>
-            <div class="ui-seg mq-gender">
-                <button type="button" class="gm @(Mannequin.Gender == "M" ? "on" : "")"
-                        @onclick='() => OnGenderPick("M")'>@L.T("gender.M")</button>
-                <button type="button" class="gf @(Mannequin.Gender == "F" ? "on" : "")"
-                        @onclick='() => OnGenderPick("F")'>@L.T("gender.F")</button>
-            </div>
         </div>
 
         @* 第 2 行：隐藏（亮 = 假人显示中）/ 模拟（预览，默认亮）/ NPC编辑（与模拟互斥） *@
@@ -216,7 +204,7 @@
     {
         <AnimationPanel TimeChanged="OnAnimTime" />
     }
-    else if (Mannequin.Gender != null)
+    else
     {
     @* 体型页签跟着设置开关（settings.json 的 BodyPose，默认关）：关着时页签锁定、_tab 落回装备页；
        3D 那一层由 __dd2Island.setBodyPoseEnabled(false) 一并拒收，两层都在才叫关。 *@
@@ -232,60 +220,49 @@
 
     @if (_tab == "body")
     {
-        if (Mannequin.Gender == null)
-        {
-            <div class="mq-empty">@L.T("mq.pickGender")</div>
-        }
-        else
-        {
-            <div class="mq-subtabs ui-seg ui-seg--fill">
-                @foreach (var cat in BodySliderCatalog.Categories)
-                {
-                    <button type="button" class="ui-tog @(_bodyTab == cat.Id ? "on" : "")"
-                            @onclick='() => _bodyTab = cat.Id'>@cat.Label</button>
-                }
-            </div>
-            <div class="mq-body mq-scroll">
-                @foreach (var slider in BodySliderCatalog.InCategory(_bodyTab))
-                {
-                    <div class="mq-f" @key="slider.Key">
-                        <div class="mq-fhead">
-                            <span class="mqlab">@slider.Label</span>
-                            @* 数值可填：回车 / 失焦提交，按滑块步长对齐并夹到该性别工具范围（BodySliderMath.Quantize） *@
-                            <input class="ui-input mq-val mq-num" type="number" data-body-out="@slider.Key"
-                                   min="@Num(slider.RangeMin(Mannequin.Gender))" max="@Num(slider.RangeMax(Mannequin.Gender))" step="@Num(slider.Step)"
-                                   value="@BodyText(slider)"
-                                   @onchange="args => OnBodyNumber(slider, args)" />
-                        </div>
-                        @* 轨道绿段 = 游戏 UI 能拖的范围（slider.Min/Max），超出段白色；滑条范围 = 该性别工具范围（slider.RangeMin/Max = 量程按 gain 折回 UI） *@
-                        <UiSlider data-body-key="@slider.Key"
-                                  Min="@slider.RangeMin(Mannequin.Gender)" Max="@slider.RangeMax(Mannequin.Gender)" Step="@slider.Step"
-                                  BandMin="@slider.Min" BandMax="@slider.Max"
-                                  Value="@BodyValue(slider)"
-                                  Input="args => OnBodyInput(slider, args)"
-                                  Change="args => OnBodyChange(slider, args)" />
+        <div class="mq-subtabs ui-seg ui-seg--fill">
+            @foreach (var cat in BodySliderCatalog.Categories)
+            {
+                <button type="button" class="ui-tog @(_bodyTab == cat.Id ? "on" : "")"
+                        @onclick='() => _bodyTab = cat.Id'>@cat.Label</button>
+            }
+        </div>
+        <div class="mq-body mq-scroll">
+            @foreach (var slider in BodySliderCatalog.InCategory(_bodyTab))
+            {
+                <div class="mq-f" @key="slider.Key">
+                    <div class="mq-fhead">
+                        <span class="mqlab">@slider.Label</span>
+                        @* 数值可填：回车 / 失焦提交，按滑块步长对齐并夹到该性别工具范围（BodySliderMath.Quantize） *@
+                        <input class="ui-input mq-val mq-num" type="number" data-body-out="@slider.Key"
+                               min="@Num(slider.RangeMin(Mannequin.Gender))" max="@Num(slider.RangeMax(Mannequin.Gender))" step="@Num(slider.Step)"
+                               value="@BodyText(slider)"
+                               @onchange="args => OnBodyNumber(slider, args)" />
                     </div>
-                }
-                @* 头发 = 外观的一部分（和体型 / 脸同级）：放头部子页签最后一项；模拟改假人、NPC编辑 改当前 NPC 外观的草稿 *@
-                @if (_bodyTab == "head")
-                {
-                    <div class="mq-f">
-                        <div class="mq-fhead">
-                            <span class="mqlab">@L.T("mq.hair")</span>
-                        </div>
-                        <UiSelect Value="@(CurrentHair ?? "")" Options="@HairOptions()" ValueChanged="@OnHairChanged" />
+                    @* 轨道绿段 = 游戏 UI 能拖的范围（slider.Min/Max），超出段白色；滑条范围 = 该性别工具范围（slider.RangeMin/Max = 量程按 gain 折回 UI） *@
+                    <UiSlider data-body-key="@slider.Key"
+                              Min="@slider.RangeMin(Mannequin.Gender)" Max="@slider.RangeMax(Mannequin.Gender)" Step="@slider.Step"
+                              BandMin="@slider.Min" BandMax="@slider.Max"
+                              Value="@BodyValue(slider)"
+                              Input="args => OnBodyInput(slider, args)"
+                              Change="args => OnBodyChange(slider, args)" />
+                </div>
+            }
+            @* 头发 = 外观的一部分（和体型 / 脸同级）：放头部子页签最后一项；模拟改假人、NPC编辑 改当前 NPC 外观的草稿 *@
+            @if (_bodyTab == "head")
+            {
+                <div class="mq-f">
+                    <div class="mq-fhead">
+                        <span class="mqlab">@L.T("mq.hair")</span>
                     </div>
-                }
-            </div>
-        }
+                    <UiSelect Value="@(CurrentHair ?? "")" Options="@HairOptions()" ValueChanged="@OnHairChanged" />
+                </div>
+            }
+        </div>
     }
     else if (_tab == "clone")
     {
         <ClonePanel />
-    }
-    else if (Mannequin.Gender == null)
-    {
-        <div class="mq-empty">@L.T("mq.pickGender")</div>
     }
     else
     {
@@ -643,15 +620,6 @@
     {
         if (_disposed) return;
         _ = InvokeAsync(StateHasChanged);
-    }
-
-    /* 点另一个性别 = 换性别并显示；点当前性别不再切换显隐——显隐有专门的「隐藏」按钮，
-       两个手势做同一件事只会互相打架（点一下就消失，用户以为坏了）。 */
-    private void OnGenderPick(string gender)
-    {
-        if (Mannequin.Gender == gender) return;
-        Mannequin.SetGender(gender);
-        Mannequin.SetVisible(true);
     }
 
     private double BodyValue(BodySliderDef slider) =>

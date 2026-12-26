@@ -329,7 +329,6 @@
     "tabClone": "クローン",
     "actionTip": "動作：独立した動作ページ（動作リスト＋選択／停止、最下段に時間表示）",
     "soon": "準備中",
-    "pickGender": "先に 男 / 女 を選択",
     "light": "照明",
     "animStatic": "静的",
     "animStaticHint": "四肢がずっと T-pose 付近（5°以内）です。指などの局部レイヤーの可能性が高い",

@@ -205,7 +205,7 @@
 可选中按钮（页签 / 分段 / 开关，标 `ui-tog`，规则在 `ui/controls.css`）：**未选中灰字 `--fg-dim`，选中绿字 `--accent-fg`**
 （选中仍是 `.on` 那套 `--accent-bg` 底 + `--accent` 描边）。`.ui-btn` 同理只给可选中那几颗标 `ui-tog`
 （设置开关 / 加载MOD / 角色行「编辑」）；纯动作按钮（全开 / 全关 / 默认 / 导出 / 还原 / 复位）不标，保持 `--fg`。
-例外：男/女分段保持性别色；批量入口 `.tb-btn.batch-toggle`（常态「批量组件替换」与激活态「退出批量」都是）= 金字 `--warn` + 金描边、不加底色；
+例外：导出弹窗的男/女分段保持性别色；批量入口 `.tb-btn.batch-toggle`（常态「批量组件替换」与激活态「退出批量」都是）= 金字 `--warn` + 金描边、不加底色；
 NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行 `.mq-npc-row.on` 不变；
 编辑页标题行收藏星 `.ui-star`（`controls.css`）：装备编辑 / 网格修改 / NPC 套装标题行名称右边，18×18（`--sp-4`），金色 `--warn` + mask 图标（`star-off.svg` 空心 = 未收藏 / `star-on.svg` 实心 = 已收藏），贴右（`margin-left:auto` + 右 6 → 距面板边 18），点它切收藏（`Favorites.Toggle` / `ToggleMesh` / `ToggleNpc`），收藏后名称金色；
 样式列表行收藏星 `.lp-star`（`ui/lists.css`）：性别列之后一列，金色 `--warn` + mask 图标（`star-off.svg` 空心 = 未收藏 / `star-on.svg` 实心 = 已收藏），点它只切收藏不选中行；样式行展开区里每个网格行末尾也有同一颗星（`mesh:<网格名>` 键）：收藏后网格名金色（`.lp-drow.fav .lp-name`），编辑页网格 / 子网格下拉候选置顶 + 金色（`Favorites.PinMeshes` + `SelectOption.Favorite`）；

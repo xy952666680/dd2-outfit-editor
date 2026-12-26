@@ -193,13 +193,6 @@ public sealed class MannequinState
         return true;
     }
 
-    public void EnsureGender(string? gender)
-    {
-        if (Gender != null) return;
-        if (gender != "F" && gender != "M") return;
-        SetGender(gender);
-    }
-
     /// <summary>
     /// 把一件装备穿到对应槽位：先切到 <paramref name="row"/> 的性别那套记录（互不共用），再把这一件落到该槽；
     /// 隐藏状态下只切记录、不自动显示假人。左栏样式列表 / 批量 / NPC 列表的装备行都走这一个入口
