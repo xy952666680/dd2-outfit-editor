@@ -16,21 +16,22 @@
 
 | 项 | 基准值 | 出处 |
 |---|---|---|
-| CSS 视口基准 | **1280 × 720 CSS px**，最小与默认都是它 | `Shell/MainWindow.cs` `MinCssW/MinCssH`、`DefaultCssW/DefaultCssH` |
+| CSS 视口基准 | **1500 × 900 CSS px**，最小与默认都是它 | `Shell/MainWindow.cs` `MinCssW/MinCssH`、`DefaultCssW/DefaultCssH` |
 | 尺寸单位 | 一律按 **DIP（96 DPI 逻辑像素）** 写死，句柄建好后 `Dip()` × DPI 换成物理像素 | 同上 `ApplyDpiLayout()` |
-| 换算恒等式 | **CSS 视口 ≡ DIP 数值**（150% 缩放下 1280 CSS = 1920 物理） | 同上注释 |
-| 三栏默认比例 | `290fr 350fr 640fr`（1280 下 = 290 / 350 / 640；中栏比左栏宽 30，从左栏借） | `Web/Components/Pages/Home.razor` `.p1shell` |
-| 三栏下限 | 左 **290** / 中 **350** / 右 **200** | `Web/Components/App.razor` `MIN_LEFT/MIN_MIDDLE/MIN_RIGHT` |
-| 分隔条行为 | 左条只换「左⇄中」，吃掉中栏下限后才吃右栏；右条位置恒为 `a+b` | 同上 + `architecture.md` §7 |
+| 换算恒等式 | **CSS 视口 ≡ DIP 数值**（150% 缩放下 1500 CSS = 2250 物理） | 同上注释 |
+| 窗口尺寸不记忆 | 每次打开都是 **1500×900 居中**（不恢复上次位置/尺寸/最大化，`settings.json` 不存窗口矩形） | `ApplyDpiLayout()`；`Core/Settings.cs` |
+| 四栏默认比例 | `300fr 300fr 300fr 600fr`（1500 下 = 300 / 300 / 300 / 600；栏3 = 角色面板、栏4 = 3D） | `Web/Components/Pages/Home.razor` `.p1shell` |
+| 四栏下限 | 栏1 **300** / 栏2 **300** / 栏3 **300** / 栏4（3D）**600** | `Web/Components/App.razor` `__dd2Cols` 的 `MIN` |
+| 分隔条行为 | 三条；往右拖 = 左边那栏变宽（先吃右邻余量，右邻到下限继续向右吃，最后吃 3D 栏——3D 是余量池）；往左拖 = 左边变窄给右邻；窗口正好 1500 时都贴下限、拖不动；只点不拖不存宽度 | 同上 + `architecture.md` §7 |
 | 分界条热区 | 宽 **7**，`right: -3`（跨在边框上，左右各 3 可抓） | `Home.razor` `.sp` |
 | 标题栏 | 内容 **48** + 底部 1px 线 = 占位 **49**；`padding: 0 12`、`gap: 12` | `App.razor` `.titlebar` |
 | 窗口键 | **48 × 48**（= 12 + 24 + 12，「顶天立地」），三颗贴成一组、右侧溢出到窗口边 | `App.razor` `.wbtn` |
 | 品牌到按钮 | 12（gap）+ 12（`.brand` 的 `margin-right`）= **24** | `App.razor` `.brand` |
-| 小屏兜底 | 工作区装不下 1280×720 → 最小尺寸降级并写 log，**基准只能让步** | `ApplyDpiLayout()` |
+| 小屏兜底 | 工作区装不下 1500×900 → 最小尺寸降级并写 log，**基准只能让步**；页面侧四栏下限同比例降 | `ApplyDpiLayout()` + `__dd2Cols` `mins()` |
 | 自证方式 | 落地后打日志 `Viewport: {w,h,dpr}` + `Columns: gridTemplateColumns` | `MainWindow.cs` `NavigationCompleted` |
 
-> **1600×900 不是基准**。`MainWindow.cs` 里明确写了它永远达不到（WebView2 的 CSS px = 物理 px ÷ 缩放比），
-> 任何按 1600×900 推出来的版式都要重算。
+> **唯一基准是 1500×900**。`MainWindow.cs` 里写明：WebView2 的 CSS px = 物理 px ÷ 缩放比，
+> 任何按别的尺寸（如 1600×900）推出来的版式都要重算。
 
 ---
 
@@ -114,8 +115,9 @@
 
 | 行 | 高 | 横排 | 竖向 | 唯一实体 |
 |---|---|---|---|---|
-| 列表行 `.lp-row`（编辑页左栏 + 批量两列共用） | 24 | 栅格 `auto 1fr auto auto`、`gap 12`；`margin: 0 6 6 12`；`padding: 0 6`；圆角 5 | 行间 **6**，末行 0 | `ui/lists.css` |
-| 批量行变体 `.lp-row.has-ctl` | 24 | 前插一列 **14**（复选框/箭头本体），起点 18，编号落 **44** | 同上，只多这一列 | 同上 |
+| 列表行 `.lp-row`（编辑页左栏 + 批量两列共用） | 24 | 栅格 `var(--w-col-num) 1fr auto auto auto`（编号 40 固定 ｜ 名称 ｜ 徽标 ｜ 性别 ｜ 收藏星）、`gap 12`；`margin: 0 6 6 12`；`padding: 0 6`；圆角 5 | 行间 **6**，末行 0 | `ui/lists.css` |
+| 批量行变体 `.lp-row.has-ctl` | 24 | 前插一列 **14**（复选框/箭头本体），起点 18，编号落 **44**（模板被它覆盖成 `14px auto 1fr auto auto`） | 同上，只多这一列 | 同上 |
+| 展开组件行 `.lp-drow`（样式列表展开区；`.lp-acc.open` = 装备行 + 网格行 同一个大框） | 24 | 与 `.lp-row` 同一栅格 / `gap 12` / `padding: 0 6`：`[AM]`/`[BD]`… 落编号列、网格名（`tops_003_am_f`…）落名称列、主/子（灰字，`.lp-drole`）落性别列、星落收藏列；大框 = `--bg-raise` 底 + `.lp-acc.open::after` 覆盖层 `inset --warn` 1px 金框（当前行 / 焦点框，同批量焦点框）+ 圆角（照 `.bp-cands` 候选框，不占布局）；组件区自己无框，框内装备行不叠 `.sel` 描边；收起时当前行 `.lp-acc > .lp-row.sel` 也是金框 | **行间 0**（无行距），悬停整行 `--bg-hover`、**不加描边**；整行可点（`cursor: pointer`，点 = 网格修改页绑定这张网格） | `ui/lists.css` |
 | 部位件行 `.pf-gitem`（字段面板 + 批量部件组共用） | 24 | `gap 6`、`padding: 0 6`；悬停 = 通用描边 `box-shadow: inset 0 0 0 1px var(--accent)`（不占位） | `margin-bottom 6`，末行 0 | `ui/parts.css` |
 | 批量展开区 `.bp-acc` | 随内容 | 左右各让 12（右由 `.bp-list` 的 `margin-right` 给）；内层行/组让 6 | 行→材质 6、材质→组 6、组间 6；组列表最多 5 行（`calc(5*30px-6px)` = 144） | `ui/batch.css` |
 | 组件候选弹层 `.bp-cand` | 24 | `gap 8`、`padding: 0 8`；弹层 `max-height: min(520px, 62vh)` | 行间以 `border-bottom 1px` 分隔 | 同上（**例外**：仍是裸 px，见 §9） |
@@ -148,7 +150,7 @@
 
 | 组 | 变量 | 规则 |
 |---|---|---|
-| 背景 | `--bg-0` 页底 / `--bg-1` 面板卡片 / `--bg-2` 输入控件 / `--bg-panel` 左右栏底 / `--bg-panel-head` 面板头 / `--bg-raise` 浮层 / `--bg-glass` 角色面板浮层 | **全部 `#111513`**（用户拍板：非 3D 区域统一底色，不再分层——层次靠描边 / 阴影 / 文字；语义名保留）；`--bg-hover` `rgba(22,36,27,.5)` 是悬停反馈（= 高亮色 `#16241b` 的 50% 透明度，用户拍板），不算位置底色 |
+| 背景 | `--bg-0` 页底 / `--bg-1` 面板卡片 / `--bg-2` 输入控件 / `--bg-panel` 左右栏底（含栏3 角色面板）/ `--bg-panel-head` 面板头 / `--bg-raise` 浮层 | **全部 `#111513`**（用户拍板：非 3D 区域统一底色，不再分层——层次靠描边 / 阴影 / 文字；语义名保留）；`--bg-hover` `rgba(22,36,27,.5)` 是悬停反馈（= 高亮色 `#16241b` 的 50% 透明度，用户拍板），不算位置底色 |
 | 3D | `--bg-3d` **`#000000`** | 3D 岛画布纯黑，`viewer/scene.js` 读这个变量（取不到退回 `#000`）；WinForms 壳 `MainWindow.BackColor` 同为 `#111513` |
 | 遮罩 | `--scrim` `rgba(0,0,0,.55)` / `--scrim-strong` `rgba(10,12,16,.82)` / `--shadow-ink` `rgba(0,0,0,.55)`（投影里的黑）/ `--sel-bg` `#2f4a6b` | 弹窗 / 遮罩 / 投影 / 选区 |
 | 线条 | `--line` / `--line-hi`（悬停）/ `--line-soft`（行间发丝线，比 `--line` 更弱） | — |
@@ -170,9 +172,8 @@
 | `UiModal`（确认弹窗，默认） | `min(460, 100vw - 40)` | 头 40（标题 + ✕）+ 体（滚动，padding 12）+ 底（上 6 / 左右 12） | `ui/controls.css` |
 | 设置弹窗（`UiModal` `Size="sm"` + `CloseText`，无底栏） | `--w-dlg-sm` **320** | 标题行 `12|行盒24|12|1px` = 49，右上是 `.ui-btn`「关闭」代替 ✕；体 顶 18 / 底 12 / 左 12 + `margin-right 12` 让滚动槽；分类间 18、分类字盒 12、行间 6、行盒 24 | `tokens.css` + `ui/controls.css` + `SettingsDialog.razor` |
 | 导出弹窗 | 两列 = `--w-dlg` × 2 = **800** | 头 `--h-dlg-head` 40 + 两列（各带 40 高列头：列名 / 计数 / 全选 / 全部·女·男）+ 列表 `--h-dlg-list` **306**（固定 10 行，不满也留位；左 = 装备行、右 = NPC 行）+ 底部选项两行（包名 / 目录，行盒间隔 12、左 18 右 12）+ 底行（已选 N 项 + 三键） | `tokens.css` + `architecture.md` §9 |
-| NPC 套装页 | 三栏同主界面 | 左栏 `NpcListPanel`（`.lp` 骨架：筛选行三段均分间距 12、底部 NPC 统计 + 修改计数）；中栏 `NpcPresetPanel`（`.np`：头三行 / 装备列表行 + 套装按钮 / 五部位行 / 分界线 / 克隆三行）；样式在 `wwwroot/ui/npc-preset.css` | `npc-preset.css` + `architecture.md` §7 |
+| NPC 套装页 | 四栏同主界面 | 左栏 `NpcListPanel`（`.lp` 骨架：筛选行三段均分间距 12、底部 NPC 统计 + 修改计数）；中栏 `NpcPresetPanel`（`.np`：头三行 / 装备列表行 + 套装按钮 / 五部位行 / 分界线 / 克隆三行）；样式在 `wwwroot/ui/npc-preset.css` | `npc-preset.css` + `architecture.md` §7 |
 | 网格管理弹窗 | `--w-dlg-wide` **400** | 用户拍板（880 → 440 → 320 → 400） | `tokens.css` |
-| 角色面板（假人卡片） | `--w-mq-col` **320**（`min(320px, 100%)`） | 折叠高 `--h-mq-collapsed` **194**（实测，改行数要重量） | `tokens.css` |
 
 **导出弹窗右侧有两套尺寸链，都要成立**（实测，别只改一项）：
 
@@ -194,7 +195,7 @@
 | `lp-` | 左栏 / 批量两列的**行** | `ui/lists.css` |
 | `pf-` | 部位件行 | `ui/parts.css` |
 | `bp-` | 批量两列 / 底栏 / 展开区 | `ui/batch.css` |
-| `mq-` | 角色面板（假人卡片） | `MannequinPanel.razor` + `ui/npc.css` |
+| `mq-` | 栏3 角色面板（假人卡片） | `MannequinPanel.razor` + `ui/npc.css` |
 | `tb-` / `wbtn` / `rsz` | 标题栏 / 窗口键 / 缩放热区 | `App.razor` |
 
 状态词固定这几个，不新造：`.on`（选中）、`.sel`（列表选中）、`.hl`（当前焦点，描边）、`.ho`（点亮，悬停/3D 指向）、
@@ -206,7 +207,8 @@
 （设置开关 / 加载MOD / 角色行「编辑」）；纯动作按钮（全开 / 全关 / 默认 / 导出 / 还原 / 复位）不标，保持 `--fg`。
 例外：男/女分段保持性别色；批量入口 `.tb-btn.batch-toggle`（常态「批量组件替换」与激活态「退出批量」都是）= 金字 `--warn` + 金描边、不加底色；
 NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行 `.mq-npc-row.on` 不变；
-编辑页 / NPC 套装页标题行收藏按钮 `.ui-fav`（`controls.css`）：未选中绿框灰字（`--line` + `--fg-dim`），选中金框金字（`--warn-line` + `--warn`、不加底色），贴标题行最右；
+NPC 套装页标题行收藏按钮 `.ui-fav`（`controls.css`）：未选中绿框灰字（`--line` + `--fg-dim`），选中金框金字（`--warn-line` + `--warn`、不加底色），贴标题行最右（编辑页中栏标题行的收藏按钮已删，改由左栏行尾的星）；
+样式列表行收藏星 `.lp-star`（`ui/lists.css`）：性别列之后一列，金色 `--warn` + mask 图标（`star-off.svg` 空心 = 未收藏 / `star-on.svg` 实心 = 已收藏），点它只切收藏不选中行；样式行展开区里每个网格行末尾也有同一颗星（`mesh:<网格名>` 键）：收藏后网格名金色（`.lp-drow.fav .lp-name`），编辑页网格 / 子网格下拉候选置顶 + 金色（`Favorites.PinMeshes` + `SelectOption.Favorite`）；
 收藏行名称金 `--warn`（编辑页/网格修改页/NPC 套装标题/左栏/NPC 候选中 `.fav`；无名称行保持斜体）；
 `UiSelect` 收藏项：候选行 `.ui-select-row.fav` 与框里当前值 `.ui-select-label.fav` 金色 `--warn`（置顶由调用方 `FavoritesStore.Pin` 排好）；
 字段面板布料开关的琥珀「改过」色已去掉（同未选中灰字 / 选中绿字）。
@@ -224,7 +226,7 @@ NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行
 | 无文字的图标键 | 不套「文字按钮」规格（`ui-audit.js` 自动豁免） |
 | 行高与对齐 | 脚本注释写明「暂不固化」（用户决定），逐屏定 |
 | `wwwroot/ui/*.css` 里的裸 px | 跨面板共用样式不受 `UiLint` 棘轮约束（只扫 `Web/Components/**/*.razor` 的 `<style>`） |
-| `--h-mq-collapsed` 194 / `--h-dlg-list` 306 / `--w-dlg-sb` 14 | 实测值，不是档位；改了行数/行高要**重量**再改 |
+| `--h-dlg-list` 306 / `--w-dlg-sb` 14 | 实测值，不是档位；改了行数/行高要**重量**再改 |
 
 **已知存量（尚未迁移，别当新写法抄）**：`ui/batch.css` 的候选弹层还有裸 px
 （`height: 24px`、`padding: 0 8px`、`border-radius: 6px`）；
@@ -237,7 +239,7 @@ NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行
 `bare-*` 只查 Razor 标记区：`<style>` 里的 CSS 选择器（`input[type="range"]`）与 `<script>` 里 JS 拼的 HTML 不算违规。
 
 **面板级尺寸 token**（`tokens.css` 的「面板级尺寸」段，实测值不是档位）：
-`--h-badge` 22（顶栏 MOD 徽标）· `--h-range` 22（滑块）· `--w-split` 7（三栏分界热区）· `--w-grip` 6（窗口缩放热区）·
+`--h-badge` 22（顶栏 MOD 徽标）· `--h-range` 22（滑块）· `--w-split` 7（四栏分界热区）· `--w-grip` 6（窗口缩放热区）·
 `--w-titlebtn` 48（窗口键 48×48）· `--w-drag-min` 80（标题栏拖动热区最小宽）· `--w-cask` 380（关闭询问卡片）·
 `--w-tb-hint` 220 · `--w-tb-modal` 430 · `--w-gate` 520（闸门卡）· `--h-gate-btn` 32 · `--w-gate-btn-min` 100 ·
 `--w-vp-gap` 40（弹窗离视口边）· `--w-vp-gap-gate` 32（闸门离视口边）· `--w-val` 34（角色面板数值列）·

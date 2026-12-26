@@ -323,7 +323,7 @@
             var DRAG_SKIP = 'button,select,input,label,a,.ui-btn,.wbtn,.tb-btn,.mme-badge';
             // 弹窗都挂在标题栏里（TopBar 顶层），所以「点在弹窗里」绝不能被当成拖窗口：
             // 一拖就等于 mousedown 被窗口吃掉，div 行（不在 DRAG_SKIP 里）点不动，按钮却能点。
-            var DRAG_SKIP_ANY = '.na-mask,.ex-mask,.tb-modal-mask,.ui-mask,.bpm-mask,.e-lockmask,.pf-maskv,.xf-maskv,.mq-overlay,[role=dialog],.ui-modal';
+            var DRAG_SKIP_ANY = '.na-mask,.ex-mask,.tb-modal-mask,.ui-mask,.bpm-mask,.e-lockmask,.pf-maskv,.xf-maskv,[role=dialog],.ui-modal';
             function dragZone(e) {
                 if (!e.target.closest) return null;
                 if (e.target.closest(DRAG_SKIP_ANY)) return null;
@@ -340,33 +340,18 @@
                 if (wv) wv.postMessage('max');
             });
 
-            // 假人悬浮控件：进入展开、离开折叠并淡显。
-            // 不用 :hover/:focus-within —— 点过男/女后按钮保持焦点，会让卡片钉住不折叠。
-            document.addEventListener('mouseover', function (e) {
-                var c = e.target.closest && e.target.closest('.mq-overlay');
-                if (c) c.classList.add('open');
-            });
-            document.addEventListener('mouseout', function (e) {
-                var c = e.target.closest && e.target.closest('.mq-overlay');
-                if (!c) return;
-                if (c.classList.contains('mq-pinned')) return;   // 固定展开：移开也不收
-                var to = e.relatedTarget;
-                if (to && c.contains(to)) return;
-                c.classList.remove('open');
-            });
-
-            // ---- 3D/视图偏好：JS 只管 light / pin（防抖 800ms 走 /api/prefs，关闭前 keepalive 兜底） ----
+            // ---- 3D/视图偏好：JS 只管 light（防抖 800ms 走 /api/prefs，关闭前 keepalive 兜底） ----
             // 体型/姿势值不在这里：它们的唯一真值在 C#（MannequinPanel / PosePanel 的内存 + ViewerPrefs.Update 落盘），
             // 由 C# 主动推给岛；JS 不再读写 prefs 的 Body/Pose（2026-12-20 收口）。
             window.__dd2Prefs = (function () {
-                var state = { light: 1.35, pin: false };
+                var state = { light: 1.35 };
                 var timer = null;
                 function post(keepalive) {
                     try {
                         fetch('/api/prefs', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ Version: 1, Light: state.light, Pin: state.pin }),
+                            body: JSON.stringify({ Version: 1, Light: state.light }),
                             keepalive: !!keepalive
                         }).catch(function () { });
                     } catch (e) { }
@@ -391,31 +376,17 @@
                         }, intervalMs);
                     }
                 }
-                // 「固定展开」：钉住 = 卡片一直开着（鼠标移开也不折叠），并让那颗按钮保持选中态。
-                // 状态只有这一份（state.pin，存 prefs.json）；C# 不另存一份，只负责把点击转过来。
-                function applyPin() {
-                    var c = document.querySelector('.mq-overlay');
-                    if (c) {
-                        c.classList.toggle('mq-pinned', !!state.pin);
-                        if (state.pin) c.classList.add('open');
-                    }
-                    var b = document.querySelector('[data-pin]');
-                    if (b) b.classList.toggle('on', !!state.pin);
-                }
                 // 把状态刷到 DOM/岛上；Blazor 晚渲染也没关系，sync() 会在几个时间点重试
                 function sync() {
                     var sl = document.querySelector('.mq-light');
                     if (sl) sl.value = state.light;
                     if (window.__dd2Island && window.__dd2Island.setLight) window.__dd2Island.setLight(state.light);
-                    applyPin();
                     return !!sl && !!document.querySelector('.vp');
                 }
                 function apply(d) {
                     if (!d) return;
                     var l = (typeof d.Light === 'number') ? d.Light : d.light;
                     if (typeof l === 'number') state.light = l;
-                    var pin = d.Pin != null ? d.Pin : d.pin;
-                    if (typeof pin === 'boolean') state.pin = pin;
                     sync();
                 }
                 fetch('/api/prefs').then(function (r) { return r.json(); }).then(apply).catch(function () { });
@@ -424,16 +395,11 @@
                     .catch(function () { });
                 // 渲染/岛就绪时间不确定：几个时间点各补一次
                 [300, 1200, 2500, 5000].forEach(function (ms) { setTimeout(sync, ms); });
-                document.addEventListener('mouseover', function (e) {
-                    if (e.target.closest && e.target.closest('.mq-overlay')) sync();
-                });
                 window.addEventListener('pagehide', function () { if (dirty) post(true); });
                 return {
                     state: state,
                     apply: apply,
                     set: function (k, v) { state[k] = v; touch(); },
-                    // 「固定展开」：翻一下 + 存盘 + 立刻生效；返回新状态（C# 只转发点击，不自己存一份）
-                    togglePin: function () { state.pin = !state.pin; touch(); applyPin(); return state.pin; },
                     setInterval: setIntervalMinutes,
                     flush: function () { post(true); dirty = false; }
                 };
@@ -453,10 +419,6 @@
                 if (input) input.click();
             });
 
-            window.__dd2PokeList = function () {
-                var el = document.querySelector('.lp-list');
-                if (el) el.dispatchEvent(new Event('scroll'));
-            };
             // 键盘 ↑/↓ 只表达一个意图：「列表当前行往上 / 往下走一格」。谁该被选中由 C# 算，
             // 这里只管键有没有落在「该归列表」的地方。编辑页左栏与批量两栏共用这一个委托，用 owner 记谁在听。
             // 焦点在输入类控件上时一律装死；自绘下拉（UiSelect）的弹层开着时不接管（↑/↓ 归下拉自己走候选）；弹窗开着也不接管。
@@ -657,72 +619,93 @@
                 document.documentElement.lang = lang;
             };
 
-            // 三栏拖拽：宽度存 settings.json，不用 localStorage（端口随机会换 origin）
+            // 四栏拖拽：前三栏宽度存 settings.json（ColWidths），第 4 栏（3D）恒为 1fr 吸收余量。
+            // 下限 300 / 300 / 300 / 600（1500 基准）：窗口正好 1500 时四条都贴着下限、拖不动。
+            // 拖某条分界条往右 = 它左边那栏变宽：先从右邻栏拿，右邻到下限就继续从更右的栏拿，
+            // 最后拿到 3D 栏（3D 是余量池；窗口放大后多出来的空间都在它那儿）；
+            // 往左 = 左边那栏变窄（自己不够就再往左借），宽度给右邻栏。
             window.__dd2Cols = (function () {
-                var MIN_LEFT = 290;    // 与默认左栏宽度一致，拖回去不会比默认更窄
-                var MIN_MIDDLE = 350;  // 与默认 290:350:640 对齐（中栏比左栏宽 30）
-                var MIN_RIGHT = 200;
+                var MIN = [300, 300, 300, 600];   // 四栏下限（CSS px）
                 var shell = null;
                 var dotNet = null;
                 var drag = null;
+                var base = null;                  // 用户拖出来的前三栏宽度（px）；null = 没拖过，走 CSS 默认 fr 比例
 
                 function sizes() {
                     if (!shell) return null;
                     var parts = getComputedStyle(shell).gridTemplateColumns.split(/\s+/);
-                    if (parts.length < 3) return null;
-                    var a = parseFloat(parts[0]);
-                    var b = parseFloat(parts[1]);
-                    return isFinite(a) && isFinite(b) ? [a, b] : null;
+                    if (parts.length < 4) return null;
+                    var a = parseFloat(parts[0]), b = parseFloat(parts[1]), c = parseFloat(parts[2]), d = parseFloat(parts[3]);
+                    return isFinite(a) && isFinite(b) && isFinite(c) && isFinite(d) ? [a, b, c, d] : null;
                 }
 
-                function clamp(a, b) {
+                // 小屏兜底：视口窄到 1500 以下时四个下限一起按比例降（否则前三条护得住、第 4 栏被挤没）
+                function mins(width) {
+                    var k = width > 0 && width < 1500 ? width / 1500 : 1;
+                    return [MIN[0] * k, MIN[1] * k, MIN[2] * k, MIN[3] * k];
+                }
+
+                // 夹到合法范围：每栏 ≥ 下限，且前三栏合计 ≤ 宽 − 第 4 栏下限；超出的按各栏余量比例扣
+                function fit(a, b, c) {
                     var width = shell ? shell.clientWidth : 0;
-                    var max = width > 0 ? Math.max(MIN_LEFT + MIN_MIDDLE, width - MIN_RIGHT) : Number.MAX_VALUE;
-                    a = Math.max(MIN_LEFT, Math.min(a, max - MIN_MIDDLE));
-                    b = Math.max(MIN_MIDDLE, Math.min(b, max - a));
-                    return [a, b];
+                    var m = mins(width);
+                    a = Math.max(m[0], a); b = Math.max(m[1], b); c = Math.max(m[2], c);
+                    if (width > 0) {
+                        var room = width - m[3];
+                        var total = a + b + c;
+                        if (total > room) {
+                            var slack = (a - m[0]) + (b - m[1]) + (c - m[2]);
+                            if (slack > 0) {
+                                var cut = Math.min(total - room, slack);
+                                a -= (a - m[0]) * cut / slack;
+                                b -= (b - m[1]) * cut / slack;
+                                c -= (c - m[2]) * cut / slack;
+                            }
+                        }
+                    }
+                    return [a, b, c];
                 }
 
-                function apply(a, b) {
+                function apply(a, b, c) {
                     if (!shell) return;
-                    shell.style.gridTemplateColumns = Math.round(a) + 'px ' + Math.round(b) + 'px 1fr';
+                    shell.style.gridTemplateColumns = Math.round(a) + 'px ' + Math.round(b) + 'px ' + Math.round(c) + 'px 1fr';
                 }
 
-                function applySaved(a, b) {
-                    var c = clamp(a, b);
-                    base = [c[0], c[1]];
-                    apply(c[0], c[1]);
+                function applySaved(a, b, c) {
+                    var f = fit(a, b, c);
+                    base = [a, b, c];     // 记住「用户想要的」宽度：窗口缩小时夹紧、放大回来能恢复
+                    apply(f[0], f[1], f[2]);
                 }
 
                 function move(e) {
                     if (!drag) return;
                     var dx = e.clientX - drag.x;
                     var width = shell ? shell.clientWidth : 0;
-                    var a, b;
-                    if (drag.index === 0) {
-                        // 左中分界条：先在「左栏 ⇄ 中栏」之间换宽度（左+中总宽恒定，
-                        // 所以右分界条不动）。只有继续往右拉、中栏顶到 350 之后，
-                        // 才把多出来的部分吃向右栏；往左拉永远不牵动右分界条。
-                        var sum = drag.a + drag.b;
-                        a = drag.a + dx;
-                        if (a < MIN_LEFT) a = MIN_LEFT;                  // 左栏到下限就停在这个位置
-                        var maxA = sum - MIN_MIDDLE;                     // 中栏下限给出的左栏上限
-                        if (dx > 0 && width > 0) {                       // 继续往右：允许吃右栏
-                            var hardMax = width - MIN_RIGHT - MIN_MIDDLE;
-                            if (hardMax > maxA) maxA = hardMax;
+                    var m = mins(width);
+                    var w = drag.cols.slice();        // [栏1, 栏2, 栏3, 3D]
+                    var i = drag.index;               // 0..2：分界条在栏 i 与栏 i+1 之间
+                    if (dx > 0) {
+                        // 往右：栏 i 变宽；先从右邻开始拿，拿到底（下限）继续往右拿，最后拿到 3D 栏
+                        var rest = dx;
+                        for (var j = i + 1; j < 4 && rest > 0; j++) {
+                            var take = Math.min(Math.max(0, w[j] - m[j]), rest);
+                            w[j] -= take; rest -= take;
                         }
-                        if (a > maxA) a = maxA;
-                        b = sum - a;                                     // 右分界条 = a + b，恒定
-                        if (b < MIN_MIDDLE) b = MIN_MIDDLE;
-                        if (width > 0 && a + b > width - MIN_RIGHT) b = width - MIN_RIGHT - a;
-                    } else {
-                        // 右分界条：只动中栏，左栏保持不动
-                        a = drag.a;
-                        b = drag.b + dx;
-                        var maxB = width > 0 ? width - a - MIN_RIGHT : Number.MAX_VALUE;
-                        b = Math.max(MIN_MIDDLE, Math.min(b, maxB));
+                        w[i] += dx - rest;
+                    } else if (dx < 0) {
+                        // 往左：从栏 i 起往左一栏栏缩（自己不够就再往左借，都到下限就停），宽度给栏 i+1
+                        var want = -dx;
+                        var got = 0;
+                        for (var k = i; k >= 0 && got < want; k--) {
+                            var take2 = Math.min(Math.max(0, w[k] - m[k]), want - got);
+                            w[k] -= take2; got += take2;
+                        }
+                        w[i + 1] += got;
                     }
-                    apply(a, b);
+                    if (w[0] !== drag.cols[0] || w[1] !== drag.cols[1] || w[2] !== drag.cols[2]) {
+                        drag.moved = true;
+                        apply(w[0], w[1], w[2]);
+                    }
                     e.preventDefault();
                 }
 
@@ -733,10 +716,14 @@
                     window.removeEventListener('pointercancel', stop);
                     window.removeEventListener('blur', stop);
                     document.body.classList.remove('col-resizing');
-                    var c = sizes();
-                    if (c) base = [c[0], c[1]];
-                    if (dotNet && c) {
-                        dotNet.invokeMethodAsync('SaveColWidths', Math.round(c[0]), Math.round(c[1])).catch(function () { });
+                    // 只点了一下没拖（窗口正好 1500、四栏都贴在下限时就是这样）：
+                    // 别把当时的 px 存成 base，否则「拖不动」这个状态会被写进 settings.json 钉死
+                    if (drag.moved) {
+                        var c = sizes();
+                        if (c) base = [c[0], c[1], c[2]];
+                        if (dotNet && c) {
+                            dotNet.invokeMethodAsync('SaveColWidths', Math.round(c[0]), Math.round(c[1]), Math.round(c[2])).catch(function () { });
+                        }
                     }
                     drag = null;
                 }
@@ -745,7 +732,7 @@
                     if (e.button !== 0 || !shell) return;
                     var c = sizes();
                     if (!c) return;
-                    drag = { index: index, x: e.clientX, a: c[0], b: c[1] };
+                    drag = { index: index, x: e.clientX, cols: c, moved: false };
                     try { split.setPointerCapture(e.pointerId); } catch (err) { }
                     window.addEventListener('pointermove', move);
                     window.addEventListener('pointerup', stop);
@@ -756,7 +743,7 @@
                     e.stopPropagation();
                 }
 
-                function init(el, ref, a, b) {
+                function init(el, ref, a, b, c) {
                     if (!el) return;
                     shell = el;
                     dotNet = ref;
@@ -767,27 +754,22 @@
                             split.onpointerdown = function (e) { start(e, split, index); };
                         })(splits[i]);
                     }
-                    if (a > 0 && b > 0) {
-                        if (el.clientWidth > 0) applySaved(a, b);
-                        else requestAnimationFrame(function () { applySaved(a, b); });
+                    if (a > 0 && b > 0 && c > 0) {
+                        if (el.clientWidth > 0) applySaved(a, b, c);
+                        else requestAnimationFrame(function () { applySaved(a, b, c); });
                     } else {
-                        base = [290, 350];   // 与 CSS 默认（290:350:640 在 1280 下）一致，供窗口变化时复用
+                        base = null;   // 没存过：保持 CSS 默认 300fr 300fr 300fr 600fr
                     }
                 }
 
-                // 窗口尺寸变了：左/中列保持 px 不动，只有右栏（1fr）跟着变。
-                // 只有当窗口窄到 左+中+最小右栏 都放不下时，才按比例收一点，避免溢出。
-                // 记住「用户想要的」左/中宽度；窗口变化时从它重新算，
-                // 这样窗口缩小时夹紧、放大回来能恢复，不会把宽度永久压小。
-                var base = null;
-
+                // 窗口尺寸变了：前三栏从「用户想要的」宽度重新夹紧（第 4 栏 1fr 自己跟着变）。
+                // 没拖过（base = null）就什么都不做，CSS 的 fr 比例自己缩放。
                 function reclamp() {
                     if (!shell || !base) return;
                     var width = shell.clientWidth;
                     if (width <= 0) return;
-                    var room = Math.max(MIN_LEFT + MIN_MIDDLE, width - MIN_RIGHT);
-                    var k = Math.min(1, room / (base[0] + base[1]));
-                    apply(base[0] * k, base[1] * k);
+                    var f = fit(base[0], base[1], base[2]);
+                    apply(f[0], f[1], f[2]);
                 }
 
                 window.addEventListener('resize', reclamp);

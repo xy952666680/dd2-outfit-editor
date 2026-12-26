@@ -122,10 +122,6 @@
             <div class="e-title">
                 <span class="e-no">[@row.Number.ToString("D3")]</span>
                 <span class="e-item @(Favorites.IsFavorite(row) ? "fav" : "")" data-tip="@row.Style">@ItemTitle(row)</span>
-                <button type="button" data-size="sm"
-                        class="ui-btn ui-tog ui-fav @(Favorites.IsFavorite(row) ? "on" : "")"
-                        data-tip="@(Favorites.IsFavorite(row) ? L.T("editor.favOnTip") : L.T("editor.favTip"))"
-                        @onclick="() => ToggleFavorite(row)">@(Favorites.IsFavorite(row) ? L.T("editor.favOn") : L.T("editor.fav"))</button>
             </div>
             <div class="e-sub">@row.Style · @GenderText(row.Gender)</div>
             <div class="e-tabs ui-seg">
@@ -184,8 +180,6 @@
         if (_disposed) return;
         _ = InvokeAsync(StateHasChanged);
     }
-
-    private void ToggleFavorite(StyleRow row) => Favorites.Toggle(row);
 
     private void OnLanguageChanged()
     {

@@ -1,10 +1,12 @@
 @using DD2OutfitEditor.Core
-@using Microsoft.AspNetCore.Components.Web.Virtualization
 @inject StyleFeed Feed
 @inject WorkspaceState Workspace
 @inject MannequinState Mannequin
 @inject ListState View
 @inject FavoritesStore Favorites
+@inject StyleComponents Components
+@inject MeshEditBinding Binding
+@inject EditorModeState Modes
 @inject Localizer L
 @inject IJSRuntime JS
 @implements IDisposable
@@ -28,11 +30,13 @@
     </header>
 
     <div class="lp-list" @ref="_listRef">
-        <Virtualize Items="_filtered" Context="row" ItemSize="31" OverscanCount="8">
-            <ItemContent>
-                @{ var locked = Workspace.IsLocked(row); }
+        @foreach (var row in _filtered)
+        {
+            var locked = Workspace.IsLocked(row);
+            var open = _expandedKey != null && _expandedKey == StyleComponents.KeyOf(row);
+            <div class="lp-acc @(open ? "open" : "")" @key="row">
                 <div class="lp-row @(ReferenceEquals(_selected, row) ? "sel" : "") @(locked ? "locked" : "") @(Favorites.IsFavorite(row) ? "fav" : "")"
-                     @key="row" @onclick="() => Select(row)">
+                     @onclick="() => Select(row)">
                     <span class="lp-num">[@row.Number.ToString("D3")]</span>
                     <span class="lp-name @(row.HasItem ? "" : "noitem")" data-tip="@row.DisplayTip"
                           >@row.DisplayName</span>
@@ -47,9 +51,41 @@
                         }
                     </div>
                     <span class="lp-gender @(row.Gender == "F" ? "f" : "m")">@GenderText(row.Gender)</span>
+                    @* 收藏开关（性别标签之后）：空心星 = 未收藏，实心星 = 已收藏；点它不动选中 *@
+                    <button type="button" class="lp-star @(Favorites.IsFavorite(row) ? "on" : "")"
+                            data-tip="@(Favorites.IsFavorite(row) ? L.T("editor.favOnTip") : L.T("editor.favTip"))"
+                            @onclick="() => ToggleFavorite(row)" @onclick:stopPropagation="true"></button>
                 </div>
-            </ItemContent>
-        </Virtualize>
+                @if (open)
+                {
+                    <div class="lp-detail">
+                        @if (_components.Count == 0)
+                        {
+                            <div class="lp-dempty">@L.T("mask.noGroups")</div>
+                        }
+                        else
+                        {
+                            @for (var i = 0; i < _components.Count; i++)
+                            {
+                                var comp = _components[i];
+                                <div class="lp-drow @(Favorites.IsFavoriteMesh(comp.Mesh) ? "fav" : "")" @key="@(open + "|" + i)"
+                                     @onclick="() => OpenMeshEdit(comp)">
+                                    <span class="lp-num">[@comp.Code]</span>
+                                    <span class="lp-name" data-tip="@comp.Mesh">@comp.Mesh</span>
+                                    <span></span>
+                                    @* 主/子标签落装备行的「性别」列 *@
+                                    <span class="lp-gender lp-drole">@L.T(comp.IsSub ? "list.subTag" : "list.mainTag")</span>
+                                    @* 每个网格后面一颗星（和父行收藏列上下对齐） *@
+                                    <button type="button" class="lp-star @(Favorites.IsFavoriteMesh(comp.Mesh) ? "on" : "")"
+                                            data-tip="@(Favorites.IsFavoriteMesh(comp.Mesh) ? L.T("list.compFavOnTip") : L.T("list.compFavTip"))"
+                                            @onclick="() => ToggleMeshFavorite(comp.Mesh)" @onclick:stopPropagation="true"></button>
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+        }
     </div>
 
     <div class="lp-count">
@@ -87,6 +123,11 @@
     private int _editedCount;
     private int _locksVersion;
     private bool _disposed;
+    /// <summary>展开着组件列表的行（键 = 样式|性别）；null = 没有展开。点行 = 置当前焦点并展开，再点同一行收起。</summary>
+    private string? _expandedKey;
+    private string? _expandedStyle;
+    private string? _expandedGender;
+    private IReadOnlyList<StyleComponentRow> _components = [];
 
     private bool IsReady => _snapshot.Rows.Length > 0;
 
@@ -117,7 +158,15 @@
             var count = Workspace.EditedCount;
             var selectedChanged = SyncSelectedFromWorkspace();
             var locksChanged = Workspace.LocksVersion != _locksVersion;
-            if (count == _editedCount && !selectedChanged && !locksChanged) return;
+            // 选中挪到别的行（角色面板「编辑」、3D 别处改选等）→ 收起原来的展开
+            if (selectedChanged && _expandedKey != null &&
+                (_selected == null || _expandedKey != StyleComponents.KeyOf(_selected)))
+            {
+                CollapseComponents();
+            }
+            // 展开着的行改了槽位（替换网格 / 批量替换）：组件列表从工作副本重取，变了就刷新
+            var expandedChanged = RefreshExpanded();
+            if (count == _editedCount && !selectedChanged && !locksChanged && !expandedChanged) return;
 
             // 「只看已改」开着时，改动集合变了列表就要跟着重筛
             if (count != _editedCount && View.EditedOnly) RebuildFilter();
@@ -159,6 +208,8 @@
             if (_disposed) return;
             // StylesChanged 只在数据定稿时发（Ready / Failed），不会出现「中间的空快照」
             _snapshot = Feed.Current;
+            // 数据定稿（换游戏目录 / 重建数据库）：组件缓存在服务里已清，这里展开态一并收起
+            CollapseComponents();
             // 行是重建出来的新实例：按 Style+Gender 重新对上，别用引用比较把选中清掉
             SyncSelectedFromWorkspace();
             RebuildFilter();
@@ -215,15 +266,11 @@
 
         // 筛选/搜索之后再置顶：收藏行排最前，其余保持原顺序（规则只有 FavoritesStore.Pin 一份）
         _filtered = Favorites.Pin(rows);
+        CollapseIfHidden();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Virtualize 只在滚动时重新量视口：数据先到、容器后有时，会只剩占位 div。
-        // 每次渲染后补一次 scroll 事件，让它按真实高度重算可见区间。
-        try { await JS.InvokeVoidAsync("__dd2PokeList"); }
-        catch (JSException) { }
-
         if (_disposed) return;
         try
         {
@@ -361,13 +408,79 @@
         cts.Dispose();
     }
 
+    /// <summary>点装备行 = 置当前焦点 + 展开这一行的组件列表（再点同一行不收起）+ 编辑栏回装备修改页。</summary>
     private void Select(StyleRow row)
+    {
+        SelectCore(row);
+        ExpandComponents(row);
+        Modes.Switch(EditorMode.Mme);
+    }
+
+    /// <summary>点展开区的网格行 = 网格修改页绑定这张网格（不绑定装备）并切到网格修改页。</summary>
+    private void OpenMeshEdit(StyleComponentRow comp)
+    {
+        if (_expandedStyle == null || _expandedGender == null) return;
+        Binding.Open(new MeshEditTarget(comp.Mesh, comp.Code.ToLowerInvariant(), comp.IsSub,
+            _expandedGender, _expandedStyle));
+        Modes.Switch(EditorMode.FileEdit);
+    }
+
+    private void SelectCore(StyleRow row)
     {
         _selected = row;
         Workspace.Select(row);
         // 假人模式：点左边列表 = 把这件穿到对应槽位（统一入口，和批量一致）
         Mannequin.Wear(row);
     }
+
+    private void ExpandComponents(StyleRow row)
+    {
+        _expandedKey = StyleComponents.KeyOf(row);
+        _expandedStyle = row.Style;
+        _expandedGender = row.Gender;
+        _components = Components.Get(row.Style, row.Gender);
+    }
+
+    private void CollapseComponents()
+    {
+        _expandedKey = null;
+        _expandedStyle = null;
+        _expandedGender = null;
+        _components = [];
+    }
+
+    /// <summary>展开区的组件从工作副本重取（替换网格后跟着变）；返回列表是否真的变了。</summary>
+    private bool RefreshExpanded()
+    {
+        if (_expandedStyle == null || _expandedGender == null) return false;
+        var next = Components.Get(_expandedStyle, _expandedGender);
+        if (SameComponents(_components, next)) return false;
+        _components = next;
+        return true;
+    }
+
+    private static bool SameComponents(IReadOnlyList<StyleComponentRow> a, IReadOnlyList<StyleComponentRow> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+            if (!Equals(a[i], b[i])) return false;
+        return true;
+    }
+
+    /// <summary>展开的行被筛掉 / 换选到别行时收起。</summary>
+    private void CollapseIfHidden()
+    {
+        if (_expandedKey == null) return;
+        if (!_filtered.Any(row => StyleComponents.KeyOf(row) == _expandedKey)) CollapseComponents();
+    }
+
+    private void ToggleFavorite(StyleRow row)
+    {
+        Favorites.Toggle(row);
+        // 收藏变化 → OnFavoritesChanged 里 RebuildFilter + 置顶重排；展开状态跟着 _expandedKey 保持不变
+    }
+
+    private void ToggleMeshFavorite(string mesh) => Favorites.ToggleMesh(mesh);
 
     /// <summary>
     /// 键盘 ↑/↓（JS 的 document 委托调进来，焦点在输入类控件上时 JS 不会转发）。
@@ -386,7 +499,8 @@
         if (next < 0) return;
 
         _revealIndex = next;
-        Select(rows[next]);
+        if (_expandedKey != null && _expandedKey != StyleComponents.KeyOf(rows[next])) CollapseComponents();
+        SelectCore(rows[next]);
     }
 
     private string CategoryText(string category) =>

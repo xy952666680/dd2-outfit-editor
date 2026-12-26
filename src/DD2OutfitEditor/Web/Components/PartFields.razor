@@ -4,6 +4,7 @@
 @inject MeshLookup MeshLookup
 @inject AppHost Host
 @inject NewAssetState Assets
+@inject FavoritesStore Favorites
 @inject IJSRuntime JS
 @inject Localizer L
 @implements IDisposable
@@ -347,6 +348,7 @@
         Host.SettingsChanged += OnSettingsChanged;
         Workspace.Changed += OnWorkspaceChanged;
         Assets.Changed += OnAssetsChanged;   // 导入/删除资产后重算候选：删除时不重绘，下拉里还留着已删的名字
+        Favorites.Changed += OnFavoritesChanged;   // 网格收藏变了：下拉候选要重排序 / 换金色
         L.Changed += OnLanguageChanged;
         _materialsGeneration = Host.LoadGeneration;
         SyncMaskText();
@@ -430,14 +432,15 @@
         return list;
     }
 
-    /// <summary>网格下拉的候选：「不穿」+ 全部候选 + 「（当前）」兜底（当前值不在候选里时显式列出来）。</summary>
+    /// <summary>网格下拉的候选：「不穿」+ 全部候选（收藏置顶、名称画金色）+ 「（当前）」兜底（当前值不在候选里时显式列出来）。</summary>
     private IReadOnlyList<SelectOption> MeshOptionsOf(IReadOnlyList<string> options, string? current)
     {
         var list = new List<SelectOption> { new("", L.T("field.none")) };
-        foreach (var name in options)
-            list.Add(new SelectOption(name, name));
+        foreach (var name in Favorites.PinMeshes(options))
+            list.Add(new SelectOption(name, name, Favorite: Favorites.IsFavoriteMesh(name)));
         if (!string.IsNullOrEmpty(current) && !options.Contains(current))
-            list.Add(new SelectOption(current, $"{current} ({L.T("field.current")})"));
+            list.Add(new SelectOption(current, $"{current} ({L.T("field.current")})",
+                Favorite: Favorites.IsFavoriteMesh(current)));
         return list;
     }
 
@@ -486,6 +489,12 @@
     }
 
     private void OnAssetsChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnFavoritesChanged()
     {
         if (_disposed) return;
         _ = InvokeAsync(StateHasChanged);
@@ -888,6 +897,7 @@
         Workspace.Changed -= OnWorkspaceChanged;
         Host.SettingsChanged -= OnSettingsChanged;
         Assets.Changed -= OnAssetsChanged;
+        Favorites.Changed -= OnFavoritesChanged;
         L.Changed -= OnLanguageChanged;
         _copyCts?.Cancel();
         _copyCts?.Dispose();

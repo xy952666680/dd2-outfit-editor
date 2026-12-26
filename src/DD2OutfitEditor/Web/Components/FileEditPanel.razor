@@ -1,49 +1,44 @@
 @using DD2OutfitEditor.Core
 @inject WorkspaceState Workspace
 @inject FileEditState FileEdit
+@inject MeshEditBinding Binding
 @inject FavoritesStore Favorites
 @inject Localizer L
 @inject IJSRuntime JS
 @implements IDisposable
 
-@* 「文件修改」页：中栏 = 当前装备的网格分组树（装备 → 部位网格 → 组 → submesh → 连通块）。
+@* 「文件修改」页：中栏 = 绑定网格的分组树（网格 → 组 → submesh → 连通块）——绑的是网格不是装备，
+   由左栏展开区点网格行写入 MeshEditBinding；顶栏第一行网格名、第二行部位代码 + 性别。
    左栏仍是 ListPanel；眼睛逐项改预览显隐（不写文件）；拖拽先落草稿，点顶栏「应用」才手术写盘。 *@
 <section class="fe">
-    @if (Workspace.Selected is not { } row)
+    @if (Binding.Target is not { } target)
     {
-        <div class="fe-empty">@L.T("fileEdit.empty")</div>
+        <div class="fe-empty">@L.T("fileEdit.pickMesh")</div>
     }
     else
     {
-        var meshes = RowMeshes(row).ToList();
-        var dirty = meshes.Any(m => FileEdit.IsDirty(m.Mesh));
-        var meshNames = meshes.Select(m => m.Mesh).Distinct().ToArray();
+        var mesh = target.Mesh;
+        var dirty = FileEdit.IsDirty(mesh);
+        string[] meshNames = [mesh];
         var steps = FileEdit.StepCount(meshNames);
         var canUndo = FileEdit.CanUndo(meshNames);
         var canRedo = FileEdit.CanRedo(meshNames);
 
         <header class="fe-head">
             <div class="fe-title">
-                <span class="fe-no">[@row.Number.ToString("D3")]</span>
-                <span class="fe-item @(Favorites.IsFavorite(row) ? "fav" : "")" data-tip="@row.Style">@(string.IsNullOrWhiteSpace(row.Item) ? row.Style : row.Item)</span>
+                <span class="fe-item @(Favorites.IsFavoriteMesh(mesh) ? "fav" : "")" data-tip="@mesh">@mesh</span>
             </div>
-            <div class="fe-meta">@row.Style · @GenderText(row.Gender)</div>
+            <div class="fe-meta">@PartCode(target.Part) · @GenderText(target.Gender)</div>
             <div class="fe-actions">
                 <button type="button" class="ui-btn" data-kind="primary" disabled="@(!dirty)"
-                        @onclick="() => ApplyAll(row)">@L.T("fileEdit.apply")</button>
+                        @onclick="() => ApplyMesh(target)">@L.T("fileEdit.apply")</button>
                 <button type="button" class="ui-btn" disabled="@(steps == 0 && !dirty)"
-                        @onclick="() => DiscardAll(row)">@L.T("fileEdit.discard")</button>
+                        @onclick="() => DiscardMesh(mesh)">@L.T("fileEdit.discard")</button>
             </div>
         </header>
 
         <div class="fe-body">
-            @foreach (var (part, slots) in row.Parts)
-            {
-                @foreach (var slot in MeshSlots(slots))
-                {
-                    @RenderMesh(row, part, slot.Mesh, slot.Sub)
-                }
-            }
+            @RenderMesh(target.Part, mesh, target.Sub)
         </div>
 
         @if (_message.Length > 0)
@@ -151,6 +146,7 @@
         _selfRef = DotNetObjectReference.Create(this);
         Workspace.Changed += OnChanged;
         FileEdit.Changed += OnChanged;
+        Binding.Changed += OnChanged;
         Favorites.Changed += OnChanged;
         L.Changed += OnChanged;
     }
@@ -158,13 +154,14 @@
     private void OnChanged()
     {
         if (_disposed) return;
-        var sel = Workspace.Selected;
-        var owner = sel == null ? "" : sel.Style + "|" + sel.Gender;
+        var t = Binding.Target;
+        var owner = t == null ? "" : t.Mesh + "|" + t.Part + "|" + t.Sub;
         if (!string.Equals(owner, _selOwner, StringComparison.Ordinal))
         {
             _selOwner = owner;
             _selected.Clear();
             _anchor = null;
+            _collapsed.Clear();
         }
         _ = InvokeAsync(StateHasChanged);
     }
@@ -172,29 +169,8 @@
     private string GenderText(string gender) =>
         L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
 
-    private string PartText(string part)
-    {
-        var label = L.Has("part." + part) ? L.T("part." + part) : part;
-        return label + " " + part.ToUpperInvariant();
-    }
-
-    /// <summary>这一部位的两条网格槽：主网格（槽 0）与子网格（槽 2，同名不算第二条）。</summary>
-    private IEnumerable<(string Mesh, bool Sub)> MeshSlots(PartSlots slots)
-    {
-        var main = Workspace.NameOf(slots[0])?.Trim();
-        if (!string.IsNullOrEmpty(main)) yield return (main, false);
-        var sub = Workspace.NameOf(slots[2])?.Trim();
-        if (!string.IsNullOrEmpty(sub) && !string.Equals(sub, main, StringComparison.OrdinalIgnoreCase))
-            yield return (sub, true);
-    }
-
-    /// <summary>这一行的全部网格（部位 + 主/子）。</summary>
-    private IEnumerable<(string Mesh, string Part, bool Sub)> RowMeshes(StyleRow row)
-    {
-        foreach (var (part, slots) in row.Parts)
-            foreach (var slot in MeshSlots(slots))
-                yield return (slot.Mesh, part, slot.Sub);
-    }
+    /// <summary>部位代码硬编码（AM / BD / …），不翻译、不加注释。</summary>
+    private static string PartCode(string part) => part.ToUpperInvariant();
 
     private MeshGroupView? GroupViews(string mesh)
     {
@@ -307,31 +283,25 @@
     private List<(string RowKey, List<string> Comps)> FlatRows()
     {
         var list = new List<(string RowKey, List<string> Comps)>();
-        if (Workspace.Selected is not { } row) return list;
-        foreach (var (_, slots) in row.Parts)
+        if (Binding.Target is not { } target) return list;
+        var mesh = target.Mesh;
+        if (IsClosed("m|" + mesh)) return list;
+        var view = GroupViews(mesh);
+        if (view == null) return list;
+        foreach (var g in view.Groups)
         {
-            foreach (var slot in MeshSlots(slots))
+            var gKey = "g|" + mesh + "|" + g.Gid;
+            list.Add((gKey, GroupKeys(mesh, g.Gid, g)));
+            if (IsClosed(gKey)) continue;
+            for (var si = 0; si < g.Submeshes.Count; si++)
             {
-                var mesh = slot.Mesh;
-                if (IsClosed("m|" + mesh)) continue;
-                var view = GroupViews(mesh);
-                if (view == null) continue;
-                foreach (var g in view.Groups)
-                {
-                    var gKey = "g|" + mesh + "|" + g.Gid;
-                    list.Add((gKey, GroupKeys(mesh, g.Gid, g)));
-                    if (IsClosed(gKey)) continue;
-                    for (var si = 0; si < g.Submeshes.Count; si++)
-                    {
-                        var s = g.Submeshes[si];
-                        var sKey = "s|" + mesh + "|" + g.Gid + "|" + si;
-                        list.Add((sKey, SubKeys(mesh, g.Gid, s)));
-                        if (IsClosed(sKey)) continue;
-                        foreach (var c in s.Components)
-                            list.Add(("c|" + mesh + "|" + g.Gid + "|" + s.Source + "|" + c.Id,
-                                [SelKey(mesh, g.Gid, s.Source, c.Id)]));
-                    }
-                }
+                var s = g.Submeshes[si];
+                var sKey = "s|" + mesh + "|" + g.Gid + "|" + si;
+                list.Add((sKey, SubKeys(mesh, g.Gid, s)));
+                if (IsClosed(sKey)) continue;
+                foreach (var c in s.Components)
+                    list.Add(("c|" + mesh + "|" + g.Gid + "|" + s.Source + "|" + c.Id,
+                        [SelKey(mesh, g.Gid, s.Source, c.Id)]));
             }
         }
         return list;
@@ -362,22 +332,15 @@
         _anchor = rowKey;
     }
 
-    // ── 顶栏 应用 / 撤销（整件装备的所有网格） ──
+    // ── 顶栏 应用 / 撤销（这一张绑定的网格） ──
 
-    private void ApplyAll(StyleRow row)
+    private void ApplyMesh(MeshEditTarget target)
     {
-        var errors = new List<string>();
-        var applied = 0;
-        foreach (var (mesh, part, sub) in RowMeshes(row))
-        {
-            if (!FileEdit.IsDirty(mesh)) continue;
-            var error = FileEdit.Apply(mesh, part, sub);
-            if (error == null) applied++;
-            else errors.Add(mesh + ": " + ErrorText(error));
-        }
-        _message = errors.Count > 0
-            ? L.T("fileEdit.applyFailed", string.Join("; ", errors))
-            : applied > 0 ? L.T("fileEdit.applied", applied) : "";
+        if (!FileEdit.IsDirty(target.Mesh)) return;
+        var error = FileEdit.Apply(target.Mesh, target.Part, target.Sub);
+        _message = error == null
+            ? L.T("fileEdit.applied", 1)
+            : L.T("fileEdit.applyFailed", target.Mesh + ": " + ErrorText(error));
     }
 
     private void UndoStep(string[] meshNames)
@@ -392,11 +355,10 @@
         FileEdit.RedoLast(meshNames);
     }
 
-    private void DiscardAll(StyleRow row)
+    private void DiscardMesh(string mesh)
     {
         _message = "";
-        foreach (var (mesh, _, _) in RowMeshes(row))
-            FileEdit.Discard(mesh);
+        FileEdit.Discard(mesh);
     }
 
     private string ErrorText(string code) =>
@@ -425,18 +387,15 @@
         }
         if (rowKeys.Count > 0 && rowKeys.All(_selected.Contains)) _dragKind = "sel";
 
-        // 拖动时全组折叠：所有网格的全部组都收起来（drop 落点就是组头）。
+        // 拖动时全组折叠：所有组都收起来（drop 落点就是组头）。
         // 折叠后源行会被从 DOM 拆掉 → 源节点上的 dragend 冒泡不到 document（Blazor 收不到），
         // 所以另挂一份 JS 兜底（fileEditDragGuard）在 dragend / 松开鼠标 / Esc 后回调 OnDragGuardEnd 还原折叠。
         _dragCollapsed = new HashSet<string>(_collapsed, StringComparer.Ordinal);
-        if (Workspace.Selected is { } row)
+        if (Binding.Target is { } target)
         {
-            foreach (var (m, _, _) in RowMeshes(row))
-            {
-                var v = GroupViews(m);
-                if (v == null) continue;
-                foreach (var x in v.Groups) _collapsed.Add("g|" + m + "|" + x.Gid);
-            }
+            var v = GroupViews(target.Mesh);
+            if (v != null)
+                foreach (var x in v.Groups) _collapsed.Add("g|" + target.Mesh + "|" + x.Gid);
         }
         if (_selfRef != null)
         {
@@ -529,7 +488,7 @@
         if (!_collapsed.Remove(key)) _collapsed.Add(key);
     }
 
-    private RenderFragment RenderMesh(StyleRow row, string part, string mesh, bool sub) => @<text>
+    private RenderFragment RenderMesh(string part, string mesh, bool sub) => @<text>
         <div class="fe-mesh">
             @{ var view = GroupViews(mesh); }
             @{ var meshKey = "m|" + mesh; var meshClosed = IsClosed(meshKey); }
@@ -543,7 +502,7 @@
                         data-tip="@L.T("fileEdit.foldTip")"
                         @onclick="() => ToggleCollapse(meshKey)"></button>
                 <span class="fe-mesh-name" data-tip="@mesh">@mesh</span>
-                <span class="fe-mesh-part">@PartText(part)@(sub ? " · " + L.T("fileEdit.subMeshTag") : "")</span>
+                <span class="fe-mesh-part">@PartCode(part)@(sub ? " · " + L.T("fileEdit.subMeshTag") : "")</span>
                 <span class="fe-gap"></span>
                 <button type="button" class="ui-btn" @onclick="() => OpenGroupDialog(mesh, part)">@L.T("fileEdit.groupManage")</button>
             </div>
@@ -802,6 +761,7 @@
         _disposed = true;
         Workspace.Changed -= OnChanged;
         FileEdit.Changed -= OnChanged;
+        Binding.Changed -= OnChanged;
         Favorites.Changed -= OnChanged;
         L.Changed -= OnChanged;
         _selfRef?.Dispose();

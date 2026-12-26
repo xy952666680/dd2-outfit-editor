@@ -166,8 +166,8 @@ public sealed class MainWindow : Form
         BackColor = Color.FromArgb(17, 21, 19);   // #111513 = tokens.css --bg-0（非 3D 区域统一底色；WinForms 壳读不到 CSS 变量）
 
         // 尺寸一律按 DIP（96 DPI 逻辑像素）写死，句柄建好后在 ApplyDpiLayout 里换算成物理像素。
-        // 如果直接写物理像素：缩放 150% 时 ClientSize 1920×1080 只换到 1280×720 的 CSS 视口，
-        // 版式基准 1600×900 永远达不到（WebView2 的 CSS px = 物理 px ÷ 缩放比）。
+        // 如果直接写物理像素：缩放 150% 时 ClientSize 1500×900 物理只换到 1000×600 的 CSS 视口，
+        // 版式基准 1500×900 永远达不到（WebView2 的 CSS px = 物理 px ÷ 缩放比）。
         MinimumSize = new Size(MinCssW, MinCssH);
         StartPosition = FormStartPosition.Manual;   // 位置在 ApplyDpiLayout 里按 DPI 算
 
@@ -178,9 +178,8 @@ public sealed class MainWindow : Form
     }
 
     // ── 版式基准（CSS px，缩放无关）────────────────────────────────
-    private const int MinCssW = 1280, MinCssH = 720;       // 视口永不小于它（1280×720 → 三栏 320/320/640）
-    private const int DefaultCssW = 1280, DefaultCssH = 720;   // 首次打开的默认视口
-    private bool _startMaximized;
+    private const int MinCssW = 1500, MinCssH = 900;       // 视口永不小于它（1500×900 → 四栏 300/300/300/600）
+    private const int DefaultCssW = 1500, DefaultCssH = 900;   // 每次打开都用它（窗口尺寸不记忆）
 
     /// <summary>--ui-audit 传入的脚本路径。非 null 时窗口移到屏幕外、加载完跑脚本、打印结果并退出。</summary>
     public string? AuditScriptPath;
@@ -192,7 +191,8 @@ public sealed class MainWindow : Form
 
     /// <summary>
     /// 按当前显示器 DPI 落地窗口尺寸：DIP 基准 × 缩放比 = 物理像素，
-    /// 这样 CSS 视口恒等于 DIP 数值（150% 下 1600 CSS = 2400 物理）。
+    /// 这样 CSS 视口恒等于 DIP 数值（150% 下 1500 CSS = 2250 物理）。
+    /// 窗口尺寸不记忆：每次打开都是 1500×900 居中（settings.json 不再存窗口矩形）。
     /// 必须在句柄建好之后调用 —— 构造期 DeviceDpi 还是 96。
     /// </summary>
     private void ApplyDpiLayout()
@@ -200,15 +200,9 @@ public sealed class MainWindow : Form
         int dpi = DeviceDpi > 0 ? DeviceDpi : 96;
         int minW = Dip(MinCssW, dpi), minH = Dip(MinCssH, dpi);
 
-        bool restored = TryGetSavedDips(_host.Settings, out var dip, out bool startMaximized);
-        _startMaximized = restored && startMaximized;
-
-        int w = restored ? Math.Max(minW, Dip(dip.Width, dpi)) : Dip(DefaultCssW, dpi);
-        int h = restored ? Math.Max(minH, Dip(dip.Height, dpi)) : Dip(DefaultCssH, dpi);
-
-        // 保存的是 DIP，先换算成物理再找它在哪块屏上
-        var probe = restored ? new Point(Dip(dip.X, dpi), Dip(dip.Y, dpi)) : new Point(0, 0);
-        var wa = Screen.FromPoint(probe).WorkingArea;
+        int w = Dip(DefaultCssW, dpi);
+        int h = Dip(DefaultCssH, dpi);
+        var wa = Screen.FromControl(this).WorkingArea;
 
         // 小屏兜底：工作区（物理像素）装不下就收，此时基准只能让步
         if (wa.Width < minW || wa.Height < minH)
@@ -226,22 +220,19 @@ public sealed class MainWindow : Form
         if (AuditScriptPath != null)
         {
             // 审计模式：放到屏幕外，看得见才渲染，但用户看不到
-            ClientSize = new Size(1280, 720);
+            ClientSize = new Size(Dip(DefaultCssW, dpi), Dip(DefaultCssH, dpi));
             Location = new Point(-6000, -6000);
             return;
         }
 
-        Location = restored
-            ? new Point(Math.Clamp(probe.X, wa.Left, Math.Max(wa.Left, wa.Right - w)),
-                        Math.Clamp(probe.Y, wa.Top, Math.Max(wa.Top, wa.Bottom - h)))
-            : new Point(wa.X + Math.Max(0, (wa.Width - w) / 2),
-                        wa.Y + Math.Max(0, (wa.Height - h) / 2));
+        Location = new Point(wa.X + Math.Max(0, (wa.Width - w) / 2),
+                             wa.Y + Math.Max(0, (wa.Height - h) / 2));
     }
 
     /// <summary>
     /// 窗口被拖到别的 DPI 的屏上（主副屏缩放不同）：
     /// ① 最小尺寸按新 DPI 重算（否则到副屏就被压小）；
-    /// ② 按旧 DPI 记下的逻辑尺寸（DIP）在新 DPI 下还原成物理像素 —— CSS 视口保持同一份 1280×720，界面不会忽大忽小；
+    /// ② 按旧 DPI 记下的逻辑尺寸（DIP）在新 DPI 下还原成物理像素 —— CSS 视口保持同一份 1500×900，界面不会忽大忽小；
     /// ③ WebView2 的 HWND 自己不会跟着重算缩放（症状：跨屏后界面还是旧比例，手动拖一下窗口边才切），
     ///    所以这里替用户「把窗口拖小 1px 再放回去」，让它的 HWND 收到一次真实 resize 才会按新 DPI 重排。
     /// </summary>
@@ -397,7 +388,6 @@ public sealed class MainWindow : Form
         AppPaths.Log($"Window: dpi={dpi} client={ClientSize.Width}x{ClientSize.Height} " +
                      $"screen={wa.Width}x{wa.Height} 预计CSS={ClientSize.Width * 96 / dpi}x{ClientSize.Height * 96 / dpi} " +
                      $"min={MinimumSize.Width}x{MinimumSize.Height}");
-        if (_startMaximized) WindowState = FormWindowState.Maximized;
     }
 
     private bool _closeConfirmed;
@@ -453,8 +443,6 @@ public sealed class MainWindow : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        SaveWindowPlacement();
-
         // 用户主动关窗（✕ / Alt+F4 / 任务栏）才走询问/保存流程；
         // 系统关机、进程退出这类直接放行，避免卡住关机。
         var userClosing = e.CloseReason is CloseReason.UserClosing or CloseReason.TaskManagerClosing;
@@ -530,47 +518,6 @@ public sealed class MainWindow : Form
 
         _closeConfirmed = true;
         Close();
-    }
-
-    /// <summary>读上次窗口矩形（单位 DIP）。位置是否还在屏内，由 ApplyDpiLayout 用物理工作区夹紧。</summary>
-    private static bool TryGetSavedDips(Settings s, out Rectangle dip, out bool maximized)
-    {
-        maximized = string.Equals(s.WindowState, "Maximized", StringComparison.OrdinalIgnoreCase);
-        dip = default;
-        if (s.WinW is not int w || s.WinH is not int h || s.WinX is not int x || s.WinY is not int y)
-            return false;
-        if (w <= 0 || h <= 0) return false;
-        // 明显不是 DIP 的脏数据（比如换成物理像素存过）就丢掉，回默认尺寸
-        if (w > 10000 || h > 10000) return false;
-        dip = new Rectangle(x, y, w, h);
-        return true;
-    }
-
-    private void SaveWindowPlacement()
-    {
-        if (AuditScriptPath != null) return;   // 审计模式窗口在屏幕外，别把位置存进去
-        try
-        {
-            var s = _host.Settings;
-            // 最大化/最小化时 Bounds 不是正常尺寸，统一取 RestoreBounds。
-            var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-            if (b.Width > 0 && b.Height > 0)
-            {
-                // 存 DIP 不存物理像素：换显示器、改缩放之后窗口占比不变
-                double k = (DeviceDpi > 0 ? DeviceDpi : 96) / 96.0;
-                s.WinW = (int)Math.Round(b.Width / k);
-                s.WinH = (int)Math.Round(b.Height / k);
-                s.WinX = (int)Math.Round(b.X / k);
-                s.WinY = (int)Math.Round(b.Y / k);
-            }
-            s.WindowState = WindowState == FormWindowState.Maximized ? "Maximized" : "Normal";
-            s.Save();
-            AppPaths.Log($"Window saved: {s.WinW}x{s.WinH} DIP @ ({s.WinX},{s.WinY}) {s.WindowState} (dpi={DeviceDpi})");
-        }
-        catch (Exception ex)
-        {
-            AppPaths.Log("Saving window position failed: " + ex.Message);
-        }
     }
 
     private async Task InitAsync()
@@ -682,7 +629,7 @@ public sealed class MainWindow : Form
                 }
             };
             _web.Source = new Uri(_host.Url!);
-            // 落地后实测 CSS 视口 + 三栏实际列宽：验证「1280×720 基准 / 1:1:2」是否真的成立（读数据，不靠截图量）
+            // 落地后实测 CSS 视口 + 四栏实际列宽：验证「1500×900 基准 / 300:300:300:600」是否真的成立（读数据，不靠截图量）
             _web.CoreWebView2.NavigationCompleted += async (_, __) =>
             {
                 try
@@ -691,7 +638,7 @@ public sealed class MainWindow : Form
                     var vp = await _web.CoreWebView2.ExecuteScriptAsync(
                         "JSON.stringify({w:innerWidth,h:innerHeight,dpr:devicePixelRatio})");
                     AppPaths.Log("Viewport: " + vp);
-                    await Task.Delay(2500);   // 等 Blazor 把三栏渲染出来
+                    await Task.Delay(2500);   // 等 Blazor 把四栏渲染出来
                     var cols = await _web.CoreWebView2.ExecuteScriptAsync(
                         "(function(){var s=document.querySelector('.p1shell');" +
                         "return JSON.stringify({w:innerWidth,h:innerHeight," +

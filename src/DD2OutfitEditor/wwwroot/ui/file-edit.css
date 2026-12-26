@@ -42,14 +42,6 @@
     padding-left: var(--sp-2);
 }
 
-.fe-no {
-    flex: none;
-    font-size: var(--fs-md);
-    color: var(--fg-off);
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-}
-
 .fe-item {
     min-width: 0;
     overflow: hidden;

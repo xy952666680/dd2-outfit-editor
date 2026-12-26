@@ -8,42 +8,21 @@
 @implements IDisposable
 
 <style>
-    /* 固定面板：贴在 3D 容器左上角，宽 320（--w-mq-col）、展开时上下到底随窗口拉伸。
-       折叠时只留上面几行（高度 --h-mq-collapsed）并淡显，3D 在它右侧和下方露出来。
-       圆角：展开直角；折叠只有右下角一个圆（用户口径）。 */
-    .mq-overlay {
-        position: absolute;
-        left: 0;
-        top: 0;
-        z-index: 6;
-        width: min(var(--w-mq-col), 100%);   /* 320；3D 栏比这更窄时（窗口很小）不溢出 */
+    /* 四栏骨架的栏 3（角色面板）：独立常驻栏，满高；不再是 3D 上的浮层，也没有折叠态。
+       栏宽由 Home 的 grid 决定（默认 300，下限 300）。 */
+    .mq-panel {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
         box-sizing: border-box;
         padding: 0 var(--sp-3) var(--sp-3);
-        border: 0;
-        box-shadow: inset 0 0 0 1px var(--line);
-        border-radius: 0;
-        background: var(--bg-glass);
+        background: var(--bg-panel);
         color: var(--fg);
         font-size: var(--fs-body);
-        max-height: var(--h-mq-collapsed);
         display: flex;
         flex-direction: column;
         overflow: hidden;
-        opacity: .45;                 /* 离开时淡显 */
-        transition: opacity .16s ease;
     }
-    .mq-overlay.open {
-        opacity: 1;
-        bottom: 0;                    /* 上下到底、高度随窗口拉伸（top:0 + bottom:0，不靠百分比高度） */
-        max-height: none;
-    }
-    .mq-overlay:not(.open) {
-        bottom: auto;
-        border-radius: 0 0 var(--r-1) 0;   /* 折叠态：只有右下角圆角 */
-    }
-    /* 收起时页签行 / 内容区直接不显示：否则 max-height 会在底边切出一条缝 */
-    .mq-overlay:not(.open) .mq-tabs,
-    .mq-overlay:not(.open) .mq-pane { display: none; }
     .mq-head .mqlab {
         width: auto;
         color: var(--fg);
@@ -141,7 +120,7 @@
         font-variant-numeric: tabular-nums;
     }
     /* 底栏（重置装备 / 体型重置）：**固定** —— flex 默认 shrink 1，NPC 列表展开时会被从 24 挤成 20；
-       上方距滚动区 12（隐藏分界），下方距面板边界 12 由 .mq-overlay 的 padding 给 */
+       上方距滚动区 12（隐藏分界），下方距面板边界 12 由 .mq-panel 的 padding 给 */
     .mq-body-reset { margin-top: var(--sp-3); width: 100%; flex: none; }
     .mq-empty {
         padding: var(--sp-3) 0;
@@ -199,18 +178,10 @@
     .mq-cam.on { background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-fg); }
 </style>
 
-<div class="mq-overlay">
+<div class="mq-panel">
     <div class="mq-head">
         <span class="mqlab">@L.T("mq.title")</span>
         <div class="mq-actions">
-            @* 固定展开：钉住后鼠标移开也不折叠。状态归 JS 的 prefs（`Pin`），这里只把点击转过去，
-               `.on` 由 JS 按真实状态给（C# 不再存一份，避免两处判断） *@
-            <div class="ui-seg">
-                @* data-pin 是给 JS 的钩子（不是样式类：.mq-pin 没有 CSS 规则，`css-undefined` 会报） *@
-                <button type="button" class="ui-tog" data-pin="1"
-                        data-tip="@L.T("mq.pinTip")"
-                        @onclick="TogglePinAsync">@L.T("mq.pin")</button>
-            </div>
             @* 显示 / 隐藏：假人本体开关。选中 = 显示，未选中 = 隐藏；默认选中 *@
             <div class="ui-seg">
                 <button type="button" class="ui-tog @(Mannequin.Visible ? "on" : "")"
@@ -795,17 +766,6 @@
     {
         Host.UpdateSettings(s => s.ShowTex = !s.ShowTex);
         try { await JS.InvokeVoidAsync("__dd2Island.setTex", Host.Settings.ShowTex); }
-        catch (JSException) { }
-    }
-
-    /// <summary>
-    /// 固定展开：状态只有 JS 那一份（`__dd2Prefs.state.pin` → `prefs.json` 的 `Pin`），这里只转发点击、
-    /// 由 JS 顺手把按钮的 `.on` 与卡片的 `open` 一起改掉。
-    /// **别在组件里再存一个 `_pinned`**：刷新后 C# 拿不到真值，两个来源打架就是「按钮亮着但卡片会收」。
-    /// </summary>
-    private async Task TogglePinAsync()
-    {
-        try { await JS.InvokeAsync<bool>("__dd2Prefs.togglePin"); }
         catch (JSException) { }
     }
 

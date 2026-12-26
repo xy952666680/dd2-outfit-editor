@@ -135,15 +135,17 @@
     "search": "搜索样式名 / 物品名",
     "notReady": "样式数据未就绪 / 正在载入",
     "summary": "共 {total} 条 · 当前 {shown} 条",
-    "editedCount": "已改 {n} 件"
+    "editedCount": "已改 {n} 件",
+    "compFavTip": "收藏这个组件",
+    "compFavOnTip": "取消组件收藏",
+    "mainTag": "主",
+    "subTag": "子"
   },
   "editor": {
     "empty": "← 左边选一个样式",
     "noName": "（无名称）",
     "locked": "已锁定",
     "lockedTip": "游戏里 MOD 的 JSON 会盖住导出结果，这件装备在编辑器里不能改动。",
-    "fav": "收藏",
-    "favOn": "已收藏",
     "favTip": "收藏这件（收藏后列表内置顶、名称变金色）",
     "favOnTip": "取消收藏"
   },
@@ -398,8 +400,6 @@
     "edit": "编辑",
     "editLocked": "批量页不切当前装备",
     "editTip": "把这一格切成当前装备来编辑",
-    "pin": "固定",
-    "pinTip": "固定展开：鼠标移开也不折叠",
     "genderAny": "性别",
     "speciesAny": "种族",
     "costume": "套装"
@@ -547,7 +547,7 @@
     "npcTip": "NPC 套装：改 NPC 预设装备 / 克隆套装 / 导出（点「应用」才记录）"
   },
   "fileEdit": {
-    "empty": "先在左边选一件装备",
+    "pickMesh": "在左栏展开样式行，点一个网格",
     "hint": "眼睛只改 3D 预览（不写文件）；拖动改组 / 合并，点「应用」才写盘",
     "group": "Group {0}",
     "submesh": "Submesh {0} | {1}",

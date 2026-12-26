@@ -43,9 +43,14 @@ public sealed class FavoritesStore
     /// <summary>NPC 收藏键：`npc:` + 角色 id（与 `样式|性别` 键空间不会撞）。</summary>
     public static string KeyOfNpc(NpcEntry npc) => "npc:" + npc.Id.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>组件（网格）收藏键：`mesh:` + 网格名（如 `mesh:tops_003_am_f`；网格名自带性别后缀，不再带性别）。</summary>
+    public static string KeyOfMesh(string mesh) => "mesh:" + mesh;
+
     public bool IsFavorite(StyleRow row) => Contains(KeyOf(row));
 
     public bool IsFavoriteNpc(NpcEntry npc) => Contains(KeyOfNpc(npc));
+
+    public bool IsFavoriteMesh(string mesh) => Contains(KeyOfMesh(mesh));
 
     public bool Contains(string key)
     {
@@ -62,6 +67,9 @@ public sealed class FavoritesStore
 
     /// <summary>切换 NPC 收藏并立即落盘；返回切换后的状态。</summary>
     public bool ToggleNpc(NpcEntry npc) => ToggleKey(KeyOfNpc(npc));
+
+    /// <summary>切换组件（网格）收藏并立即落盘；返回切换后的状态。</summary>
+    public bool ToggleMesh(string mesh) => ToggleKey(KeyOfMesh(mesh));
 
     private bool ToggleKey(string key)
     {
@@ -106,6 +114,9 @@ public sealed class FavoritesStore
 
     /// <summary>NPC 行收藏置顶（稳定排序）。</summary>
     public List<NpcEntry> PinNpcs(IEnumerable<NpcEntry> entries) => Pin(entries, KeyOfNpc);
+
+    /// <summary>组件（网格）候选收藏置顶（稳定排序）。</summary>
+    public List<string> PinMeshes(IEnumerable<string> meshes) => Pin(meshes, KeyOfMesh);
 
     private void Load()
     {

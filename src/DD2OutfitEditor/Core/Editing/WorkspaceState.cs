@@ -3,7 +3,7 @@ using System.Globalization;
 namespace DD2OutfitEditor.Core;
 
 /// <summary>
-/// Blazor 三栏共享的工作区状态。Snapshot 始终只读，所有编辑都落在 working 深拷贝上，
+/// Blazor 四栏共享的工作区状态。Snapshot 始终只读，所有编辑都落在 working 深拷贝上，
 /// 这样差异、复位和跨性别同步都不会污染 /api/data 的原始数据。
 /// </summary>
 public sealed partial class WorkspaceState : IDisposable

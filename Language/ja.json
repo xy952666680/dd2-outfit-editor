@@ -130,15 +130,17 @@
     "search": "スタイル名 / アイテム名で検索",
     "notReady": "スタイルデータ未準備 / 読み込み中",
     "summary": "全 {total} 件 · 表示 {shown} 件",
-    "editedCount": "{n} 件変更"
+    "editedCount": "{n} 件変更",
+    "compFavTip": "このコンポーネントをお気に入り",
+    "compFavOnTip": "このコンポーネントのお気に入りを解除",
+    "mainTag": "主",
+    "subTag": "子"
   },
   "editor": {
     "empty": "← 左のリストから選んでください",
     "noName": "（名称なし）",
     "locked": "ロック中",
     "lockedTip": "ゲーム内では MOD の JSON が優先されるため、ここでは編集できません。",
-    "fav": "お気に入り",
-    "favOn": "お気に入り登録済み",
     "favTip": "お気に入りに追加（リスト先頭に固定・名前が金色に）",
     "favOnTip": "お気に入りを解除"
   },
@@ -335,8 +337,6 @@
     "animEnable": "アニメーション",
     "animStop": "停止",
     "animTime": "時間",
-    "pin": "固定",
-    "pinTip": "パネルを固定表示（カーソルを外しても閉じない）",
     "genderAny": "性別",
     "speciesAny": "種族",
     "costume": "衣装"
@@ -483,7 +483,7 @@
     "npcTip": "NPC 衣装：NPC のプリセット装備を編集 / セット複製 / エクスポート（適用で記録）"
   },
   "fileEdit": {
-    "empty": "左で装備を選んでください",
+    "pickMesh": "左のリストでスタイルを展開し、メッシュをクリックしてください",
     "hint": "目のアイコンは 3D プレビューのみ（ファイルは変えません）。ドラッグで再編・統合、「適用」で書き込み",
     "group": "Group {0}",
     "submesh": "Submesh {0} | {1}",

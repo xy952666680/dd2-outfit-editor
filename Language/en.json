@@ -135,15 +135,17 @@
     "search": "Search style / item name",
     "notReady": "Style data not ready / loading",
     "summary": "{total} total · {shown} shown",
-    "editedCount": "{n} edited"
+    "editedCount": "{n} edited",
+    "compFavTip": "Favorite this component",
+    "compFavOnTip": "Remove this component from favorites",
+    "mainTag": "main",
+    "subTag": "sub"
   },
   "editor": {
     "empty": "← pick a style on the left",
     "noName": "(unnamed)",
     "locked": "Locked",
     "lockedTip": "The mod's JSON overrides exported JSON in-game, so this item can't be edited here.",
-    "fav": "Favorite",
-    "favOn": "Favorited",
     "favTip": "Favorite this item (pinned to the top, name turns gold)",
     "favOnTip": "Remove from favorites"
   },
@@ -398,8 +400,6 @@
     "edit": "Edit",
     "editLocked": "Not available in batch",
     "editTip": "Edit this slot as the current outfit",
-    "pin": "Pin",
-    "pinTip": "Pin the panel open — it stays expanded after the cursor leaves",
     "genderAny": "Gender",
     "speciesAny": "Species",
     "costume": "Costume"
@@ -547,7 +547,7 @@
     "npcTip": "NPC outfits: edit NPC preset gear, clone sets, export (Apply records)"
   },
   "fileEdit": {
-    "empty": "Select an item on the left first",
+    "pickMesh": "Expand a style row on the left and click a mesh",
     "hint": "Eyes only change the 3D preview (no file change); drag to regroup / merge, Apply writes to disk",
     "group": "Group {0}",
     "submesh": "Submesh {0} | {1}",

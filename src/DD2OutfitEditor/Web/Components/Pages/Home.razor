@@ -16,9 +16,9 @@
         min-height: 0;
         box-sizing: border-box;
         display: grid;
-        /* 默认三栏 1:1:2 —— 1280 基准下就是 320 / 320 / 640；
-           拖过分隔条之后由 JS 写成固定 px（宽度存 settings.json） */
-        grid-template-columns: 290fr 350fr 640fr;   /* 1280 下 = 290 / 350 / 640（中栏比左栏宽 30，从左栏借） */
+        /* 四栏默认 300:300:300:600 —— 1500 基准下正好 300 / 300 / 300 / 600；
+           拖过分界条之后由 JS 写成固定 px（前三栏宽度存 settings.json 的 ColWidths，第 4 栏 1fr 吸收余量） */
+        grid-template-columns: 300fr 300fr 300fr 600fr;
         padding: 0;
         background: var(--bg-0);
         overflow: hidden;
@@ -31,7 +31,8 @@
         overflow: visible;
     }
     .p1col:nth-child(1),
-    .p1col:nth-child(2) {
+    .p1col:nth-child(2),
+    .p1col:nth-child(3) {
         border-right: 1px solid var(--line);
     }
     body.col-resizing,
@@ -87,6 +88,10 @@
         <div class="sp" data-col-split="1"></div>
     </div>
     <div class="p1col">
+        <MannequinPanel />
+        <div class="sp" data-col-split="2"></div>
+    </div>
+    <div class="p1col">
         <ViewerPanel />
     </div>
 </section>
@@ -113,21 +118,22 @@
         {
             _colRef ??= DotNetObjectReference.Create(this);
             var widths = Host.Settings.ColWidths;
-            var a = widths is { Length: 2 } ? widths[0] : 0;
-            var b = widths is { Length: 2 } ? widths[1] : 0;
-            await JS.InvokeVoidAsync("__dd2Cols.init", _shell, _colRef, a, b);
+            var a = widths is { Length: 3 } ? widths[0] : 0;
+            var b = widths is { Length: 3 } ? widths[1] : 0;
+            var c = widths is { Length: 3 } ? widths[2] : 0;
+            await JS.InvokeVoidAsync("__dd2Cols.init", _shell, _colRef, a, b, c);
         }
         catch (JSException) { }
         catch (Exception e)
         {
-            AppPaths.Log("初始化三栏宽度失败: " + e.Message);
+            AppPaths.Log("初始化四栏宽度失败: " + e.Message);
         }
     }
 
     [JSInvokable]
-    public Task SaveColWidths(int a, int b)
+    public Task SaveColWidths(int a, int b, int c)
     {
-        Host.UpdateSettings(s => s.ColWidths = a > 0 && b > 0 ? [a, b] : null);
+        Host.UpdateSettings(s => s.ColWidths = a > 0 && b > 0 && c > 0 ? [a, b, c] : null);
         return Task.CompletedTask;
     }
 

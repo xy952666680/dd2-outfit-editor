@@ -17,9 +17,6 @@ public sealed class ViewerPrefs
     /// <summary>正面主光强度 0~3。</summary>
     public double Light { get; set; } = 1.35;
 
-    /// <summary>假人卡片「固定展开」：钉住后鼠标移开也不折叠（默认不钉，鼠标一离开就收）。</summary>
-    public bool Pin { get; set; }
-
     /// <summary>体型滑块值：key = BodyEditID（如 General_Height_Height），value = 游戏原值。</summary>
     public Dictionary<string, double>? Body { get; set; }
 
@@ -147,14 +144,13 @@ public sealed class ViewerPrefs
     }
 
     /// <summary>
-    /// /api/prefs 的合并：只收 JS 管的那几项（Light / Pin；AnimName 只在非空时跟）。
+    /// /api/prefs 的合并：只收 JS 管的那几项（Light；AnimName 只在非空时跟）。
     /// <b>Body / Pose 不从这里进</b>——它们的唯一写者是 C#（MannequinPanel / PosePanel 走 Update），
     /// JS 请求里即使带旧值也不许把 C# 刚写的覆盖回去。
     /// </summary>
     public void MergeFrom(ViewerPrefs other)
     {
         Light = Math.Clamp(other.Light, 0, 3);
-        Pin = other.Pin;
         if (!string.IsNullOrEmpty(other.AnimName)) AnimName = other.AnimName;
     }
 }

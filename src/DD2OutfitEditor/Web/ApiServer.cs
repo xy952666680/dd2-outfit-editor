@@ -54,6 +54,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<EditStore>();
         builder.Services.AddSingleton<WorkspaceState>();
         builder.Services.AddSingleton<MeshLookup>();
+        builder.Services.AddSingleton<StyleComponents>();
         builder.Services.AddSingleton<MotCatalog>();
         builder.Services.AddSingleton<SceneAssembler>()
             .AddSingleton<MannequinState>()
@@ -61,6 +62,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<BatchSession>();
         builder.Services.AddSingleton<NewAssetState>();
         builder.Services.AddSingleton<FileEditState>();
+        builder.Services.AddSingleton<MeshEditBinding>();
         builder.Services.AddSingleton<NpcPresetState>();
 
         var app = builder.Build();
