@@ -17,8 +17,11 @@
         border-bottom: 1px solid var(--line);
         background: var(--bg-panel-head);
     }
-    /* 标题行：标题在左、右端「NPC/样式」切换按钮（样式列表 ↔ NPC 列表，无选中态） */
-    .lp-titlerow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-width: 0; }
+    /* 标题行：标题在左、右端「NPC/样式」切换按钮（样式列表 ↔ NPC 列表，无选中态）。
+       行高锁标题字 18（line-height 1）：按钮 24 高用上下负外边距收回 18（24−18 的一半各 3），
+       顶栏整块不因按钮变高而下沉 6px。 */
+    .lp-titlerow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-width: 0; height: var(--fs-md); }
+    .lp-titlerow > .ui-btn { margin-block: calc((var(--fs-md) - var(--h-md)) / 2); }
     /* 标题文字落在 18 = 12(块) + 6(块内) */
     .lp-title { font-size: var(--fs-md); font-weight: 700; letter-spacing: .2px; line-height: 1; padding-left: var(--sp-2); }
     /* 筛选条本身的长相在 UiFilterBar，这里只负责宽度 */
