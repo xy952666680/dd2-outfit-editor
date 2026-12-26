@@ -11,7 +11,7 @@
 @implements IDisposable
 
 @* 「NPC 套装」页左栏：NPC 列表。骨架与样式列表（ListPanel）完全同一套，只是数据源换成 NPC、
-   筛选行换成 性别 / 种族 / 排序（三段均分、间距 12），底部统计按「套」计（共 N 套 · 当前 M 套 · 已改 K 套）。
+   筛选行换成 性别 / 种族 / 排序（三段均分、间距 12），底部统计按「套」计（共 N 套 · 当前 M 套 · 已改 K 套；已改数为 0 时不显示，与样式列表同规则）。
    选中即展开（没有折叠态、没有箭头）：选中行 + 展开区同一个大金框（.lp-acc.open），
    展开区按套列出该 NPC 每套的装备（套1 / 套2 …，行首树状连接线；点装备名进装备编辑页）。 *@
 <section class="lp">
@@ -94,7 +94,11 @@
         else
         {
             <span>@L.T("npcPreset.listSummary", Total, ShownSets)</span>
-            <span class="lp-edited-count">@L.T("npcPreset.editedCount", Preset.EditedCount)</span>
+            @* 与样式列表同规则：已改数为 0 时整段不显示（ListPanel 的 lp-edited-count 也是 >0 才渲染） *@
+            @if (Preset.EditedCount > 0)
+            {
+                <span class="lp-edited-count">@L.T("npcPreset.editedCount", Preset.EditedCount)</span>
+            }
         }
     </div>
 </section>
