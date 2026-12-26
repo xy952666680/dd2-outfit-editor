@@ -171,34 +171,6 @@ public sealed class NpcPresetState : IDisposable
         Changed?.Invoke();
     }
 
-    /// <summary>任意 NPC / 任意套有未应用改动（「应用」可点）。</summary>
-    public bool HasDraftChanges
-    {
-        get
-        {
-            lock (_gate)
-            {
-                foreach (var (id, bySet) in _drafts)
-                    foreach (var (idx, draft) in bySet)
-                    {
-                        var baseline = Baseline(id, idx, withApplied: true);
-                        foreach (var c in MannequinState.NpcPresetCategories)
-                            if (!string.Equals(draft.GetValueOrDefault(c), baseline.GetValueOrDefault(c), StringComparison.Ordinal))
-                                return true;
-                    }
-                foreach (var (id, byApp) in _hairDrafts)
-                    foreach (var (app, value) in byApp)
-                        if (!string.Equals(value, HairBaselineLocked(id, app, withApplied: true), StringComparison.Ordinal))
-                            return true;
-                foreach (var (id, byApp) in _bodyDrafts)
-                    foreach (var (app, draft) in byApp)
-                        if (!BodyEqual(draft, BodyBaselineLocked(id, app, withApplied: true)))
-                            return true;
-                return false;
-            }
-        }
-    }
-
     /// <summary>
     /// 选中一个 NPC 的一份外观（0 / 表里没有 = 不选；外观下标夹到该 NPC 的外观数内）：**换 NPC** 时套号回第 1 套、
     /// 切到它自己的草稿（不丢别的 NPC 的暂存）；同一 NPC 换外观只改选中的那一行（套号 / 草稿不动）。假人同步。
@@ -287,50 +259,9 @@ public sealed class NpcPresetState : IDisposable
             .ToArray();
     }
 
-    /// <summary>「应用」（中栏）：把**全部** (NPC, 套) 的草稿一次性提交进已应用改动（草稿没改动回 false、什么都不记）。
-    /// 提交后草稿清空（重新选该套时按「原表 + 已应用」起）。</summary>
-    public bool Apply()
-    {
-        var changed = false;
-        lock (_gate)
-        {
-            foreach (var id in _drafts.Keys.ToArray()) changed |= CommitDraftsLocked(id);
-            foreach (var id in _hairDrafts.Keys.ToArray()) changed |= CommitDraftsLocked(id);
-            foreach (var id in _bodyDrafts.Keys.ToArray()) changed |= CommitDraftsLocked(id);
-            _hairDrafts.Clear();
-            _bodyDrafts.Clear();
-            _drafts.Clear();
-            if (_selectedId != 0) _history.Clear(_selectedId, _costumeIndex);   // 应用只清当前这套的历史
-        }
-        if (changed) Changed?.Invoke();
-        return changed;
-    }
-
-    /// <summary>「取消」：只把**当前这套**的草稿回到上次「应用」后的状态（没应用过回原表）；别的 NPC / 套的草稿与已应用改动都不动。</summary>
-    public void Cancel()
-    {
-        lock (_gate)
-        {
-            if (_selectedId != 0 && _drafts.TryGetValue(_selectedId, out var bySet))
-            {
-                bySet.Remove(_costumeIndex);
-                if (bySet.Count == 0) _drafts.Remove(_selectedId);
-            }
-            if (_selectedId != 0 && _hairDrafts.TryGetValue(_selectedId, out var hairByApp))
-            {
-                hairByApp.Remove(_appearanceIndex);   // 头发也回上次应用后
-                if (hairByApp.Count == 0) _hairDrafts.Remove(_selectedId);
-            }
-            if (_selectedId != 0) _history.Clear(_selectedId, _costumeIndex);   // 取消只清当前这套的历史
-        }
-        SyncMannequin();
-        Changed?.Invoke();
-    }
-
     /// <summary>
     /// 克隆（克隆那块的「套用」）：把来源 NPC 的第 <paramref name="sourceCostumeIndex"/> 套（0 起）五个槽
-    /// 替换进当前 NPC 当前套的**草稿**（假人同步）。**不记录、不调 <see cref="Apply"/>**——
-    /// 操作要进导出列表，还得再点中栏顶部的「应用」。
+    /// 替换进当前 NPC 当前套的**草稿**（假人同步）。**不改已应用改动**——操作要进导出列表，还得再点角色面板的「应用」。
     /// </summary>
     public bool ApplyClone(uint sourceNpcId, int sourceCostumeIndex)
     {

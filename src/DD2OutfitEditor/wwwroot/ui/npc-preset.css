@@ -1,4 +1,4 @@
-/* 「NPC 套装」页：左栏筛选行（性别 / 种族 两个下拉 + 排序两态按钮 `.mq-npc-sort`，三段均分，间距 12）+ 中栏 NPC 预设编辑面板。
+/* 「NPC 套装」页左栏筛选行（性别 / 种族 两个下拉 + 排序两态按钮 `.mq-npc-sort`，三段均分，间距 12）+ 角色面板克隆页签（.np-row / .np-cfilters / .np-pick / .np-label / .np-clone-title）。
    颜色 / 间距 / 字号只用 tokens.css 的变量；控件外观在 controls.css（UiSelect / ui-btn）。 */
 
 /* 左栏筛选行：三段均分、间距 12；第三格是 `.mq-npc-sort` 按钮（占满格宽，同 UiSelect 的宽口径） */
@@ -76,86 +76,6 @@
 /* 收藏的装备：名称金色（与样式列表 .lp-row.fav .lp-name 同口径） */
 .np-eq-name.fav { color: var(--warn); }
 
-/* 中栏面板骨架（与文件修改页 .fe 同一套尺寸） */
-.np {
-    width: 100%;
-    height: 100%;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-panel);
-    color: var(--fg);
-}
-
-.np-empty {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--fg-mute);
-    user-select: none;
-}
-
-.np-head {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-4);
-    padding: var(--sp-4) var(--sp-3) var(--sp-3);
-    border-bottom: 1px solid var(--line);
-    background: var(--bg-1);
-}
-
-.np-title {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    min-width: 0;
-    height: var(--sp-4);
-    line-height: 1;
-    padding-left: var(--sp-2);
-}
-
-.np-name {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: var(--fs-md);
-    font-weight: 700;
-}
-/* 收藏的 NPC：名字金色（--warn） */
-.np-name.fav { color: var(--warn); }
-
-.np-meta {
-    padding-left: var(--sp-2);
-    color: var(--fg-dim);
-    font-size: var(--fs-body);
-    line-height: 1;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.np-actions {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    align-self: flex-start;
-}
-
-.np-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding: var(--sp-3) 0;
-    margin-right: var(--sp-2);
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-}
-
 /* 单向行（克隆区）：选择框离边 12（左右 margin 12、无内边距）；标签另加 6 → 文字离边 18 */
 .np-row {
     display: flex;
@@ -169,27 +89,6 @@
 
 .np-row > .np-pick {
     flex: 1 1 0;
-    min-width: 0;
-}
-
-/* 装备列表字段：标签一行、选择框一行（上下两行，同 PartFields 的 .pf-field 口径）；
-   选择框离边 12（margin 12、无内边距），标签文字离边 18（+ 标签左 6），框占满整行 */
-.np-field {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
-    margin: 0 var(--sp-3);
-    padding: 0;
-}
-
-.np-field > .np-label {
-    padding-left: var(--sp-2);
-}
-
-.np-field > .np-pick {
-    flex: none;
-    width: 100%;
     min-width: 0;
 }
 

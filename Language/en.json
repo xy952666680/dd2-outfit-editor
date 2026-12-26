@@ -544,14 +544,6 @@
     "pickSource": "Pick a source component",
     "pickTarget": "Pick a target component"
   },
-  "mode": {
-    "mme": "MME Edit",
-    "file": "Mesh Edit",
-    "mmeTip": "MME editing: outfits, materials, masks, mannequin",
-    "fileTip": "Mesh editing: mesh groups (drag to regroup / new group / components, Apply writes)",
-    "npc": "NPC Outfits",
-    "npcTip": "NPC outfits: edit NPC preset gear, clone sets, export (Apply records)"
-  },
   "fileEdit": {
     "pickMesh": "Expand a style row on the left and click a mesh",
     "favTip": "Favorite this mesh (pins it in lists, name turns gold)",
@@ -680,9 +672,6 @@
     "listSummary": "Total sets: {total} · Shown: {shown}",
     "editedCount": "Edited sets: {n}",
     "notReady": "NPC data not ready / loading",
-    "empty": "Select an NPC on the left",
-    "gearList": "Equipment",
-    "setTip": "Which set to edit (the list below follows)",
     "setN": "Set {0}",
     "clone": "Replace NPC outfit",
     "cloneApply": "Use outfit",

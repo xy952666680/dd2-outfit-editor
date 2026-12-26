@@ -544,14 +544,6 @@
     "pickSource": "选择原组件",
     "pickTarget": "选择目标组件"
   },
-  "mode": {
-    "mme": "MME 编辑",
-    "file": "网格修改",
-    "mmeTip": "MME 编辑：换装 / 材质 / 掩码 / 假人",
-    "fileTip": "网格修改：网格分组（拖拽改组 / 新建组 / 连通块，点「应用」写盘）",
-    "npc": "NPC 套装",
-    "npcTip": "NPC 套装：改 NPC 预设装备 / 克隆套装 / 导出（点「应用」才记录）"
-  },
   "fileEdit": {
     "pickMesh": "在左栏展开样式行，点一个网格",
     "favTip": "收藏这张网格（收藏后列表内置顶、名称变金色）",
@@ -680,9 +672,6 @@
     "listSummary": "共 {total} 套 · 当前 {shown} 套",
     "editedCount": "已改 {n} 套",
     "notReady": "NPC 数据未就绪 / 正在载入",
-    "empty": "先在左边选一个 NPC",
-    "gearList": "装备列表",
-    "setTip": "选第几套（下面的装备列表跟着换）",
     "setN": "套装 {0}",
     "clone": "替换NPC套装",
     "cloneApply": "套用",

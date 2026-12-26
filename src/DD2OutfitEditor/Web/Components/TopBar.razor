@@ -109,7 +109,6 @@
         <span class="mme-badge" data-tip="@L.T("status.mmeBadgeTip", detail.Tex, detail.Struct)"
               @onclick="OpenMmeDirAsync">@L.T("status.mmeBadge", modCount)</span>
     }
-    <ModeSwitch />
     <button type="button" class="tb-btn" disabled="@((Workspace.EditedCount <= 0 && NpcPreset.EditedCount <= 0) || _exporting)"
             data-tip="@L.T("action.exportMod")" @onclick="OpenExportDialog">@L.T("action.exportShort")</button>
     <button type="button" class="tb-btn" disabled="@(Workspace.EditedCount <= 0 || _exporting)"
