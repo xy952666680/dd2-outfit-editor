@@ -222,6 +222,20 @@ public sealed class NewAssetState
         return new RemoveResult(true, null, 0);
     }
 
+    /// <summary>这张网格是不是「网格修改」落盘出来的替换件（网格已改；目录没了的登记行不算）。</summary>
+    public bool IsReplaced(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        lock (_gate)
+        {
+            foreach (var m in LoadLocked())
+                if (m.Replace && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                    Directory.Exists(Path.Combine(RootDir, m.Name)))
+                    return true;
+            return false;
+        }
+    }
+
     /// <summary>
     /// 把「网格修改」页改组落盘出来的替换件还原回原版：删掉导入库里的这一件（目录 + 登记行）。
     /// 替换件就是原名 + 原版条目路径的松散覆盖，删掉目录后网格自动回落到 pak 里那份原版；
