@@ -550,6 +550,8 @@
   },
   "fileEdit": {
     "pickMesh": "Expand a style row on the left and click a mesh",
+    "favTip": "Favorite this mesh (pins it in lists, name turns gold)",
+    "favOnTip": "Remove favorite",
     "hint": "Eyes only change the 3D preview (no file change); drag to regroup / merge, Apply writes to disk",
     "group": "Group {0}",
     "submesh": "Submesh {0} | {1}",

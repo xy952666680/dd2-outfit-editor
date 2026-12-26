@@ -22,10 +22,9 @@
         <header class="np-head">
             <div class="np-title">
                 <span class="np-name @(Favorites.IsFavoriteNpc(npc) ? "fav" : "")" data-tip="@npc.Name">@npc.Name</span>
-                <button type="button" data-size="sm"
-                        class="ui-btn ui-tog ui-fav @(Favorites.IsFavoriteNpc(npc) ? "on" : "")"
+                <button type="button" class="ui-star @(Favorites.IsFavoriteNpc(npc) ? "on" : "")"
                         data-tip="@(Favorites.IsFavoriteNpc(npc) ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
-                        @onclick="() => ToggleFavorite(npc)">@(Favorites.IsFavoriteNpc(npc) ? L.T("npcPreset.favOn") : L.T("npcPreset.fav"))</button>
+                        @onclick="() => ToggleFavorite(npc)"></button>
             </div>
             <div class="np-meta">@MetaLine(npc)</div>
             <div class="np-actions">

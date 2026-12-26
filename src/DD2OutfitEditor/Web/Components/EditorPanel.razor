@@ -122,6 +122,9 @@
             <div class="e-title">
                 <span class="e-no">[@row.Number.ToString("D3")]</span>
                 <span class="e-item @(Favorites.IsFavorite(row) ? "fav" : "")" data-tip="@row.Style">@ItemTitle(row)</span>
+                <button type="button" class="ui-star @(Favorites.IsFavorite(row) ? "on" : "")"
+                        data-tip="@(Favorites.IsFavorite(row) ? L.T("editor.favOnTip") : L.T("editor.favTip"))"
+                        @onclick="() => ToggleFavorite(row)"></button>
             </div>
             <div class="e-sub">@row.Style · @GenderText(row.Gender)</div>
             <div class="e-tabs ui-seg">
@@ -180,6 +183,9 @@
         if (_disposed) return;
         _ = InvokeAsync(StateHasChanged);
     }
+
+    /// <summary>标题行名称右边那颗收藏星：同左栏列表行的收藏（收藏后列表置顶 + 名称变金色）。</summary>
+    private void ToggleFavorite(StyleRow row) => Favorites.Toggle(row);
 
     private void OnLanguageChanged()
     {

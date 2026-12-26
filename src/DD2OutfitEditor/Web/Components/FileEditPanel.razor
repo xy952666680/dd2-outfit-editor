@@ -27,6 +27,9 @@
         <header class="fe-head">
             <div class="fe-title">
                 <span class="fe-item @(Favorites.IsFavoriteMesh(mesh) ? "fav" : "")" data-tip="@mesh">@mesh</span>
+                <button type="button" class="ui-star @(Favorites.IsFavoriteMesh(mesh) ? "on" : "")"
+                        data-tip="@(Favorites.IsFavoriteMesh(mesh) ? L.T("fileEdit.favOnTip") : L.T("fileEdit.favTip"))"
+                        @onclick="() => Favorites.ToggleMesh(mesh)"></button>
             </div>
             <div class="fe-meta">@PartCode(target.Part) · @GenderText(target.Gender)</div>
             <div class="fe-actions">
