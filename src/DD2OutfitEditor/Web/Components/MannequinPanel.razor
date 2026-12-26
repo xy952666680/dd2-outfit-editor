@@ -154,6 +154,8 @@
     }
     /* 模拟态底栏那颗重置按钮（装备页 = 重置装备 / 体型页 = 重置体型）：占满整行 */
     .mq-reset { flex: 1 1 0; min-width: 0; }
+    /* 底栏外高恒 = 左栏 .lp-count（--h-bar 49）：动作页时间 / 克隆页空底栏内容不满 24 高也撑齐 */
+    .mq-panel > .fe-bar { box-sizing: border-box; min-height: var(--h-bar); }
     /* 动作模式底栏的时间：标签绿字粗体、数值灰字（同原动作页 an-grid 的口径） */
     .mq-anim-lab { flex: none; color: var(--accent-fg); font-weight: 700; }
     .mq-anim-val { color: var(--fg-soft); font-size: var(--fs-sm); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
