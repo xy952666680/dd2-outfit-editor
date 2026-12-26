@@ -22,9 +22,49 @@
     text-align: center;
 }
 
-/* 左栏 NPC 行：没有编号列（名称 | 徽标 | 性别 三列） */
+/* 左栏 NPC 行：没有编号列（名称 | 徽标 | 性别 | 收藏星 四列） */
 .lp-row.np-rowitem {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+}
+
+/* NPC 展开区（选中即展开，无折叠）：按套列装备
+   套1 / ├ Tops 物品名 / └ Pants 物品名 …；树线复用 file-edit.css 的 .fe-g 连接线格。 */
+.np-cost {
+    display: flex;
+    flex-direction: column;
+}
+.np-cost-head {
+    height: var(--h-md);
+    display: flex;
+    align-items: center;
+    padding-left: var(--sp-2);            /* 与 NPC 名同一条 18 线（.lp-acc 左 12 + 6） */
+    color: var(--fg);
+    font-size: var(--fs-body);
+    line-height: 1;
+}
+.np-eq {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: var(--h-md);
+    padding: 0 var(--sp-2);
+    border-radius: var(--r-2);
+    cursor: pointer;
+    font-size: var(--fs-body);
+    line-height: 1;
+}
+.np-eq:hover { background: var(--bg-hover); }
+.np-eq-cat {
+    flex: none;
+    color: var(--fg-dim);
+    white-space: nowrap;
+}
+.np-eq-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--fg);
 }
 
 /* 中栏面板骨架（与文件修改页 .fe 同一套尺寸） */

@@ -1,13 +1,17 @@
 @using DD2OutfitEditor.Core
-@using Microsoft.AspNetCore.Components.Web.Virtualization
 @inject AppHost Host
 @inject NpcPresetState Preset
+@inject WorkspaceState Workspace
+@inject MannequinState Mannequin
+@inject EditorModeState Modes
 @inject FavoritesStore Favorites
 @inject Localizer L
 @implements IDisposable
 
 @* 「NPC 套装」页左栏：NPC 列表。骨架与样式列表（ListPanel）完全同一套，只是数据源换成 NPC、
-   筛选行换成 性别 / 种族 / 排序（三段均分、间距 12），底部统计按「套」计（共 N 套 · 当前 M 套 · 已改 K 套）。 *@
+   筛选行换成 性别 / 种族 / 排序（三段均分、间距 12），底部统计按「套」计（共 N 套 · 当前 M 套 · 已改 K 套）。
+   选中即展开（没有折叠态、没有箭头）：选中行 + 展开区同一个大金框（.lp-acc.open），
+   展开区按套列出该 NPC 每套的装备（套1 / 套2 …，行首树状连接线；点装备名进装备编辑页）。 *@
 <section class="lp">
     <header class="lp-head">
         <div class="lp-titlerow">
@@ -30,9 +34,11 @@
     </header>
 
     <div class="lp-list">
-        <Virtualize Items="_rows" Context="npc" ItemSize="31" OverscanCount="8">
-            <ItemContent>
-                <div class="lp-row np-rowitem @(Preset.SelectedId == npc.Id ? "sel" : "") @(Favorites.IsFavoriteNpc(npc) ? "fav" : "")" @key="npc.Id"
+        @foreach (var npc in _rows)
+        {
+            var open = Preset.SelectedId == npc.Id;
+            <div class="lp-acc @(open ? "open" : "")" @key="npc.Id">
+                <div class="lp-row np-rowitem @(open ? "sel" : "") @(Favorites.IsFavoriteNpc(npc) ? "fav" : "")"
                      @onclick="() => Pick(npc)">
                     <span class="lp-name @(npc.HasName ? "" : "noitem")"
                           data-tip="@npc.Name">@RowLabel(npc)</span>
@@ -43,9 +49,34 @@
                         }
                     </div>
                     <span class="lp-gender @(npc.Gender == "Female" ? "f" : npc.Gender == "Male" ? "m" : "")">@GenderText(npc)</span>
+                    <button type="button" class="lp-star @(Favorites.IsFavoriteNpc(npc) ? "on" : "")"
+                            data-tip="@(Favorites.IsFavoriteNpc(npc) ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
+                            @onclick="() => Favorites.ToggleNpc(npc)" @onclick:stopPropagation="true"></button>
                 </div>
-            </ItemContent>
-        </Virtualize>
+                @if (open)
+                {
+                    <div class="lp-detail">
+                        @foreach (var costume in CostumesOf(npc))
+                        {
+                            <div class="np-cost" @key="@(npc.Id + "|" + costume.Index)">
+                                <div class="np-cost-head">@("套" + costume.Index)</div>
+                                @for (var i = 0; i < costume.Equip.Count; i++)
+                                {
+                                    var eq = costume.Equip[i];
+                                    var last = i == costume.Equip.Count - 1;
+                                    <div class="np-eq" @key="@(npc.Id + "|" + costume.Index + "|" + eq.Category)"
+                                         @onclick="() => OpenStyle(eq.Row)">
+                                        <span class="fe-g @(last ? "e" : "ec")"></span>
+                                        <span class="np-eq-cat">@StyleTerms.Category(eq.Category)</span>
+                                        <span class="np-eq-name" data-tip="@eq.Row.DisplayTip">@eq.Row.DisplayName</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
         @if (_rows.Count == 0 && Total > 0)
         {
             <div class="np-nomatch">@L.T("npc.noMatch")</div>
@@ -75,6 +106,8 @@
     private bool _editedOnly;
     private List<NpcEntry> _rows = [];
 
+    private sealed record NpcEquip(string Category, StyleRow Row);
+
     /// <summary>左下角统计按「套」计（不是按 NPC）：共多少套 / 当前筛选后多少套 / 已改多少套。</summary>
     private int Total => Host.Npcs.Entries.Sum(e => e.Costumes.Count);
 
@@ -84,6 +117,7 @@
     {
         Preset.Changed += OnChanged;
         Host.Npcs.Loaded += OnChanged;
+        Host.StylesChanged += OnChanged;
         Favorites.Changed += OnChanged;
         L.Changed += OnChanged;
     }
@@ -108,6 +142,50 @@
         string.IsNullOrEmpty(npc.Gender) ? "" : L.T("npc.gender." + npc.Gender);
 
     private void Pick(NpcEntry npc) => Preset.Select(npc.Id);
+
+    /// <summary>
+    /// 展开区：这个 NPC 的每一套 → 该套可列出的装备（固定分类顺序 Tops Pants Helm Facewear Mantle Underwear Backpack；
+    /// 背包 / 内衣也列）。样式按该 NPC 的性别（Male/Female → M/F）从样式表按名字哈希解析，解析不到的槽跳过。
+    /// 空套也保留「套N」标题。
+    /// </summary>
+    private List<(int Index, List<NpcEquip> Equip)> CostumesOf(NpcEntry npc)
+    {
+        var result = new List<(int, List<NpcEquip>)>();
+        var rows = Host.Styles?.styles;
+        var gender = MannequinState.GenderCode(npc.Gender);
+        var byHash = new Dictionary<uint, StyleRow>();
+        if (rows != null && gender != null)
+        {
+            foreach (var row in rows)
+            {
+                if (string.Equals(row.Gender, gender, StringComparison.Ordinal))
+                    byHash[StylesBuilder.HashName(row.Style)] = row;
+            }
+        }
+        var categories = StyleTerms.SortCategories(NpcTable.SlotFields.Select(f => f.Category));
+        foreach (var costume in npc.Costumes)
+        {
+            var equip = new List<NpcEquip>();
+            foreach (var category in categories)
+            {
+                if (!costume.Styles.TryGetValue(category, out var hash) || hash == 0) continue;
+                if (!byHash.TryGetValue(hash, out var row)) continue;
+                equip.Add(new NpcEquip(category, row));
+            }
+            result.Add((costume.Index, equip));
+        }
+        return result;
+    }
+
+    /// <summary>点展开区装备名 = 选中那件装备 + 穿到假人 + 切回装备修改页（左栏随之回样式列表并展开它）。</summary>
+    private void OpenStyle(StyleRow row)
+    {
+        var target = Workspace.RowOf(row.Style, row.Gender);
+        if (target == null) return;
+        Workspace.Select(target);
+        Mannequin.Wear(target);
+        Modes.Switch(EditorMode.Mme);
+    }
 
     private void OnGender(string? value)
     {
@@ -161,6 +239,7 @@
         _disposed = true;
         Preset.Changed -= OnChanged;
         Host.Npcs.Loaded -= OnChanged;
+        Host.StylesChanged -= OnChanged;
         Favorites.Changed -= OnChanged;
         L.Changed -= OnChanged;
     }
