@@ -341,8 +341,14 @@
     private bool _bodyPoseApplied;   /* 首帧把体型开关（Settings.BodyPose）推给岛，只推一次 */
     private bool _bodyPoseWasOn;     /* 上次看到的 BodyPose：OnSettingsChanged 里判「开→关 / 关→开」 */
     private bool BodyPoseOn => Host.Settings.BodyPose;
-    /* 体型滑块值：男 / 女两套彻底分开（键 "M" / "F"），和假人两套穿戴记录一个口径 */
+    /* 模拟的体型滑块值：男 / 女两套彻底分开（键 "M" / "F"），落 prefs */
     private readonly Dictionary<string, Dictionary<string, double>> _bodyValues = new(StringComparer.Ordinal)
+    {
+        ["M"] = new(StringComparer.Ordinal),
+        ["F"] = new(StringComparer.Ordinal),
+    };
+    /* NPC编辑 的体型值：男 / 女各一份（基线来自当前 NPC 外观，只在内存——改滑块是草稿步、不落 prefs；和模拟互不覆盖） */
+    private readonly Dictionary<string, Dictionary<string, double>> _npcBody = new(StringComparer.Ordinal)
     {
         ["M"] = new(StringComparer.Ordinal),
         ["F"] = new(StringComparer.Ordinal),
@@ -354,7 +360,7 @@
     /* 一次体型滑块操作（按下→松手 / 数值框提交）开始前的整份值：drag 中的 input 只记第一次，松手（change）才收成一步 */
     private Dictionary<string, double>? _bodyStepBefore;
     private string BodyGender => Mannequin.Gender is "M" or "F" ? Mannequin.Gender! : "F";
-    private Dictionary<string, double> CurrentBody => _bodyValues[BodyGender];
+    private Dictionary<string, double> CurrentBody => PanelMode.IsNpcEdit ? _npcBody[BodyGender] : _bodyValues[BodyGender];
 
     protected override void OnInitialized()
     {
@@ -363,7 +369,7 @@
         Mannequin.Changed += OnMannequinChanged;
         Preset.Changed += OnPresetChanged;
         Preset.BodyRestored += OnBodyRestored;
-        PanelMode.Changed += OnMannequinChanged;
+        PanelMode.Changed += OnPanelModeChanged;
         Workspace.Changed += OnWorkspaceChanged;
         Batch.Changed += OnWorkspaceChanged;      // 进/出批量页：「编辑」按钮的禁用状态要跟着变
         Favorites.Changed += OnMannequinChanged;  // 收藏变了：装备下拉跟着重算
@@ -389,7 +395,7 @@
         _ = InvokeAsync(async () =>
         {
             var loaded = ApplySelectedNpcBody();
-            if (loaded && BodyPoseOn)
+            if (loaded && BodyPoseOn && PanelMode.IsNpcEdit)
             {
                 try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
                 catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
@@ -421,7 +427,9 @@
         var gender = MannequinState.GenderCode(app.Gender);
         if (gender == null) return false;
         var map = NpcBodyValues.ToUi(app, gender, BodySliderCatalog.Sliders);
-        foreach (var kv in map) _bodyValues[gender][kv.Key] = kv.Value;
+        var dst = _npcBody[gender];   // 只写 NPC编辑 那份；模拟的 _bodyValues 不动
+        dst.Clear();
+        foreach (var kv in map) dst[kv.Key] = kv.Value;
         _bodyStepBefore = null;   // 载入身形不是编辑动作：进行中的滑块操作作废、不算步
         return true;
     }
@@ -443,6 +451,31 @@
                 }
             }
             StateHasChanged();
+        });
+    }
+
+    /// <summary>切模式（模拟 ↔ NPC编辑 ↔ 动作）：换激活的那份体型值 → 进 NPC编辑 先载入当前 NPC 身形，再把激活那份推给 3D。</summary>
+    private void OnPanelModeChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (PanelMode.IsNpcEdit)
+            {
+                ApplySelectedNpcBody();   // 同 NPC 同外观不重发；进了 NPC编辑 至少把 _npcBody 载到位
+                _lastBodyGender = BodyGender;
+            }
+            else if (PanelMode.IsSimulate)
+            {
+                _lastBodyGender = BodyGender;
+            }
+            _bodyStepBefore = null;   // 模式切换把进行中的滑块操作作废
+            if (BodyPoseOn)
+            {
+                try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
+                catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
+            }
+            if (!_disposed) StateHasChanged();
         });
     }
 
@@ -589,7 +622,7 @@
                 _ = JS.InvokeVoidAsync("__dd2Island.setBodyValue", child, value);
             }
         }
-        SaveBodyPrefs();   // C# 是唯一写者（防抖 800ms）
+        if (!PanelMode.IsNpcEdit) SaveBodyPrefs();   // C# 是唯一写者（防抖 800ms）；NPC编辑 改的是草稿，不落 prefs
         // 不再每格 StateHasChanged：数值框/滑条的值由 JS syncDom（rAF 合并）回写，省掉拖动期间整面板重渲染
     }
 
@@ -638,7 +671,7 @@
         Preset.RecordBodyStep(before, BodySnapshot());
     }
 
-    /// <summary>撤销 / 重做还原到体型那一步：把值写回当前性别那套、推给 3D、防抖落 prefs。</summary>
+    /// <summary>撤销 / 重做还原到体型那一步：把值写回当前模式当前性别那套（NPC编辑 = _npcBody）、推给 3D（模拟那份防抖落 prefs）。</summary>
     private void OnBodyRestored(IReadOnlyDictionary<string, double> body)
     {
         if (_disposed) return;
@@ -648,7 +681,7 @@
             foreach (var slider in BodySliderCatalog.Sliders)
                 dst[slider.Key] = body.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
             _bodyStepBefore = null;
-            SaveBodyPrefs();
+            if (!PanelMode.IsNpcEdit) SaveBodyPrefs();
             if (BodyPoseOn)
             {
                 try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
@@ -744,7 +777,7 @@
         Mannequin.Changed -= OnMannequinChanged;
         Preset.Changed -= OnPresetChanged;
         Preset.BodyRestored -= OnBodyRestored;
-        PanelMode.Changed -= OnMannequinChanged;
+        PanelMode.Changed -= OnPanelModeChanged;
         Batch.Changed -= OnWorkspaceChanged;
         Workspace.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnMannequinChanged;

@@ -20,14 +20,17 @@ public sealed class NpcPresetState : IDisposable
     private readonly AppHost _host;
     private readonly WorkspaceState _workspace;
     private readonly MannequinState _mannequin;
+    private readonly CharacterPanelModeState _modes;
     private readonly object _gate = new();
 
-    public NpcPresetState(AppHost host, WorkspaceState workspace, MannequinState mannequin)
+    public NpcPresetState(AppHost host, WorkspaceState workspace, MannequinState mannequin, CharacterPanelModeState modes)
     {
         _host = host;
         _workspace = workspace;
         _mannequin = mannequin;
+        _modes = modes;
         _host.Npcs.Loaded += OnTableLoaded;
+        _modes.Changed += OnPanelModeChanged;
     }
 
     public event Action? Changed;
@@ -621,7 +624,19 @@ public sealed class NpcPresetState : IDisposable
         Changed?.Invoke();
     }
 
-    public void Dispose() => _host.Npcs.Loaded -= OnTableLoaded;
+    /// <summary>切模式：进 NPC编辑 把假人（NPC预览那份）同步成当前 NPC 草稿；切回模拟不动（假人改看模拟那份）。</summary>
+    private void OnPanelModeChanged()
+    {
+        if (!_modes.IsNpcEdit) return;
+        SyncMannequin();
+        Changed?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        _host.Npcs.Loaded -= OnTableLoaded;
+        _modes.Changed -= OnPanelModeChanged;
+    }
 }
 
 /// <summary>导出弹窗 NPC 列的一行：某个已修改 NPC 的某一套（<see cref="GenderCode"/> 是假人性别码 "F"/"M"/null，用于男女筛选）。</summary>

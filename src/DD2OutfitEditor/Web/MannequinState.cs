@@ -5,12 +5,13 @@ using DD2OutfitEditor.Core;
 namespace DD2OutfitEditor.Web;
 
 /// <summary>
-/// Blazor 假人面板的状态：当前性别 + **男 / 女两套完全独立的穿戴记录**（七个装备槽 + 发型）。
+/// Blazor 假人面板的状态：**模拟 / NPC编辑 各一套记录**，每套里 **男 / 女两套完全独立的穿戴记录**（七个装备槽 + 发型）；
+/// 当前用哪套由 `CharacterPanelModeState` 决定（动作模式走模拟那套），两套互不覆盖。
 /// <para>
-/// 两套记录互不共用：切性别 = 换整套（另一性别原样留着）；某性别第一次切过去 = 空槽 + 无发型。
+/// 同一套里男女互不共用：切性别 = 换整套（另一性别原样留着）；某性别第一次切过去 = 空槽 + 无发型。
 /// 点装备（<see cref="Wear"/>）先切到那一行的性别那套、再落对应槽位（隐藏状态下也不自动显示假人）。
 /// 假人不再锁样式列表 / 字段面板 / 批量栏的男女筛选（<c>FilterScope</c> 里没有 Mannequin 锁了）。
-/// 模拟不记步：撤销栈与 NPC编辑 以后再接（NPC编辑 与 模拟完全独立、互斥）。
+/// 模拟不记步（撤销栈是 NPC编辑 自己的 `NpcDraftHistory`）。
 /// </para>
 /// </summary>
 public sealed class MannequinState
@@ -34,38 +35,50 @@ public sealed class MannequinState
         }
     }
 
+    /// <summary>一套「模式记录」：男 / 女两套穿戴记录（键 = "M" / "F"，互不共用）+ 当前性别。</summary>
+    private sealed class OutfitSet
+    {
+        public readonly Dictionary<string, Outfit> ByGender = new(StringComparer.Ordinal)
+        {
+            ["M"] = new Outfit(),
+            ["F"] = new Outfit(),
+        };
+        public string Gender = "F";
+    }
+
     private readonly AppHost _host;
     private readonly WorkspaceState _workspace;
+    private readonly CharacterPanelModeState _modes;
     private readonly object _gate = new();
-    /// <summary>男 / 女两套记录（键 = "M" / "F"），互不共用。</summary>
-    private readonly Dictionary<string, Outfit> _outfits = new(StringComparer.Ordinal)
-    {
-        ["M"] = new Outfit(),
-        ["F"] = new Outfit(),
-    };
-    private string _gender = "F";
+    /// <summary>模拟模式自己那套记录（男女各一份；SetSlot / SetHair / ResetSlots / Wear 写这份）。</summary>
+    private readonly OutfitSet _sim = new();
+    /// <summary>NPC编辑 的预览记录（男女各一份；`ApplyNpcPreset` 只写这份，切回模拟不丢模拟刚改的装备）。</summary>
+    private readonly OutfitSet _npcPreview = new();
     /// <summary>假人本体（头身发 + 7 槽件）是否显示。骨树恒在，开关只切显隐（显隐两套共用一份）。</summary>
     private bool _visible = true;
     // 状态1（组件）：这个槽位整件换成指定的网格
     private string? _previewMdf;
     private string? _previewMask;
 
-    public MannequinState(AppHost host, WorkspaceState workspace, SceneAssembler assembler)
+    public MannequinState(AppHost host, WorkspaceState workspace, SceneAssembler assembler, CharacterPanelModeState modes)
     {
         _host = host;
         _workspace = workspace;
         _assembler = assembler;
-        // 假人恒定加载：启动就有性别（默认女），开关只切显隐，不再有「没有假人」这个态
-        _gender = "F";
+        _modes = modes;
+        _modes.Changed += OnPanelModeChanged;
     }
 
     public event Action? Changed;
+
+    /// <summary>切模式（模拟 ↔ NPC编辑 ↔ 动作）= 换激活的那份记录 / 性别，推一次 3D。</summary>
+    private void OnPanelModeChanged() => Changed?.Invoke();
 
     public string? Gender
     {
         get
         {
-            lock (_gate) return _gender;
+            lock (_gate) return ActiveLocked.Gender;
         }
     }
 
@@ -130,8 +143,9 @@ public sealed class MannequinState
         var changed = false;
         lock (_gate)
         {
-            if (string.Equals(_gender, gender, StringComparison.Ordinal)) return;
-            _gender = gender;
+            var set = ActiveLocked;
+            if (string.Equals(set.Gender, gender, StringComparison.Ordinal)) return;
+            set.Gender = gender;
             changed = true;
         }
         if (changed) Changed?.Invoke();
@@ -277,8 +291,8 @@ public sealed class MannequinState
     public static readonly string[] NpcPresetCategories = StyleTerms.CategoryOrder;
 
     /// <summary>
-    /// NPC 编辑的假人同步：把性别、发型与七个槽直接设成草稿那一套（槽值 null = 不穿；<paramref name="hair"/> null / 空 = 不显示头发），
-    /// **不碰 `Workspace.Selected`**。写的是那个性别自己那套记录（另一性别那套不动）。
+    /// NPC 编辑的假人同步：把性别、发型与七个槽直接设成 **NPC 预览** 那一份（槽值 null = 不穿；<paramref name="hair"/> null / 空 = 不显示头发），
+    /// **不碰 `Workspace.Selected`**、也不碰模拟那份记录。写的是那个性别自己那套记录（另一性别那套不动）。
     /// 槽值按当前性别查行（`WorkspaceState.RowOf`），查不到/性别未知就置空 = 不穿，不猜。
     /// </summary>
     public bool ApplyNpcPreset(string? gender, string? hair, IReadOnlyDictionary<string, string?> slots)
@@ -286,13 +300,13 @@ public sealed class MannequinState
         var changed = false;
         lock (_gate)
         {
-            if (gender is "M" or "F" && !string.Equals(_gender, gender, StringComparison.Ordinal))
+            if (gender is "M" or "F" && !string.Equals(_npcPreview.Gender, gender, StringComparison.Ordinal))
             {
-                _gender = gender;
+                _npcPreview.Gender = gender;
                 changed = true;
             }
-            var g = _gender;
-            var outfit = CurrentLocked();
+            var g = _npcPreview.Gender;
+            var outfit = _npcPreview.ByGender[g];
             foreach (var category in Categories)
             {
                 string? next = null;
@@ -364,8 +378,9 @@ public sealed class MannequinState
         IReadOnlyDictionary<string, SceneAssembler.OverridePart>? previewParts;
         lock (_gate)
         {
-            var outfit = CurrentLocked();
-            gender = _gender;
+            var set = ActiveLocked;
+            var outfit = set.ByGender[set.Gender];
+            gender = set.Gender;
             hair = outfit.Hair;
             slots = new Dictionary<string, string?>(outfit.Slots, StringComparer.Ordinal);
             previewMdf = _previewMdf;
@@ -380,8 +395,15 @@ public sealed class MannequinState
             Visible: Visible, FocusPart: previewFocus));
     }
 
-    /// <summary>当前性别那套记录。调用方须持 <see cref="_gate"/>。</summary>
-    private Outfit CurrentLocked() => _outfits[_gender];
+    /// <summary>当前模式激活的那份记录（NPC编辑 = NPC 预览；模拟 / 动作 = 模拟）。</summary>
+    private OutfitSet ActiveLocked => _modes.IsNpcEdit ? _npcPreview : _sim;
+
+    /// <summary>激活那份记录里当前性别那套。调用方须持 <see cref="_gate"/>。</summary>
+    private Outfit CurrentLocked()
+    {
+        var set = ActiveLocked;
+        return set.ByGender[set.Gender];
+    }
 
     /// <summary>按「分类 + 样式名 + 性别」取行：查行的入口统一走 <see cref="WorkspaceState.RowOf"/>。</summary>
     private StyleRow? FindStyle(string category, string styleName, string gender) =>
