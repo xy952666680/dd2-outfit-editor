@@ -8,7 +8,8 @@ namespace DD2OutfitEditor.Core;
 /// </summary>
 public sealed record BodySliderDef(
     string Key, string Label, string Category, string Section, string Subsection,
-    double Min, double Max, double Neutral, int Order, string[] Drives, bool Hidden);
+    double Min, double Max, double Neutral, int Order, string[] Drives, bool Hidden,
+    uint Hash = 0);
 
 public static class BodySliderCatalog
 {
@@ -18,6 +19,13 @@ public static class BodySliderCatalog
     ];
 
     public static IReadOnlyList<BodySliderDef> Sliders { get; } = Load();
+
+    /// <summary>
+    /// 「脸部位置」`Face_General_Face__Up__1__Down` 的哈希（= 表里 `BodyEditID` 枚举值）：它在 NPC 表里存
+    /// `_FaceEdit`（不在 `_BodyEdit`），NPC 表读体型时单独取这一条。哈希只住 `body-sliders.json`。
+    /// </summary>
+    public static uint FacePositionHash { get; } =
+        Sliders.FirstOrDefault(s => string.Equals(s.Key, "Face_General_Face__Up__1__Down", StringComparison.Ordinal))?.Hash ?? 0;
 
     public static IReadOnlyList<BodySliderDef> InCategory(string category) =>
         Sliders.Where(s => !s.Hidden && string.Equals(s.Category, category, StringComparison.Ordinal))
@@ -43,11 +51,12 @@ public static class BodySliderCatalog
                     ? v.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
                     : [];
                 bool Hidden() => item.TryGetProperty("hidden", out var v) && v.ValueKind == JsonValueKind.True;
+                uint Hash() => item.TryGetProperty("hash", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetUInt32(out var h) ? h : 0u;
                 var key = Get("key");
                 if (string.IsNullOrEmpty(key)) continue;
                 list.Add(new BodySliderDef(
                     key, Get("label"), Get("category"), Get("section"), Get("subsection"),
-                    Num("min", -100), Num("max", 100), Num("neutral", 0), (int)Num("order", 0), Drives(), Hidden()));
+                    Num("min", -100), Num("max", 100), Num("neutral", 0), (int)Num("order", 0), Drives(), Hidden(), Hash()));
             }
             return list;
         }

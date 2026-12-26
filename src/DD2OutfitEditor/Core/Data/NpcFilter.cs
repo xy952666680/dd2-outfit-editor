@@ -16,42 +16,69 @@ public readonly record struct NpcQuery(string? Gender, string? Species, string S
 }
 
 /// <summary>
-/// NPC 列表的「筛选 → 搜索 → 排序」：**唯一判定处**，razor 里不许再写 `Where` / `OrderBy`。
+/// NPC 列表的「展开外观 → 筛选 → 搜索 → 排序」：**唯一判定处**，razor 里不许再写 `Where` / `OrderBy`。
 ///
-/// 三条规矩（用户口径）：
-/// 1. **搜索只搜真名**：`NpcEntry.HasName == false` 的那种（名字表抓不到、界面显示 `ch300936` 的）
-///    永远不参与搜索——编号、性别、种族、套数都不搜。空搜索 = 全匹配（照常显示全部）。
-/// 2. **首字母排序排真名**，用**当前界面语言**的排序规则（zh-CN 出拼音序、en 出字母序）；
-///    没名字的整批排在最后，彼此保持**原始顺序**。
-/// 3. 筛选只影响候选，**不改已选中的那个 NPC**（筛掉了也照样显示他，身上的套装不动）；
-///    「只看已改」的已改集合由调用方给（`NpcPresetState.EditedIds`），判定在这一个函数里。
-/// 读不到性别 / 种族的 NPC（`null`）在按该字段筛选时**不命中**——未知不等于匹配。
+/// 列表按**外观**列行（<see cref="NpcRow"/>：一个 NPC 的 `_Appearances[]` 一份外观一行，`·p{N}` 从 1 起）：
+/// 1. **搜索只搜真名**：行自己有探针真名才参与搜索（`NpcRow.HasName`），且只匹配**这一份外观自己的名字**
+///    （搜「匹斯提亚」只命中 819194497 的 p2 行，不带上同一 NPC 的科洛维丝行）；没名字的 `ch3xxxx·pN` 行、
+///    编号、性别、种族、套数都不搜。空搜索 = 全匹配。
+/// 2. **首字母排序排真名**，用**当前界面语言**的排序规则（zh-CN 出拼音序、en 出字母序）；每行按自己的名字排，
+///    没名字的整批排在最后，彼此保持**原始顺序**（`OrderBy` 稳定）。默认 = 原始顺序（同一 NPC 的 p1、p2 相邻）。
+/// 3. 性别 / 种族筛选看**这一份外观自己的** `Gender` / `Species`；筛选只影响候选，**不改已选中的那个 NPC**；
+///    「只看已改」按 NPC 判（`editedIds` 由调用方给 = `NpcPresetState.EditedIds`，同一 NPC 的每行都算已改）。
+/// 读不到性别 / 种族的行（`null`）在按该字段筛选时**不命中**——未知不等于匹配。
 /// </summary>
 public static class NpcFilter
 {
-    public static IReadOnlyList<NpcEntry> Apply(IEnumerable<NpcEntry> source, NpcQuery query, string? language = null,
+    /// <summary>把 NPC 列表展开成外观行（每个 NPC 的 `_Appearances[]` 依次一行，p1、p2 相邻）。</summary>
+    public static IReadOnlyList<NpcRow> Rows(IEnumerable<NpcEntry> entries)
+    {
+        var list = new List<NpcRow>();
+        foreach (var entry in entries)
+            foreach (var appearance in entry.AllAppearances)
+                list.Add(new NpcRow(entry, appearance));
+        return list;
+    }
+
+    /// <summary>行级「筛选 → 搜索 → 排序」。输入 = <see cref="Rows"/> 展开的列表（或已筛过的子集）。</summary>
+    public static IReadOnlyList<NpcRow> Apply(IEnumerable<NpcRow> source, NpcQuery query, string? language = null,
         IReadOnlySet<uint>? editedIds = null)
     {
         var term = query.Search?.Trim() ?? "";
 
-        // 1) 性别 / 种族筛选 + 只看已改 + 2) 搜索（只认真名：编号不算名字，没名字的一律不命中）
-        var list = new List<NpcEntry>();
-        foreach (var npc in source)
+        // 1) 性别 / 种族筛选（这份外观自己的）+ 只看已改（按 NPC）+ 2) 搜索（只认这份外观的真名）
+        var list = new List<NpcRow>();
+        foreach (var row in source)
         {
-            if (query.Gender != null && !string.Equals(npc.Gender, query.Gender, StringComparison.Ordinal)) continue;
-            if (query.Species != null && !string.Equals(npc.Species, query.Species, StringComparison.Ordinal)) continue;
-            if (query.EditedOnly && (editedIds == null || !editedIds.Contains(npc.Id))) continue;
-            if (term.Length > 0 && (!npc.HasName || npc.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0)) continue;
-            list.Add(npc);
+            var appearance = row.Appearance;
+            if (query.Gender != null && !string.Equals(appearance.Gender, query.Gender, StringComparison.Ordinal)) continue;
+            if (query.Species != null && !string.Equals(appearance.Species, query.Species, StringComparison.Ordinal)) continue;
+            if (query.EditedOnly && (editedIds == null || !editedIds.Contains(row.Id))) continue;
+            if (term.Length > 0 && (!row.HasName || appearance.Name!.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0)) continue;
+            list.Add(row);
         }
 
-        // 3) 排序：首字母 = 当前语言下的真名序；没名字的排最后（OrderBy 稳定，彼此保持原始顺序）
+        // 3) 排序：首字母 = 当前语言下的真名序（每行自己的名字）；没名字的排最后（OrderBy 稳定，彼此保持原始顺序）
         if (query.Sort == NpcSort.Name)
         {
             var collation = StringComparer.Create(CultureOf(language), ignoreCase: true);
-            list = [.. list.OrderBy(npc => npc.HasName ? 0 : 1).ThenBy(npc => npc.Name, collation)];
+            list = [.. list.OrderBy(row => row.HasName ? 0 : 1)
+                .ThenBy(row => row.HasName ? row.Appearance.Name : "", collation)];
         }
 
+        return list;
+    }
+
+    /// <summary>
+    /// NPC 级候选（克隆区来源下拉这类按 NPC 列的列表）：走同一份行判定，再按 NPC 去重（保留**出现的第一行**）。
+    /// </summary>
+    public static IReadOnlyList<NpcEntry> ApplyNpcs(IEnumerable<NpcEntry> entries, NpcQuery query, string? language = null,
+        IReadOnlySet<uint>? editedIds = null)
+    {
+        var seen = new HashSet<uint>();
+        var list = new List<NpcEntry>();
+        foreach (var row in Apply(Rows(entries), query, language, editedIds))
+            if (seen.Add(row.Id)) list.Add(row.Npc);
         return list;
     }
 

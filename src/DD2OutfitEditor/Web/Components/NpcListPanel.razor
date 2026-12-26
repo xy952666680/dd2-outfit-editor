@@ -36,21 +36,22 @@
     </header>
 
     <div class="lp-list" @ref="_listRef">
-        @foreach (var npc in _rows)
+        @foreach (var row in _rows)
         {
-            var open = Preset.SelectedId == npc.Id;
-            <div class="lp-acc @(open ? "open" : "")" @key="npc.Id">
+            var npc = row.Npc;
+            var open = Preset.SelectedId == npc.Id && Preset.SelectedAppearance == row.Appearance.Index;
+            <div class="lp-acc @(open ? "open" : "")" @key="@(npc.Id + "|" + row.Appearance.Index)">
                 <div class="lp-row np-rowitem @(open ? "sel" : "") @(Favorites.IsFavoriteNpc(npc) ? "fav" : "")"
-                     @onclick="() => Pick(npc)">
-                    <span class="lp-name @(npc.HasName ? "" : "noitem")"
-                          data-tip="@npc.Name">@RowLabel(npc)</span>
+                     @onclick="() => Pick(row)">
+                    <span class="lp-name @(row.HasName ? "" : "noitem")"
+                          data-tip="@row.DisplayName">@RowLabel(row)</span>
                     <div class="lp-badges">
                         @if (Preset.IsEdited(npc.Id))
                         {
                             <span class="lp-edited">@L.T("list.editedBadge")</span>
                         }
                     </div>
-                    <span class="lp-gender @(npc.Gender == "Female" ? "f" : npc.Gender == "Male" ? "m" : "")">@GenderText(npc)</span>
+                    <span class="lp-gender @(row.Appearance.Gender == "Female" ? "f" : row.Appearance.Gender == "Male" ? "m" : "")">@GenderText(row)</span>
                     <button type="button" class="lp-star @(Favorites.IsFavoriteNpc(npc) ? "on" : "")"
                             data-tip="@(Favorites.IsFavoriteNpc(npc) ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
                             @onclick="() => Favorites.ToggleNpc(npc)" @onclick:stopPropagation="true"></button>
@@ -115,14 +116,25 @@
     private NpcSort _sort;
     /// <summary>只看已改（左栏「已改」开关）：选中时列表只留已改的 NPC。</summary>
     private bool _editedOnly;
-    private List<NpcEntry> _rows = [];
+    private List<NpcRow> _rows = [];
 
     private sealed record NpcEquip(string Category, StyleRow Row);
 
     /// <summary>左下角统计按「套」计（不是按 NPC）：共多少套 / 当前筛选后多少套 / 已改多少套。</summary>
     private int Total => Host.Npcs.Entries.Sum(e => e.Costumes.Count);
 
-    private int ShownSets => _rows.Sum(e => e.Costumes.Count);
+    /// <summary>筛选后的套数：同一个 NPC 的多份外观行（p1 / p2）共享同一批套，按 NPC 去重后加总（不重复计数）。</summary>
+    private int ShownSets
+    {
+        get
+        {
+            var seen = new HashSet<uint>();
+            var n = 0;
+            foreach (var row in _rows)
+                if (seen.Add(row.Id)) n += row.Npc.Costumes.Count;
+            return n;
+        }
+    }
 
     protected override void OnInitialized()
     {
@@ -172,7 +184,8 @@
         if (rows.Count == 0) return;
 
         var selectedId = Preset.SelectedId;
-        var current = selectedId == 0 ? ListNav.None : rows.FindIndex(npc => npc.Id == selectedId);
+        var selectedApp = Preset.SelectedAppearance;
+        var current = selectedId == 0 ? ListNav.None : rows.FindIndex(row => row.Npc.Id == selectedId && row.Appearance.Index == selectedApp);
         var next = ListNav.Step(current, rows.Count, delta);
         if (next < 0) return;
 
@@ -182,8 +195,8 @@
     }
 
     private void Rebuild() =>
-        _rows = Favorites.PinNpcs(NpcFilter.Apply(Host.Npcs.Entries, new NpcQuery(_gender, _species, _search, _sort, _editedOnly),
-            L.CurrentLanguage, Preset.EditedIds));
+        _rows = Favorites.PinRows(NpcFilter.Apply(NpcFilter.Rows(Host.Npcs.Entries),
+            new NpcQuery(_gender, _species, _search, _sort, _editedOnly), L.CurrentLanguage, Preset.EditedIds));
 
     private void OnChanged()
     {
@@ -192,11 +205,12 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private string RowLabel(NpcEntry npc) =>
-        npc.Costumes.Count > 1 ? $"{npc.Name} ({npc.Costumes.Count})" : npc.Name;
+    /// <summary>行文案：名字（有真名按名字、没真名 `{代号}·p{N}`）+ 多套时的套数（同一 NPC 的 p1 / p2 都标）。</summary>
+    private string RowLabel(NpcRow row) =>
+        row.Npc.Costumes.Count > 1 ? $"{row.DisplayName} ({row.Npc.Costumes.Count})" : row.DisplayName;
 
-    private string GenderText(NpcEntry npc) =>
-        string.IsNullOrEmpty(npc.Gender) ? "" : L.T("npc.gender." + npc.Gender);
+    private string GenderText(NpcRow row) =>
+        string.IsNullOrEmpty(row.Appearance.Gender) ? "" : L.T("npc.gender." + row.Appearance.Gender);
 
     /// <summary>
     /// 点「套N」行 = 选这一套（与中栏 套装▾ 同一个状态 `Preset.SelectCostume`，0 起）→ 假人同步、3D 预览这一套；
@@ -204,9 +218,9 @@
     /// </summary>
     private void PickCostume(int index) => Preset.SelectCostume(index);
 
-    private void Pick(NpcEntry npc)
+    private void Pick(NpcRow row)
     {
-        Preset.Select(npc.Id);
+        Preset.Select(row.Npc.Id, row.Appearance.Index);
         EquipEdit.Close();   // 点 NPC 行 = 回 NPC 套装页（若中栏正在改某件装备则关掉编辑态）
     }
 

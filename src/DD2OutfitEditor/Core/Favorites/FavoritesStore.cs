@@ -124,6 +124,9 @@ public sealed class FavoritesStore
     /// <summary>NPC 行收藏置顶（稳定排序）。</summary>
     public List<NpcEntry> PinNpcs(IEnumerable<NpcEntry> entries) => Pin(entries, KeyOfNpc);
 
+    /// <summary>NPC 外观行（<see cref="NpcRow"/>）收藏置顶：同一个 NPC 的每行按 NPC 键一起置顶（稳定排序）。</summary>
+    public List<NpcRow> PinRows(IEnumerable<NpcRow> rows) => Pin(rows, r => KeyOfNpc(r.Npc));
+
     /// <summary>组件（网格）候选收藏置顶（稳定排序）。</summary>
     public List<string> PinMeshes(IEnumerable<string> meshes) => Pin(meshes, KeyOfMesh);
 

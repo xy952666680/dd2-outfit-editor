@@ -68,6 +68,22 @@ internal static partial class Program
         Eq("npcPreset.noop.changed", 0, r5.Changed);
         Eq("npcPreset.noop.diffBytes", 0, DiffBytes(fixture, r5.Bytes!));
 
+        // 体型读表：`_BodyEdit` 原始条目（顺序原样、不换算）+ 脸部位置（在 `_FaceEdit`，不在 `_BodyEdit`）
+        Eq("npcBody.facePositionHash", 3546631858u, BodySliderCatalog.FacePositionHash);
+        var bodyUser = NpcTable.ReadTable(fixture, parser);
+        Check("npcBody.read.table", bodyUser != null);
+        var appInsts = bodyUser!.RSZ.InstanceList
+            .Where(i => i.RszClass?.name == "app.charaedit.ch000.AppearanceData").ToList();
+        Eq("npcBody.read.appearances", 2, appInsts.Count);
+        var body0 = NpcTable.BodyEntriesOf(appInsts[0]);
+        Eq("npcBody.read.count", 2, body0.Count);
+        Eq("npcBody.read.firstHash", 1497737450u, body0.Count > 0 ? body0[0].Hash : 0u);
+        Eq("npcBody.read.firstValue", 170, body0.Count > 0 ? body0[0].Value : 0);
+        Eq("npcBody.read.secondValue", 73, body0.Count > 1 ? body0[1].Value : 0);
+        Eq("npcBody.read.facePosition", -55, NpcTable.FacePositionOf(appInsts[0]));
+        Check("npcBody.read.facePositionNotInBody", body0.All(e => e.Hash != BodySliderCatalog.FacePositionHash));
+        Check("npcBody.read.empty", NpcTable.BodyEntriesOf(appInsts[1]).Count == 0 && NpcTable.FacePositionOf(appInsts[1]) == null);
+
         // 各类拒绝路径：都给错误码、不交字节
         var dup = NpcPresetEdit.Apply(fixture, []);
         Eq("npcPreset.err.empty", NpcPresetEdit.ErrNothingToEdit, dup.Error);
@@ -193,19 +209,33 @@ internal static partial class Program
             return c;
         }
 
-        RszInstance Data(uint id, params RszInstance[] costumes)
+        RszInstance BodyEntry(uint hash, short value)
+        {
+            var e = rsz.CreateInstance("app.CharacterEditDefine.EditValueData");
+            Set(e, "_EditKeyHash", hash);
+            Set(e, "_Value", value);
+            return e;
+        }
+
+        RszInstance Data(uint id, bool withBody, params RszInstance[] costumes)
         {
             var data = rsz.CreateInstance("app.charaedit.ch000.EditDataTable.Data");
             var app = rsz.CreateInstance("app.charaedit.ch000.AppearanceData");
             Set(app, "_Gender", 2776536455u);
+            Set(app, "_Species", 2501532887u);
+            if (withBody)
+            {
+                Set(app, "_BodyEdit", new List<object> { BodyEntry(1497737450u, 170), BodyEntry(1673052757u, 73) });
+                Set(app, "_FaceEdit", new List<object> { BodyEntry(3546631858u, -55) });
+            }
             Set(data, "_CharacterID", id);
             Set(data, "_Appearances", new List<object> { app });
             Set(data, "_Costumes", costumes.Cast<object>().ToList());
             return data;
         }
 
-        var npc1 = Data(1001, Costume(1, "Tops_001", "Pants_001"), Costume(2, "Tops_002", "Pants_002"));
-        var npc2 = Data(1002, Costume(1, "Tops_003", "Pants_003"));
+        var npc1 = Data(1001, true, Costume(1, "Tops_001", "Pants_001"), Costume(2, "Tops_002", "Pants_002"));
+        var npc2 = Data(1002, false, Costume(1, "Tops_003", "Pants_003"));
         Set(table, "_EditDatas", new List<object> { npc1, npc2 });
 
         using var outMs = new MemoryStream();

@@ -342,17 +342,18 @@ internal static partial class Program
         Eq("npcSpecies.beastman", "Beastman", speciesMap.GetValueOrDefault(3666037007u));
         Eq("npcEnum.missing", 0, NpcTable.ParseEnumNames(enums, "NoSuchEnum").Count);
 
-        // NPC 列表「筛选 → 搜索 → 排序」：筛选 null = 不筛；搜索只认真名；排序把没名字的排最后
+        // NPC 列表「展开外观 → 筛选 → 搜索 → 排序」：列表按外观列行（一个 NPC 一份外观一行）；
+        // 性别 / 种族看这一份外观自己的；搜索只认这份外观的真名；排序把没名字的行排最后
         var pool = new[]
         {
             new NpcEntry("丝莉", 1, null, [], "Female", "Human"),
             new NpcEntry("丹尼", 2, null, [], "Male", "Beastman"),
             new NpcEntry("Bob", 3, null, [], "Male", "Human"),
             new NpcEntry("alice", 4, null, [], "Female", "Human"),
-            new NpcEntry("ch300999", 5, null, [], null, null, false),   // 没名字：界面显示编号
+            new NpcEntry("ch300999", 5, null, [], null, null, false),   // 没名字：界面显示 ch300999·p1
         };
-        IReadOnlyList<NpcEntry> Pick(string? g, string? sp, string q, NpcSort sort = NpcSort.Default, string? lang = "zh-CN")
-            => NpcFilter.Apply(pool, new NpcQuery(g, sp, q, sort), lang);
+        IReadOnlyList<NpcRow> Pick(string? g, string? sp, string q, NpcSort sort = NpcSort.Default, string? lang = "zh-CN")
+            => NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery(g, sp, q, sort), lang);
 
         Eq("npcFilter.all", 5, Pick(null, null, "").Count);
         Eq("npcFilter.female", 2, Pick("Female", null, "").Count);
@@ -370,23 +371,76 @@ internal static partial class Program
         Eq("npcSearch.ignoresMeta", 0, Pick(null, null, "兽人").Count);     // 种族 / 性别 / 套数都不搜
 
         // 排序：首字母排真名，没名字的整批排最后；默认 = 原始顺序
-        Eq("npcSort.unnamedLast", "ch300999", Pick(null, null, "", NpcSort.Name)[^1].Name);
-        Eq("npcSort.keepsDefaultOrder", "丝莉", Pick(null, null, "", NpcSort.Default)[0].Name);
+        Eq("npcSort.unnamedLast", "ch300999·p1", Pick(null, null, "", NpcSort.Name)[^1].DisplayName);
+        Eq("npcSort.keepsDefaultOrder", "丝莉", Pick(null, null, "", NpcSort.Default)[0].DisplayName);
         Eq("npcSort.count", 5, Pick(null, null, "", NpcSort.Name).Count);
-        Eq("npcSort.latinFirst", "alice", Pick(null, null, "", NpcSort.Name, "en")[0].Name);
+        Eq("npcSort.latinFirst", "alice", Pick(null, null, "", NpcSort.Name, "en")[0].DisplayName);
         Eq("npcSort.cultureFallback", 5, Pick(null, null, "", NpcSort.Name, "xx-unsupported").Count);
-        Eq("npcQuery.all", 5, NpcFilter.Apply(pool, NpcQuery.All).Count);
+        Eq("npcQuery.all", 5, NpcFilter.Apply(NpcFilter.Rows(pool), NpcQuery.All).Count);
 
-        // 「只看已改」：已改集合由调用方给（NpcPresetState.EditedIds），与性别/种族/搜索叠加
+        // 多外观（P1..Pn）：按外观列行、各行自己的名字；没真名 = `{代号}·p{N}`（p 小写、N 从 1 起）；
+        // 搜索只匹配行自己的名字（搜匹斯提亚不带上科洛维丝）；同一 NPC 的行相邻、共享套装
+        var two = new[]
+        {
+            new NpcEntry("科洛维丝", 819194497, null,
+                [new NpcCostume(1, new Dictionary<string, uint>()), new NpcCostume(2, new Dictionary<string, uint>())],
+                "Female", "Human", true,
+                [
+                    new NpcAppearance(0, "科洛维丝", "Female", "Human", null, []),
+                    new NpcAppearance(1, "匹斯提亚", "Female", "Human", null, []),
+                ], "ch300377"),
+            new NpcEntry("威廉", 1452901959, null, [new NpcCostume(1, new Dictionary<string, uint>())],
+                "Male", "Human", true,
+                [
+                    new NpcAppearance(0, "威廉", "Male", "Human", null, []),
+                    new NpcAppearance(1, null, "Male", "Human", null, []),
+                ], "ch300021"),
+            new NpcEntry("ch300555", 555, null, [new NpcCostume(1, new Dictionary<string, uint>())],
+                null, null, false,
+                [new NpcAppearance(0, null, null, null, null, []), new NpcAppearance(1, null, null, null, null, [])],
+                "ch300555"),
+        };
+        var rowPool = NpcFilter.Rows(two);
+        Eq("npcRows.count", 6, rowPool.Count);
+        Eq("npcRows.order", "科洛维丝,匹斯提亚,威廉,ch300021·p2,ch300555·p1,ch300555·p2",
+            string.Join(",", rowPool.Select(r => r.DisplayName)));
+        var hits = NpcFilter.Apply(rowPool, new NpcQuery(null, null, "匹斯提亚", NpcSort.Default));
+        Eq("npcRows.search.secondName", 1, hits.Count);
+        Eq("npcRows.search.secondName.row", "匹斯提亚", hits.Count == 1 ? hits[0].DisplayName : "");
+        Eq("npcRows.search.unnamedCode", 0, NpcFilter.Apply(rowPool, new NpcQuery(null, null, "ch300021", NpcSort.Default)).Count);
+        Eq("npcRows.search.firstNameNotSecond", "科洛维丝",
+            NpcFilter.Apply(rowPool, new NpcQuery(null, null, "科洛维丝", NpcSort.Default)).SingleOrDefault()?.DisplayName ?? "");
+        // 首字母排序：每行按自己的名字排（同一 NPC 的 p1 / p2 可以不相邻），没名字的排最后
+        var latinPool = NpcFilter.Rows(
+        [
+            new NpcEntry("洛", 900, null, [new NpcCostume(1, new Dictionary<string, uint>())], null, null, true,
+                [new NpcAppearance(0, "Zed", null, null, null, []), new NpcAppearance(1, "amy", null, null, null, [])], "ch900"),
+        ]);
+        Eq("npcRows.sort.namedByName", "amy,Zed",
+            string.Join(",", NpcFilter.Apply(latinPool, new NpcQuery(null, null, "", NpcSort.Name), "en").Select(r => r.DisplayName)));
+        Eq("npcRows.applyNpcs.dedupe", 3, NpcFilter.ApplyNpcs(two, NpcQuery.All).Count);
+
+        // 「只看已改」：已改集合由调用方给（NpcPresetState.EditedIds），与性别/种族/搜索叠加；同一 NPC 的每行都算已改
         var editedIds = new HashSet<uint> { 1, 2 };
         Eq("npcFilter.editedOnly", 2,
-            NpcFilter.Apply(pool, new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true), null, editedIds).Count);
+            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true), null, editedIds).Count);
         Eq("npcFilter.editedOnly.plusGender", 1,
-            NpcFilter.Apply(pool, new NpcQuery("Female", null, "", NpcSort.Default, EditedOnly: true), null, editedIds).Count);
+            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery("Female", null, "", NpcSort.Default, EditedOnly: true), null, editedIds).Count);
         Eq("npcFilter.editedOnly.offIgnoresSet", 5,
-            NpcFilter.Apply(pool, new NpcQuery(null, null, "", NpcSort.Default), null, editedIds).Count);
+            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery(null, null, "", NpcSort.Default), null, editedIds).Count);
         Eq("npcFilter.editedOnly.noSet", 0,
-            NpcFilter.Apply(pool, new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true)).Count);
+            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true)).Count);
+        Eq("npcFilter.editedOnly.allRowsOfNpc", 2,
+            NpcFilter.Apply(rowPool, new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true), null, new HashSet<uint> { 819194497 }).Count);
+
+        // 探针名字按外观下标存：同一 NPC 两个外观各有自己的名字
+        var probeMap = NpcTable.ParseProbeNames(
+            """{"npc":{"names":[{"id":"819194497","records":[{"appearance":"0","costume":"0","name":"科洛维丝"},{"appearance":"1","costume":"1","name":"匹斯提亚"}]},{"id":"5","records":[{"name":null},{"name":"ch300999"},{"name":"阿五"}]}]}}""");
+        Eq("npcProbeNames.count", 2, probeMap.Count);
+        Eq("npcProbeNames.p1", "科洛维丝", probeMap[819194497u].GetValueOrDefault(0));
+        Eq("npcProbeNames.p2", "匹斯提亚", probeMap[819194497u].GetValueOrDefault(1));
+        Eq("npcProbeNames.defaultIndex", "阿五", probeMap[5u].GetValueOrDefault(0));   // 没写 appearance 当 0；ch3 编号不算名字
+        Check("npcProbeNames.badJsonEmpty", NpcTable.ParseProbeNames("not json").Count == 0);
         Check("styleFilter.editedOnly", StyleFilter.MatchEdited(true, true) && !StyleFilter.MatchEdited(true, false) && StyleFilter.MatchEdited(false, false));
 
         // 名字内容就是编号（ch300936）的不算真名

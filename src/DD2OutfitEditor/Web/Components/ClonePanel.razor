@@ -121,12 +121,12 @@
         _cloneSort = _cloneSort == NpcSort.Name ? NpcSort.Default : NpcSort.Name;
     }
 
-    /// <summary>克隆区来源 NPC 的候选：经 <see cref="NpcFilter.Apply"/>（性别 / 种族 / 排序），
+    /// <summary>克隆区来源 NPC 的候选：经 <see cref="NpcFilter.ApplyNpcs"/>（走 NPC 外观行的筛选 / 排序逻辑再按 NPC 去重），
     /// 已选中的来源被筛掉也照样列出来（框里不空白）。</summary>
     private IReadOnlyList<SelectOption> SourceNpcOptions()
     {
         var query = new NpcQuery(_cloneGender, _cloneSpecies, "", _cloneSort);
-        var entries = Favorites.PinNpcs(NpcFilter.Apply(Host.Npcs.Entries, query, L.CurrentLanguage));
+        var entries = Favorites.PinNpcs(NpcFilter.ApplyNpcs(Host.Npcs.Entries, query, L.CurrentLanguage));
         var list = new List<SelectOption>(entries.Count + 1)
         {
             new("", L.T("npcPreset.pickNpc")),

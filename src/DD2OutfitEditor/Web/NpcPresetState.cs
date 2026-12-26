@@ -32,6 +32,7 @@ public sealed class NpcPresetState : IDisposable
 
     private uint _selectedId;       // 0 = 没选
     private int _costumeIndex;      // 0 起
+    private int _appearanceIndex;   // 0 起（界面 `·p{N}` = N − 1）
 
     // 草稿：npcId → 套下标 → 五分类样式名（null = 不穿）。按 (NPC, 套) 各存一份，切 NPC / 切套都不丢。
     private readonly Dictionary<uint, Dictionary<int, Dictionary<string, string?>>> _drafts = new();
@@ -59,6 +60,9 @@ public sealed class NpcPresetState : IDisposable
 
     /// <summary>当前套装号（0 起；没选 / 没套时当 0）。</summary>
     public int CostumeIndex { get { lock (_gate) return _costumeIndex; } }
+
+    /// <summary>当前选中的外观下标（0 起；界面 `·p{N}` = N − 1；没选时 0）。</summary>
+    public int SelectedAppearance { get { lock (_gate) return _appearanceIndex; } }
 
     /// <summary>当前中栏草稿（五个分类的样式名；null = 不穿）。没选 NPC 时是空表。</summary>
     public IReadOnlyDictionary<string, string?> Slots
@@ -139,16 +143,25 @@ public sealed class NpcPresetState : IDisposable
         }
     }
 
-    /// <summary>选中一个 NPC（0 / 表里没有 = 不选）：套号回第 1 套，切到它自己的草稿（不丢别的 NPC 的暂存），假人同步。</summary>
-    public void Select(uint npcId)
+    /// <summary>
+    /// 选中一个 NPC 的一份外观（0 / 表里没有 = 不选；外观下标夹到该 NPC 的外观数内）：**换 NPC** 时套号回第 1 套、
+    /// 切到它自己的草稿（不丢别的 NPC 的暂存）；同一 NPC 换外观只改选中的那一行（套号 / 草稿不动）。假人同步。
+    /// </summary>
+    public void Select(uint npcId, int appearanceIndex = 0)
     {
-        var exists = npcId != 0 && _host.Npcs.Entries.Any(e => e.Id == npcId);
+        var npc = npcId == 0 ? null : _host.Npcs.Entries.FirstOrDefault(e => e.Id == npcId);
+        var exists = npc != null;
+        var nextApp = exists
+            ? Math.Clamp(appearanceIndex, 0, Math.Max(npc!.AllAppearances.Count - 1, 0))
+            : 0;
         lock (_gate)
         {
-            if (_selectedId == npcId) return;
+            if (_selectedId == npcId && _appearanceIndex == nextApp) return;
+            var sameNpc = _selectedId == npcId;
             _selectedId = npcId;
-            _costumeIndex = 0;
-            if (exists) DraftLocked(npcId, 0);
+            _appearanceIndex = nextApp;
+            if (!sameNpc) _costumeIndex = 0;
+            if (exists && !sameNpc) DraftLocked(npcId, 0);
         }
         SyncMannequin();
         Changed?.Invoke();
@@ -409,6 +422,13 @@ public sealed class NpcPresetState : IDisposable
             {
                 _selectedId = 0;
                 _costumeIndex = 0;
+                _appearanceIndex = 0;
+            }
+            else if (_selectedId != 0)
+            {
+                var npc = _host.Npcs.Entries.First(e => e.Id == _selectedId);
+                var maxApp = Math.Max(npc.AllAppearances.Count - 1, 0);
+                if (_appearanceIndex > maxApp) _appearanceIndex = maxApp;
             }
             _drafts.Clear();   // 表重读：草稿按新基线重建（已应用的那些格保留）
         }

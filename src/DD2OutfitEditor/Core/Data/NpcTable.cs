@@ -7,13 +7,56 @@ namespace DD2OutfitEditor.Core;
 public sealed record NpcCostume(int Index, IReadOnlyDictionary<string, uint> Styles);
 
 /// <summary>
-/// 一个 NPC：名字（探针抓的游戏内名字，退 `app.CharacterID` 枚举名如 `ch300000`）、他那几套、发型网格名，
-/// 以及第一份外观上的 `_Gender` / `_Species`（存**枚举名**：`Male` / `Female` / `Human` / `Beastman`；
+/// 一个 NPC（表里一条 `Data` / 一个 `_CharacterID`）：名字（探针抓的游戏内名字，退 `app.CharacterID` 枚举名如 `ch300000`）、
+/// 他那几套、发型网格名，以及第一份外观上的 `_Gender` / `_Species`（存**枚举名**：`Male` / `Female` / `Human` / `Beastman`；
 /// 读不到就是 null —— 不猜、不写占位符）。
+/// <para>
+/// `Appearances` = `_Appearances[]` 每一份外观（`P1..Pn`，含自己的名字 / 性别 / 种族 / 发型 / 体型）；`CodeName` = 枚举代号
+/// （`ch300377`；没有 `Enums_Internal.hpp` 时是数字 id）—— 外观没真名时按 `{代号}·p{N}` 显示。`Name` / `Hair` / `Gender` /
+/// `Species` 保留为第一份外观的便捷值（现有调用方照旧用）。
+/// </para>
 /// </summary>
 public sealed record NpcEntry(
     string Name, uint Id, string? Hair, IReadOnlyList<NpcCostume> Costumes,
-    string? Gender = null, string? Species = null, bool HasName = true);
+    string? Gender = null, string? Species = null, bool HasName = true,
+    IReadOnlyList<NpcAppearance>? Appearances = null, string? CodeName = null)
+{
+    /// <summary>这个 NPC 的外观列表（`_Appearances[]`，P1..Pn）。旧构造没给 `Appearances` 时按单值字段凑一份外观 0。</summary>
+    public IReadOnlyList<NpcAppearance> AllAppearances =>
+        Appearances is { Count: > 0 } apps
+            ? apps
+            : [new NpcAppearance(0, HasName ? Name : null, Gender, Species, Hair, [])];
+
+    /// <summary>外观没真名时用的代号（`ch3xxxx`；没填 `CodeName` 的旧构造退 `Name`）。</summary>
+    public string CodeLabel => string.IsNullOrEmpty(CodeName) ? Name : CodeName!;
+}
+
+/// <summary>体型条目（`_BodyEdit` / `_FaceEdit` 的一项）：`BodyEditID` 哈希（= `body-sliders.json` 的 `hash`）+ 游戏内部值（s16）。</summary>
+public sealed record NpcBodyEntry(uint Hash, int Value);
+
+/// <summary>
+/// 一份外观（`_Appearances[]` 的一项；界面写作 `·p{N}`，N = Index + 1）：探针名字（`npc.names[].records[]` 里
+/// `appearance` 对上的那条，没抓到 = null）、性别 / 种族（枚举名）、发型网格名、体型（`_BodyEdit` 原始条目 —— 顺序与
+/// 重复 key 原样保留，不换算）、脸部位置（在 `_FaceEdit` 里，见 <see cref="NpcTable.FacePositionOf"/>；没存 = null）。
+/// </summary>
+public sealed record NpcAppearance(
+    int Index, string? Name, string? Gender, string? Species, string? Hair,
+    IReadOnlyList<NpcBodyEntry> Body, int? FacePosition = null);
+
+/// <summary>
+/// NPC 列表的一行 = 一个 NPC 的一份外观（P1..Pn）。同一个 NPC 的多行共享它的 `_Costumes[]`（展开的套列表一样、
+/// 改装备两份一起变）；`DisplayName` = 有真名用名字（科洛维丝 / 匹斯提亚），没真名 `{代号}·p{N}`（`ch300021·p2`）。
+/// </summary>
+public sealed record NpcRow(NpcEntry Npc, NpcAppearance Appearance)
+{
+    public uint Id => Npc.Id;
+
+    /// <summary>这份外观有真名吗（探针按 appearance 下标给的名字）。</summary>
+    public bool HasName => !string.IsNullOrEmpty(Appearance.Name);
+
+    /// <summary>行名：有真名 = 名字；没真名 = `{代号}·p{N}`（N 从 1 起）。</summary>
+    public string DisplayName => HasName ? Appearance.Name! : $"{Npc.CodeLabel}·p{Appearance.Index + 1}";
+}
 
 /// <summary>
 /// NPC 穿法表：pak 里的 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（`via.UserData` + RSZ）。
@@ -101,7 +144,7 @@ public sealed class NpcTable
         }
 
         var names = CharacterIdNames(files.GameDir);          // 兜底：ch300000 这种枚举名
-        var display = ProbeNames(files.GameDir);              // 正解：探针抓的游戏内名字（跟着游戏语言）
+        var display = ProbeNames(files.GameDir);              // 正解：探针抓的游戏内名字，id → 外观下标 → 名字（跟着游戏语言）
         var hairNames = HairStyleNames(files.GameDir);         // app.HairStyle 取值 → 发型网格名
         // 性别 / 种族：`app.Gender` / `app.Species` 的值是**名字哈希**（不是 0/1 下标），
         // 实测 Male=2776536455 / Female=1910070090、Human=2501532887 / Beastman=3666037007，
@@ -127,10 +170,8 @@ public sealed class NpcTable
                 if (inst.RszClass?.name != DataClassName) continue;
 
                 uint id = 0;
-                string? hairOf = null;
-                string? genderOf = null;
-                string? speciesOf = null;
                 IReadOnlyList<NpcCostume> costumes = [];
+                IReadOnlyList<NpcAppearance> appearances = [];
                 for (var i = 0; i < inst.Fields.Length && i < inst.Values.Length; i++)
                 {
                     switch (inst.Fields[i].name)
@@ -141,31 +182,29 @@ public sealed class NpcTable
                         case "_Costumes" when inst.Values[i] is System.Collections.IList rows:
                             costumes = ReadCostumes(rows);
                             break;
-                        // 发型 / 性别 / 种族都在 _Appearances 里（不在 _Costumes 里）：一个 NPC 最多 3 份外观，
-                        // 实测 1 份×537 / 2 份×515 / 3 份×3，第一份就是主外观。
+                        // 外观数组（1~3 份，实测 1 份×537 / 2 份×515 / 3 份×3）：每份自己的名字 / 性别 / 种族 / 发型 / 体型。
+                        // `_Appearances` 在 `_CharacterID` 后面，名字要按 id + 外观下标取 —— 先读 id 再进这一支。
                         case "_Appearances" when inst.Values[i] is System.Collections.IList apps:
-                        {
-                            var ap = ReadAppearance(apps, hairNames, hairMeshes, genderNames, speciesNames);
-                            hairOf = ap.Hair;
-                            genderOf = ap.Gender;
-                            speciesOf = ap.Species;
-                            if (ap.MixedGender) mixedGender++;
+                            appearances = ReadAppearances(apps, id, display, hairNames, hairMeshes, genderNames, speciesNames, out var mixed);
+                            if (mixed) mixedGender++;
                             break;
-                        }
                     }
                 }
 
                 if (id == 0) continue;
-                var hasName = display.ContainsKey(id) || names.ContainsKey(id);
-                var name = display.TryGetValue(id, out var displayName)
-                    ? displayName
-                    : names.TryGetValue(id, out var enumName)
-                        ? enumName
-                        : id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-                // 名字表里有条目、但内容就是编号本身（`Enums_Internal.hpp` 里 `ch300936` 这种枚举名）→ 不算真名
-                if (IsCodeName(name)) hasName = false;
-                list.Add(new NpcEntry(name, id, hairOf, costumes, genderOf, speciesOf, hasName));
+                if (appearances.Count == 0)
+                    appearances = [new NpcAppearance(0, ProbeNameOf(display, id, 0), null, null, null, [])];
+                var primaryName = appearances.Select(a => a.Name).FirstOrDefault(n => !string.IsNullOrEmpty(n));
+                var code = names.TryGetValue(id, out var enumName)
+                    ? enumName
+                    : id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var hasName = primaryName != null && !IsCodeName(primaryName);
+                var name = hasName ? primaryName! : code;
+                // 兼容旧调用方：Hair / Gender / Species 仍取「第一份读得到的」（与旧 ReadAppearance 同口径）
+                var hairOf = appearances.Select(a => a.Hair).FirstOrDefault(h => h != null);
+                var genderOf = appearances.Select(a => a.Gender).FirstOrDefault(g => g != null);
+                var speciesOf = appearances.Select(a => a.Species).FirstOrDefault(sp => sp != null);
+                list.Add(new NpcEntry(name, id, hairOf, costumes, genderOf, speciesOf, hasName, appearances, code));
             }
         }
         catch (Exception e)
@@ -174,7 +213,9 @@ public sealed class NpcTable
             return [];
         }
 
-        AppPaths.Log($"npc: {list.Count} 个 NPC / {list.Sum(e => e.Costumes.Count)} 套服装 / {list.Count(e => e.Hair != null)} 个带发型" +
+        AppPaths.Log($"npc: {list.Count} 个 NPC / {list.Sum(e => e.Costumes.Count)} 套服装" +
+                     $" / {list.Sum(e => e.AllAppearances.Count)} 份外观（{list.Sum(e => e.AllAppearances.Count(a => a.Body.Count > 0))} 份带体型）" +
+                     $" / {list.Count(e => e.Hair != null)} 个带发型" +
                      $" / 性别 {list.Count(e => e.Gender != null)} / 种族 {list.Count(e => e.Species != null)}" +
                      $"{(mixedGender > 0 ? $" / {mixedGender} 个多外观性别不一致" : "")}" +
                      $"（名字表 {(names.Count > 0 ? "Enums_Internal.hpp" : "缺，显示数字 id")}）");
@@ -182,39 +223,108 @@ public sealed class NpcTable
     }
 
     /// <summary>
-    /// 读一份 `_Appearances`：**取第一份外观**的 `_Gender` / `_Species`，发型取「第一份能解析到真网格的」
-    /// （外观里存的是 `app.HairStyle` 的哈希，不是网格名；0 = None 即这个 NPC 没配头发，
-    /// 枚举里查不到或网格不在包里 —— 实测 `Style_038` / `Style_300` / `Style_301` —— 一律 null，不编一个出来）。
-    /// `MixedGender` = 这个 NPC 的多份外观性别不一致 —— 那时「NPC 性别」本身不是单值，
-    /// 仍按第一份显示，但要计数报出来（数据事实，不猜）。
+    /// 读一份 `_Appearances`（P1..Pn）：每份自己的探针名字（按 `appearance` 下标）、`_Gender` / `_Species`（枚举名）、
+    /// 发型网格名（`_HairStyle` 枚举值 → `hair_NNN`，解析不到 / 网格不在包里 = null）、体型（`_BodyEdit` 原始条目）与
+    /// 脸部位置（`_FaceEdit`）。`MixedGender` = 这个 NPC 的多份外观性别不一致（仍按第一份显示，但要计数报出来）。
     /// </summary>
-    private static (string? Hair, string? Gender, string? Species, bool MixedGender) ReadAppearance(
-        System.Collections.IList apps, Dictionary<uint, string> hairNames, HashSet<string> meshes,
-        Dictionary<uint, string> genders, Dictionary<uint, string> speciesNames)
+    private static IReadOnlyList<NpcAppearance> ReadAppearances(
+        System.Collections.IList apps, uint id, Dictionary<uint, Dictionary<int, string>> probeNames,
+        Dictionary<uint, string> hairNames, HashSet<string> meshes,
+        Dictionary<uint, string> genders, Dictionary<uint, string> speciesNames, out bool mixedGender)
     {
-        string? hair = null, gender = null, species = null;
+        var list = new List<NpcAppearance>(apps.Count);
         var seenGenders = new HashSet<uint>();
+        var index = 0;
         foreach (var item in apps)
         {
-            if (item is not RszInstance row) continue;
+            if (item is not RszInstance row) { index++; continue; }
 
             var g = UIntField(row, "_Gender");
+            string? gender = null;
             if (g != 0)
             {
                 seenGenders.Add(g);
-                if (gender == null && genders.TryGetValue(g, out var genderName)) gender = genderName;
+                if (genders.TryGetValue(g, out var genderName)) gender = genderName;
             }
 
             var sp = UIntField(row, "_Species");
-            if (species == null && sp != 0 && speciesNames.TryGetValue(sp, out var speciesName)) species = speciesName;
+            string? species = sp != 0 && speciesNames.TryGetValue(sp, out var speciesName) ? speciesName : null;
 
-            if (hair == null)
-            {
-                var h = UIntField(row, "_HairStyle");
-                if (h != 0 && hairNames.TryGetValue(h, out var hairName) && meshes.Contains(hairName)) hair = hairName;
-            }
+            string? hair = null;
+            var h = UIntField(row, "_HairStyle");
+            if (h != 0 && hairNames.TryGetValue(h, out var hairName) && meshes.Contains(hairName)) hair = hairName;
+
+            list.Add(new NpcAppearance(
+                index, ProbeNameOf(probeNames, id, index), gender, species, hair,
+                BodyEntriesOf(row), FacePositionOf(row)));
+            index++;
         }
-        return (hair, gender, species, seenGenders.Count > 1);
+        mixedGender = seenGenders.Count > 1;
+        return list;
+    }
+
+    /// <summary>探针里这个 NPC 这份外观的名字（没记录 / 名字是 `ch3xxxx` 这种编号 = null）。</summary>
+    private static string? ProbeNameOf(Dictionary<uint, Dictionary<int, string>> map, uint id, int appearanceIndex)
+    {
+        if (!map.TryGetValue(id, out var byApp) || !byApp.TryGetValue(appearanceIndex, out var name)) return null;
+        return string.IsNullOrWhiteSpace(name) || IsCodeName(name) ? null : name;
+    }
+
+    /// <summary>
+    /// 一份外观的 `_BodyEdit` 原始条目（顺序、重复 key 原样保留；不换算）。元素是 `app.CharacterEditDefine.EditValueData`
+    /// 结构体（`_EditKeyHash` / `_Value`，不是 InstanceList 里的实例）；`List&lt;object&gt;` 或裸 `byte[]`（每项 8 字节）都认。
+    /// </summary>
+    public static IReadOnlyList<NpcBodyEntry> BodyEntriesOf(RszInstance appearance)
+    {
+        var at = Array.FindIndex(appearance.Fields, f => f.name == "_BodyEdit");
+        if (at < 0 || at >= appearance.Values.Length) return [];
+        return ReadBodyList(appearance.Values[at]);
+    }
+
+    /// <summary>
+    /// 一份外观的「脸部位置」（`Face_General_Face__Up__1__Down`，hash = <see cref="BodySliderCatalog.FacePositionHash"/>）：
+    /// 它存在 `_FaceEdit` 里（不在 `_BodyEdit`），没存 = null；重复 key 取最后一条。
+    /// </summary>
+    public static int? FacePositionOf(RszInstance appearance)
+    {
+        var hash = BodySliderCatalog.FacePositionHash;
+        if (hash == 0) return null;
+        var at = Array.FindIndex(appearance.Fields, f => f.name == "_FaceEdit");
+        if (at < 0 || at >= appearance.Values.Length) return null;
+        int? value = null;
+        foreach (var entry in ReadBodyList(appearance.Values[at]))
+            if (entry.Hash == hash) value = entry.Value;
+        return value;
+    }
+
+    /// <summary>`_BodyEdit` / `_FaceEdit` 字段值 → 条目列表；认 `IList`（元素 `RszInstance`）与裸字节（8 字节一项）两种形状。</summary>
+    private static IReadOnlyList<NpcBodyEntry> ReadBodyList(object? value)
+    {
+        var list = new List<NpcBodyEntry>();
+        if (value is byte[] raw)
+        {
+            for (var o = 0; o + 8 <= raw.Length; o += 8)
+                list.Add(new NpcBodyEntry(BitConverter.ToUInt32(raw, o), BitConverter.ToInt16(raw, o + 4)));
+            return list;
+        }
+        if (value is not System.Collections.IList items) return list;
+        foreach (var item in items)
+        {
+            if (item is RszInstance entry)
+                list.Add(new NpcBodyEntry(UIntField(entry, "_EditKeyHash"), IntField(entry, "_Value")));
+            else if (item is byte[] rawItem && rawItem.Length >= 8)
+                list.Add(new NpcBodyEntry(BitConverter.ToUInt32(rawItem, 0), BitConverter.ToInt16(rawItem, 4)));
+        }
+        return list;
+    }
+
+    /// <summary>按字段名取一个有符号整数（`_Value` 是 s16）；字段不在 / 值为 null 就回 0。</summary>
+    private static int IntField(RszInstance row, string field)
+    {
+        var at = Array.FindIndex(row.Fields, f => f.name == field);
+        if (at < 0 || at >= row.Values.Length || row.Values[at] is not { } raw) return 0;
+        try { return Convert.ToInt32(raw, System.Globalization.CultureInfo.InvariantCulture); }
+        catch { return 0; }
     }
 
     /// <summary>按字段名取一个无符号整数；字段不在 / 值为 null 就回 0。</summary>
@@ -285,16 +395,15 @@ public sealed class NpcTable
     }
 
     /// <summary>
-    /// 探针抓的 NPC 名字：`reframework/data/dd2_outfit_probe.json` 的 `npc.names[]`
-    /// （`id` = `_CharacterID` 的值，`records[0].name` = 游戏当前语言的显示名）。
-    /// 拿不到就返回空表，调用方退回枚举名/数字，不编名字。
+    /// 探针抓的 NPC 名字：`reframework/data/dd2_outfit_probe.json` 的 `npc.names[]`（`id` = `_CharacterID` 的值，
+    /// `records[]` 每条带 `appearance` / `name`）→ id → 外观下标 → 名字：同一 NPC 的第二份外观（819194497 外观 1 = 匹斯提亚）
+    /// 也有自己的名字。拿不到就返回空表，调用方退回枚举名/数字，不编名字。
     /// </summary>
-    private static Dictionary<uint, string> ProbeNames(string? gameDir)
+    private static Dictionary<uint, Dictionary<int, string>> ProbeNames(string? gameDir)
     {
-        var map = new Dictionary<uint, string>();
-        if (string.IsNullOrEmpty(gameDir)) return map;
+        if (string.IsNullOrEmpty(gameDir)) return [];
         var data = Path.Combine(gameDir, "reframework", "data");
-        map = ReadProbeNames(Path.Combine(data, "dd2_outfit_probe.json"));
+        var map = ReadProbeNames(Path.Combine(data, "dd2_outfit_probe.json"));
         // 主 dump 的 npc.names 抓空时（探针在捏人界面跑：get_Normal() 是空的 → records 全 null）退到独立那份
         if (map.Count == 0) map = ReadProbeNames(Path.Combine(data, "dd2_npc_probe.json"));
         if (map.Count == 0)
@@ -302,32 +411,48 @@ public sealed class NpcTable
         return map;
     }
 
-    /// <summary>读一份探针 json 的 <c>npc.names[]</c>（<c>id</c> + <c>records[].name</c>）；读不了/为空都返回空表。</summary>
-    private static Dictionary<uint, string> ReadProbeNames(string path)
+    private static Dictionary<uint, Dictionary<int, string>> ReadProbeNames(string path)
     {
-        var map = new Dictionary<uint, string>();
-        if (!File.Exists(path)) return map;
+        if (!File.Exists(path)) return [];
+        try { return ParseProbeNames(File.ReadAllText(path)); }
+        catch (Exception e)
+        {
+            AppPaths.Log($"npc: 读探针名字表失败（{e.GetType().Name}）");
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// 纯文本解析探针 json 的 <c>npc.names[]</c>：id → 外观下标 → 名字（`records[]` 每条 `appearance` + `name`；
+    /// record 没写 appearance 当 0；空名 / `ch3xxxx` 编号跳过）。读不了 / 没这一段回空表（不抛）。
+    /// </summary>
+    public static Dictionary<uint, Dictionary<int, string>> ParseProbeNames(string json)
+    {
+        var map = new Dictionary<uint, Dictionary<int, string>>();
         try
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
             if (!doc.RootElement.TryGetProperty("npc", out var npc) ||
                 !npc.TryGetProperty("names", out var names) || names.ValueKind != System.Text.Json.JsonValueKind.Array)
                 return map;
             foreach (var row in names.EnumerateArray())
             {
-                if (!row.TryGetProperty("id", out var idEl) ||
-                    !uint.TryParse(idEl.ToString(), out var id)) continue;
+                if (!row.TryGetProperty("id", out var idEl) || !uint.TryParse(idEl.ToString(), out var id)) continue;
                 if (!row.TryGetProperty("records", out var recs) || recs.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
                 foreach (var rec in recs.EnumerateArray())
                 {
-                    var text = rec.TryGetProperty("name", out var nm) ? nm.GetString() : null;
-                    if (!string.IsNullOrWhiteSpace(text)) { map[id] = text!; break; }
+                    if (rec.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+                    var text = rec.TryGetProperty("name", out var nm) && nm.ValueKind == System.Text.Json.JsonValueKind.String ? nm.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(text) || IsCodeName(text!)) continue;
+                    var index = rec.TryGetProperty("appearance", out var ap) && int.TryParse(ap.ToString(), out var ai) && ai >= 0 ? ai : 0;
+                    if (!map.TryGetValue(id, out var byApp)) map[id] = byApp = [];
+                    byApp.TryAdd(index, text!.Trim());
                 }
             }
         }
         catch (Exception e)
         {
-            AppPaths.Log($"npc: 读探针名字表失败（{e.GetType().Name}）");
+            AppPaths.Log($"npc: 解析探针名字失败（{e.GetType().Name}）");
         }
         return map;
     }
