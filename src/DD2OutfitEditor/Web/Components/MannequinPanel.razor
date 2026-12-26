@@ -14,7 +14,7 @@
      ② 隐藏 / 模拟 / NPC编辑 三个独立按钮（左对齐、间距 12）：假人显隐 · 穿装备预览 · NPC 修改入口（后两个互斥）；
      ③ 应用 / 取消 / 恢复 / 对照（作用在 NPC 修改上，只在 NPC编辑 模式下可用）。
    正文：页签 装备 / 体型 / 动作（体型页签跟着设置开关 Settings.BodyPose）+ 对应内容。
-   底栏（.fe-bar，步历史在 MannequinState.History）：模拟 = 重置装备 / 重置体型（等分整行）；
+   底栏（.fe-bar，步历史在 MannequinState.History）：模拟 = 按当前页签一颗重置按钮（装备页 → 重置装备，体型页 → 重置体型）；
    NPC编辑 = 修改 N 步 + 撤销 / 重做（重置由顶部 取消 / 恢复 代替）。 *@
 
 <style>
@@ -151,7 +151,7 @@
         font-size: var(--fs-body);
         line-height: 1;              /* 字盒 = 12（装备页：字盒 12 → 6 → 行盒 24） */
     }
-    /* 模拟态底栏两颗重置按钮：等分整行（间距由 .fe-bar 的 gap 给） */
+    /* 模拟态底栏那颗重置按钮（装备页 = 重置装备 / 体型页 = 重置体型）：占满整行 */
     .mq-reset { flex: 1 1 0; min-width: 0; }
 </style>
 
@@ -275,7 +275,7 @@
     }
     </div>
 
-    @* 底栏（.fe-bar，高度同左栏 .lp-count）：模拟 = 重置装备 / 重置体型（正文页里不再有这两颗按钮）；
+    @* 底栏（.fe-bar，高度同左栏 .lp-count）：模拟 = 按当前页签一颗重置按钮（装备页 → 重置装备，体型页 → 重置体型，动作页无）；
        NPC编辑 = 修改 N 步 + 撤销 / 重做（重置由顶部 取消 / 恢复 代替） *@
     <footer class="fe-bar">
         @if (PanelMode.IsNpcEdit)
@@ -286,10 +286,13 @@
             <button type="button" class="ui-btn" disabled="@(!Mannequin.CanRedo)"
                     @onclick="() => Mannequin.Redo()">@L.T("fileEdit.redo")</button>
         }
-        else
+        else if (_tab == "body")
+        {
+            <button type="button" class="ui-btn mq-reset" @onclick="OnBodyReset">@L.T("mq.bodyReset")</button>
+        }
+        else if (_tab == "gear")
         {
             <button type="button" class="ui-btn mq-reset" @onclick="() => Mannequin.ResetSlots()">@L.T("mq.gearReset")</button>
-            <button type="button" class="ui-btn mq-reset" @onclick="OnBodyReset">@L.T("mq.bodyReset")</button>
         }
     </footer>
 </div>
