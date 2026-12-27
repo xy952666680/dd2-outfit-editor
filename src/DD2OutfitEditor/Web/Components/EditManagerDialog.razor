@@ -1,0 +1,611 @@
+@inject AppHost Host
+@inject WorkspaceState Workspace
+@inject NpcPresetState Preset
+@inject NewAssetState Assets
+@inject FavoritesStore Favorites
+@inject Localizer L
+@implements IDisposable
+
+@*
+    「修改管理」弹窗（900×900）：顶 = 标题行；中 = 三栏（网格 / 样式 / NPC），每栏上部固定（筛选 + 搜索）、下部滚动列表；
+    底 = 右对齐三颗按钮（恢复默认 / 全部恢复 / 关闭）。
+    三栏数据都是「已修改的项目」：
+      网格 = 网格修改落盘的替换件（NewAssetState.ReplacedNames），恢复走 RevertReplace（删替换件回落 pak 原版）
+      样式 = Workspace.EditedRows()（已改含草稿，同左栏「已改」徽标），恢复走 ResetRows / ResetAll
+      NPC  = NpcPresetState.EditedIds（有已应用改动），恢复走 RestoreNpc / RestoreAll（立即落盘 npc-edits.json）
+    选择 = 网格分组页那套：点行切换选中（Ctrl 式多选，不用按 Ctrl）、Shift+点 = 锚点到这行的范围（替换选区），三栏各自记选区。
+    两个操作按钮都先弹覆盖自己的确认框（无标题栏；同一个文案 key，只有按钮字和计数不同），确认后才动手。
+*@
+<style>
+    .em-mask {
+        position: fixed;
+        inset: 0;
+        z-index: 950;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--scrim);
+    }
+    .em-dlg {
+        position: relative;
+        width: min(var(--w-mgr), calc(100vw - 2 * var(--sp-5)));
+        height: min(var(--h-mgr), calc(100vh - 2 * var(--sp-5)));
+        display: flex;
+        flex-direction: column;
+        border: 0;
+        border-radius: var(--r-3);
+        background: var(--bg-raise);
+        box-shadow: 0 18px 48px var(--shadow-ink);
+        color: var(--fg);
+    }
+    .em-dlg::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 1px solid var(--line);
+        border-radius: inherit;
+        pointer-events: none;
+    }
+    .em-head {
+        flex: none;
+        display: flex;
+        align-items: center;
+        height: var(--h-dlg-head);
+        padding: 0 var(--sp-3) 0 var(--sp-4);
+        border-bottom: 1px solid var(--line);
+        border-radius: var(--r-3) var(--r-3) 0 0;
+        background: var(--bg-panel-head);
+    }
+    .em-title { font-size: var(--fs-md); font-weight: 700; line-height: 1; white-space: nowrap; }
+
+    .em-cols { flex: 1; min-height: 0; display: flex; align-items: stretch; }
+    .em-col { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    .em-col + .em-col { border-left: 1px solid var(--line); }
+    .em-colhead {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        height: var(--h-dlg-head);
+        padding: 0 var(--sp-3) 0 var(--sp-4);
+        border-bottom: 1px solid var(--line);
+        background: var(--bg-panel-head);
+    }
+    .em-coltitle { font-size: var(--fs-body); font-weight: 700; line-height: 1; white-space: nowrap; }
+    .em-colcount { margin-left: auto; color: var(--fg-dim); font-size: var(--fs-body); line-height: 1; white-space: nowrap; }
+    .em-srow { display: flex; min-width: 0; }
+    .em-search { flex: 1; min-width: 0; }
+    .em-empty { padding: var(--sp-3) var(--sp-4); color: var(--fg-mute); font-size: var(--fs-body); }
+
+    .em-foot {
+        flex: none;
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--sp-3);
+        padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+        border-top: 1px solid var(--line);
+        border-radius: 0 0 var(--r-3) var(--r-3);
+        background: var(--bg-panel-head);
+    }
+
+    /* 操作确认框：无标题栏，只有正文（两行）+ 底部两颗按钮 */
+    .em-cmask {
+        position: fixed;
+        inset: 0;
+        z-index: 960;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--scrim);
+    }
+    .em-card {
+        width: min(var(--w-dlg-wide), calc(100vw - var(--w-vp-gap)));
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-3);
+        padding: var(--sp-4);
+        border-radius: var(--r-2);
+        background: var(--bg-raise);
+        color: var(--fg);
+        box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+    }
+    .em-ask { color: var(--fg); font-size: var(--fs-body); line-height: 1.5; }
+    .em-askrows { color: var(--fg-dim); font-size: var(--fs-body); line-height: 1.5; }
+    .em-cardfoot { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+</style>
+
+<div class="em-mask" @onclick="() => OnClose.InvokeAsync()">
+    <div class="em-dlg" role="dialog" aria-label="@L.T("editMgr.title")" @onclick:stopPropagation="true">
+        <div class="em-head">
+            <span class="em-title">@L.T("editMgr.title")</span>
+        </div>
+
+        <div class="em-cols">
+            @* 左：网格（替换件） *@
+            <section class="em-col">
+                <div class="em-colhead">
+                    <span class="em-coltitle">@L.T("editMgr.mesh")</span>
+                    <span class="em-colcount">@L.T("editMgr.count", _meshView.Count)</span>
+                </div>
+                <div class="lp-fixed">
+                    <UiFilterBar Class="lp-filters"
+                                 ShowCategory ShowPart ShowGender Equal="true"
+                                 Scope="@MeshScope"
+                                 FieldChanged="OnMeshFilter" />
+                    <div class="em-srow">
+                        <input class="ui-input em-search" type="search" placeholder="@L.T("meshList.search")"
+                               value="@_meshSearch" @oninput="OnMeshSearch" spellcheck="false" />
+                    </div>
+                </div>
+                <div class="lp-list">
+                    @for (var i = 0; i < _meshView.Count; i++)
+                    {
+                        var name = _meshView[i];
+                        var info = MeshCatalog.SplitName(name);
+                        var on = _meshSel.Contains(name);
+                        <div class="lp-row ml-row @(on ? "sel" : "") @(Favorites.IsFavoriteMesh(name) ? "fav" : "")" @key="name"
+                             @onclick="e => ClickMesh(name, i, e)">
+                            <span class="lp-name" data-tip="@name">@name</span>
+                            <div class="lp-badges">
+                                <span class="lp-edited">@L.T("list.editedBadge")</span>
+                            </div>
+                            <span class="lp-gender">@(string.IsNullOrEmpty(info.Part) ? "" : info.Part.ToUpperInvariant())</span>
+                            <span class="lp-gender @(info.Gender == "F" ? "f" : info.Gender == "M" ? "m" : "")">@GenderText(info.Gender)</span>
+                            <button type="button" class="lp-star @(Favorites.IsFavoriteMesh(name) ? "on" : "")"
+                                    data-tip="@(Favorites.IsFavoriteMesh(name) ? L.T("list.compFavOnTip") : L.T("list.compFavTip"))"
+                                    @onclick="() => Favorites.ToggleMesh(name)" @onclick:stopPropagation="true"></button>
+                        </div>
+                    }
+                    @if (_meshView.Count == 0)
+                    {
+                        <div class="em-empty">@L.T("editMgr.empty")</div>
+                    }
+                </div>
+            </section>
+
+            @* 中：样式（已改行） *@
+            <section class="em-col">
+                <div class="em-colhead">
+                    <span class="em-coltitle">@L.T("editMgr.style")</span>
+                    <span class="em-colcount">@L.T("editMgr.count", _styleView.Count)</span>
+                </div>
+                <div class="lp-fixed">
+                    <UiFilterBar Class="lp-filters"
+                                 ShowCategory ShowGender Equal="false"
+                                 Scope="@StyleScope"
+                                 FieldChanged="OnStyleFilter" />
+                    <div class="em-srow">
+                        <input class="ui-input em-search" type="search" placeholder="@L.T("list.search")"
+                               value="@_styleSearch" @oninput="OnStyleSearch" spellcheck="false" />
+                    </div>
+                </div>
+                <div class="lp-list">
+                    @for (var i = 0; i < _styleView.Count; i++)
+                    {
+                        var row = _styleView[i];
+                        var key = StyleKey(row);
+                        var on = _styleSel.Contains(key);
+                        var locked = Workspace.IsLocked(row);
+                        <div class="lp-row @(on ? "sel" : "") @(locked ? "locked" : "") @(Favorites.IsFavorite(row) ? "fav" : "")" @key="key"
+                             @onclick="e => ClickStyle(row, i, e)">
+                            <span class="lp-num">[@row.Number.ToString("D3")]</span>
+                            <span class="lp-name @(row.HasItem ? "" : "noitem")" data-tip="@row.DisplayTip">@row.DisplayName</span>
+                            <div class="lp-badges">
+                                <span class="lp-edited">@L.T("list.editedBadge")</span>
+                                @if (locked)
+                                {
+                                    <span class="lp-lock" data-tip="@L.T("list.lockTip")">MOD</span>
+                                }
+                            </div>
+                            <span class="lp-gender @(row.Gender == "F" ? "f" : "m")">@GenderText(row.Gender)</span>
+                            <button type="button" class="lp-star @(Favorites.IsFavorite(row) ? "on" : "")"
+                                    data-tip="@(Favorites.IsFavorite(row) ? L.T("editor.favOnTip") : L.T("editor.favTip"))"
+                                    @onclick="() => Favorites.Toggle(row)" @onclick:stopPropagation="true"></button>
+                        </div>
+                    }
+                    @if (_styleView.Count == 0)
+                    {
+                        <div class="em-empty">@L.T("editMgr.empty")</div>
+                    }
+                </div>
+            </section>
+
+            @* 右：NPC（有已应用改动的 NPC） *@
+            <section class="em-col">
+                <div class="em-colhead">
+                    <span class="em-coltitle">@L.T("editMgr.npc")</span>
+                    <span class="em-colcount">@L.T("editMgr.count", _npcView.Count)</span>
+                </div>
+                <div class="lp-fixed">
+                    <div class="np-filters">
+                        <UiSelect Value="@(_npcGender ?? "")" ValueChanged="OnNpcGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
+                        <UiSelect Value="@(_npcSpecies ?? "")" ValueChanged="OnNpcSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
+                    </div>
+                    <div class="em-srow">
+                        <input class="ui-input em-search" type="search" placeholder="@L.T("npc.search")"
+                               data-tip="@L.T("npc.searchTip")"
+                               value="@_npcSearch" @oninput="OnNpcSearch" spellcheck="false" />
+                    </div>
+                </div>
+                <div class="lp-list">
+                    @for (var i = 0; i < _npcView.Count; i++)
+                    {
+                        var row = _npcView[i];
+                        var npc = row.Npc;
+                        var on = _npcSel.Contains(npc.Id);
+                        <div class="lp-row np-rowitem @(on ? "sel" : "") @(Favorites.IsFavoriteNpc(npc) ? "fav" : "")" @key="@(npc.Id + "|" + row.Appearance.Index)"
+                             @onclick="e => ClickNpc(row, i, e)">
+                            <span class="lp-name @(row.HasName ? "" : "noitem")" data-tip="@row.DisplayName">@RowLabel(row)</span>
+                            <div class="lp-badges">
+                                <span class="lp-edited">@L.T("list.editedBadge")</span>
+                            </div>
+                            <span class="lp-gender @(row.Appearance.Gender == "Female" ? "f" : row.Appearance.Gender == "Male" ? "m" : "")">@NpcGenderText(row)</span>
+                            <button type="button" class="lp-star @(Favorites.IsFavoriteNpc(npc) ? "on" : "")"
+                                    data-tip="@(Favorites.IsFavoriteNpc(npc) ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
+                                    @onclick="() => Favorites.ToggleNpc(npc)" @onclick:stopPropagation="true"></button>
+                        </div>
+                    }
+                    @if (_npcView.Count == 0)
+                    {
+                        <div class="em-empty">@L.T("editMgr.empty")</div>
+                    }
+                </div>
+            </section>
+        </div>
+
+        <div class="em-foot">
+            <button type="button" class="ui-btn" disabled="@(SelectedTotal == 0)"
+                    @onclick="() => _confirm = ConfirmKind.Selected">@L.T("editMgr.restore")</button>
+            <button type="button" class="ui-btn" disabled="@(AllTotal == 0)"
+                    @onclick="() => _confirm = ConfirmKind.All">@L.T("editMgr.restoreAll")</button>
+            <button type="button" class="ui-btn" data-kind="cancel" @onclick="() => OnClose.InvokeAsync()">@L.T("editMgr.close")</button>
+        </div>
+
+        @if (_confirm != ConfirmKind.None)
+        {
+            <div class="em-cmask" @onclick="() => _confirm = ConfirmKind.None">
+                <div class="em-card" role="dialog" @onclick:stopPropagation="true">
+                    <div class="em-ask">@L.T("editMgr.ask", AskTotal)</div>
+                    <div class="em-askrows">@L.T("editMgr.byCol", AskMesh, AskStyle, AskNpc)</div>
+                    <div class="em-cardfoot">
+                        <button type="button" class="ui-btn danger" @onclick="ConfirmRestore">
+                            @L.T(_confirm == ConfirmKind.All ? "editMgr.restoreAll" : "editMgr.restore")
+                        </button>
+                        <button type="button" class="ui-btn" data-kind="cancel" @onclick="() => _confirm = ConfirmKind.None">@L.T("common.cancel")</button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private enum ConfirmKind { None, Selected, All }
+
+    /// <summary>关闭弹窗（「关闭」键 / 卡片右上角遮罩点击）。</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private bool _disposed;
+    private ConfirmKind _confirm = ConfirmKind.None;
+
+    // 左栏：网格替换件
+    private readonly List<string> _meshCats = [];
+    private readonly List<string> _meshParts = [];
+    private List<string> _meshAll = [];
+    private List<string> _meshView = [];
+    private readonly HashSet<string> _meshSel = new(StringComparer.Ordinal);
+    private string _meshCategory = "";
+    private string _meshPart = "";
+    private string _meshGender = "";
+    private string _meshSearch = "";
+    private int _meshAnchor = -1;
+
+    // 中栏：已改样式行
+    private readonly List<string> _styleCats = [];
+    private List<StyleRow> _styleAll = [];
+    private List<StyleRow> _styleView = [];
+    private readonly HashSet<string> _styleSel = new(StringComparer.Ordinal);
+    private string _styleCategory = "";
+    private string _styleGender = "";
+    private string _styleSearch = "";
+    private int _styleAnchor = -1;
+
+    // 右栏：已改 NPC
+    private List<NpcRow> _npcAllRows = [];
+    private List<uint> _npcAllIds = [];
+    private List<NpcRow> _npcView = [];
+    private List<uint> _npcViewIds = [];
+    private readonly HashSet<uint> _npcSel = [];
+    private string? _npcGender;
+    private string? _npcSpecies;
+    private string _npcSearch = "";
+    private int _npcAnchor = -1;
+
+    private FilterScope MeshScope => FilterScope.ForBatchSource(_meshCategory, _meshPart, _meshGender, _meshCats, _meshParts);
+    private FilterScope StyleScope => FilterScope.ForRows(_styleCategory, _styleGender, _styleCats);
+
+    private int SelectedMesh => _meshSel.Count;
+    private int SelectedStyle => _styleSel.Count;
+    private int SelectedNpc => _npcSel.Count;
+    private int SelectedTotal => SelectedMesh + SelectedStyle + SelectedNpc;
+
+    private int AllMesh => _meshAll.Count;
+    private int AllStyle => _styleAll.Count;
+    private int AllNpc => _npcAllIds.Count;
+    private int AllTotal => AllMesh + AllStyle + AllNpc;
+
+    private int AskMesh => _confirm == ConfirmKind.All ? AllMesh : SelectedMesh;
+    private int AskStyle => _confirm == ConfirmKind.All ? AllStyle : SelectedStyle;
+    private int AskNpc => _confirm == ConfirmKind.All ? AllNpc : SelectedNpc;
+    private int AskTotal => AskMesh + AskStyle + AskNpc;
+
+    private static string StyleKey(StyleRow row) => row.Style + "|" + row.Gender;
+
+    protected override void OnInitialized()
+    {
+        Workspace.Changed += OnDataChanged;
+        Preset.Changed += OnDataChanged;
+        Assets.Changed += OnDataChanged;
+        Host.Npcs.Loaded += OnDataChanged;
+        Host.StylesChanged += OnDataChanged;
+        Favorites.Changed += OnDataChanged;
+        L.Changed += OnDataChanged;
+        RebuildAll();
+    }
+
+    private void OnDataChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            RebuildAll();
+            StateHasChanged();
+        });
+    }
+
+    private void RebuildAll()
+    {
+        RebuildMeshes();
+        RebuildStyles();
+        RebuildNpcs();
+        PruneSelections();
+    }
+
+    private void RebuildMeshes()
+    {
+        var names = Assets.ReplacedNames();
+        _meshAll = names.ToList();
+        _meshCats.Clear();
+        _meshCats.AddRange(MeshListing.Categories(names));
+        if (_meshCategory.Length > 0 && !_meshCats.Contains(_meshCategory)) _meshCategory = "";
+        _meshParts.Clear();
+        _meshParts.AddRange(MeshListing.Parts(names, _meshCategory));
+        if (_meshPart.Length > 0 && !_meshParts.Contains(_meshPart)) _meshPart = "";
+        _meshView = Favorites.PinMeshes(MeshListing.Filter(names, _meshCategory, _meshPart, _meshGender,
+            _meshSearch, editedOnly: false, static _ => true));
+    }
+
+    private void RebuildStyles()
+    {
+        var rows = Workspace.EditedRows();
+        _styleAll = rows.ToList();
+        var available = rows.Select(r => r.Category).Where(c => !string.IsNullOrEmpty(c)).ToHashSet(StringComparer.Ordinal);
+        _styleCats.Clear();
+        _styleCats.AddRange(StyleTerms.SortCategories(available));
+        if (_styleCategory.Length > 0 && !_styleCats.Contains(_styleCategory)) _styleCategory = "";
+
+        var filter = new StyleFilterState(_styleCategory, "", _styleGender);
+        IEnumerable<StyleRow> q = rows.Where(r => StyleFilter.MatchRow(r, filter));
+        var search = _styleSearch.Trim();
+        if (search.Length > 0)
+        {
+            q = q.Where(r =>
+                r.Style.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                r.Item.Contains(search, StringComparison.OrdinalIgnoreCase));
+        }
+        _styleView = Favorites.Pin(q);
+    }
+
+    private void RebuildNpcs()
+    {
+        var edited = Preset.EditedIds;
+        _npcAllRows = NpcFilter.Apply(NpcFilter.Rows(Host.Npcs.Entries),
+            new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true), L.CurrentLanguage, edited).ToList();
+        _npcAllIds = _npcAllRows.Select(r => r.Id).Distinct().ToList();
+        _npcView = Favorites.PinRows(NpcFilter.Apply(_npcAllRows,
+            new NpcQuery(_npcGender, _npcSpecies, _npcSearch, NpcSort.Default), L.CurrentLanguage, edited));
+        _npcViewIds = _npcView.Select(r => r.Id).ToList();
+    }
+
+    /// <summary>数据变了：选区里已经不存在的项（被恢复 / 被外面删掉）剔掉，锚点一起收掉。</summary>
+    private void PruneSelections()
+    {
+        var meshAll = new HashSet<string>(_meshAll, StringComparer.Ordinal);
+        _meshSel.RemoveWhere(n => !meshAll.Contains(n));
+        if (_meshView.Count == 0) _meshAnchor = -1;
+
+        var styleAll = new HashSet<string>(_styleAll.Select(StyleKey), StringComparer.Ordinal);
+        _styleSel.RemoveWhere(k => !styleAll.Contains(k));
+        if (_styleView.Count == 0) _styleAnchor = -1;
+
+        var npcAll = new HashSet<uint>(_npcAllIds);
+        _npcSel.RemoveWhere(id => !npcAll.Contains(id));
+        if (_npcView.Count == 0) _npcAnchor = -1;
+    }
+
+    // ---- 筛选 / 搜索 ----
+
+    private void OnMeshFilter((FilterField Field, string Value) change)
+    {
+        switch (change.Field)
+        {
+            case FilterField.Category: _meshCategory = change.Value; break;
+            case FilterField.Part: _meshPart = change.Value; break;
+            case FilterField.Gender: _meshGender = change.Value; break;
+            default: return;
+        }
+        RebuildMeshes();
+        _meshAnchor = -1;
+    }
+
+    private void OnMeshSearch(ChangeEventArgs e)
+    {
+        _meshSearch = e.Value?.ToString() ?? "";
+        RebuildMeshes();
+        _meshAnchor = -1;
+    }
+
+    private void OnStyleFilter((FilterField Field, string Value) change)
+    {
+        switch (change.Field)
+        {
+            case FilterField.Category: _styleCategory = change.Value; break;
+            case FilterField.Gender: _styleGender = change.Value; break;
+            default: return;
+        }
+        RebuildStyles();
+        _styleAnchor = -1;
+    }
+
+    private void OnStyleSearch(ChangeEventArgs e)
+    {
+        _styleSearch = e.Value?.ToString() ?? "";
+        RebuildStyles();
+        _styleAnchor = -1;
+    }
+
+    private void OnNpcGender(string? value)
+    {
+        _npcGender = string.IsNullOrEmpty(value) ? null : value;
+        RebuildNpcs();
+        _npcAnchor = -1;
+    }
+
+    private void OnNpcSpecies(string? value)
+    {
+        _npcSpecies = string.IsNullOrEmpty(value) ? null : value;
+        RebuildNpcs();
+        _npcAnchor = -1;
+    }
+
+    private void OnNpcSearch(ChangeEventArgs e)
+    {
+        _npcSearch = e.Value?.ToString() ?? "";
+        RebuildNpcs();
+        _npcAnchor = -1;
+    }
+
+    // ---- 多选（点 = 切换；Shift+点 = 锚点到这行的范围，替换选区；锚点 = 最近一次普通点击） ----
+
+    private static void ClickSelect<T>(HashSet<T> sel, IReadOnlyList<T> view, int index, T key, MouseEventArgs e, ref int anchor)
+        where T : notnull
+    {
+        if (e.ShiftKey && anchor >= 0 && anchor < view.Count && index >= 0 && index < view.Count)
+        {
+            sel.Clear();
+            for (var i = Math.Min(anchor, index); i <= Math.Max(anchor, index); i++) sel.Add(view[i]);
+            return;
+        }
+        if (!sel.Remove(key)) sel.Add(key);
+        anchor = index;
+    }
+
+    private void ClickMesh(string name, int index, MouseEventArgs e) =>
+        ClickSelect(_meshSel, _meshView, index, name, e, ref _meshAnchor);
+
+    private void ClickStyle(StyleRow row, int index, MouseEventArgs e) =>
+        ClickSelect(_styleSel, _styleView.Select(StyleKey).ToList(), index, StyleKey(row), e, ref _styleAnchor);
+
+    private void ClickNpc(NpcRow row, int index, MouseEventArgs e) =>
+        ClickSelect(_npcSel, _npcViewIds, index, row.Npc.Id, e, ref _npcAnchor);
+
+    // ---- 恢复 ----
+
+    private void ConfirmRestore()
+    {
+        var mode = _confirm;
+        _confirm = ConfirmKind.None;
+        if (mode == ConfirmKind.Selected) RestoreSelected();
+        else if (mode == ConfirmKind.All) RestoreAll();
+        RebuildAll();
+        StateHasChanged();
+    }
+
+    private void RestoreSelected()
+    {
+        if (_styleSel.Count > 0)
+        {
+            var rows = _styleAll.Where(r => _styleSel.Contains(StyleKey(r))).ToList();
+            if (rows.Count > 0) Workspace.ResetRows(rows);
+        }
+        if (_npcSel.Count > 0)
+        {
+            foreach (var id in _npcSel.ToArray()) Preset.RestoreNpc(id);
+        }
+        if (_meshSel.Count > 0)
+        {
+            foreach (var name in _meshSel.ToArray())
+            {
+                var error = Assets.RevertReplace(name);
+                if (error != null) AppPaths.Log($"edit manager: revert mesh {name} failed ({error})");
+            }
+        }
+        ClearSelections();
+    }
+
+    private void RestoreAll()
+    {
+        if (_styleAll.Count > 0) Workspace.ResetAll();
+        if (_npcAllIds.Count > 0) Preset.RestoreAll();
+        if (_meshAll.Count > 0) Assets.RevertAllReplaces();
+        ClearSelections();
+    }
+
+    private void ClearSelections()
+    {
+        _meshSel.Clear();
+        _styleSel.Clear();
+        _npcSel.Clear();
+        _meshAnchor = -1;
+        _styleAnchor = -1;
+        _npcAnchor = -1;
+    }
+
+    // ---- 显示 ----
+
+    private string GenderText(string gender) =>
+        gender.Length == 0 ? "" : L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
+
+    private string NpcGenderText(NpcRow row) =>
+        string.IsNullOrEmpty(row.Appearance.Gender) ? "" : L.T("npc.gender." + row.Appearance.Gender);
+
+    private static string RowLabel(NpcRow row) =>
+        row.Npc.Costumes.Count > 1 ? $"{row.DisplayName} ({row.Npc.Costumes.Count})" : row.DisplayName;
+
+    private IReadOnlyList<SelectOption> GenderOptions() =>
+    [
+        new("", L.T("mq.genderAny")),
+        new("Male", L.T("npc.gender.Male")),
+        new("Female", L.T("npc.gender.Female")),
+    ];
+
+    private IReadOnlyList<SelectOption> SpeciesOptions() =>
+    [
+        new("", L.T("mq.speciesAny")),
+        new("Human", L.T("npc.species.Human")),
+        new("Beastman", L.T("npc.species.Beastman")),
+    ];
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Workspace.Changed -= OnDataChanged;
+        Preset.Changed -= OnDataChanged;
+        Assets.Changed -= OnDataChanged;
+        Host.Npcs.Loaded -= OnDataChanged;
+        Host.StylesChanged -= OnDataChanged;
+        Favorites.Changed -= OnDataChanged;
+        L.Changed -= OnDataChanged;
+    }
+}

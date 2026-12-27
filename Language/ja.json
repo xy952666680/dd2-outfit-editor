@@ -14,7 +14,7 @@
     "resetAllAsk": "{n} 件の変更をすべて初期値に戻しますか？元に戻せません。",
     "resetAllConfirm": "すべて戻す",
     "manageEdits": "変更管理",
-    "manageEditsTip": "プレースホルダー（未対応）",
+    "manageEditsTip": "変更管理を開く（メッシュ / スタイル / NPC の変更項目）",
     "pack": "FMM に書き出す",
     "apply": "適用",
     "search": "スタイル / 番号 / 名称で検索",
@@ -607,6 +607,19 @@
     "sortName": "名前順",
     "sortTip": "現在の言語の名前順で並べる（名前なしは最後）",
     "noMatch": "一致する名前がありません"
+  },
+  "editMgr": {
+    "title": "変更管理",
+    "mesh": "メッシュ",
+    "style": "スタイル",
+    "npc": "NPC",
+    "count": "{n} 件",
+    "empty": "変更された項目はありません",
+    "restore": "デフォルトに戻す",
+    "restoreAll": "すべて戻す",
+    "close": "閉じる",
+    "ask": "以下の {n} 件の変更内容を削除しますか？",
+    "byCol": "メッシュ {m} / スタイル {s} / NPC {p}"
   },
   "npcPreset": {
     "listTitle": "NPC 一覧",

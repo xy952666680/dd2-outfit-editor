@@ -14,7 +14,7 @@
     "resetAllAsk": "Reset the changes of all {n} styles back to the original values? This clears every edit (cannot be undone).",
     "resetAllConfirm": "Reset everything",
     "manageEdits": "Edit manager",
-    "manageEditsTip": "Placeholder (not yet available)",
+    "manageEditsTip": "Open Edit Manager (modified meshes / styles / NPCs)",
     "newAsset": "Mesh manager",
     "pack": "Pack FMM",
     "apply": "Apply",
@@ -671,6 +671,19 @@
     "sortName": "A-Z",
     "sortTip": "Sort by name (current language), unnamed last",
     "noMatch": "No name matches"
+  },
+  "editMgr": {
+    "title": "Edit Manager",
+    "mesh": "Mesh",
+    "style": "Style",
+    "npc": "NPC",
+    "count": "{n} item(s)",
+    "empty": "Nothing modified",
+    "restore": "Restore default",
+    "restoreAll": "Restore all",
+    "close": "Close",
+    "ask": "Delete the edit data for these {n} item(s)?",
+    "byCol": "Mesh {m} / Style {s} / NPC {p}"
   },
   "npcPreset": {
     "listTitle": "NPC list",

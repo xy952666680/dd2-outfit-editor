@@ -236,6 +236,26 @@ public sealed class NewAssetState
         }
     }
 
+    /// <summary>网格修改落盘出来的替换件名（目录在的；按名字排序）——修改管理左栏的数据源。</summary>
+    public IReadOnlyList<string> ReplacedNames()
+    {
+        lock (_gate)
+            return LoadLocked()
+                .Where(m => m.Replace && Directory.Exists(Path.Combine(RootDir, m.Name)))
+                .Select(m => m.Name)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList();
+    }
+
+    /// <summary>全部替换件还原回原版（修改管理的「全部恢复」）；返回还原成功的件数。</summary>
+    public int RevertAllReplaces()
+    {
+        var count = 0;
+        foreach (var name in ReplacedNames())
+            if (RevertReplace(name) == null) count++;
+        return count;
+    }
+
     /// <summary>
     /// 把「网格修改」页改组落盘出来的替换件还原回原版：删掉导入库里的这一件（目录 + 登记行）。
     /// 替换件就是原名 + 原版条目路径的松散覆盖，删掉目录后网格自动回落到 pak 里那份原版；

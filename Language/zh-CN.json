@@ -14,7 +14,7 @@
     "resetAllAsk": "把全部 {n} 个样式的改动恢复成原始值？这会清空所有修改（不可撤销）。",
     "resetAllConfirm": "全部恢复",
     "manageEdits": "修改管理",
-    "manageEditsTip": "占位（暂未开放）",
+    "manageEditsTip": "打开修改管理（列出网格 / 样式 / NPC 的已改项）",
     "newAsset": "网格管理",
     "pack": "打包 FMM",
     "apply": "应用",
@@ -671,6 +671,19 @@
     "sortName": "首字母",
     "sortTip": "按当前语言的名字排序，没名字的排最后",
     "noMatch": "没有匹配的名字"
+  },
+  "editMgr": {
+    "title": "修改管理",
+    "mesh": "网格",
+    "style": "样式",
+    "npc": "NPC",
+    "count": "{n} 项",
+    "empty": "没有已修改的项目",
+    "restore": "恢复默认",
+    "restoreAll": "全部恢复",
+    "close": "关闭",
+    "ask": "将删除以下 {n} 项的修改信息吗？",
+    "byCol": "网格 {m} / 样式 {s} / NPC {p}"
   },
   "npcPreset": {
     "listTitle": "NPC 列表",

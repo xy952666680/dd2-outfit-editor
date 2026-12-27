@@ -415,6 +415,66 @@ public sealed class NpcPresetState : IDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// 恢复指定 NPC（修改管理多选用）：删掉它的全部已应用改动（各套 + 头发 + 体型）回原表、草稿与步历史一并清掉、
+    /// 立即落盘 <c>data/npc-edits.json</c>。它是当前选中的 NPC 时同时清「对照」并通知面板/假人。
+    /// 返回是否真的删了东西（没改过 = false，不写盘）。
+    /// </summary>
+    public bool RestoreNpc(uint id)
+    {
+        if (id == 0) return false;
+        var removed = false;
+        var isSelected = false;
+        lock (_gate)
+        {
+            isSelected = _selectedId == id;
+            removed = _applied.Remove(id) | _hairApplied.Remove(id) | _bodyApplied.Remove(id);
+            var hadDraft = _drafts.Remove(id) | _hairDrafts.Remove(id) | _bodyDrafts.Remove(id);
+            _history.ClearNpc(id);
+            if (isSelected) _compareOriginal = false;
+            if (!removed && !hadDraft && !isSelected) return false;
+        }
+        if (removed) SaveApplied();
+        if (isSelected)
+        {
+            NpcChangesCleared?.Invoke();
+            SyncMannequin();
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// 恢复全部 NPC（修改管理的「全部恢复」）：三张已应用表 + 全部草稿 + 步历史清空、立即落盘一次；
+    /// 返回清掉的已改 NPC 个数（按 NPC 去重）。
+    /// </summary>
+    public int RestoreAll()
+    {
+        int count;
+        lock (_gate)
+        {
+            var ids = new HashSet<uint>();
+            foreach (var id in _applied.Keys) ids.Add(id);
+            foreach (var id in _hairApplied.Keys) ids.Add(id);
+            foreach (var id in _bodyApplied.Keys) ids.Add(id);
+            count = ids.Count;
+
+            _applied.Clear();
+            _hairApplied.Clear();
+            _bodyApplied.Clear();
+            _drafts.Clear();
+            _hairDrafts.Clear();
+            _bodyDrafts.Clear();
+            _history.ClearAll();
+            _compareOriginal = false;
+        }
+        if (count > 0) SaveApplied();
+        NpcChangesCleared?.Invoke();
+        SyncMannequin();
+        Changed?.Invoke();
+        return count;
+    }
+
     /// <summary>重试落盘当前已应用改动（顶栏「重试保存」用）；返回是否成功。</summary>
     public bool RetrySave() => SaveApplied();
 

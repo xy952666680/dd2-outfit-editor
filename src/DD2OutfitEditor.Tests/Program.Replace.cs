@@ -57,4 +57,49 @@ internal static partial class Program
             try { if (Directory.Exists(dropDir)) Directory.Delete(dropDir, true); } catch { /* 尽力清理 */ }
         }
     }
+
+    // ---- 修改管理左栏的两个 Core 入口：列替换件名（只要目录在的 Replace 件）、全部还原 ----
+    private static void ReplaceListAndRevertAll()
+    {
+        var host = new AppHost();
+        var workspace = new WorkspaceState(host, new EditStore());
+        var state = new NewAssetState(host, workspace);
+
+        const string manual = "pants_9011_wl_f";
+        const string repA = "pants_9012_wl_f";
+        const string repB = "pants_9013_wl_f";
+        var root = NewAssetState.RootDir;
+        var dirs = new[] { manual, repA, repB }.Select(n => Path.Combine(root, n)).ToArray();
+        try
+        {
+            foreach (var dir in dirs) Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dirs[0], "asset.json"), JsonSerializer.Serialize(
+                new NewAssetManifest(manual, StylesBuilder.HashName(manual), "pants", "wl", "F", 9011, null, null, ["x"], null, 0),
+                NewAssetManifest.Json));
+            foreach (var (name, number, dir) in new[] { (repA, 9012, dirs[1]), (repB, 9013, dirs[2]) })
+            {
+                File.WriteAllText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(
+                    new NewAssetManifest(name, StylesBuilder.HashName(name), "pants", "wl", "F", number, null, null, ["x"], null, 0,
+                        null, null, null, Replace: true),
+                    NewAssetManifest.Json));
+            }
+
+            var names = state.ReplacedNames();
+            Eq("replace.list.count", 2, names.Count);
+            Check("replace.list.noManual", names.All(n => n != manual));
+            Eq("replace.list.sorted", repA, names[0]);
+
+            Eq("replace.revertAll.count", 2, state.RevertAllReplaces());
+            Check("replace.revertAll.dirsGone", !Directory.Exists(dirs[1]) && !Directory.Exists(dirs[2]));
+            Check("replace.revertAll.manualKept", Directory.Exists(dirs[0]));
+            Eq("replace.revertAll.nowEmpty", 0, state.ReplacedNames().Count);
+        }
+        finally
+        {
+            foreach (var dir in dirs)
+            {
+                try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { /* 尽力清理 */ }
+            }
+        }
+    }
 }
