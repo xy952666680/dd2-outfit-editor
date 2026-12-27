@@ -3,10 +3,10 @@ using DD2OutfitEditor.Core;
 namespace DD2OutfitEditor.Web;
 
 /// <summary>
-/// NPC 列表里点装备行 → 中栏进装备修改页，但**左栏留在 NPC 列表**（模式还是 `EditorMode.Npc`）。
-/// 单独一个状态（不塞进 `EditorModeState`）：`Target` = 此刻在中栏改的那件装备；中栏 = `EditorPanel`，
+/// NPC 列表里点装备行 → 中栏进装备修改页，**左栏留在 NPC 列表**（模式还是 `EditorMode.Npc`，中栏页面由本状态打开）。
+/// 单独一个状态（不塞进 `EditorModeState`）：`Target` = 此刻在中栏改的那件装备；中栏 = `EditorPanel`（优先于 `EditorMode`），
 /// 左栏 = `NpcListPanel`（NPC 行仍展开高亮，展开区里那件装备行另加 `.np-eq.sel`）。
-/// 再点 NPC 行（`Pick`）或切离 NPC 模式（`EditorModeState` 换成 Mme / FileEdit / Batch）自动关，回到 NPC 套装页。
+/// 再点 NPC 行（`Pick`）或切离 NPC 模式自动关，中栏回空。
 /// </summary>
 public sealed class NpcEquipEditState : IDisposable
 {

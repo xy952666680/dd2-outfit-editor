@@ -321,10 +321,8 @@
   "mq": {
     "npc": "NPC",
     "title": "キャラクターパネル",
-    "simulate": "シミュレート",
-    "simulateTip": "シミュレート：装備を着せたプレビュー（左の装備を選ぶと仮人形に着せます）",
-    "npcEdit": "NPC編集",
-    "npcEditTip": "NPC編集：NPC 変更の入口（シミュレートと排他）",
+    "npcEdit": "NPC変更",
+    "npcEditTip": "NPC変更：現在 3D が NPC 編集状態（左の NPC リストから入る）",
     "npcEditOnly": "NPC 編集モードでのみ使用可能",
     "none": "-",
     "loading": "読み込み中…",

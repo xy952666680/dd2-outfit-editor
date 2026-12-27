@@ -23,4 +23,12 @@ public sealed class MeshEditBinding
         Target = target;
         Changed?.Invoke();
     }
+
+    /// <summary>清掉绑定（中栏网格编辑页回到 `fileEdit.pickMesh` 空提示）。</summary>
+    public void Clear()
+    {
+        if (Target == null) return;
+        Target = null;
+        Changed?.Invoke();
+    }
 }

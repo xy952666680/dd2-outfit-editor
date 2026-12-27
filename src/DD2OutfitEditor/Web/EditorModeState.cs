@@ -6,8 +6,9 @@ namespace DD2OutfitEditor.Web;
 public enum EditorMode { Mme, Batch, FileEdit, Npc }
 
 /// <summary>
-/// 当前界面状态的唯一持有者（决定栏2 中栏画哪页：`Mme` → 装备修改页、`FileEdit` → 网格修改页、`Npc` → 空或 NPC 装备修改页、`Batch` → 批量）。
-/// 左栏画哪张列表不在这一步 —— 那是 <see cref="LeftListState"/>（`LeftList.Npc` ⇔ 这里的 `Npc`）。
+/// 当前界面状态的唯一持有者（决定栏2 中栏画哪页：`Mme` → 装备修改页、`FileEdit` → 网格修改页、`Npc` → 空白、`Batch` → 批量；
+/// `NpcEquipEditState.IsOpen` 时优先装备修改页，见 `Home`）。
+/// 左栏画哪张列表不在这一步 —— 那是 <see cref="LeftListState"/>；两边的配对与置空走 <see cref="LeftSwitchCoordinator"/>。
 ///
 /// 模型（用户定）：**假人穿什么是假人自己的状态，跨状态共享** —— 切编辑页 / 批量页不重置穿着，
 /// 也不各存一份。底层数据同源，3D 只服务「当前」状态。

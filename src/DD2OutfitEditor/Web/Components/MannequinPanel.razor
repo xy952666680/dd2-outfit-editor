@@ -12,7 +12,7 @@
 @* 四栏骨架的栏 3（角色面板）：独立常驻栏，满高。
    顶部三行（对齐左栏顶栏的行高节奏：标题行 18 · 控件行 24 · 行间 12 · 上 18 下 12）：
      ① 标题「角色面板」（只有标题，没有性别分段）；
-     ② 隐藏 / 模拟 / NPC编辑 / 动作 四个独立按钮（左对齐、间距 12）：假人显隐 · 穿装备预览 · NPC 修改入口 · 独立动作页（后三个互斥）；
+     ② 隐藏 / NPC修改 / 动作 三颗（左对齐、间距 12）：假人显隐 · NPC 修改状态显示（不可点，亮 = 3D 在 NPC编辑 模式）· 独立动作页；
      ③ 应用 / 取消 / 恢复 / 对照（作用在 NPC 修改上，只在 NPC编辑 模式下可用）。
    正文：动作模式整页换 <AnimationPanel>（第一行动作列表、第二行选择框+停止）；其余模式是页签 装备 / 体型 / 克隆（体型页签跟着
    Settings.BodyPose；克隆页签 = 替换NPC套装模块 ClonePanel）+ 对应内容。
@@ -169,14 +169,12 @@
             <span class="mq-title">@L.T("mq.title")</span>
         </div>
 
-        @* 第 2 行：隐藏（亮 = 假人显示中）/ 模拟（预览，默认亮）/ NPC编辑（与模拟互斥） *@
+        @* 第 2 行：隐藏（亮 = 假人显示中）/ NPC修改（纯状态显示、不可点击，亮 = 当前 NPC编辑）/ 动作（独立动作页） *@
         <div class="mq-rowbtns">
             <button type="button" class="ui-btn ui-tog @(Mannequin.Visible ? "on" : "")"
                     data-tip="@L.T("mq.visible")" @onclick="ToggleVisible">@L.T("mq.hide")</button>
-            <button type="button" class="ui-btn ui-tog @(PanelMode.IsSimulate ? "on" : "")"
-                    data-tip="@L.T("mq.simulateTip")" @onclick="PanelMode.SetSimulate">@L.T("mq.simulate")</button>
-            <button type="button" class="ui-btn ui-tog @(PanelMode.IsNpcEdit ? "on" : "")"
-                    data-tip="@L.T("mq.npcEditTip")" @onclick="PanelMode.SetNpcEdit">@L.T("mq.npcEdit")</button>
+            <span class="ui-btn ui-tog @(PanelMode.IsNpcEdit ? "on" : "")"
+                  data-tip="@L.T("mq.npcEditTip")">@L.T("mq.npcEdit")</span>
             <button type="button" class="ui-btn ui-tog @(PanelMode.IsAction ? "on" : "")"
                     data-tip="@L.T("mq.actionTip")" @onclick="PanelMode.SetAction">@L.T("mq.tabAction")</button>
         </div>

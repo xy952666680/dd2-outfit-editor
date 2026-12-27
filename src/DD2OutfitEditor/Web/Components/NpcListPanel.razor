@@ -225,7 +225,8 @@
     private void Pick(NpcRow row)
     {
         Preset.Select(row.Npc.Id, row.Appearance.Index);
-        EquipEdit.Close();   // 点 NPC 行 = 回 NPC 套装页（若中栏正在改某件装备则关掉编辑态）
+        EquipEdit.Close();          // 点 NPC 行 = 中栏置空（若中栏正在改某件装备则关掉编辑态）
+        Workspace.Select(null);     // 中栏清空当前装备
     }
 
     /// <summary>
@@ -263,10 +264,9 @@
     }
 
     /// <summary>
-    /// 点展开区装备名 = 中栏换装备修改页（`EditorPanel`）并选中这行 + 假人穿上，
-    /// **模式不切：仍是 Npc，左栏留在 NPC 列表**（`NpcEquipEditState.Open` → Home 中栏换 EditorPanel）。
+    /// 点展开区装备名 = 中栏换装备修改页（`EditorPanel`）并选中这行 + 假人穿上，左栏留在 NPC 列表。
     /// 直接给 `Workspace.Select` 快照行（内部自取工作副本 / 克隆，不靠 `RowOf` 查表；没有静默 return）。
-    /// 再点 NPC 行（`Pick`）或切离 NPC 模式自动关，回 NPC 套装页。
+    /// 再点 NPC 行（`Pick`）关闭编辑态并把中栏置空。
     /// </summary>
     private void OpenStyle(StyleRow row)
     {

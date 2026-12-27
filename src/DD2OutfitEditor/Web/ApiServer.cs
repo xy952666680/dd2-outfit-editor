@@ -67,6 +67,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<NpcEquipEditState>();
         builder.Services.AddSingleton<NpcPresetState>();
         builder.Services.AddSingleton<LeftListState>();
+        builder.Services.AddSingleton<LeftSwitchCoordinator>();
         builder.Services.AddSingleton<StatusHint>();
         builder.Services.AddSingleton<CharacterPanelModeState>();
 

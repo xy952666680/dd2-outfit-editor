@@ -79,16 +79,17 @@
         {
             <BatchPanel IsSource="false" />
         }
+        @if (NpcEquip.IsOpen)
+        {
+            <EditorPanel />
+        }
         else if (Modes.Mode == EditorMode.FileEdit)
         {
             <FileEditPanel />
         }
         else if (Modes.Mode == EditorMode.Npc)
         {
-            @if (NpcEquip.IsOpen)
-            {
-                <EditorPanel />
-            }
+            @* NPC 列表模式：中栏置空（点 NPC 行也回到空） *@
         }
         else
         {

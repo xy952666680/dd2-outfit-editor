@@ -4,6 +4,7 @@
 @inject MeshLookup MeshLookup
 @inject BatchSession Batch
 @inject EditorModeState Modes
+@inject CharacterPanelModeState PanelMode
 @inject FileEditState FileEdit
 @inject IJSRuntime JS
 @inject Localizer L
@@ -79,6 +80,7 @@
         Host.StylesChanged += OnWorkspaceChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
         Batch.Changed += OnBatchChanged;
         Modes.Changed += OnWorkspaceChanged;
+        PanelMode.Changed += OnWorkspaceChanged;
         FileEdit.Changed += OnWorkspaceChanged;
         L.Changed += OnLanguageChanged;
     }
@@ -433,20 +435,6 @@
     {
         if (Batch.Active) return Batch.Preview;
 
-        // 「NPC 套装」页：3D 只看假人自己的槽（中栏草稿 / 选套 / 点装备行 Mannequin.Wear 同步进来的槽），
-        // 不画「当前装备」那一条 —— 点套N 行才能看到 3D 切到那一套；假人槽按工作副本解析，编辑也跟着变。
-        // 例外：「对照」按下时（装备修改页在 NPC 套装页里打开），把这件按原件槽位整件覆盖到假人身上。
-        if (Modes.Mode == EditorMode.Npc)
-        {
-            if (!Workspace.ShowOriginal || Workspace.Selected is not { } npcRow) return null;
-            if (Workspace.OriginalOf(npcRow) is not { } npcOrig) return null;
-            var npcPart = Workspace.Part;
-            if (string.IsNullOrEmpty(npcPart) || npcPart == "other" || !npcOrig.Parts.ContainsKey(npcPart))
-                npcPart = npcOrig.Parts.Keys.First();
-            var origSpec = EditorPreview.Build(npcOrig, null, false, npcPart, Workspace.ShowSubMesh, null, "main", Workspace.NameOf);
-            return origSpec == null ? null : origSpec with { Focus = null };
-        }
-
         var row = Workspace.Selected;
         // 「看原始外观」= 整件换回原件槽位；选择本身在 `EditorPreview.Build` 里，这里只递两行数据。
         var showOriginal = Workspace.ShowOriginal;
@@ -454,6 +442,7 @@
 
         // 「文件修改」页：画这件的整件（全部位），`Focus` 置空 —— 树里列的是整件、没有「当前部位」这个焦点；
         // 关掉假人本体时「current 全部显示」（`!focus` 分支），不会像以前那样跟着假人一起消失。
+        // 排最前：NPC 列表里改装备 → 部位「编辑」也能进网格修改页（那时 3D 模式仍是 NPC编辑）。
         if (Modes.Mode == EditorMode.FileEdit)
         {
             if (row == null || row.Parts.Count == 0) return null;
@@ -462,6 +451,20 @@
                 part = row.Parts.Keys.First();
             var feSpec = EditorPreview.Build(row, null, false, part, Workspace.ShowSubMesh, null, "main", Workspace.NameOf);
             return feSpec == null ? null : feSpec with { Focus = null };
+        }
+
+        // NPC编辑 模式（3D 模式态，不是中栏页）：3D 只看假人自己的槽（NPC 套装预览 / 点装备行的 Wear），
+        // 不画「当前装备」那一条 —— 点套N 行 / 点 NPC 行才能看到 3D 换成那一套。
+        // 例外：「对照」按下时（装备修改页在 NPC 列表里打开），把这件按原件槽位整件覆盖到假人身上。
+        if (PanelMode.IsNpcEdit)
+        {
+            if (!Workspace.ShowOriginal || Workspace.Selected is not { } npcRow) return null;
+            if (Workspace.OriginalOf(npcRow) is not { } npcOrig) return null;
+            var npcPart = Workspace.Part;
+            if (string.IsNullOrEmpty(npcPart) || npcPart == "other" || !npcOrig.Parts.ContainsKey(npcPart))
+                npcPart = npcOrig.Parts.Keys.First();
+            var origSpec = EditorPreview.Build(npcOrig, null, false, npcPart, Workspace.ShowSubMesh, null, "main", Workspace.NameOf);
+            return origSpec == null ? null : origSpec with { Focus = null };
         }
 
         return EditorPreview.Build(
@@ -496,6 +499,7 @@
         Host.StylesChanged -= OnWorkspaceChanged;
         Batch.Changed -= OnBatchChanged;
         Modes.Changed -= OnWorkspaceChanged;
+        PanelMode.Changed -= OnWorkspaceChanged;
         FileEdit.Changed -= OnWorkspaceChanged;
         L.Changed -= OnLanguageChanged;
     }
