@@ -73,4 +73,25 @@ public sealed class LeftSwitchCoordinator
             _ => EditorMode.Mme,
         });
     }
+
+    /// <summary>
+    /// 角色面板装备行「编辑」：把这一格的样式切成当前装备。
+    /// 模拟 → 左栏切回样式列表 + 中栏装备修改页 + 3D 模拟，并选中这件；
+    /// NPC编辑 → 中栏开这件的装备修改页（`NpcEquipEditState.Open`），左栏留在 NPC 列表（同点 NPC 展开区装备行）。
+    /// </summary>
+    public void EditFromMannequin(StyleRow row)
+    {
+        if (_panel.IsNpcEdit)
+        {
+            _workspace.Select(row);
+            _npcEquip.Open(row);
+            return;
+        }
+        _left.Set(LeftListKind.Style);
+        _binding.Clear();
+        _npcEquip.Close();
+        _center.Switch(EditorMode.Mme);
+        _panel.SetSimulate();
+        _workspace.Select(row);
+    }
 }

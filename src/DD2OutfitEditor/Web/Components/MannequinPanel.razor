@@ -1,5 +1,6 @@
 ﻿@inject MannequinState Mannequin
 @inject CharacterPanelModeState PanelMode
+@inject LeftSwitchCoordinator LeftSwitch
 @inject NpcPresetState Preset
 @inject BatchSession Batch
 @inject WorkspaceState Workspace
@@ -761,8 +762,9 @@
     }
 
     /// <summary>
-    /// 装备行末尾的「编辑」：把这一格穿的样式切成左侧列表的当前装备（与点列表行同一个入口
-    /// `Workspace.Select`）。批量页没有单件上下文，按钮在那里锁住。
+    /// 装备行末尾的「编辑」：把这一格穿的样式切成当前装备并切到装备修改页
+    /// （<see cref="LeftSwitchCoordinator.EditFromMannequin"/>：模拟 = 左栏切回样式列表 + 中栏装备修改页 + 3D 模拟；
+    /// NPC编辑 = 中栏开这件的装备修改页、左栏留 NPC 列表）。批量页没有单件上下文，按钮在那里锁住。
     /// </summary>
     private void OnEditSlot(string category)
     {
@@ -770,7 +772,7 @@
         var gender = Mannequin.Gender;
         var name = SlotValue(category);
         if (gender == null || string.IsNullOrWhiteSpace(name)) return;
-        if (Workspace.RowOf(name!, gender) is { } row) Workspace.Select(row);
+        if (Workspace.RowOf(name!, gender) is { } row) LeftSwitch.EditFromMannequin(row);
     }
 
     private void OnHairChanged(string? value)
