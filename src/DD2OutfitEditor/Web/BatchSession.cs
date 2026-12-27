@@ -54,6 +54,7 @@ public sealed partial class BatchSession
     private readonly Localizer _localizer;
     private readonly MannequinState _mannequin;
     private readonly EditorModeState _mode;
+    private readonly LeftListState _left;
 
     private BatchScan _scan = BatchScan.Empty;
     private List<BatchComponentOption> _sourceComponents = [];
@@ -66,7 +67,7 @@ public sealed partial class BatchSession
     private string _lastGender = "";
 
     public BatchSession(AppHost host, WorkspaceState workspace, MeshLookup lookup, Localizer localizer,
-        MannequinState mannequin, EditorModeState mode)
+        MannequinState mannequin, EditorModeState mode, LeftListState left)
     {
         _host = host;
         _workspace = workspace;
@@ -74,6 +75,7 @@ public sealed partial class BatchSession
         _localizer = localizer;
         _mannequin = mannequin;
         _mode = mode;
+        _left = left;
         // 假人换性别 = 源栏的性别锁换值：源组件与勾选按 twin 搬过去（编辑页由 ListState 的 FilterScope 做同一件事）
         _lastGender = mannequin.Gender ?? "";
         _mannequin.Changed += OnMannequinChanged;
@@ -421,7 +423,8 @@ public sealed partial class BatchSession
         ClearStatus();
         OpenIndex = -1;
         SetHighlight(BatchFocus.Source);
-        _mode.Switch(EditorMode.Mme);   // 假人换回 MME 那一套
+        // 假人换回 MME 那一套；左栏在 NPC 列表时回 Npc 模式（LeftListKind.Npc ⇔ EditorMode.Npc）
+        _mode.Switch(_left.Kind == LeftListKind.Npc ? EditorMode.Npc : EditorMode.Mme);
         Changed?.Invoke();
     }
 

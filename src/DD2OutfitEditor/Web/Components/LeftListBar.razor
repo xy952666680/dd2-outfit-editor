@@ -1,0 +1,37 @@
+@inject LeftListState LeftList
+@inject Localizer L
+@implements IDisposable
+
+@* 左栏顶栏第二行：网格列表 / 样式列表 / NPC 列表 三颗独立按钮（三段均分、间距 12，当前那张亮）。
+   切列表只换左栏画哪张（以及 NPC ⇔ EditorMode.Npc 的配对），不动选中的装备 / 假人穿着 / 各列表筛选状态。 *@
+<div class="lp-btnrow">
+    <button type="button" class="ui-btn ui-tog @(LeftList.Kind == LeftListKind.Mesh ? "on" : "")"
+            @onclick="() => LeftList.Switch(LeftListKind.Mesh)">@L.T("list.meshTitle")</button>
+    <button type="button" class="ui-btn ui-tog @(LeftList.Kind == LeftListKind.Style ? "on" : "")"
+            @onclick="() => LeftList.Switch(LeftListKind.Style)">@L.T("list.title")</button>
+    <button type="button" class="ui-btn ui-tog @(LeftList.Kind == LeftListKind.Npc ? "on" : "")"
+            @onclick="() => LeftList.Switch(LeftListKind.Npc)">@L.T("npcPreset.listTitle")</button>
+</div>
+
+@code {
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        LeftList.Changed += OnChanged;
+        L.Changed += OnChanged;
+    }
+
+    private void OnChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        LeftList.Changed -= OnChanged;
+        L.Changed -= OnChanged;
+    }
+}

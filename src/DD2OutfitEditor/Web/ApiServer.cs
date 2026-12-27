@@ -50,6 +50,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<Localizer>();
         builder.Services.AddSingleton<StyleFeed>();
         builder.Services.AddSingleton<ListState>();
+        builder.Services.AddSingleton<MeshListState>();
         builder.Services.AddSingleton<FavoritesStore>();
         builder.Services.AddSingleton<EditStore>();
         builder.Services.AddSingleton<WorkspaceState>();
@@ -65,6 +66,8 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<MeshEditBinding>();
         builder.Services.AddSingleton<NpcEquipEditState>();
         builder.Services.AddSingleton<NpcPresetState>();
+        builder.Services.AddSingleton<LeftListState>();
+        builder.Services.AddSingleton<StatusHint>();
         builder.Services.AddSingleton<CharacterPanelModeState>();
 
         var app = builder.Build();

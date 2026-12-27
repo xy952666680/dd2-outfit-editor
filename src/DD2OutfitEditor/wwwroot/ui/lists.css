@@ -17,11 +17,12 @@
         border-bottom: 1px solid var(--line);
         background: var(--bg-panel-head);
     }
-    /* 标题行：标题在左、右端「NPC/样式」切换按钮（样式列表 ↔ NPC 列表，无选中态）。
-       行高锁标题字 18（line-height 1）：按钮 24 高用上下负外边距收回 18（24−18 的一半各 3），
-       顶栏整块不因按钮变高而下沉 6px。 */
+    /* 标题行：只有标题（行高锁标题字 18，line-height 1）。 */
     .lp-titlerow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-width: 0; height: var(--fs-md); }
-    .lp-titlerow > .ui-btn { margin-block: calc((var(--fs-md) - var(--h-md)) / 2); }
+    /* 顶栏第二行（网格列表 / 样式列表 / NPC 列表）与第三行（导出 / 恢复默认 / 修改管理）：
+       三颗独立 .ui-btn 均分整行、间距 12。 */
+    .lp-btnrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); min-width: 0; }
+    .lp-btnrow > .ui-btn { min-width: 0; }
     /* 标题文字落在 18 = 12(块) + 6(块内) */
     .lp-title { font-size: var(--fs-md); font-weight: 700; letter-spacing: .2px; line-height: 1; padding-left: var(--sp-2); }
     /* 筛选条本身的长相在 UiFilterBar，这里只负责宽度 */
@@ -49,6 +50,18 @@
     .lp-edited-count { color: var(--warn); }
 
     /* 列表：底部不再留 12（那一份由 .lp-count 的 padding 提供），避免「12 看起来像 27」 */
+    /* 中间区拆两块：固定区（.lp-fixed = 筛选行 + 搜索行，普通文档流、不滚也不 sticky）
+       + 滚动区（.lp-list 列表行）。固定区：左右 12、上 12、下 6（滚动区上 6 → 首行前 12）。 */
+    .lp-fixed {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-3);
+        padding: var(--sp-3) var(--sp-3) var(--sp-2);
+        background: var(--bg-panel);
+        min-width: 0;
+        box-sizing: border-box;
+    }
     .lp-list {
         flex: 1; min-height: 0;
         overflow-y: auto;
@@ -80,6 +93,9 @@
     .lp-row:last-child,
     .lp-list > .lp-row:nth-last-child(2) { margin-bottom: 0; }
     .lp-list > .lp-acc:last-child { margin-bottom: 0; }
+
+    /* 网格列表行（没有编号列）：网格名 | 徽标 | 部位 | 性别 | 收藏星 五列。 */
+    .lp-row.ml-row { grid-template-columns: minmax(0, 1fr) auto auto auto auto; }
 
     .lp-row:hover { background: var(--bg-hover); }
     .lp-row.sel { background: var(--accent-bg); }

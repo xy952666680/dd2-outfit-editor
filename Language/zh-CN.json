@@ -13,6 +13,8 @@
     "resetAll": "恢复全部",
     "resetAllAsk": "把全部 {n} 个样式的改动恢复成原始值？这会清空所有修改（不可撤销）。",
     "resetAllConfirm": "全部恢复",
+    "manageEdits": "修改管理",
+    "manageEditsTip": "占位（暂未开放）",
     "newAsset": "网格管理",
     "pack": "打包 FMM",
     "apply": "应用",
@@ -123,7 +125,13 @@
     "subChain": "子件骨骼链",
     "subFur": "子件毛皮"
   },
+  "meshList": {
+    "search": "搜索网格名",
+    "summary": "共 {0} 个 · 当前 {1} 个",
+    "editedCount": "已改 {n} 个"
+  },
   "list": {
+    "meshTitle": "网格列表",
     "count": "{n} 项",
     "empty": "没有匹配的样式",
     "edited": "已改 {n}",

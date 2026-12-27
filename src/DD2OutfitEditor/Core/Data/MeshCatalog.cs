@@ -28,6 +28,9 @@ public sealed class MeshCatalog
         ["Underwear"] = "underwear",
     };
 
+    private static readonly Dictionary<string, string> PrefixCategories =
+        CategoryPrefixes.ToDictionary(kv => kv.Value, kv => kv.Key, StringComparer.Ordinal);
+
     private readonly string[] _meshes;
     private readonly HashSet<string> _realMeshes;
 
@@ -177,6 +180,22 @@ public sealed class MeshCatalog
         if (!match.Success) return null;
         var part = match.Groups[3].Value;
         return part.Length == 0 ? null : part;
+    }
+
+    /// <summary>
+    /// 网格名 → 分类 / 部位 / 性别：分类 = 名字前缀映射（`tops` → `Tops`，未收录前缀为 null），
+    /// 部位 = `am/bd/bt/wb/lg/wl`（无部位段为空串），性别 = 尾缀 `f`/`m` → `F`/`M`。
+    /// 名字不合规则 → (null, "", "")，不抛。
+    /// </summary>
+    public static MeshNameParts SplitName(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return new MeshNameParts(null, "", "");
+        var match = MeshNamePattern.Match(name);
+        if (!match.Success) return new MeshNameParts(null, "", "");
+        PrefixCategories.TryGetValue(match.Groups[1].Value, out var category);
+        var part = match.Groups[3].Value;
+        var gender = match.Groups[4].Value.ToUpperInvariant();
+        return new MeshNameParts(category, part, gender);
     }
 
     public static string CategoryPrefix(string? category) =>

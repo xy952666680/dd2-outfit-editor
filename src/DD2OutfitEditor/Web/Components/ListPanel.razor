@@ -19,8 +19,12 @@
     <header class="lp-head">
         <div class="lp-titlerow">
             <div class="lp-title">@L.T("list.title")</div>
-            <NpcListToggle />
         </div>
+        <LeftListBar />
+        <LeftActionBar />
+    </header>
+
+    <div class="lp-fixed">
         <UiFilterBar Class="lp-filters"
                      ShowCategory ShowGender Equal="false"
                      Scope="@ListScope"
@@ -32,7 +36,7 @@
             <button type="button" class="mq-npc-sort lp-editedonly @(View.EditedOnly ? "on" : "")"
                     data-tip="@L.T("list.editedOnlyTip")" @onclick="ToggleEditedOnly">@L.T("list.editedOnly")</button>
         </div>
-    </header>
+    </div>
 
     <div class="lp-list" @ref="_listRef">
         @foreach (var row in _filtered)

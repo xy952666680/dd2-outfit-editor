@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @inject BatchSession Batch
 @inject EditorModeState Modes
+@inject LeftListState LeftList
 @inject NpcEquipEditState NpcEquip
 @inject Localizer L
 @inject AppHost Host
@@ -59,9 +60,13 @@
         {
             <BatchPanel IsSource="true" />
         }
-        else if (Modes.Mode == EditorMode.Npc)
+        else if (LeftList.Kind == LeftListKind.Npc)
         {
             <NpcListPanel />
+        }
+        else if (LeftList.Kind == LeftListKind.Mesh)
+        {
+            <MeshListPanel />
         }
         else
         {
@@ -112,6 +117,7 @@
         Batch.Changed += OnBatchChanged;
 
         Modes.Changed += OnBatchChanged;
+        LeftList.Changed += OnBatchChanged;
         NpcEquip.Changed += OnBatchChanged;
         L.Changed += OnLanguageChanged;
     }
@@ -160,6 +166,7 @@
         Batch.Changed -= OnBatchChanged;
 
         Modes.Changed -= OnBatchChanged;
+        LeftList.Changed -= OnBatchChanged;
         NpcEquip.Changed -= OnBatchChanged;
         L.Changed -= OnLanguageChanged;
         _colRef?.Dispose();

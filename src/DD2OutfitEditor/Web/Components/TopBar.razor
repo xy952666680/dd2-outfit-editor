@@ -1,7 +1,7 @@
 @inject AppHost Host
 @inject WorkspaceState Workspace
 @inject NewAssetState NewAssets
-@inject NpcPresetState NpcPreset
+@inject StatusHint Hint
 @inject MeshLookup MeshLookup
 @inject Localizer L
 @inject IJSRuntime JS
@@ -86,7 +86,6 @@
         color: var(--fg);
     }
     .tb-modal-text { line-height: 1.65; }
-    .tb-ask { color: var(--fg); font-size: var(--fs-body); line-height: 1.5; }
     .tb-modal-actions {
         display: flex;
         justify-content: flex-end;
@@ -109,10 +108,6 @@
         <span class="mme-badge" data-tip="@L.T("status.mmeBadgeTip", detail.Tex, detail.Struct)"
               @onclick="OpenMmeDirAsync">@L.T("status.mmeBadge", modCount)</span>
     }
-    <button type="button" class="tb-btn" disabled="@((Workspace.EditedCount <= 0 && NpcPreset.EditedCount <= 0) || _exporting)"
-            data-tip="@L.T("action.exportMod")" @onclick="OpenExportDialog">@L.T("action.exportShort")</button>
-    <button type="button" class="tb-btn" disabled="@(Workspace.EditedCount <= 0 || _exporting)"
-            data-tip="@L.T("action.reset")" @onclick="() => _confirmResetAll = true">@(L.T("action.resetShort") + " (" + Workspace.EditedCount + ")")</button>
     <button type="button" class="tb-btn @(_saveState == 1 ? "saving" : _saveState == 2 ? "saved" : HasSaveError ? "failed" : "")"
             disabled="@(_busy || _saveState == 1)"
             data-tip="@(HasSaveError ? L.T("action.saveFailed", Workspace.SaveError) : L.T("action.saveNowTip"))"
@@ -121,30 +116,11 @@
             @onclick="() => _settingsOpen = true">@L.T("settings.short")</button>
     <button type="button" class="tb-btn" disabled="@_busy" data-tip="@L.T("newAsset.hint")"
             @onclick="() => _newAssetOpen = true">@L.T("action.newAsset")</button>
-    @if (Hint.Length > 0)
+    @if (Hint.Key.Length > 0)
     {
-        <span class="tb-hint" data-tip="@Hint">@Hint</span>
+        <span class="tb-hint" data-tip="@HintText">@HintText</span>
     }
 </div>
-
-@if (_exportOpen)
-{
-    <ExportDialog Entries="_exportEntries" NpcRows="_exportNpcRows"
-                  OnExport="ExportPackAsync" OnCancel="CloseExportDialog" />
-}
-
-@if (_confirmResetAll)
-{
-    <UiModal Title="@L.T("action.resetAll")" CloseTip="@L.T("common.close")" OnClose="() => _confirmResetAll = false">
-        <Body>
-            <div class="tb-ask">@L.T("action.resetAllAsk", Workspace.EditedCount)</div>
-        </Body>
-        <Footer>
-            <button type="button" class="ui-btn danger" @onclick="ConfirmResetAll">@L.T("action.resetAllConfirm")</button>
-            <button type="button" class="ui-btn" data-kind="cancel" @onclick="() => _confirmResetAll = false">@L.T("common.cancel")</button>
-        </Footer>
-    </UiModal>
-}
 
 @if (_settingsOpen)
 {
@@ -190,39 +166,25 @@
 @code {
     private bool _busy;
     private bool _disposed;
-    private string _hintKey = "";
-    private object?[] _hintArgs = [];
     private bool _dialogOpen;
     private bool _settingsOpen;
     private bool _newAssetOpen;
     private bool _mmeDialog;
     private int _mmeCount;
-    private bool _exporting;
-    private bool _exportOpen;
-    private bool _confirmResetAll;
-    private IReadOnlyList<ExportEntry> _exportEntries = [];
-    private IReadOnlyList<NpcExportRow> _exportNpcRows = [];
 
-    private string Hint => _hintKey.Length == 0 ? "" : L.T(_hintKey, _hintArgs);
+    /// <summary>提示文字（<see cref="StatusHint"/> 的唯一渲染点；顶栏自己与左栏操作条都写那一份）。</summary>
+    private string HintText => Hint.Key.Length == 0 ? "" : L.T(Hint.Key, Hint.Args);
 
-    private void SetHint(string key, params object?[] args)
-    {
-        _hintKey = key;
-        _hintArgs = args;
-    }
+    private void SetHint(string key, params object?[] args) => Hint.Set(key, args);
 
-    private void ClearHint()
-    {
-        _hintKey = "";
-        _hintArgs = [];
-    }
+    private void ClearHint() => Hint.Clear();
 
     protected override void OnInitialized()
     {
         Host.StylesChanged += OnStylesChanged;
         Workspace.SaveStateChanged += OnSaveStateChanged;
         Workspace.Changed += OnStylesChanged;
-        NpcPreset.Changed += OnStylesChanged;
+        Hint.Changed += OnStylesChanged;
         L.Changed += OnLanguageChanged;
 
         // 落盘的新增资产在启动时登记进候选目录（与「加载MOD」无关）
@@ -244,92 +206,6 @@
     {
         if (_disposed) return;
         _ = InvokeAsync(StateHasChanged);
-    }
-
-    /// <summary>导出弹窗：打开时把已落盘的改动条目取一份快照（弹窗里再按跨性别开关分组）。</summary>
-    private void OpenExportDialog()
-    {
-        _exportEntries = Workspace.ExportEntries();
-        _exportNpcRows = NpcPreset.ExportRows();
-        if (_exportEntries.Count == 0 && _exportNpcRows.Count == 0)
-        {
-            SetHint("action.noChanges");
-            return;
-        }
-        _exportOpen = true;
-        StateHasChanged();
-    }
-
-    private void CloseExportDialog() => _exportOpen = false;
-
-    /// <summary>导出弹窗交过来的：选中的样式条目 + 选中的 (NPC, 套) 行 + MOD 名 + 导出目录。NPC 的表补丁在后台线程里打。</summary>
-    private async Task ExportPackAsync(ExportDialog.ExportRequest req)
-    {
-        if (_exporting) return;
-        if (req.Entries.Count == 0 && req.NpcRows.Count == 0)
-        {
-            SetHint("action.noChanges");
-            return;
-        }
-
-        _exporting = true;
-        try
-        {
-            var dir = (req.Dir ?? "").Trim();
-            if (string.IsNullOrWhiteSpace(dir))
-            {
-                SetHint("action.noExportDir");
-                return;
-            }
-            if (!Directory.Exists(dir))
-            {
-                SetHint("action.exportDirMissing");
-                return;
-            }
-            var name = FmmBundle.NormalizeName(req.ModName);
-
-            var result = await Task.Run(() =>
-            {
-                byte[]? npcTable = null;
-                if (req.NpcRows.Count > 0)
-                {
-                    var source = Host.Files.ProbePath(NpcTable.TablePath)?.data;
-                    if (source == null) return new PackResult(null, "npc_table_missing", 0, 0);
-                    var applied = NpcPresetEdit.Apply(source, NpcPreset.EditsFor(req.NpcRows), NpcTable.HairStyleValues(Host.Settings.GameDir));
-                    if (applied.Error != null || applied.Bytes == null)
-                        return new PackResult(null, applied.Error ?? "npc_apply_failed", 0, 0);
-                    npcTable = applied.Bytes;
-                }
-                return NewAssets.Pack(dir, req.Entries, name, npcTable);
-            });
-            if (result.path == null)
-            {
-                var error = result.error ?? L.T("common.unknownError");
-                if (L.Has("npcPreset.err." + error)) SetHint("npcPreset.err." + error);
-                else SetHint("pack.failed", error);
-                return;
-            }
-
-            Host.UpdateSettings(s => { s.ModsDir = dir; s.ModName = name; });
-            SetHint("action.exportedPack", req.Entries.Count + req.NpcRows.Count, result.path);
-            _exportOpen = false;
-        }
-        catch (Exception e)
-        {
-            SetHint("action.exportPackFailed", e.Message);
-        }
-        finally
-        {
-            _exporting = false;
-        }
-    }
-
-    /// <summary>全局还原会清掉所有样式的已落盘改动，必须过一道确认。</summary>
-    private void ConfirmResetAll()
-    {
-        _confirmResetAll = false;
-        ClearHint();
-        Workspace.ResetAll();
     }
 
     private void OnLanguageChanged()
@@ -513,7 +389,7 @@
         Host.StylesChanged -= OnStylesChanged;
         Workspace.SaveStateChanged -= OnSaveStateChanged;
         Workspace.Changed -= OnStylesChanged;
-        NpcPreset.Changed -= OnStylesChanged;
+        Hint.Changed -= OnStylesChanged;
         L.Changed -= OnLanguageChanged;
     }
 }

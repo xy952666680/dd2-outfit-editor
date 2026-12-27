@@ -172,7 +172,7 @@
 | `UiModal`（确认弹窗，默认） | `min(460, 100vw - 40)` | 头 40（标题 + ✕）+ 体（滚动，padding 12）+ 底（上 6 / 左右 12） | `ui/controls.css` |
 | 设置弹窗（`UiModal` `Size="sm"` + `CloseText`，无底栏） | `--w-dlg-sm` **320** | 标题行 `12|行盒24|12|1px` = 49，右上是 `.ui-btn`「关闭」代替 ✕；体 顶 18 / 底 12 / 左 12 + `margin-right 6` 让滚动槽；分类间 18、分类字盒 12、行间 6、行盒 24 | `tokens.css` + `ui/controls.css` + `SettingsDialog.razor` |
 | 导出弹窗 | 两列 = `--w-dlg` × 2 = **800** | 头 `--h-dlg-head` 40 + 两列（各带 40 高列头：列名 / 计数 / 全选 / 全部·女·男）+ 列表 `--h-dlg-list` **306**（固定 10 行，不满也留位；左 = 装备行、右 = NPC 行）+ 底部选项两行（包名 / 目录，行盒间隔 12、左 18 右 12）+ 底行（已选 N 项 + 三键） | `tokens.css` + `architecture.md` §9 |
-| NPC 套装页 | 四栏同主界面 | 左栏 `NpcListPanel`（`.lp` 骨架：筛选行三段均分间距 12、底部 NPC 统计 + 修改计数）；中栏空着（`NpcPresetPanel` 已删），点展开区装备行才换成 `EditorPanel`；样式在 `wwwroot/ui/npc-preset.css`（`.np` 骨架 / 头三行已删，只剩左栏筛选行与角色面板克隆页签那套 `.np-row` / `.np-field`） | `npc-preset.css` + `architecture.md` §7 |
+| NPC 套装页 | 四栏同主界面 | 左栏 `NpcListPanel`（`.lp` 骨架：筛选行三段均分间距 12、底部 NPC 统计 + 修改计数）；中栏空着（`NpcPresetPanel` 已删），点展开区装备行才换成 `EditorPanel`；样式在 `wwwroot/ui/npc-preset.css`（`.np` 骨架 / 头三行已删，只剩左栏筛选行与角色面板克隆页签那套 `.np-row` / `.np-cfilters` / `.np-pick` / `.np-label`） | `npc-preset.css` + `architecture.md` §7 |
 | 网格管理弹窗 | `--w-dlg-wide` **400** | 用户拍板（880 → 440 → 320 → 400） | `tokens.css` |
 
 **导出弹窗右侧有两套尺寸链，都要成立**（实测，别只改一项）：

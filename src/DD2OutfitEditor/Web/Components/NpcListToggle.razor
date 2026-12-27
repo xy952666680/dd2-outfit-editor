@@ -1,7 +1,0 @@
-@inject EditorModeState Modes
-
-@* 左栏标题行右端：样式列表 ↔ NPC 列表 切换按钮。
-   样式列表下显示「NPC」、NPC 列表下显示「样式」；气泡提示写切到哪一边；没有选中态。 *@
-<button type="button" class="ui-btn"
-        data-tip="@(Modes.Mode != EditorMode.Npc ? "切换为NPC列表" : "切换为样式列表")"
-        @onclick="() => Modes.ToggleNpcList()">@(Modes.Mode != EditorMode.Npc ? "NPC" : "样式")</button>

@@ -13,6 +13,8 @@
     "resetAll": "すべて初期化",
     "resetAllAsk": "{n} 件の変更をすべて初期値に戻しますか？元に戻せません。",
     "resetAllConfirm": "すべて戻す",
+    "manageEdits": "変更管理",
+    "manageEditsTip": "プレースホルダー（未対応）",
     "pack": "FMM に書き出す",
     "apply": "適用",
     "search": "スタイル / 番号 / 名称で検索",
@@ -118,7 +120,13 @@
     "subChain": "サブチェーン",
     "subFur": "サブファー"
   },
+  "meshList": {
+    "search": "メッシュ名を検索",
+    "summary": "計 {0} · 表示 {1}",
+    "editedCount": "変更 {n} 件"
+  },
   "list": {
+    "meshTitle": "メッシュ一覧",
     "count": "{n} 件",
     "empty": "該当するスタイルなし",
     "edited": "{n} 件変更",

@@ -355,9 +355,10 @@ public sealed class FileEditState : IDisposable
 
     /// <summary>
     /// 把这份网格的草稿落盘：手术（<see cref="MeshGroupSurgery.Apply"/>）→ 写进导入库（替换件或原地改）
-    /// → 新建的 gid 自动补进这一部位（主件 / 子件）的掩码位。返回 null = 成功；否则错误码。
+    /// → 新建的 gid 自动补进这一部位（主件 / 子件）的掩码位（<paramref name="sub"/> 为 null = 从网格列表进来、不知道主 / 子件 → 不补掩码位）。
+    /// 返回 null = 成功；否则错误码。
     /// </summary>
-    public string? Apply(string mesh, string part, bool sub)
+    public string? Apply(string mesh, string part, bool? sub)
     {
         MeshGroupDraft? draft;
         MeshTree? tree;
@@ -392,8 +393,8 @@ public sealed class FileEditState : IDisposable
         // 新建的 gid 要自动把位补进这一部位（主件槽 4 / 子件槽 5）的掩码，否则游戏里新组默认不显示
         var before = new HashSet<int>(tree.Groups.Select(g => g.Gid));
         var created = result.Gids.Where(g => !before.Contains(g)).ToArray();
-        if (created.Length > 0 && !string.IsNullOrEmpty(part))
-            _workspace.SetPartMaskBits(part, sub, created, on: true);
+        if (created.Length > 0 && sub.HasValue && !string.IsNullOrEmpty(part))
+            _workspace.SetPartMaskBits(part, sub.Value, created, on: true);
 
         ForgetMesh(mesh);
         AppPaths.Log($"file-edit apply ok {mesh}: gids={string.Join(",", result.Gids)} new={string.Join(",", created)} notes={string.Join("; ", result.Notes)}");

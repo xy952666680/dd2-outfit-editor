@@ -1,0 +1,298 @@
+@using DD2OutfitEditor.Core
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@inject AppHost Host
+@inject MeshListState View
+@inject NewAssetState Assets
+@inject FileEditState FileEdit
+@inject MeshEditBinding Binding
+@inject EditorModeState Modes
+@inject FavoritesStore Favorites
+@inject Localizer L
+@inject IJSRuntime JS
+@implements IDisposable
+
+@* 左栏「网格列表」：骨架同 ListPanel（顶栏 = 标题 + 第二行三颗列表按钮 + 第三行 导出/恢复默认/修改管理 + 填充筛选条 + 搜索行；
+   正文 .lp-list 行；底部计数）。
+   行 = 网格名 | 已改徽标 | 部位（部位代码大写）| 性别（男/女）| 收藏星；**没有展开态**。
+   点一行 = 网格修改页绑定这张网格（没有主 / 子件与样式语境 → MeshEditTarget.Sub / Style 为 null）。
+   数据 = Host.Meshes.Names（已加载网格目录，含导入的新网格）；筛选 / 搜索 / 已改的规则在 Core/MeshListing。 *@
+<section class="lp">
+    <header class="lp-head">
+        <div class="lp-titlerow">
+            <div class="lp-title">@L.T("list.meshTitle")</div>
+        </div>
+        <LeftListBar />
+        <LeftActionBar />
+    </header>
+
+    <div class="lp-fixed">
+        <UiFilterBar Class="lp-filters"
+                     ShowCategory ShowPart ShowGender Equal="true"
+                     Scope="@Scope"
+                     FieldChanged="OnFilterField" />
+        <div class="lp-srow">
+            <input class="ui-input lp-search" type="search" placeholder="@L.T("meshList.search")"
+                   value="@View.Search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
+                   @onchange="OnSearchCommitted" @onblur="OnSearchBlur" />
+            <button type="button" class="mq-npc-sort lp-editedonly @(View.EditedOnly ? "on" : "")"
+                    data-tip="@L.T("list.editedOnlyTip")" @onclick="ToggleEditedOnly">@L.T("list.editedOnly")</button>
+        </div>
+    </div>
+
+    <div class="lp-list" @ref="_listRef">
+        @* 网格目录上万条（实测 12186）：用 Virtualize 只画视口里那几行（行高 24 + 行间 12 = 36） *@
+        <Virtualize Items="_filtered" Context="mesh" ItemSize="36" OverscanCount="20">
+            @{
+                var info = MeshCatalog.SplitName(mesh);
+                var open = Modes.Mode == EditorMode.FileEdit && Binding.Target is { } t &&
+                           string.Equals(t.Mesh, mesh, StringComparison.Ordinal);
+            }
+            <div class="lp-row ml-row @(open ? "sel" : "") @(Favorites.IsFavoriteMesh(mesh) ? "fav" : "")" @key="mesh"
+                 @onclick="() => OpenMesh(mesh, info)">
+                <span class="lp-name" data-tip="@mesh">@mesh</span>
+                <div class="lp-badges">
+                    @if (MeshEdited(mesh))
+                    {
+                        <span class="lp-edited">@L.T("list.editedBadge")</span>
+                    }
+                </div>
+                <span class="lp-gender">@(string.IsNullOrEmpty(info.Part) ? "" : info.Part.ToUpperInvariant())</span>
+                <span class="lp-gender @(info.Gender == "F" ? "f" : info.Gender == "M" ? "m" : "")">@GenderText(info.Gender)</span>
+                <button type="button" class="lp-star @(Favorites.IsFavoriteMesh(mesh) ? "on" : "")"
+                        data-tip="@(Favorites.IsFavoriteMesh(mesh) ? L.T("list.compFavOnTip") : L.T("list.compFavTip"))"
+                        @onclick="() => ToggleFavorite(mesh)" @onclick:stopPropagation="true"></button>
+            </div>
+        </Virtualize>
+    </div>
+
+    <div class="lp-count">
+        @if (_total == 0)
+        {
+            <span>@L.T("list.notReady")</span>
+        }
+        else
+        {
+            <span>@L.T("meshList.summary", _total, _filtered.Count)</span>
+            @if (_editedCount > 0)
+            {
+                <span class="lp-edited-count">@L.T("meshList.editedCount", _editedCount)</span>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    private readonly List<string> _categories = [];
+    private readonly List<string> _parts = [];
+    private List<string> _filtered = [];
+    private int _total;
+    private int _editedCount;
+    private CancellationTokenSource? _searchDebounceCts;
+    private ElementReference _listRef;
+    private DotNetObjectReference<MeshListPanel>? _selfRef;
+    private bool _scrollRestored;
+    private bool _disposed;
+
+    private FilterScope Scope =>
+        FilterScope.ForBatchSource(View.Category, View.Part, View.Gender, _categories, _parts);
+
+    /// <summary>这张网格自己改过：网格修改落盘的替换件（<see cref="NewAssetState.IsReplaced"/>）或有未应用的草稿。</summary>
+    private bool MeshEdited(string mesh) => Assets.IsReplaced(mesh) || FileEdit.IsDirty(mesh);
+
+    private string GenderText(string gender) =>
+        gender.Length == 0 ? "" : L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
+
+    protected override void OnInitialized()
+    {
+        Host.StylesChanged += OnChanged;
+        Assets.Changed += OnChanged;
+        FileEdit.Changed += OnChanged;
+        Binding.Changed += OnChanged;
+        Modes.Changed += OnChanged;
+        Favorites.Changed += OnFavoritesChanged;
+        L.Changed += OnChanged;
+        Rebuild();
+    }
+
+    /// <summary>
+    /// 筛选 / 搜索 / 已改 重新过一遍：筛选状态在 <see cref="MeshListState"/>（跨组件重建仍在）。
+    /// 数据源只收装备网格（<see cref="MeshListing.Equipment"/>）；部位候选跟着所选分类二次筛（<see cref="MeshListing.Parts"/>），
+    /// 换分类后原部位不在新清单里就回「全部」。
+    /// </summary>
+    private void Rebuild()
+    {
+        var names = MeshListing.Equipment(Host.Meshes.Names);
+        _total = names.Count;
+        _categories.Clear();
+        _categories.AddRange(MeshListing.Categories(names));
+        if (View.Category.Length > 0 && !_categories.Contains(View.Category)) View.Category = "";
+        _parts.Clear();
+        _parts.AddRange(MeshListing.Parts(names, View.Category));
+        if (View.Part.Length > 0 && !_parts.Contains(View.Part)) View.Part = "";
+        _filtered = Favorites.PinMeshes(MeshListing.Filter(names, View.Category, View.Part, View.Gender,
+            View.Search, View.EditedOnly, MeshEdited));
+        _editedCount = names.Count(MeshEdited);
+    }
+
+    private void OnFavoritesChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            Rebuild();
+            StateHasChanged();
+        });
+    }
+
+    private void OnChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            Rebuild();
+            StateHasChanged();
+        });
+    }
+
+    /// <summary>筛选条回抛的单字段意图（分类 / 部位 / 性别）。</summary>
+    private void OnFilterField((FilterField Field, string Value) change)
+    {
+        switch (change.Field)
+        {
+            case FilterField.Category:
+                View.Category = change.Value;
+                break;
+            case FilterField.Part:
+                View.Part = change.Value;
+                break;
+            case FilterField.Gender:
+                View.Gender = change.Value;
+                break;
+            default:
+                return;
+        }
+        Rebuild();
+    }
+
+    private void ToggleEditedOnly()
+    {
+        View.EditedOnly = !View.EditedOnly;
+        Rebuild();
+    }
+
+    private void OnSearchInput(ChangeEventArgs args)
+    {
+        View.Search = args.Value?.ToString() ?? "";
+        RestartSearchDebounce();
+    }
+
+    private void OnSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter") CommitSearch();
+    }
+
+    private void OnSearchCommitted(ChangeEventArgs args) => CommitSearch();
+
+    private void OnSearchBlur(FocusEventArgs args) => CommitSearch();
+
+    private void CommitSearch()
+    {
+        CancelSearchDebounce();
+        Rebuild();
+    }
+
+    private void RestartSearchDebounce()
+    {
+        var previous = _searchDebounceCts;
+        var cts = new CancellationTokenSource();
+        _searchDebounceCts = cts;
+        if (previous != null)
+        {
+            previous.Cancel();
+            previous.Dispose();
+        }
+        _ = DebounceSearchAsync(cts);
+    }
+
+    private async Task DebounceSearchAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(250, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await InvokeAsync(() =>
+        {
+            if (_disposed || !ReferenceEquals(_searchDebounceCts, cts)) return;
+            _searchDebounceCts = null;
+            cts.Dispose();
+            Rebuild();
+            StateHasChanged();
+        });
+    }
+
+    private void CancelSearchDebounce()
+    {
+        var cts = _searchDebounceCts;
+        _searchDebounceCts = null;
+        if (cts == null) return;
+        cts.Cancel();
+        cts.Dispose();
+    }
+
+    /// <summary>点一行 = 网格修改页绑定这张网格（部位 / 性别从网格名解析；主 / 子件与样式语境不带）。</summary>
+    private void OpenMesh(string mesh, MeshNameParts info)
+    {
+        Binding.Open(new MeshEditTarget(mesh, info.Part, null, info.Gender, null));
+        Modes.Switch(EditorMode.FileEdit);
+    }
+
+    private void ToggleFavorite(string mesh) => Favorites.ToggleMesh(mesh);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed) return;
+        try
+        {
+            if (!_scrollRestored && _filtered.Count > 0)
+            {
+                _scrollRestored = true;
+                await JS.InvokeVoidAsync("__dd2List.restore", View.ScrollTop);
+            }
+            if (firstRender)
+            {
+                _selfRef ??= DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("__dd2List.attach", _listRef, _selfRef);
+            }
+        }
+        catch (JSException) { }
+    }
+
+    /// <summary>JS 滚动监听回写（节流在 JS 侧）：状态归 MeshListState，组件只管转交。</summary>
+    [JSInvokable]
+    public Task SaveListScroll(double top)
+    {
+        View.ScrollTop = top;
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        CancelSearchDebounce();
+        _selfRef?.Dispose();
+        Host.StylesChanged -= OnChanged;
+        Assets.Changed -= OnChanged;
+        FileEdit.Changed -= OnChanged;
+        Binding.Changed -= OnChanged;
+        Modes.Changed -= OnChanged;
+        Favorites.Changed -= OnFavoritesChanged;
+        L.Changed -= OnChanged;
+    }
+}

@@ -13,6 +13,8 @@
     "resetAll": "Reset all",
     "resetAllAsk": "Reset the changes of all {n} styles back to the original values? This clears every edit (cannot be undone).",
     "resetAllConfirm": "Reset everything",
+    "manageEdits": "Edit manager",
+    "manageEditsTip": "Placeholder (not yet available)",
     "newAsset": "Mesh manager",
     "pack": "Pack FMM",
     "apply": "Apply",
@@ -123,7 +125,13 @@
     "subChain": "Sub chain",
     "subFur": "Sub fur"
   },
+  "meshList": {
+    "search": "Search mesh names",
+    "summary": "Total {0} · Shown {1}",
+    "editedCount": "Edited: {n}"
+  },
   "list": {
+    "meshTitle": "Mesh list",
     "count": "{n} items",
     "empty": "No matching styles",
     "edited": "{n} edited",

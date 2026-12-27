@@ -18,8 +18,12 @@
     <header class="lp-head">
         <div class="lp-titlerow">
             <div class="lp-title">@L.T("npcPreset.listTitle")</div>
-            <NpcListToggle />
         </div>
+        <LeftListBar />
+        <LeftActionBar />
+    </header>
+
+    <div class="lp-fixed">
         <div class="np-filters">
             <UiSelect Value="@(_gender ?? "")" ValueChanged="OnGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
             <UiSelect Value="@(_species ?? "")" ValueChanged="OnSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
@@ -33,7 +37,7 @@
             <button type="button" class="mq-npc-sort lp-editedonly @(_editedOnly ? "on" : "")"
                     data-tip="@L.T("list.editedOnlyTip")" @onclick="ToggleEditedOnly">@L.T("list.editedOnly")</button>
         </div>
-    </header>
+    </div>
 
     <div class="lp-list" @ref="_listRef">
         @foreach (var row in _rows)

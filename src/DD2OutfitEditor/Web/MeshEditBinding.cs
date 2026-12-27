@@ -1,7 +1,11 @@
 namespace DD2OutfitEditor.Web;
 
-/// <summary>网格修改页的绑定目标：一张网格 + 它所在的部位（小写 key，如 am）、主 / 子件、性别、所属样式（样式只给 3D 预览找装备行）。</summary>
-public sealed record MeshEditTarget(string Mesh, string Part, bool Sub, string Gender, string Style);
+/// <summary>
+/// 网格修改页的绑定目标：一张网格 + 它所在的部位（小写 key，如 am）、主 / 子件、性别、所属样式（样式只给 3D 预览找装备行）。
+/// 从网格列表（左栏「网格列表」）点进来的没有主 / 子件和样式语境：`Sub = null` / `Style = null`
+/// （「应用」不补掩码位；部位从网格名解析，部位段可为空串）。
+/// </summary>
+public sealed record MeshEditTarget(string Mesh, string Part, bool? Sub, string? Gender, string? Style);
 
 /// <summary>
 /// 网格修改页绑定（单例）：绑的是**网格**不是装备 —— 左栏展开区点网格行时写入，

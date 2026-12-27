@@ -31,7 +31,7 @@
                         data-tip="@(Favorites.IsFavoriteMesh(mesh) ? L.T("fileEdit.favOnTip") : L.T("fileEdit.favTip"))"
                         @onclick="() => Favorites.ToggleMesh(mesh)"></button>
             </div>
-            <div class="fe-meta">@PartCode(target.Part) · @GenderText(target.Gender)</div>
+            <div class="fe-meta">@MetaLine(target)</div>
             <div class="fe-actions">
                 <button type="button" class="ui-btn" data-kind="primary" disabled="@(!dirty)"
                         @onclick="() => ApplyMesh(target)">@L.T("fileEdit.apply")</button>
@@ -41,7 +41,7 @@
         </header>
 
         <div class="fe-body">
-            @RenderMesh(target.Part, mesh, target.Sub)
+            @RenderMesh(target.Part, mesh, target.Sub == true)
         </div>
 
         @if (_message.Length > 0)
@@ -169,8 +169,18 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private string GenderText(string gender) =>
-        L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
+    private string GenderText(string? gender) =>
+        string.IsNullOrEmpty(gender) ? "" : L.Has("gender." + gender) ? L.T("gender." + gender) : gender!;
+
+    /// <summary>第二行：部位代码 · 性别（从网格列表进来时部位段可能没有、不知道性别 → 缺的跳过，不写占位符）。</summary>
+    private string MetaLine(MeshEditTarget target)
+    {
+        var parts = new List<string>(2);
+        if (!string.IsNullOrEmpty(target.Part)) parts.Add(PartCode(target.Part));
+        var gender = GenderText(target.Gender);
+        if (gender.Length > 0) parts.Add(gender);
+        return string.Join(" · ", parts);
+    }
 
     /// <summary>部位代码硬编码（AM / BD / …），不翻译、不加注释。</summary>
     private static string PartCode(string part) => part.ToUpperInvariant();
