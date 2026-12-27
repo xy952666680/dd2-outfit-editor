@@ -115,8 +115,6 @@
             @onclick="SaveNowAsync">@L.T(HasSaveError ? "action.retrySave" : _saveState == 1 ? "action.saving" : _saveState == 2 ? "action.savedOk" : "action.saveNow")</button>
     <button type="button" class="tb-btn" disabled="@_busy" data-tip="@L.T("settings.title")"
             @onclick="() => _settingsOpen = true">@L.T("settings.short")</button>
-    <button type="button" class="tb-btn" disabled="@_busy" data-tip="@L.T("newAsset.hint")"
-            @onclick="() => _newAssetOpen = true">@L.T("action.newAsset")</button>
     @if (Hint.Key.Length > 0)
     {
         <span class="tb-hint" data-tip="@HintText">@HintText</span>
@@ -126,11 +124,6 @@
 @if (_settingsOpen)
 {
     <SettingsDialog OnClose="() => _settingsOpen = false" OnRebuild="StartRebuildFromSettings" />
-}
-
-@if (_newAssetOpen)
-{
-    <NewAssetDialog OnClose="() => _newAssetOpen = false" />
 }
 
 @if (_dialogOpen)
@@ -169,7 +162,6 @@
     private bool _disposed;
     private bool _dialogOpen;
     private bool _settingsOpen;
-    private bool _newAssetOpen;
     private bool _mmeDialog;
     private int _mmeCount;
 

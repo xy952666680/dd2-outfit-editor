@@ -10,9 +10,6 @@
     "resetLayout": "重置布局",
     "retrySave": "保存失败 · 重试",
     "editsNewer": "edits.json 来自更新版本，已备份到 {0}（本次未载入）",
-    "resetAll": "恢复全部",
-    "resetAllAsk": "把全部 {n} 个样式的改动恢复成原始值？这会清空所有修改（不可撤销）。",
-    "resetAllConfirm": "全部恢复",
     "manageEdits": "修改管理",
     "manageEditsTip": "打开修改管理（列出网格 / 样式 / NPC 的已改项）",
     "newAsset": "网格管理",
@@ -55,7 +52,6 @@
     "saving": "保存中…",
     "savedOk": "保存成功",
     "exportShort": "导出",
-    "resetShort": "恢复默认",
     "mmeDirShort": "MME目录",
     "crossEquipLock": "跨装备锁定"
   },

@@ -10,9 +10,6 @@
     "resetLayout": "Reset layout",
     "retrySave": "Save failed · retry",
     "editsNewer": "edits.json came from a newer version; backed up to {0} (not loaded)",
-    "resetAll": "Reset all",
-    "resetAllAsk": "Reset the changes of all {n} styles back to the original values? This clears every edit (cannot be undone).",
-    "resetAllConfirm": "Reset everything",
     "manageEdits": "Edit manager",
     "manageEditsTip": "Open Edit Manager (modified meshes / styles / NPCs)",
     "newAsset": "Mesh manager",
@@ -55,7 +52,6 @@
     "saving": "Saving…",
     "savedOk": "Saved",
     "exportShort": "Export",
-    "resetShort": "Reset",
     "mmeDirShort": "MME folder",
     "crossEquipLock": "Lock across outfits"
   },
