@@ -341,7 +341,7 @@
             });
 
             // ---- 3D/视图偏好：JS 只管 light（防抖 800ms 走 /api/prefs，关闭前 keepalive 兜底） ----
-            // 体型值不在这里：它的唯一真值在 C#（MannequinPanel 的内存 + ViewerPrefs.Update 落盘），
+            // 体型值不在这里：它的唯一真值在 C#（MannequinPanel 的内存，关闭丢弃不落盘），
             // 由 C# 主动推给岛；JS 不再读写 prefs 的 Body（2026-12-20 收口）。
             window.__dd2Prefs = (function () {
                 var state = { light: 1.35 };
@@ -619,7 +619,7 @@
                 document.documentElement.lang = lang;
             };
 
-            // 四栏拖拽：前三栏宽度存 settings.json（ColWidths），第 4 栏（3D）恒为 1fr 吸收余量。
+            // 四栏拖拽：只在当次打开期间生效（UI 布局不落盘，重启回 CSS 默认 300:300:300:600），第 4 栏（3D）恒为 1fr 吸收余量。
             // 下限 300 / 300 / 300 / 600（1500 基准）：窗口正好 1500 时四条都贴着下限、拖不动。
             // 拖某条分界条往右 = 它左边那栏变宽：先从右邻栏拿，右邻到下限就继续从更右的栏拿，
             // 最后拿到 3D 栏（3D 是余量池；窗口放大后多出来的空间都在它那儿）；
@@ -627,7 +627,6 @@
             window.__dd2Cols = (function () {
                 var MIN = [300, 300, 300, 600];   // 四栏下限（CSS px）
                 var shell = null;
-                var dotNet = null;
                 var drag = null;
                 var base = null;                  // 用户拖出来的前三栏宽度（px）；null = 没拖过，走 CSS 默认 fr 比例
 
@@ -671,12 +670,6 @@
                     shell.style.gridTemplateColumns = Math.round(a) + 'px ' + Math.round(b) + 'px ' + Math.round(c) + 'px 1fr';
                 }
 
-                function applySaved(a, b, c) {
-                    var f = fit(a, b, c);
-                    base = [a, b, c];     // 记住「用户想要的」宽度：窗口缩小时夹紧、放大回来能恢复
-                    apply(f[0], f[1], f[2]);
-                }
-
                 function move(e) {
                     if (!drag) return;
                     var dx = e.clientX - drag.x;
@@ -717,13 +710,10 @@
                     window.removeEventListener('blur', stop);
                     document.body.classList.remove('col-resizing');
                     // 只点了一下没拖（窗口正好 1500、四栏都贴在下限时就是这样）：
-                    // 别把当时的 px 存成 base，否则「拖不动」这个状态会被写进 settings.json 钉死
+                    // 不把当时的 px 存成 base，保持默认 fr 比例
                     if (drag.moved) {
                         var c = sizes();
                         if (c) base = [c[0], c[1], c[2]];
-                        if (dotNet && c) {
-                            dotNet.invokeMethodAsync('SaveColWidths', Math.round(c[0]), Math.round(c[1]), Math.round(c[2])).catch(function () { });
-                        }
                     }
                     drag = null;
                 }
@@ -743,10 +733,9 @@
                     e.stopPropagation();
                 }
 
-                function init(el, ref, a, b, c) {
+                function init(el) {
                     if (!el) return;
                     shell = el;
-                    dotNet = ref;
                     var splits = el.querySelectorAll('[data-col-split]');
                     for (var i = 0; i < splits.length; i++) {
                         (function (split) {
@@ -754,12 +743,7 @@
                             split.onpointerdown = function (e) { start(e, split, index); };
                         })(splits[i]);
                     }
-                    if (a > 0 && b > 0 && c > 0) {
-                        if (el.clientWidth > 0) applySaved(a, b, c);
-                        else requestAnimationFrame(function () { applySaved(a, b, c); });
-                    } else {
-                        base = null;   // 没存过：保持 CSS 默认 300fr 300fr 300fr 600fr
-                    }
+                    base = null;   // 每次打开都从 CSS 默认 300fr 300fr 300fr 600fr 开始
                 }
 
                 // 窗口尺寸变了：前三栏从「用户想要的」宽度重新夹紧（第 4 栏 1fr 自己跟着变）。

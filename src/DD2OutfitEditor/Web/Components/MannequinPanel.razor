@@ -325,13 +325,13 @@
     private bool _bodyPoseApplied;   /* 首帧把体型开关（Settings.BodyPose）推给岛，只推一次 */
     private bool _bodyPoseWasOn;     /* 上次看到的 BodyPose：OnSettingsChanged 里判「开→关 / 关→开」 */
     private bool BodyPoseOn => Host.Settings.BodyPose;
-    /* 模拟的体型滑块值：男 / 女两套彻底分开（键 "M" / "F"），落 prefs */
+    /* 模拟的体型滑块值：男 / 女两套彻底分开（键 "M" / "F"），只在内存（关闭丢弃，不落盘） */
     private readonly Dictionary<string, Dictionary<string, double>> _bodyValues = new(StringComparer.Ordinal)
     {
         ["M"] = new(StringComparer.Ordinal),
         ["F"] = new(StringComparer.Ordinal),
     };
-    /* NPC编辑 的体型值：男 / 女各一份（基线来自当前 NPC 外观，只在内存——改滑块是草稿步、不落 prefs；和模拟互不覆盖） */
+    /* NPC编辑 的体型值：男 / 女各一份（基线来自当前 NPC 外观，只在内存——改滑块是草稿步；和模拟互不覆盖） */
     private readonly Dictionary<string, Dictionary<string, double>> _npcBody = new(StringComparer.Ordinal)
     {
         ["M"] = new(StringComparer.Ordinal),
@@ -362,17 +362,6 @@
         Favorites.Changed += OnMannequinChanged;  // 收藏变了：装备下拉跟着重算
         L.Changed += OnLanguageChanged;
         Host.SettingsChanged += OnSettingsChanged; // 设置弹窗里切体型开关 → 页签跟着锁/解锁
-        try
-        {
-            var saved = ViewerPrefs.Load().Bodies;
-            if (saved != null)
-                foreach (var g in new[] { "M", "F" })
-                    if (saved.TryGetValue(g, out var map) && map != null)
-                        foreach (var slider in BodySliderCatalog.Sliders)
-                            if (map.TryGetValue(slider.Key, out var value))
-                                _bodyValues[g][slider.Key] = Math.Clamp(value, slider.RangeMin(g), slider.RangeMax(g));
-        }
-        catch { /* 偏好损坏不影响面板 */ }
         ApplySelectedNpcBody();   // 若进来时已选着 NPC（组件重建）：把它的身形滑块载进来
     }
 
@@ -396,7 +385,7 @@
     /// <summary>
     /// 点 NPC（或换到它的另一份外观）→ 把这份外观的 `_BodyEdit` 读出来填进体型滑块（内部值 → UI 刻度，
     /// <see cref="NpcBodyValues.ToUi"/>，按外观 `_Gender` 的 gain/range 换算）。返回 true = 这次真的换了 NPC 外观。
-    /// 只换内存里的值 + 由调用方推 3D；不写 prefs（点 NPC 只是看它的身形，用户拖滑块才会落盘）。
+    /// 只换内存里的值 + 由调用方推 3D（点 NPC 只是看它的身形，拖滑块才是草稿编辑）。
     /// </summary>
     private bool ApplySelectedNpcBody()
     {
@@ -518,8 +507,8 @@
     }
 
     /// <summary>
-    /// 设置里 BodyPose 开关变了：闸先推给岛，再按新状态把 C# 里的值（唯一真值）推过去 / 复位并落盘。
-    /// 值只住 C#：_bodyValues（本组件，男 / 女两套）与 prefs.Bodies——JS 只执行，不再自己 reset/写 prefs。
+    /// 设置里 BodyPose 开关变了：闸先推给岛，再按新状态把 C# 里的值（唯一真值）推过去 / 复位。
+    /// 值只住 C# 内存：_bodyValues（本组件，男 / 女两套，关闭丢弃不落盘）——JS 只执行，不写 prefs。
     /// </summary>
     private async Task ApplyBodyPoseSettingAsync()
     {
@@ -536,9 +525,8 @@
             await JS.InvokeVoidAsync("__dd2Island.setBodyPoseEnabled", on);
             if (!on)
             {
-                // 关 = 复位：C# 内存与 prefs 一起归中性（JS 只照着复位骨）
+                // 关 = 复位：C# 内存归中性（JS 只照着复位骨）
                 foreach (var slider in BodySliderCatalog.Sliders) CurrentBody[slider.Key] = slider.Neutral;
-                SaveBodyPrefs(immediate: true);
                 await JS.InvokeVoidAsync("__dd2Island.resetBody");
             }
             else
@@ -561,33 +549,6 @@
         foreach (var slider in BodySliderCatalog.Sliders)
             snap[slider.Key] = cur.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
         return snap;
-    }
-
-    /// <summary>男 / 女两套体型值的整份快照（落盘用）。</summary>
-    private Dictionary<string, Dictionary<string, double>> BodiesSnapshot()
-    {
-        var all = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
-        foreach (var g in new[] { "M", "F" })
-        {
-            var cur = _bodyValues[g];
-            var snap = new Dictionary<string, double>(StringComparer.Ordinal);
-            foreach (var slider in BodySliderCatalog.Sliders)
-                snap[slider.Key] = cur.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
-            all[g] = snap;
-        }
-        return all;
-    }
-
-    /// <summary>体型值落盘（防抖：oninput 拖动期间不每格写文件；两套一起写）。</summary>
-    private void SaveBodyPrefs(bool immediate = false)
-    {
-        try
-        {
-            var all = BodiesSnapshot();
-            if (immediate) ViewerPrefs.Update(p => p.Bodies = all);
-            else ViewerPrefs.UpdateDebounced("body", p => p.Bodies = all);
-        }
-        catch (Exception e) { AppPaths.Log("body prefs save failed: " + e.Message); }
     }
 
     private IReadOnlyList<SelectOption> SlotOptions(string category)
@@ -645,7 +606,6 @@
                 _ = JS.InvokeVoidAsync("__dd2Island.setBodyValue", child, value);
             }
         }
-        if (!PanelMode.IsNpcEdit) SaveBodyPrefs();   // C# 是唯一写者（防抖 800ms）；NPC编辑 改的是草稿，不落 prefs
         // 不再每格 StateHasChanged：数值框/滑条的值由 JS syncDom（rAF 合并）回写，省掉拖动期间整面板重渲染
     }
 
@@ -694,7 +654,7 @@
         Preset.RecordBodyStep(before, BodySnapshot());
     }
 
-    /// <summary>撤销 / 重做还原到体型那一步：把值写回当前模式当前性别那套（NPC编辑 = _npcBody）、推给 3D（模拟那份防抖落 prefs）。</summary>
+    /// <summary>撤销 / 重做还原到体型那一步：把值写回当前模式当前性别那套（NPC编辑 = _npcBody）、推给 3D。</summary>
     private void OnBodyRestored(IReadOnlyDictionary<string, double> body)
     {
         if (_disposed) return;
@@ -704,7 +664,6 @@
             foreach (var slider in BodySliderCatalog.Sliders)
                 dst[slider.Key] = body.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
             _bodyStepBefore = null;
-            if (!PanelMode.IsNpcEdit) SaveBodyPrefs();
             if (BodyPoseOn)
             {
                 try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
@@ -721,7 +680,6 @@
         foreach (var slider in BodySliderCatalog.Sliders)
             CurrentBody[slider.Key] = slider.Neutral;
         _ = JS.InvokeVoidAsync("__dd2Island.resetBody");
-        SaveBodyPrefs(immediate: true);
         StateHasChanged();
     }
 
@@ -743,7 +701,7 @@
                 await JS.InvokeAsync<bool>("__dd2Island.setBodyPoseEnabled", BodyPoseOn);
                 if (BodyPoseOn)
                 {
-                    // 值唯一真值在 C#：启动时把内存值推给岛（JS 不再从 prefs 读 body）
+                    // 值唯一真值在 C#：启动时把内存值推给岛（JS 不读 prefs 的 body）
                     await JS.InvokeVoidAsync("__dd2Island.applyBodyValues", BodySnapshot());
                 }
                 break;
@@ -797,7 +755,6 @@
     public void Dispose()
     {
         _disposed = true;
-        ViewerPrefs.FlushDebounced();   // 攒着的体型防抖写兜底落盘
         Mannequin.Changed -= OnMannequinChanged;
         Preset.Changed -= OnPresetChanged;
         Preset.BodyRestored -= OnBodyRestored;

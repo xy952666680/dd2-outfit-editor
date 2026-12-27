@@ -1,5 +1,6 @@
 @inject AppHost Host
 @inject WorkspaceState Workspace
+@inject NpcPresetState NpcPreset
 @inject NewAssetState NewAssets
 @inject StatusHint Hint
 @inject MeshLookup MeshLookup
@@ -110,7 +111,7 @@
     }
     <button type="button" class="tb-btn @(_saveState == 1 ? "saving" : _saveState == 2 ? "saved" : HasSaveError ? "failed" : "")"
             disabled="@(_busy || _saveState == 1)"
-            data-tip="@(HasSaveError ? L.T("action.saveFailed", Workspace.SaveError) : L.T("action.saveNowTip"))"
+            data-tip="@(HasSaveError ? L.T("action.saveFailed", SaveErrorText) : L.T("action.saveNowTip"))"
             @onclick="SaveNowAsync">@L.T(HasSaveError ? "action.retrySave" : _saveState == 1 ? "action.saving" : _saveState == 2 ? "action.savedOk" : "action.saveNow")</button>
     <button type="button" class="tb-btn" disabled="@_busy" data-tip="@L.T("settings.title")"
             @onclick="() => _settingsOpen = true">@L.T("settings.short")</button>
@@ -183,6 +184,7 @@
     {
         Host.StylesChanged += OnStylesChanged;
         Workspace.SaveStateChanged += OnSaveStateChanged;
+        NpcPreset.Changed += OnSaveStateChanged;
         Workspace.Changed += OnStylesChanged;
         Hint.Changed += OnStylesChanged;
         L.Changed += OnLanguageChanged;
@@ -264,8 +266,10 @@
 
     private int _saveState;   // 0 空闲 / 1 保存中 / 2 已保存
 
-    /// <summary>最近一次落盘失败（Workspace.SaveError 非空）→ 按钮停在红色重试态。</summary>
-    private bool HasSaveError => Workspace.SaveError != null;
+    /// <summary>最近一次落盘失败（edits.json 或 npc-edits.json 任一份）→ 按钮停在红色重试态。</summary>
+    private bool HasSaveError => Workspace.SaveError != null || NpcPreset.SaveError != null;
+
+    private string? SaveErrorText => Workspace.SaveError ?? NpcPreset.SaveError;
 
     private async Task SaveNowAsync()
     {
@@ -273,14 +277,15 @@
         StateHasChanged();
 
         var ok = Workspace.FlushEdits();
+        var npcOk = NpcPreset.RetrySave();
         try { await JS.InvokeVoidAsync("__dd2Prefs.flush"); }
         catch (Exception e) { AppPaths.Log("prefs flush failed: " + e.Message); }
 
-        if (!ok)
+        if (!ok || !npcOk)
         {
             // 失败就停在 failed 态（按钮变红、title 带原因），不假装「已保存」
             _saveState = 0;
-            SetHint("action.saveFailed", Workspace.SaveError ?? L.T("common.unknownError"));
+            SetHint("action.saveFailed", SaveErrorText ?? L.T("common.unknownError"));
             StateHasChanged();
             return;
         }
@@ -388,6 +393,7 @@
         _disposed = true;
         Host.StylesChanged -= OnStylesChanged;
         Workspace.SaveStateChanged -= OnSaveStateChanged;
+        NpcPreset.Changed -= OnSaveStateChanged;
         Workspace.Changed -= OnStylesChanged;
         Hint.Changed -= OnStylesChanged;
         L.Changed -= OnLanguageChanged;

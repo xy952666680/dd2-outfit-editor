@@ -13,7 +13,7 @@ import { S } from '../core/state.js';
 // **体型功能的开关由设置决定**（settings.json 的 BodyPose，默认关；MannequinPanel 的体型页签跟着锁）。
 // 光锁按钮不够：关着时这一层也要拒收推来的值（applyBodyValues / setBodyValue），
 // 骨才不会被改。复位（resetBody）总是允许 —— 关开关时 C# 会先推复位。
-// 值的唯一真值在 C#（MannequinPanel 的内存 + ViewerPrefs 落盘）；JS 只执行，不写 prefs 的 body。
+// 值的唯一真值在 C#（MannequinPanel 的内存，关闭丢弃）；JS 只执行，不读不写 prefs 的 body。
 // 开关只有一份：C# 启动时 / 每次切换经 `setBodyPoseEnabled(on)` 推过来（真值在 C# 的 `Settings.BodyPose`）。
 let bodyPoseEnabled = false;
 // 拖动期间每个 input 事件都会调 setBodyValue：只标脏，rAF 里一帧最多 apply 一次（否则每格都全量重算骨 + syncDom → 掉帧）

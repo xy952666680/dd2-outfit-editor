@@ -17,12 +17,6 @@ public sealed class ViewerPrefs
     /// <summary>正面主光强度 0~3。</summary>
     public double Light { get; set; } = 1.35;
 
-    /// <summary>
-    /// 体型滑块值，**按假人性别分开存**（"M" / "F" → key = BodyEditID（如 General_Height_Height）→ 游戏原值）。
-    /// 旧版单份 `body` 字段直接丢弃、不迁移（新版本不兼容旧数据）。
-    /// </summary>
-    public Dictionary<string, Dictionary<string, double>>? Bodies { get; set; }
-
     /// <summary>上次播放的动作集（motlist 名）。只存名字，不存时间/暂停——那些是 JS 的视觉状态。</summary>
     public string? AnimName { get; set; }
 
@@ -84,6 +78,12 @@ public sealed class ViewerPrefs
                 return new ViewerPrefs();
             }
             prefs.Version = CurrentVersion;
+            if (raw.Contains("\"Bodies\"", StringComparison.Ordinal))
+            {
+                // 旧版落盘的「假人体型」字段：现在假人数据不记录，读到就顺手从盘上清掉
+                prefs.Save();
+                AppPaths.Log("prefs.json: dropped legacy Bodies");
+            }
             return prefs;
         }
         catch
@@ -92,42 +92,16 @@ public sealed class ViewerPrefs
         }
     }
 
-    // 落盘闸：/api/prefs（JS 的视图偏好）与 Bodies（C# 写）可能同时来，统一在这里串行，别互相覆盖。
+    // 落盘闸：/api/prefs（JS 的视图偏好）与 C# 的更新可能同时来，统一在这里串行，别互相覆盖。
     private static readonly object SaveGate = new();
-    private static System.Threading.Timer? _debounceTimer;
-    private static readonly Dictionary<string, Action<ViewerPrefs>> _pending = new(StringComparer.Ordinal);
 
-    /// <summary>串行写：Load → change → Save。JS 的 /api/prefs 与 C# 的 Bodies 都走它。</summary>
+    /// <summary>串行写：Load → change → Save。JS 的 /api/prefs 与 C# 都走它。</summary>
     public static void Update(Action<ViewerPrefs> change)
     {
         lock (SaveGate)
         {
             var cur = Load();
             change(cur);
-            cur.Save();
-        }
-    }
-
-    /// <summary>防抖写（滑块 oninput 每动一格就写盘太费）：同一 key 只留最后一次，ms 后合并落盘。</summary>
-    public static void UpdateDebounced(string key, Action<ViewerPrefs> change, int ms = 800)
-    {
-        lock (SaveGate)
-        {
-            _pending[key] = change;
-            _debounceTimer ??= new System.Threading.Timer(_ => FlushDebounced(), null, Timeout.Infinite, Timeout.Infinite);
-            _debounceTimer.Change(ms, Timeout.Infinite);
-        }
-    }
-
-    /// <summary>把攒着的防抖写立刻落盘（面板 Dispose / 关窗兜底调）。</summary>
-    public static void FlushDebounced()
-    {
-        lock (SaveGate)
-        {
-            if (_pending.Count == 0) return;
-            var cur = Load();
-            foreach (var act in _pending.Values) act(cur);
-            _pending.Clear();
             cur.Save();
         }
     }
@@ -144,9 +118,7 @@ public sealed class ViewerPrefs
     }
 
     /// <summary>
-    /// /api/prefs 的合并：只收 JS 管的那几项（Light；AnimName 只在非空时跟）。
-    /// <b>Bodies 不从这里进</b>——它的唯一写者是 C#（MannequinPanel 走 Update），
-    /// JS 请求里即使带旧值也不许把 C# 刚写的覆盖回去。
+    /// /api/prefs 的合并：只收 JS 管的几项（Light；AnimName 只在非空时跟）。
     /// </summary>
     public void MergeFrom(ViewerPrefs other)
     {

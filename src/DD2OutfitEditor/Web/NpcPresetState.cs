@@ -1,3 +1,4 @@
+
 using DD2OutfitEditor.Core;
 
 namespace DD2OutfitEditor.Web;
@@ -21,17 +22,25 @@ public sealed class NpcPresetState : IDisposable
     private readonly WorkspaceState _workspace;
     private readonly MannequinState _mannequin;
     private readonly CharacterPanelModeState _modes;
+    private readonly NpcEditStore _store;
     private readonly object _gate = new();
 
-    public NpcPresetState(AppHost host, WorkspaceState workspace, MannequinState mannequin, CharacterPanelModeState modes)
+    public NpcPresetState(AppHost host, WorkspaceState workspace, MannequinState mannequin, CharacterPanelModeState modes, NpcEditStore store)
     {
         _host = host;
         _workspace = workspace;
         _mannequin = mannequin;
         _modes = modes;
+        _store = store;
+        LoadApplied();
         _host.Npcs.Loaded += OnTableLoaded;
         _modes.Changed += OnPanelModeChanged;
     }
+
+    private volatile string? _saveError;
+
+    /// <summary>最近一次 npc-edits.json 落盘失败原因；null = 已落盘。</summary>
+    public string? SaveError => _saveError;
 
     public event Action? Changed;
 
@@ -361,6 +370,7 @@ public sealed class NpcPresetState : IDisposable
             _bodyDrafts.Remove(id);
             _history.ClearNpc(id);
         }
+        if (changed) SaveApplied();
         SyncMannequin();
         if (changed) Changed?.Invoke();
         return changed;
@@ -384,25 +394,99 @@ public sealed class NpcPresetState : IDisposable
         Changed?.Invoke();
     }
 
-    /// <summary>角色面板「恢复」：删掉当前 NPC 的全部已应用改动（各套 + 头发）回原表、草稿与步历史一并清掉、对照弹起。</summary>
+    /// <summary>角色面板「恢复」：删掉当前 NPC 的全部已应用改动（各套 + 头发）回原表、立即落盘、草稿与步历史一并清掉、对照弹起。</summary>
     public void RestoreCurrentNpc()
     {
+        var removed = false;
         lock (_gate)
         {
             if (_selectedId == 0) return;
             var id = _selectedId;
-            _applied.Remove(id);
-            _hairApplied.Remove(id);
-            _bodyApplied.Remove(id);
+            removed = _applied.Remove(id) | _hairApplied.Remove(id) | _bodyApplied.Remove(id);
             _drafts.Remove(id);
             _hairDrafts.Remove(id);
             _bodyDrafts.Remove(id);
             _history.ClearNpc(id);
             _compareOriginal = false;
         }
+        if (removed) SaveApplied();
         NpcChangesCleared?.Invoke();
         SyncMannequin();
         Changed?.Invoke();
+    }
+
+    /// <summary>重试落盘当前已应用改动（顶栏「重试保存」用）；返回是否成功。</summary>
+    public bool RetrySave() => SaveApplied();
+
+    /// <summary>把点「应用」后的已应用集合写进 data/npc-edits.json（点应用 / 恢复时立即调用）。</summary>
+    private bool SaveApplied()
+    {
+        NpcEditsPayload payload;
+        lock (_gate) payload = BuildAppliedPayloadLocked();
+        var ok = _store.Save(payload);
+        _saveError = ok ? null : (_store.LastError ?? "save_failed");
+        return ok;
+    }
+
+    /// <summary>把三张已应用表拷成一份落盘载荷（调用方须持锁）。</summary>
+    private NpcEditsPayload BuildAppliedPayloadLocked()
+    {
+        var payload = new NpcEditsPayload();
+        foreach (var (id, bySet) in _applied)
+        {
+            var copy = new Dictionary<int, Dictionary<string, string?>>();
+            foreach (var (idx, over) in bySet) copy[idx] = new Dictionary<string, string?>(over, StringComparer.Ordinal);
+            payload.Costumes[id] = copy;
+        }
+        foreach (var (id, byApp) in _hairApplied)
+            payload.Hair[id] = new Dictionary<int, string?>(byApp);
+        foreach (var (id, byApp) in _bodyApplied)
+        {
+            var copy = new Dictionary<int, Dictionary<string, double>>();
+            foreach (var (app, map) in byApp) copy[app] = CopyBody(map);
+            payload.Body[id] = copy;
+        }
+        return payload;
+    }
+
+    /// <summary>启动时把 data/npc-edits.json 里的已应用改动载回内存（重启后「已改」/ 导出候选 / 恢复都在）。</summary>
+    private void LoadApplied()
+    {
+        var saved = _store.Load();
+        if (saved == null) return;
+        lock (_gate)
+        {
+            foreach (var (id, bySet) in saved.Costumes)
+            {
+                if (id == 0 || bySet == null) continue;
+                var kept = new Dictionary<int, Dictionary<string, string?>>();
+                foreach (var (idx, over) in bySet)
+                {
+                    if (idx < 0 || over == null || over.Count == 0) continue;
+                    kept[idx] = new Dictionary<string, string?>(over, StringComparer.Ordinal);
+                }
+                if (kept.Count > 0) _applied[id] = kept;
+            }
+            foreach (var (id, byApp) in saved.Hair)
+            {
+                if (id == 0 || byApp == null) continue;
+                var kept = new Dictionary<int, string?>();
+                foreach (var (app, hair) in byApp) if (app >= 0) kept[app] = hair;
+                if (kept.Count > 0) _hairApplied[id] = kept;
+            }
+            foreach (var (id, byApp) in saved.Body)
+            {
+                if (id == 0 || byApp == null) continue;
+                var kept = new Dictionary<int, Dictionary<string, double>>();
+                foreach (var (app, map) in byApp)
+                {
+                    if (app < 0 || map == null || map.Count == 0) continue;
+                    kept[app] = CopyBody(map);
+                }
+                if (kept.Count > 0) _bodyApplied[id] = kept;
+            }
+        }
+        AppPaths.Log($"npc-edits.json loaded: {_applied.Count} npc costumes / {_hairApplied.Count} hair / {_bodyApplied.Count} body");
     }
 
     /// <summary>把某个 NPC 的草稿（各套槽位 + 头发）提交进已应用；返回是否真的有变化。调用方须持锁。</summary>

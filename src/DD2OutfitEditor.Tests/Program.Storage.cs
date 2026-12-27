@@ -138,6 +138,67 @@ internal static partial class Program
         }
     }
 
+    // ---- npc-edits.json：应用即落盘的形状（null 槽位 / 无发型也保真）+ 高版本只读 + 写失败不装作成功 ----
+    private static void NpcEditsPersistence()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dd2-npcedits-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var store = new NpcEditStore(root);
+            Eq("npcedits.path", Path.Combine(root, "npc-edits.json"), store.FilePath);
+
+            var payload = new NpcEditsPayload
+            {
+                Costumes =
+                {
+                    [123u] = new Dictionary<int, Dictionary<string, string?>>
+                    {
+                        [0] = new Dictionary<string, string?> { ["Tops"] = "Tops_001", ["Backpack"] = null },
+                    },
+                },
+                Hair = new Dictionary<uint, Dictionary<int, string?>> { [123u] = new Dictionary<int, string?> { [1] = null } },
+                Body = new Dictionary<uint, Dictionary<int, Dictionary<string, double>>>
+                {
+                    [123u] = new Dictionary<int, Dictionary<string, double>>
+                    {
+                        [0] = new Dictionary<string, double> { ["General_Height_Height"] = 187.5 },
+                    },
+                },
+            };
+            Check("npcedits.saveOk", store.Save(payload) && File.Exists(store.FilePath) && !File.Exists(store.FilePath + ".tmp"));
+
+            var loaded = store.Load();
+            Check("npcedits.roundtrip",
+                loaded != null &&
+                loaded.Costumes.TryGetValue(123u, out var bySet) &&
+                bySet[0]["Tops"] == "Tops_001" &&
+                bySet[0].ContainsKey("Backpack") && bySet[0]["Backpack"] == null &&
+                loaded.Hair[123u].TryGetValue(1, out var hair) && hair == null &&
+                Math.Abs(loaded.Body[123u][0]["General_Height_Height"] - 187.5) < 1e-9);
+
+            // 更高版本：备份、不载入、之后 Save 一律拒写（别把新字段盖掉）
+            File.WriteAllText(store.FilePath, "{\"version\":99,\"costumes\":{}}");
+            var future = store.Load();
+            Check("npcedits.futureSkipped",
+                future == null && store.LoadWarning == "newer_version" &&
+                store.LastBackupPath != null && File.Exists(store.LastBackupPath));
+            Check("npcedits.futureKept", File.Exists(store.FilePath));
+            var refused = store.Save(new NpcEditsPayload());
+            Check("npcedits.futureRefuseSave", !refused && store.LastError != null);
+
+            // 目标被同名目录占着 → Save 返回 false 并留 LastError
+            File.Delete(store.FilePath);
+            Directory.CreateDirectory(store.FilePath);
+            var blocked = new NpcEditStore(root).Save(new NpcEditsPayload());
+            Check("npcedits.saveFailed", !blocked);
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch { /* 清理失败不影响断言 */ }
+        }
+    }
+
     // ---- res/ 只有一个地址（Core/AppPaths），且不许再往里扔「第二个读者」的副本 ------------------
     /// <summary>
     /// res/ 是随包拷的可替换资源目录（壳模板 / 类型库 / 路径清单 / 探针脚本），

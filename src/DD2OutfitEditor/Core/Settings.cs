@@ -13,8 +13,6 @@ public sealed class Settings
     public string? GameDir { get; set; }
     public string? MeshDir { get; set; }
     public int LastStyleIndex { get; set; } = -1;
-    /// <summary>四栏布局拖拽后的前三栏宽度（px，第 4 栏 = 1fr 吸收余量）；null 或无效时用默认 300:300:300:600。</summary>
-    public int[]? ColWidths { get; set; }
 
     /// <summary>空 = 首次启动时自动检测（Steam/系统语言，取不到用英文）。</summary>
     public string Lang { get; set; } = "";
@@ -97,9 +95,12 @@ public sealed class Settings
                     // 历史值（1 分钟等）归一到 0/5/15/30
                     if (s.SaveInterval is not (0 or 5 or 15 or 30))
                         s.SaveInterval = s.SaveInterval <= 0 ? 0 : 5;
-                    // 旧三栏的 2 个值 / 非正数：丢弃，回落默认四栏（300:300:300:600）
-                    if (s.ColWidths is { } cw && (cw.Length != 3 || cw[0] <= 0 || cw[1] <= 0 || cw[2] <= 0))
-                        s.ColWidths = null;
+                    if (raw.Contains("\"ColWidths\"", StringComparison.Ordinal))
+                    {
+                        // 旧版记的分栏宽度：UI 布局不落盘，读到就顺手从盘上清掉
+                        s.Save();
+                        AppPaths.Log("settings.json: dropped legacy ColWidths");
+                    }
                     return s;
                 }
             }

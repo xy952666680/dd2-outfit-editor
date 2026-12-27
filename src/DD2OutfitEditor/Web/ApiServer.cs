@@ -65,6 +65,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<FileEditState>();
         builder.Services.AddSingleton<MeshEditBinding>();
         builder.Services.AddSingleton<NpcEquipEditState>();
+        builder.Services.AddSingleton<NpcEditStore>();
         builder.Services.AddSingleton<NpcPresetState>();
         builder.Services.AddSingleton<LeftListState>();
         builder.Services.AddSingleton<LeftSwitchCoordinator>();

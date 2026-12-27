@@ -19,7 +19,7 @@
         box-sizing: border-box;
         display: grid;
         /* 四栏默认 300:300:300:600 —— 1500 基准下正好 300 / 300 / 300 / 600；
-           拖过分界条之后由 JS 写成固定 px（前三栏宽度存 settings.json 的 ColWidths，第 4 栏 1fr 吸收余量） */
+           拖过分界条之后由 JS 写成内联 px 只在当次打开期间有效（UI 布局不落盘，重启回默认） */
         grid-template-columns: 300fr 300fr 300fr 600fr;
         padding: 0;
         background: var(--bg-0);
@@ -111,7 +111,6 @@
 @code {
     private bool _disposed;
     private ElementReference _shell;
-    private DotNetObjectReference<Home>? _colRef;
 
     protected override void OnInitialized()
     {
@@ -128,25 +127,13 @@
         if (!firstRender || _disposed) return;
         try
         {
-            _colRef ??= DotNetObjectReference.Create(this);
-            var widths = Host.Settings.ColWidths;
-            var a = widths is { Length: 3 } ? widths[0] : 0;
-            var b = widths is { Length: 3 } ? widths[1] : 0;
-            var c = widths is { Length: 3 } ? widths[2] : 0;
-            await JS.InvokeVoidAsync("__dd2Cols.init", _shell, _colRef, a, b, c);
+            await JS.InvokeVoidAsync("__dd2Cols.init", _shell);
         }
         catch (JSException) { }
         catch (Exception e)
         {
             AppPaths.Log("初始化四栏宽度失败: " + e.Message);
         }
-    }
-
-    [JSInvokable]
-    public Task SaveColWidths(int a, int b, int c)
-    {
-        Host.UpdateSettings(s => s.ColWidths = a > 0 && b > 0 && c > 0 ? [a, b, c] : null);
-        return Task.CompletedTask;
     }
 
     private void OnBatchChanged()
@@ -170,7 +157,5 @@
         LeftList.Changed -= OnBatchChanged;
         NpcEquip.Changed -= OnBatchChanged;
         L.Changed -= OnLanguageChanged;
-        _colRef?.Dispose();
-        _colRef = null;
     }
 }
