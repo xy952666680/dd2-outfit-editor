@@ -560,6 +560,17 @@
                     var l = r.left + (el.clientLeft || 0), t = r.top + (el.clientTop || 0);
                     return { left: l, top: t, right: l + el.clientWidth, bottom: t + el.clientHeight, width: el.clientWidth, height: el.clientHeight };
                 }
+                // 容器「露在最上层」吗：热区带（右边界内 3~9 的中间）上 elementFromPoint 命中的必须是它自己 / 它的子孙
+                // （或它已显示的 thumb）。被弹窗 / 遮罩盖住的容器不算露——thumb 画在全局 .ovsb-layer（z 1600，高过弹窗），
+                // 不校验就会浮在弹窗上面。
+                function isExposed(el) {
+                    var m = metrics(), b = box(el);
+                    if (b.width <= 0 || b.height <= 0) return false;
+                    var hit = document.elementFromPoint(b.right - m.shift - m.hot / 2, b.top + b.height / 2);
+                    if (!hit) return false;
+                    if (hit.closest && hit.closest('.ovsb-layer')) return true;
+                    return hit === el || el.contains(hit);
+                }
                 function stateOf(el) {
                     var st = states.get(el);
                     if (!st) {
@@ -610,7 +621,7 @@
                     if (axis === 'v') st.vShown = false; else st.hShown = false;
                 }
                 function showAxis(st, axis) {
-                    if (!st.el.isConnected || !isScrollAxis(st.el, axis)) { hideAxis(st, axis); return false; }
+                    if (!st.el.isConnected || !isScrollAxis(st.el, axis) || !isExposed(st.el)) { hideAxis(st, axis); return false; }
                     var t = makeThumb(st, axis);
                     place(st, axis);
                     t.classList.add('show');
@@ -630,8 +641,8 @@
                         st.timer = 0;
                         if (!st.el.isConnected) { cleanup(st); return; }
                         // 悬停中的容器可能被隐藏了（切列表 / 关弹窗）：悬停标记跟着校验，别让旧 thumb 留着
-                        if (st.vHover && !isScrollAxis(st, 'v')) st.vHover = false;
-                        if (st.hHover && !isScrollAxis(st, 'h')) st.hHover = false;
+                        if (st.vHover && (!isScrollAxis(st.el, 'v') || !isExposed(st.el))) st.vHover = false;
+                        if (st.hHover && (!isScrollAxis(st.el, 'h') || !isExposed(st.el))) st.hHover = false;
                         if (st.dragAxis === 'v' || st.vHover) { pet(st); return; }
                         hideAxis(st, 'v');
                         if (st.dragAxis === 'h' || st.hHover) { pet(st); return; }
@@ -645,8 +656,8 @@
                     var any = false;
                     states.forEach(function (st, el) {
                         if (!el.isConnected) { cleanup(st); return; }
-                        if (st.vShown) { if (isScrollAxis(st, 'v')) { place(st, 'v'); any = true; } else { hideAxis(st, 'v'); if (st.vHover) st.vHover = false; } }
-                        if (st.hShown) { if (isScrollAxis(st, 'h')) { place(st, 'h'); any = true; } else { hideAxis(st, 'h'); if (st.hHover) st.hHover = false; } }
+                        if (st.vShown) { if (isScrollAxis(st.el, 'v') && isExposed(st.el)) { place(st, 'v'); any = true; } else { hideAxis(st, 'v'); if (st.vHover) st.vHover = false; } }
+                        if (st.hShown) { if (isScrollAxis(st.el, 'h') && isExposed(st.el)) { place(st, 'h'); any = true; } else { hideAxis(st, 'h'); if (st.hHover) st.hHover = false; } }
                     });
                     if (any) kick();
                 }
@@ -688,27 +699,27 @@
                             if (owner) { setHover(owner.st, owner.axis); return; }
                         }
                     }
-                    // 2) 热区：离容器右/下边界 3~9 的 6px 带（最内层命中的滚动容器）
+                    // 2) 热区：离容器右/下边界 3~9 的 6px 带。
+                    //    只认「该点最上层元素」(stack[0]) 的祖先链：elementsFromPoint 返回的是该点全部元素
+                    //    （被弹窗 / 遮罩盖住的也在里面），逐个元素往上找会穿过弹窗把背后滚动容器的 thumb 唤出来。
                     var foundSt = null, foundAxis = '';
-                    for (var j = 0; j < stack.length && !foundSt; j++) {
-                        var el = stack[j];
-                        if (!el || el.nodeType !== 1) continue;
-                        for (var a = el; a && a !== document.documentElement && a !== document.body; a = a.parentElement) {
-                            if (a.classList && a.classList.contains('ovsb-layer')) break;
-                            var st = states.get(a);
-                            if (!st) {
-                                var cs = getComputedStyle(a);
-                                if (!/(auto|scroll)/.test(cs.overflowY) && !/(auto|scroll)/.test(cs.overflowX)) continue;
-                                if (!(a.scrollHeight > a.clientHeight + 1 || a.scrollWidth > a.clientWidth + 1)) continue;
-                                st = stateOf(a);
-                            }
-                            var b = box(a);
-                            if (b.width <= 0 || b.height <= 0) continue;
-                            var inHotV = x >= b.right - m.shift - m.hot && x <= b.right - m.shift && y >= b.top && y <= b.bottom;
-                            if (inHotV && isScrollAxis(a, 'v')) { foundSt = st; foundAxis = 'v'; break; }
-                            var inHotH = y >= b.bottom - m.shift - m.hot && y <= b.bottom - m.shift && x >= b.left && x <= b.right;
-                            if (inHotH && isScrollAxis(a, 'h')) { foundSt = st; foundAxis = 'h'; break; }
+                    var top = stack[0];
+                    if (top && top.classList && top.classList.contains('ovsb-layer')) top = null;
+                    for (var a = top; a && a !== document.documentElement && a !== document.body; a = a.parentElement) {
+                        if (a.nodeType !== 1) continue;
+                        var st = states.get(a);
+                        if (!st) {
+                            var cs = getComputedStyle(a);
+                            if (!/(auto|scroll)/.test(cs.overflowY) && !/(auto|scroll)/.test(cs.overflowX)) continue;
+                            if (!(a.scrollHeight > a.clientHeight + 1 || a.scrollWidth > a.clientWidth + 1)) continue;
+                            st = stateOf(a);
                         }
+                        var b = box(a);
+                        if (b.width <= 0 || b.height <= 0) continue;
+                        var inHotV = x >= b.right - m.shift - m.hot && x <= b.right - m.shift && y >= b.top && y <= b.bottom;
+                        if (inHotV && isScrollAxis(a, 'v')) { foundSt = st; foundAxis = 'v'; break; }
+                        var inHotH = y >= b.bottom - m.shift - m.hot && y <= b.bottom - m.shift && x >= b.left && x <= b.right;
+                        if (inHotH && isScrollAxis(a, 'h')) { foundSt = st; foundAxis = 'h'; break; }
                     }
                     setHover(foundSt, foundAxis);
                 }
