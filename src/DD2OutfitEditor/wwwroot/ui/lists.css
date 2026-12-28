@@ -14,9 +14,9 @@
         flex: none;
         display: flex; flex-direction: column;
         gap: var(--sp-3);
-        /* 上 18、下 12（到分界线），左右 12 = 控件框起点；标题/筛选/搜索之间 12 */
+        /* 上 18、下 12（到筛选格顶线），左右 12 = 控件框起点；标题/筛选/搜索之间 12；
+           下分界线由 .lp-fgrid 的 1px padding 画（这里不再 border-bottom，否则顶边叠成 2px） */
         padding: var(--sp-4) var(--sp-3) var(--sp-3);
-        border-bottom: 1px solid var(--line);
         background: var(--bg-panel-head);
     }
     /* 标题行：只有标题（行高锁标题字 18，line-height 1）。 */
