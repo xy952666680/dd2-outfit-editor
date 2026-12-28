@@ -23,13 +23,10 @@ export async function ensurePartMeshForEditor() {
   try {
     const v = S.cur?.p?.[S.part];
     if (!v) return;
-    const idx = S.maskMode === 'sub' ? 2 : 0;
-    let name = S.id2name.get(Number(v[idx]) >>> 0);
-    if (!name && S.maskMode !== 'sub') name = S.id2name.get(Number(v[0]) >>> 0);
+    const name = S.id2name.get(Number(v[0]) >>> 0);
     if (!name) {                                  // 没设网格 → 中栏显示「无」
-      const miss = S.maskMode === 'sub' ? 'sub' : 'none';
-      if (S.mesh || S.meshName || S.meshMissing !== miss) {
-        S.mesh = null; S.meshName = null; S.meshMissing = miss;
+      if (S.mesh || S.meshName || S.meshMissing !== 'none') {
+        S.mesh = null; S.meshName = null; S.meshMissing = 'none';
         hooks.renderEditor();
       }
       return;
@@ -43,17 +40,15 @@ export async function ensurePartMeshForEditor() {
       S.mesh = d; S.meshName = name; S.meshMissing = null;
       changed = true;
     }
-    // 假人模式下也要把子件网格拉进来，否则「主件显示子件」缺那张只读子件分组表
-    if (S.maskMode === 'main') {
-      const subName = S.id2name.get(Number(v[2]) >>> 0);
-      if (subName) {
-        if (!S.subMesh || S.subMeshName !== subName) {
-          const sd = await fetchMeshData(subName);
-          if (sd && S.part === myPart && S.cur === myCur) {
-            S.subMesh = sd; S.subMeshName = subName; changed = true;
-          }
+    // 子件同时预览（不再有主/子模式、也没有显示子网格开关）
+    const subName = S.id2name.get(Number(v[2]) >>> 0);
+    if (subName) {
+      if (!S.subMesh || S.subMeshName !== subName) {
+        const sd = await fetchMeshData(subName);
+        if (sd && S.part === myPart && S.cur === myCur) {
+          S.subMesh = sd; S.subMeshName = subName; changed = true;
         }
-      } else if (S.subMesh) { S.subMesh = null; S.subMeshName = null; changed = true; }
+      }
     } else if (S.subMesh) { S.subMesh = null; S.subMeshName = null; changed = true; }
     if (changed) hooks.renderEditor();
   } finally { ensuringPart = false; }
@@ -258,8 +253,7 @@ export function registerGroups(groups) {
   for (const group of [].concat(groups || [])) {
     if (!group) continue;
     for (const mesh of group.children) {
-      // 子件网格也登记（带 sub 标记）：主件模式下鼠标划子件不该点亮，
-      // 这一步由 pickGid/highlightGid 按 S.maskMode 判断；不登记的话「子件」模式根本没法高亮
+      // 子件网格也登记（带 sub 标记）：高亮按作用域里的主/子区分（highlight.js），两边都登记
       const gid = mesh.userData.gid;
       if (gid == null) continue;
       if (!S.groups.has(gid)) S.groups.set(gid, []);
@@ -356,28 +350,26 @@ export async function loadMesh() {
       + '  BC1:' + (S.caps.s3tc ? 'Y' : 'N') + '  WebGL2:' + (S.caps.webgl2 ? 'Y' : 'N')) : '';
     return;
   }
-  const meshIdx = S.maskMode === 'main' ? 0 : 2;
-  const name = S.id2name.get(Number(v[meshIdx]) >>> 0);
+  const name = S.id2name.get(Number(v[0]) >>> 0);
   S.meshFallback = false;
   S.meshMissing = null;
-  if (!name) {                      // 子件没设网格 → 预览清空
+  if (!name) {                      // 主件没设网格 → 预览清空
     show('edit', []);
     S.mesh = null;
-    S.meshMissing = S.maskMode === 'sub' ? 'sub' : 'none';
-    $('#vmsg').textContent = T(S.maskMode === 'sub' ? 'viewer.noSub' : 'viewer.none');
+    S.meshMissing = 'none';
+    $('#vmsg').textContent = T('viewer.none');
     hooks.renderEditor();
     return;
   }
   $('#vmsg').textContent = T('viewer.loading');
 
-  // 主件模式且勾了「主件显示子件」→ 子件网格一起上台
-  const subName = S.maskMode === 'main'
-    ? (S.id2name.get(Number(v[2]) >>> 0) || null) : null;
+  // 子件网格同时上台（有槽位就有，不再看开关）
+  const subName = S.id2name.get(Number(v[2]) >>> 0) || null;
   const subMaterial = subName ? (S.id2name.get(Number(v[3]) >>> 0) || null) : null;
 
   const res = await assemblePreview({
     name,
-    material: S.id2name.get(Number(v[S.maskMode === 'sub' ? 3 : 1]) >>> 0) || null,
+    material: S.id2name.get(Number(v[1]) >>> 0) || null,
     subName, subMaterial,
     fit: false,                     // 编辑器用自己的稳健取景
   });
@@ -1232,4 +1224,39 @@ export async function fetchMeshData(name) {
   if (!d || d.error) { S.geoCache.delete(name); return null; }
   S.geoCache.update(name, p, { pending: false, deferTrim: true });
   return d;
+}
+
+/* 幽灵件（关假人 + 样式编辑里的非当前部位）：半透明白膜 —— 共享材质、不贴图、不写深度、不可拾取。
+   材质替换只在这里做（applyMaterials 之外唯一的「改材质」出口，仍在本文件内）。 */
+let ghostMaterial = null;
+function ghostMat() {
+  if (ghostMaterial) return ghostMaterial;
+  ghostMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.15,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  return ghostMaterial;
+}
+
+export function setGhost(mesh, on) {
+  if (!mesh || !mesh.isMesh) return;
+  const flag = !!on;
+  if (flag) {
+    if (mesh.userData.__ghost) return;
+    mesh.userData.__ghostOrigMat = mesh.material;
+    mesh.userData.__ghostOrigRaycast = mesh.raycast;
+    mesh.userData.__ghost = true;
+    mesh.material = ghostMat();
+    mesh.raycast = () => { };
+    mesh.renderOrder = 1;
+  } else if (mesh.userData.__ghost) {
+    mesh.material = mesh.userData.__ghostOrigMat;
+    if (mesh.userData.__ghostOrigRaycast) mesh.raycast = mesh.userData.__ghostOrigRaycast;
+    mesh.userData.__ghost = false;
+    mesh.userData.__ghostOrigMat = null;
+    mesh.renderOrder = 0;
+  }
 }

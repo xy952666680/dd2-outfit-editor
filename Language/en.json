@@ -87,8 +87,6 @@
     "bad": "bad",
     "mainShort": "Main",
     "subShort": "Sub",
-    "showSub": "Show sub mesh",
-    "subGroups": "Sub groups (read-only)",
     "noGroups": "(no mesh)"
   },
   "btn": {
@@ -96,7 +94,7 @@
     "allOff": "All off",
     "invert": "Invert",
     "solo": "Solo",
-    "hidePart": "Hide piece",
+    "hidePart": "Hide part",
     "default": "Default",
     "other": "Other",
     "parts": "Part bits",

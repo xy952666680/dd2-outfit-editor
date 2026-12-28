@@ -109,13 +109,13 @@ public sealed class SceneAssembler
                     var (keyCategory, part) = OverrideKeys.Split(key);
                     var category = (string.IsNullOrEmpty(keyCategory) ? CategoryOfPart(part) : keyCategory) ?? "";
                     if (hasMain)
-                        AddMesh(parts, over.Mesh, over.Mdf ?? over.Mesh, category, null, part,
+                        AddMesh(parts, over.Mesh, over.Mdf ?? over.Mesh, category, over.Style, part,
                             false, [over.Mesh], over.Mask, false, source: "current");
                     if (hasSub)
                     {
                         // 子网格用**子件掩码**（槽位 5），主件掩码盖不住它——否则子件的 gid 全被放行，
                         // 同一件装备当「当前装备」时比当「槽件」时多出一堆零件。
-                        AddMesh(parts, over.Sub!, over.SubMdf ?? over.Sub!, category, null, part,
+                        AddMesh(parts, over.Sub!, over.SubMdf ?? over.Sub!, category, over.Style, part,
                             true, [over.Sub!], over.SubMask ?? "", false, source: "current");
                     }
                 }
@@ -346,7 +346,8 @@ public sealed class SceneAssembler
         string? Mask = null,
         string? Sub = null,
         string? SubMdf = null,
-        string? SubMask = null);
+        string? SubMask = null,
+        string? Style = null);
 
     public sealed record Request(
         string? Gender,

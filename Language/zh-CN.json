@@ -87,8 +87,6 @@
     "bad": "格式错",
     "mainShort": "主件",
     "subShort": "子件",
-    "showSub": "主件显示子件网格",
-    "subGroups": "子件分组（只读）",
     "noGroups": "（没有网格）"
   },
   "btn": {
@@ -96,7 +94,7 @@
     "allOff": "全关",
     "invert": "反选",
     "solo": "独显",
-    "hidePart": "隐藏整件",
+    "hidePart": "隐藏部位",
     "default": "默认",
     "other": "其他",
     "parts": "部件位",

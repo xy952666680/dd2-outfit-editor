@@ -53,7 +53,7 @@ public sealed partial class BatchSession
     private readonly MeshLookup _lookup;
     private readonly Localizer _localizer;
     private readonly MannequinState _mannequin;
-    private readonly EditorModeState _mode;
+    private readonly EditorContext _context;
     private readonly LeftSwitchCoordinator _leftSwitch;
 
     private BatchScan _scan = BatchScan.Empty;
@@ -67,14 +67,14 @@ public sealed partial class BatchSession
     private string _lastGender = "";
 
     public BatchSession(AppHost host, WorkspaceState workspace, MeshLookup lookup, Localizer localizer,
-        MannequinState mannequin, EditorModeState mode, LeftSwitchCoordinator leftSwitch)
+        MannequinState mannequin, EditorContext context, LeftSwitchCoordinator leftSwitch)
     {
         _host = host;
         _workspace = workspace;
         _lookup = lookup;
         _localizer = localizer;
         _mannequin = mannequin;
-        _mode = mode;
+        _context = context;
         _leftSwitch = leftSwitch;
         // 假人换性别 = 源栏的性别锁换值：源组件与勾选按 twin 搬过去（编辑页由 ListState 的 FilterScope 做同一件事）
         _lastGender = mannequin.Gender ?? "";
@@ -343,7 +343,7 @@ public sealed partial class BatchSession
         // 同一份数据、上次没做完 → 直接恢复进度，不重扫不重建
         if (_hasSession && stamp == _sessionStamp)
         {
-            _mode.Switch(EditorMode.Batch);   // 假人切回批量那套穿着
+            _context.SetBatchActive(true);   // 批量页盖住中栏
             // 快照里带的「预览件」未必还是当前选中的源：没选源就别让它挂在假人身上
             // （以前会穿着上一次/编辑页的那件，面板却是空的）
             ClearStatus();
@@ -370,8 +370,7 @@ public sealed partial class BatchSession
 
         SrcId = null;
         NormalizeSelection();
-        // 切状态：假人换成"批量"这一份（MME 的穿着已经被 EditorModeState 存起来了）
-        _mode.Switch(EditorMode.Batch);
+        _context.SetBatchActive(true);
         AlignTargetGenderToSource();
         RebuildTargetComponents(forceDefault: true);
         BuildItemsFromSource();

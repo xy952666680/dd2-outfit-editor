@@ -5,7 +5,7 @@
 import { S } from '../core/state.js';
 import { $, T } from '../core/util.js';
 import { collectReferencedTextures, collectReferencedGeometries } from '../core/cache.js';
-import { highlightGid } from './highlight.js';
+import { highlightGid, highlightNpcItem, hlScope, clearHl as clearHL } from './highlight.js';
 
 let renderer;
 export let scene, camera, root, raycaster, ndc;
@@ -167,15 +167,24 @@ export function initViewer() {
       lx = e.clientX; ly = e.clientY; updateCamera();
       return;
     }
-    const gid = pickGid(e);
-    if (gid !== S.hoverGid) {
-      if (S.hoverGid != null) highlightGid(S.hoverGid, false);
-      S.hoverGid = gid;
-      if (gid != null) highlightGid(gid, true, true);   // 3D 指着模型 → 列表滚到那一行
+    const hit = pickHit(e);
+    const scope = hlScope();
+    let key = null;
+    if (hit) {
+      if (scope.kind === 'style') key = 's|' + (hit.userData.sub ? 1 : 0) + '|' + hit.userData.gid;
+      else if (scope.kind === 'npc') key = 'n|' + (hit.userData.style?.s || '');
+    }
+    if (key !== S.hoverGid) {
+      S.hoverGid = key;
+      clearHL();
+      if (hit) {
+        if (scope.kind === 'style') highlightGid(hit.userData.gid, true, true, !!hit.userData.sub);
+        else if (scope.kind === 'npc') highlightNpcItem(hit.userData.style?.s, true);
+      }
     }
   });
   cv.addEventListener('mouseleave', () => {
-    if (S.hoverGid != null) { highlightGid(S.hoverGid, false); S.hoverGid = null; }
+    if (S.hoverGid != null) { clearHL(); S.hoverGid = null; }
   });
   cv.addEventListener('wheel', e => {
     e.preventDefault();
@@ -459,29 +468,37 @@ export function frameVisible(group) {
 /* 3D 高亮不归本文件管：悬停部位件的点亮/还原全在 viewer/highlight.js。
    这里只保留「3D 拾取 → 点亮 + 通知列表行」这一条线路。 */
 export { highlightGid, clearHl } from './highlight.js';
-function pickGid(ev) {
+function pickHit(ev) {
   const cv = $('#cv');
   if (!cv || !raycaster) return null;
+  const scope = hlScope();
+  // 只有样式编辑（双向）与 NPC编辑（整件级）允许 3D 悬停点亮；网格编辑/批量/模拟不反向。
+  if (scope.kind !== 'style' && scope.kind !== 'npc') return null;
   const r = cv.getBoundingClientRect();
   ndc.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
   ndc.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
   raycaster.setFromCamera(ndc, camera);
-  // 拾取必须覆盖假人网格：假人挂在角色骨树上（scene 下），不在 root 下，
-  // 只 intersectObjects(root.children) 时假人身上永远打不中 → 3D 悬停无反应。
+  // 拾取必须覆盖假人网格：假人挂在角色骨树上（scene 下），不在 root 下。
   const candidates = [];
   const seen = new Set();
   for (const list of S.groups.values()) for (const m of list) { if (!seen.has(m)) { seen.add(m); candidates.push(m); } }
   const hits = raycaster.intersectObjects(candidates, true);
-  // 主件模式：子件网格不可拾取（用户要求「划到子件不该高亮」）；
-  // 子件模式：只认子件网格，否则点上去永远点亮主件那半边
-  const wantSub = S.maskMode === 'sub';
   for (const h of hits) {
-    const tag = h.object.userData?.tag;
-    // 假人本体（身体/头/头发）不参与编辑：鼠标划上去不给任何反馈
-    if (tag === 'body' || tag === 'head' || tag === 'hair') continue;
-    const isSub = !!h.object.userData?.sub;
-    if (isSub !== wantSub) continue;
-    if (h.object.userData?.gid != null) return h.object.userData.gid;
+    const obj = h.object;
+    const ud = obj?.userData || {};
+    // 假人本体（身体/头/头发）与幽灵件不参与拾取
+    if (ud.tag === 'body' || ud.tag === 'head' || ud.tag === 'hair') continue;
+    if (ud.__ghost || !obj.visible) continue;
+    if (ud.gid == null) continue;
+    if (scope.kind === 'style') {
+      if (!ud.style || ud.style.s !== scope.style) continue;
+      if ((ud.part || null) !== (scope.part || null)) continue;
+      return obj;
+    }
+    if (scope.kind === 'npc') {
+      if (!ud.style?.s) continue;
+      return obj;
+    }
   }
   return null;
 }

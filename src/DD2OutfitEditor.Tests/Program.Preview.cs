@@ -38,6 +38,7 @@ internal static partial class Program
                     SkinId = "tops_001_bd_f_mat",
                     SubMeshId = "tops_001_bd_f_sub",
                     SubSkinId = "tops_001_bd_f_sub_mat",
+                    PartsEnable = "5", SubPartsEnable = "0x40",
                 },
                 ["one"] = new(),               // 空槽：仍然出一条空记录（= 这一大类接管但没件）
             },
@@ -50,7 +51,7 @@ internal static partial class Program
             OverrideKeys.For("Mantle", "one").EndsWith("|one", StringComparison.Ordinal) &&
             OverrideKeys.For(null, "one") == "|one");
 
-        var spec = EditorPreview.Build(row, null, false, "bd", showSubMesh: false, maskRaw: "5", maskMode: "main", NameOf);
+        var spec = EditorPreview.Build(row, null, false, "bd", NameOf);
         Check("preview.editor.spec", spec != null);
         Eq("preview.editor.parts（整件全部位，含空槽）", 3, spec!.Parts.Count);
         Eq("preview.editor.emptyPart（空槽 = 接管但不画）", "", spec.Parts.Single(p => p.Part == "one").Mesh);
@@ -63,20 +64,21 @@ internal static partial class Program
         Eq("preview.editor.other.subMask（子件带 SubPartsEnable）", "0x200000000",
             spec.Parts.Single(p => p.Part == "am").SubMask);
 
-        // 子件：勾了才带；子件模式下焦点件按子件槽取
-        var withSub = EditorPreview.Build(row, null, false, "bd", true, null, "main", NameOf)!;
-        Eq("preview.editor.subMesh", "tops_001_bd_f_sub", withSub.Parts.Single(p => p.Part == "bd").SubMesh);
-        var subMode = EditorPreview.Build(row, null, false, "bd", true, null, "sub", NameOf)!;
-        Eq("preview.editor.subMode.mesh", "tops_001_bd_f_sub", subMode.Parts.Single(p => p.Part == "bd").Mesh);
-        Eq("preview.editor.subMode.mode", "sub", subMode.Parts.Single(p => p.Part == "bd").Mode);
+        // 主件与子件同时预览（不再有主/子模式、也没有显示子网格开关）
+        var withSub = EditorPreview.Build(row, null, false, "bd", NameOf)!;
+        var bdPart = withSub.Parts.Single(p => p.Part == "bd");
+        Eq("preview.editor.subMesh", "tops_001_bd_f_sub", bdPart.SubMesh);
+        Eq("preview.editor.subMaterial", "tops_001_bd_f_sub_mat", bdPart.SubMaterial);
+        Eq("preview.editor.subMask（槽 5）", "0x40", bdPart.SubMask);
+        Eq("preview.editor.mode", "main", bdPart.Mode);
 
         // 焦点件本身没网格 → 什么都不画（不许退化成「画别的部位」）
-        Check("preview.editor.otherNull", EditorPreview.Build(row, null, false, "other", true, null, "main", NameOf) == null);
-        Check("preview.editor.missingPartNull", EditorPreview.Build(row, null, false, "zz", true, null, "main", NameOf) == null);
+        Check("preview.editor.otherNull", EditorPreview.Build(row, null, false, "other", NameOf) == null);
+        Check("preview.editor.missingPartNull", EditorPreview.Build(row, null, false, "zz", NameOf) == null);
         // 焦点的槽被清空 = 「不穿」：**不能**返回 null（null 会让假人自己的槽件留在身上），
         // 要给出一条 Mesh 空的记录，让装配层知道这一大类被接管、且没有件。
         var emptyRow = new StyleRow { Parts = new Dictionary<string, PartSlots> { ["bd"] = new() } };
-        var empty = EditorPreview.Build(emptyRow, null, false, "bd", true, null, "main", NameOf);
+        var empty = EditorPreview.Build(emptyRow, null, false, "bd", NameOf);
         Check("preview.editor.focusNoMesh.notNull", empty != null);
         Eq("preview.editor.focusNoMesh.empty", "", empty?.Parts.Single(p => p.Part == "bd").Mesh);
 
@@ -99,16 +101,16 @@ internal static partial class Program
                 ["bd"] = new() { MeshId = "tops_999_bd_f", SkinId = "tops_999_bd_f_mat", PartsEnable = "0x1" },
             },
         };
-        var asEdited = EditorPreview.Build(editedRow, originalRow, false, "bd", false, "0x1", "main", NameOf)!;
+        var asEdited = EditorPreview.Build(editedRow, originalRow, false, "bd", NameOf)!;
         Eq("preview.original.off.mesh", "tops_999_bd_f", asEdited.Parts.Single(p => p.Part == "bd").Mesh);
-        var asOriginal = EditorPreview.Build(editedRow, originalRow, true, "bd", false, "0x1", "main", NameOf)!;
+        var asOriginal = EditorPreview.Build(editedRow, originalRow, true, "bd", NameOf)!;
         Eq("preview.original.on.mesh", "tops_001_bd_f", asOriginal.Parts.Single(p => p.Part == "bd").Mesh);
         Eq("preview.original.on.material", "tops_001_bd_f_mat", asOriginal.Parts.Single(p => p.Part == "bd").Material);
-        Eq("preview.original.on.mask（取原件槽位，不吃正在编的 maskRaw）", "0x3",
+        Eq("preview.original.on.mask（取原件槽位）", "0x3",
             asOriginal.Parts.Single(p => p.Part == "bd").Mask);
         Eq("preview.original.on.focus（焦点不跟着换来源）", "bd", asOriginal.Focus);
         // 原件查不到就退回工作副本：按钮亮着却画个空人，比不切还糟。
-        var noOriginal = EditorPreview.Build(editedRow, null, true, "bd", false, null, "main", NameOf)!;
+        var noOriginal = EditorPreview.Build(editedRow, null, true, "bd", NameOf)!;
         Eq("preview.original.noOriginal.fallback", "tops_999_bd_f",
             noOriginal.Parts.Single(p => p.Part == "bd").Mesh);
 
@@ -137,11 +139,11 @@ internal static partial class Program
         // 组件框的输入是 Web 侧已解析好的结果：Part / Category / Material / Mask 都是取数，不是规则
         var source = new BatchPreviewComponent("pants_001_lg_f", 101, "lg", "Pants", "pants_001_lg_f_mat", "0x2");
         var target = new BatchPreviewComponent("pants_009_lg_f", 202, "lg", "Pants", "pants_009_lg_f_mat", "0x8");
-        PreviewSpec? Build(BatchPreviewRequest request, bool showSub) =>
-            BatchPreview.Build(request, labels, showSub, nameOf);
+        PreviewSpec? Build(BatchPreviewRequest request) =>
+            BatchPreview.Build(request, labels, nameOf);
 
         // 1) 组件框（原组件）：当前装备 = 那**一个**组件 —— 一条、不带子件、掩码为空（组件框不套掩码）
-        var componentSource = Build(new BatchPreviewRequest(BatchPreviewFocus.ComponentSource, source, target, null), false);
+        var componentSource = Build(new BatchPreviewRequest(BatchPreviewFocus.ComponentSource, source, target, null));
         Check("batchPreview.component.source.spec", componentSource != null);
         Eq("batchPreview.component.source.parts", 1, componentSource!.Parts.Count);
         var sourceCell = componentSource.Parts[0];
@@ -158,7 +160,7 @@ internal static partial class Program
         Eq("batchPreview.component.source.focus（批量没有焦点件）", null, componentSource.Focus);
 
         // 2) 组件框（目标组件）：同一条规则，只是角标用目标那侧、网格/材质来自目标组件
-        var componentTarget = Build(new BatchPreviewRequest(BatchPreviewFocus.ComponentTarget, source, target, null), false);
+        var componentTarget = Build(new BatchPreviewRequest(BatchPreviewFocus.ComponentTarget, source, target, null));
         Check("batchPreview.component.target.spec", componentTarget != null);
         Eq("batchPreview.component.target.parts", 1, componentTarget!.Parts.Count);
         var targetCell = componentTarget.Parts[0];
@@ -190,7 +192,7 @@ internal static partial class Program
                 sourceRow, targetRow, matTouched, matId, maskDirty, mask);
 
         // 3) 装备行·原装备行：整件装备按槽位原值给 —— 不套目标材质、不套目标掩码（只读那一栏）
-        var leftSpec = Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, target, Row(sourceRow: true, targetRow: false)), false);
+        var leftSpec = Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, target, Row(sourceRow: true, targetRow: false)));
         Check("batchPreview.item.left.spec", leftSpec != null);
         Eq("batchPreview.item.left.parts（整件全部位）", 2, leftSpec!.Parts.Count);
         Eq("batchPreview.item.left.name（主条 = 这一行的部位）", "pants_001_lg_f", leftSpec.Name);
@@ -198,7 +200,7 @@ internal static partial class Program
         var leftLg = leftSpec.Parts.Single(p => p.Part == "lg");
         Eq("batchPreview.item.left.lg.mesh", "pants_001_lg_f", leftLg.Mesh);
         Eq("batchPreview.item.left.lg.material", "pants_001_lg_f_mat", leftLg.Material);
-        Eq("batchPreview.item.left.lg.subMesh（没开显示子网格）", null, leftLg.SubMesh);
+        Eq("batchPreview.item.left.lg.subMesh（子件槽为空）", null, leftLg.SubMesh);
         Eq("batchPreview.item.left.lg.mask", "0x2", leftLg.Mask);
         Eq("batchPreview.item.left.lg.subMask", "0x40", leftLg.SubMask);
         Eq("batchPreview.item.left.lg.part", "lg", leftLg.Part);
@@ -213,7 +215,7 @@ internal static partial class Program
         // 4) 装备行·目标行：该部位主件换成目标组件（材质跟目标），其余部位照旧；掩码跟换来的网格走
         //    （目标行编辑中 = 掩码取这一行当前那份 item.Mask，不是槽位里原样式的 PartsEnable）
         var rightSpec = Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, target,
-            Row(sourceRow: false, targetRow: true, mask: 7)), false);
+            Row(sourceRow: false, targetRow: true, mask: 7)));
         Check("batchPreview.item.right.spec", rightSpec != null);
         Eq("batchPreview.item.right.parts", 2, rightSpec!.Parts.Count);
         Eq("batchPreview.item.right.name", "pants_009_lg_f", rightSpec.Name);
@@ -230,7 +232,7 @@ internal static partial class Program
 
         // 4b) 用户在下拉里改过材质（MatTouched + MatId）→ 听用户的，别被目标组件的 mdf 盖掉
         var touchedSpec = Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, target,
-            Row(sourceRow: false, targetRow: true, matTouched: true, matId: 111, mask: 7)), false);
+            Row(sourceRow: false, targetRow: true, matTouched: true, matId: 111, mask: 7)));
         Eq("batchPreview.item.right.matTouched", "pants_001_lg_f_mat",
             touchedSpec!.Parts.Single(p => p.Part == "lg").Material);
 
@@ -248,7 +250,7 @@ internal static partial class Program
         };
         var subOnly = Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, target,
             new BatchPreviewItem(subOnlyRow.Style, subOnlyRow.Item, subOnlyRow.Category, "bd", subOnlyRow.Parts,
-                true, false, false, 0, false, 0)), showSub: true);
+                true, false, false, 0, false, 0)));
         Check("batchPreview.item.subOnly.spec", subOnly != null);
         Eq("batchPreview.item.subOnly.parts", 1, subOnly!.Parts.Count);
         Eq("batchPreview.item.subOnly.name（主件空 = 没有主名）", "", subOnly.Name);
@@ -271,7 +273,7 @@ internal static partial class Program
         Check("batchPreview.item.bothEmpty.null",
             Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, target,
                 new BatchPreviewItem(blankRow.Style, blankRow.Item, blankRow.Category, "bd", blankRow.Parts,
-                    true, false, false, 0, false, 0)), showSub: true) == null);
+                    true, false, false, 0, false, 0))) == null);
 
         // 5c) 被换的是**子件**：子件格必须画（否则「换了子件看不见」），材质/掩码跟换来的网格走
         var subSwapRow = new StyleRow
@@ -285,7 +287,7 @@ internal static partial class Program
         };
         var subSwapped = Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, target,
             new BatchPreviewItem(subSwapRow.Style, subSwapRow.Item, subSwapRow.Category, "bd", subSwapRow.Parts,
-                false, true, false, 0, false, 7)), false);
+                false, true, false, 0, false, 7)));
         Check("batchPreview.item.subSwapped.spec", subSwapped != null);
         Eq("batchPreview.item.subSwapped.parts（子件被换也要出）", 1, subSwapped!.Parts.Count);
         var swappedCell = subSwapped.Parts[0];
@@ -296,7 +298,7 @@ internal static partial class Program
         Eq("batchPreview.item.subSwapped.subMask（被换的一格跟换来的网格走）", "7", swappedCell.SubMask);
 
         // 6) 装备行没有可看的行：回落到目标组件框那个组件（角标仍走目标那侧）；连目标也没有 → null
-        var fallback = Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, target, null), false);
+        var fallback = Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, target, null));
         Check("batchPreview.item.fallback.spec", fallback != null);
         Eq("batchPreview.item.fallback.parts", 1, fallback!.Parts.Count);
         Eq("batchPreview.item.fallback.name", "pants_009_lg_f", fallback.Name);
@@ -304,7 +306,7 @@ internal static partial class Program
         Eq("batchPreview.item.fallback.material", "pants_009_lg_f_mat", fallback.Parts[0].Material);
         Eq("batchPreview.item.fallback.badge", "目标组件 · pants_009_lg_f", fallback.Badge);
         Check("batchPreview.item.noComponent.null",
-            Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, null, null), false) == null);
+            Build(new BatchPreviewRequest(BatchPreviewFocus.Item, source, null, null)) == null);
     }
 
     // ---- 装备槽补满：7 槽（含背包、内衣），模拟与 NPC 编辑同一张表 ----

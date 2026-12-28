@@ -25,7 +25,9 @@ public sealed record PreviewPart(
     /// 主件 mask 是 `PartsEnable`，子件是 `SubPartsEnable`（实测 `Pants_007` 的 lg 子件只有 bit 33），
     /// 两者混用就会出现「同一件装备当当前装备时多云转晴、当槽件时缺胳膊少腿」。null = 退回 <paramref name="Mask"/>。
     /// </summary>
-    string? SubMask = null);
+    string? SubMask = null,
+    /// <summary>所属样式名（样式/网格编辑的「当前装备」带它：3D 高亮按 style 精确收窄到当前项，别把同 gid 的其它衣服也点亮）。</summary>
+    string? Style = null);
 
 /// <summary>
 /// 「当前装备」——3D 里到底画什么：**一组网格 + 每件自己的掩码 + 焦点标记**。

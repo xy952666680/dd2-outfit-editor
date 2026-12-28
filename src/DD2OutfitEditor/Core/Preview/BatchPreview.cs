@@ -37,12 +37,10 @@ public sealed record BatchPreviewLabels(string SourceBadge, string TargetBadge, 
 public static class BatchPreview
 {
     /// <summary>批量页「当前装备」唯一策略：组件框 = 那一个组件；装备行 = 这整件装备（目标行先把该部位换成目标组件）。</summary>
-    /// <param name="showSubMesh">「显示子网格」开关（原来是 `WorkspaceState.ShowSubMesh`）。</param>
     /// <param name="nameOf">id 字符串 → 网格名的解析（`WorkspaceState.NameOf`；测试里给一张表）。</param>
     public static PreviewSpec? Build(
         BatchPreviewRequest request,
         BatchPreviewLabels labels,
-        bool showSubMesh,
         Func<string, string?> nameOf)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -113,18 +111,14 @@ public static class BatchPreview
 
             var mesh = NameOfId(BatchReplace.ToId(mainId)) ?? "";
 
-            // 子件：**被换的那一格必须画**（否则「换了子件看不见」）；没被换时看「显示子网格」开关。
+            // 子件：有槽位就常显（不再有「显示子网格」开关）；被换的那一格必须画。
             // 与主件同名就是同一块网格，不叠第二份（`PreviewPair.Sub`，与编辑页共用这一份判定）。
-            string? subMesh = null;
+            var subMesh = PreviewPair.Sub(NameOfId(BatchReplace.ToId(subId)), mesh);
             string? subMaterial = null;
-            if (subSwapped || showSubMesh)
-            {
-                subMesh = PreviewPair.Sub(NameOfId(BatchReplace.ToId(subId)), mesh);
-                if (subMesh != null)
-                    subMaterial = subSwapped
-                        ? request.Target?.Material ?? NameOfId(BatchReplace.ToId(slots[3]))
-                        : NameOfId(BatchReplace.ToId(slots[3]));
-            }
+            if (subMesh != null)
+                subMaterial = subSwapped
+                    ? request.Target?.Material ?? NameOfId(BatchReplace.ToId(slots[3]))
+                    : NameOfId(BatchReplace.ToId(slots[3]));
 
             // 主件空、子件有：仍然出一条（只画子件）—— 按主件早退会把子件一起吞掉。
             // 两件都空才是这一部位真的没东西（假人槽件按覆盖键跳过，不该再由这里补）。
@@ -153,7 +147,7 @@ public static class BatchPreview
             var partMask = mainSwapped ? swappedCellMask ?? ownMask : ownMask;
             var subMask = subSwapped ? swappedCellMask ?? ownSubMask : ownSubMask;
             parts.Add(new PreviewPart(mesh, mainMaterial, subMesh, subMaterial, part,
-                partMask, "main", item.Category, subMask));
+                partMask, "main", item.Category, subMask, Style: item.Style));
             if (!string.IsNullOrEmpty(mesh) && (primary == null || isRowPart)) primary = mesh;
         }
         if (parts.Count == 0) return null;

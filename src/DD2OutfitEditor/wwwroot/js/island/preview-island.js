@@ -2,8 +2,8 @@ import { buildGeometry, fetchMeshData, registerGroups } from '../viewer/mesh.js'
 import { clearPreview } from '../viewer/preview.js';
 import {
   initViewer, scene, camera, root, show as showScene, reconcile as reconcileScene, frameAll, frameVisible, highlightGid, clearHl, setKeyLight, setTextures, setFrameHook, resetOrbit, cameraState } from '../viewer/scene.js';
-import { applyMaterials } from '../viewer/mesh.js';
-import { setMeshes, overlayTris } from '../viewer/highlight.js';
+import { applyMaterials, setGhost } from '../viewer/mesh.js';
+import { setMeshes, overlayTris, setHighlightScope as setHLScope, hlScope } from '../viewer/highlight.js';
 import * as body from '../viewer/body.js';
 import * as chain from '../viewer/chain.js';
 import * as anim from '../viewer/animation.js';
@@ -34,7 +34,6 @@ let lastPayload = null;    // 上一帧的部位表（探针读 9 条 ×/√ 用
 let lastError = null;
 let currentGroup = null;
 let currentGroups = [];
-let currentMode = 'main';
 let mannequinSeq = 0;
 
 /* 角色级骨树：跨 showMannequin 复用，换装不销毁；性别变化才整树重建（方案 §7/§8）。
@@ -245,7 +244,7 @@ function frameIfDisplayChanged(payload) {
 }
 
 /* 掩码覆盖：只遍历本次变化的 gid（O(变化数)），不动骨架/几何/相机/mixer。 */
-function applyMannequinMask(gidsVisible, mode) {
+function applyMannequinMask(gidsVisible) {
   const map = gidsVisible && typeof gidsVisible === 'object' ? gidsVisible : {};
   const next = new Map();
   for (const [key, value] of Object.entries(map)) {
@@ -267,7 +266,6 @@ function applyMannequinMask(gidsVisible, mode) {
     for (const mesh of list) setVisibleFromMask(mesh, next);
   }
   maskByGid = next;
-  currentMode = mode;
   return touched.size;
 }
 
@@ -455,9 +453,15 @@ function applyBodyVisibility(payload) {
       // 关掉假人：只画「当前接管」的那部分。编辑页带了 focus（当前网格优先于当前装备）→
       // 只留这一条部位；批量页没有 focus（组件不带装备上下文）→ 焦点给几条就画几条。
       const focus = payload?.focus || null;
-      const on = mesh.userData.source === 'current'
-        ? (bodyVisible || !focus || mesh.userData.part === focus) && base
-        : rowOn && base;
+      const isCurrent = mesh.userData.source === 'current';
+      // 关假人 + 样式编辑：非当前部位的 current 件做幽灵白膜（半透明、无贴图、不可拾取）
+      const ghost = isCurrent && !bodyVisible && focus && mesh.userData.part !== focus;
+      const on = ghost
+        ? base
+        : isCurrent
+          ? (bodyVisible || !focus || mesh.userData.part === focus) && base
+          : rowOn && base;
+      setGhost(mesh, ghost && on);
       mesh.visible = on;
     }
   }
@@ -653,12 +657,10 @@ function clearMannequin() {
   showScene('edit', []);
 }
 
-function setMask(gidsVisible, mode) {
-  if (mode === 'main' || mode === 'sub') currentMode = mode;
-
+function setMask(gidsVisible) {
   // 假人：只切可见性，不重建场景、不动相机/动画/物理
   if (!currentGroup && S.sceneKind === 'mannequin') {
-    applyMannequinMask(gidsVisible, currentMode);
+    applyMannequinMask(gidsVisible);
     const stats = mannequinMaskStats();
     lastError = null;
     syncError();
@@ -722,9 +724,14 @@ function setContext(part) {
   clearHl();                 // 换部位：旧的悬停高亮作废
 }
 
-function hoverGid(gid, on) {
+function hoverGid(gid, on, sub) {
   // 行悬停这一路**不滚列表**：行就在鼠标底下，滚一下反而把中栏拽跑
-  highlightGid(gid, on, false);
+  return highlightGid(gid, on, false, !!sub);
+}
+
+/* 编辑上下文 → 3D 高亮作用域（样式编辑双向 / NPC编辑整件 / 其余无 3D 悬停） */
+function setHighlightScope(scope) {
+  return setHLScope(scope);
 }
 
 /* 「文件修改」页的行悬停高亮。
@@ -878,6 +885,7 @@ window.__dd2Island = {
   previewParts: () => (lastPayload?.parts || []).map(row => row.category + '|' + row.source + '|' + (row.visible ? '1' : '0')),
   clearMannequin,
   setMask,
+  setHighlightScope,
   resetCamera: function () { resetOrbit(); frameAll(true); return true; },
   /* 探针读数：角度/距离/平移/相机位置。复位与换网格前后的对比都用它，别靠截图。 */
   inspectCamera: function () { return cameraState(); },
@@ -1131,6 +1139,7 @@ window.__dd2Island = {
   stats: currentStats,
   cacheStats,
   inspect,
+  inspectHighlightScope: function () { return hlScope(); },
 
   hoverGid,
   hoverFileEdit,

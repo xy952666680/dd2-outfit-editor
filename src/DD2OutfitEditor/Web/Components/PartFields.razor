@@ -5,8 +5,7 @@
 @inject AppHost Host
 @inject NewAssetState Assets
 @inject FavoritesStore Favorites
-@inject MeshEditBinding Binding
-@inject EditorModeState Modes
+@inject EditorContext Context
 @inject IJSRuntime JS
 @inject Localizer L
 @implements IDisposable
@@ -54,7 +53,8 @@
     .pf-gtable {
         margin: 0;                   /* 上方的 12 由 .pf 的行距提供 */
         border-top: 1px solid var(--line);
-        padding: var(--sp-3) 0 0;    /* 只留上 12；底边交给 .pf 的 gap，避免叠加 */
+        border-bottom: 1px solid var(--line);
+        padding: var(--sp-3) 0;      /* 分界线│12│首行 … 末列表│12│分界线 */
     }
     .pf-gtrow {
         display: flex;
@@ -71,12 +71,21 @@
     /* 分组行样式在 ui/parts.css（与批量页的部件组共用一份） */
     /* 组按钮 → 分组列表：字到按钮 12（块边 6 + 行内 6） */
     .pf-gtrow + .pf-gitem { margin-top: var(--sp-2); }
+    .pf-gitem + .pf-gtrow { margin-top: var(--sp-3); }   /* 主件列表 → 12 → 子件掩码行 */
     .pf-maskv {
         color: var(--fg);
         font-family: var(--font-mono);
         font-size: var(--fs-body);
     }
-    .pf-maskdec { color: var(--fg-dim); }   /* 第二个掩码 = 十进制纯读数 */
+    .pf-maskv.dim { color: var(--fg-dim); }
+    .pf-piecetag {
+        color: var(--fg);
+        font-size: var(--fs-body);
+        line-height: 1;
+        white-space: nowrap;
+    }
+    .pf-pierow { gap: var(--sp-2); }
+    .pf-pierow .pf-maskv { margin-left: auto; }
     .pf-gno {
         width: var(--w-col-num);
         flex: none;
@@ -103,11 +112,8 @@
         color: var(--fg-off);
         font-size: var(--fs-body);
     }
-    /* 小标题行 / 纯文字行：高 = 字盒 12，不占 24 行盒（B5.2 竖链） */
-    .pf-gtitle, .pf-maskrow { min-height: 0; }
-    /* 掩码行没有标签了，但文字仍与小标题同一条 18 线 */
-    .pf-maskrow { padding-left: var(--sp-2); }
-    /* 小标题：文字落 18；标签列（宽 52）已删——小标题 / 分段 / 掩码 / 开关 各行都不再用它 */
+    /* 纯文字行（主件/子件 + 掩码）：高 = 字盒 12，不占 24 行盒 */
+    .pf-maskrow { min-height: 0; padding-left: var(--sp-2); }
     .pf-gsub {
         padding-left: var(--sp-2);
         color: var(--fg);
@@ -116,7 +122,7 @@
         white-space: nowrap;
     }
     /* 分组列表 → 12 → 分割线 → 12 → 布料 6 键（B5.2 竖链） */
-    .pf-switchwrap { border-top: 1px solid var(--line); padding-top: var(--sp-3); }
+    .pf-switchwrap { border-top: 0; padding-top: 0; }
     /* 布料 6 键：外观全在 controls.css 的 .ui-seg--grid3 */
     .pf-switches { margin: 0; }
     .pf-jsonwrap {
@@ -133,7 +139,7 @@
         font-size: var(--fs-body);
     }
     .pf-jsonhead .ui-btn { margin-left: auto; }
-    /* 主件/子件行右端：「编辑」当前网格（按钮贴行尾，中间留弹性空） */
+    /* 区块行右端：「编辑」当前网格 / 隐藏部位（按钮贴行尾，中间留弹性空） */
     .pf-gedit { margin-left: auto; }
     .pf-jsonpre {
         max-height: var(--h-json-max);
@@ -162,9 +168,9 @@
     var subMeshOptions = Workspace.MeshCandidates(subScope.Value.Part, subScope.Value.Category);
     var mainMesh = CurrentName(0);
     var subMesh = CurrentName(2);
-    // 「编辑」当前网格 = 按当前掩码模式（主件 / 子件）选对应那张网格
-    var editSub = Workspace.MaskMode == "sub";
-    var editMesh = editSub ? subMesh : mainMesh;
+    // 主件 / 子件两块各自显示（不再有主/子切换）：有对应网格才画那一块
+    var hasMain = !string.IsNullOrEmpty(mainMesh);
+    var hasSub = PreviewPair.Sub(subMesh, mainMesh) != null;
     var mainMaterial = CurrentName(1);
     var subMaterial = CurrentName(3);
     var mainMaterials = MaterialsFor(mainMesh);
@@ -212,85 +218,100 @@
         </div>
 
         <div class="pf-gtable">
-            @* 小标题：部位件分组（文字落 18，字盒 12） *@
-            <div class="pf-gtrow pf-gtitle">
-                <span class="pf-gsub">@L.T("group.part")</span>
-            </div>
-
+            @* 部位表头（行盒 24）：部位件分组 + 隐藏部位（原「隐藏整件」） *@
             <div class="pf-gtrow">
-                <div class="ui-seg">
-                    <button type="button" class="ui-tog @(Workspace.MaskMode == "main" ? "on" : "")"
-                            @onclick='() => Workspace.SetMaskMode("main")'>@L.T("mask.mainShort")</button>
-                    <button type="button" class="ui-tog @(Workspace.MaskMode == "sub" ? "on" : "")"
-                            @onclick='() => Workspace.SetMaskMode("sub")'>@L.T("mask.subShort")</button>
-                </div>
-                @* 隐藏整件：独立开关，距主件/子件 12 *@
+                <span class="pf-gsub">@L.T("group.part")</span>
                 @if (IsPartHidden)
                 {
-                    <button type="button" class="ui-btn" data-kind="danger" @onclick="() => Workspace.UnhidePart()">@L.T("btn.unhide")</button>
+                    <button type="button" class="ui-btn pf-gedit" data-kind="danger" @onclick="() => Workspace.UnhidePart()">@L.T("btn.unhide")</button>
                 }
                 else
                 {
-                    <button type="button" class="ui-btn danger" @onclick="() => Workspace.HideWholePart()">@L.T("btn.hidePart")</button>
+                    <button type="button" class="ui-btn danger pf-gedit" @onclick="() => Workspace.HideWholePart()">@L.T("btn.hidePart")</button>
                 }
-
-                @* 编辑当前网格（右对齐）：切到网格修改页，绑定这张网格 *@
-                <button type="button" class="ui-btn pf-gedit"
-                        disabled="@(string.IsNullOrEmpty(editMesh))"
-                        data-tip="@L.T("group.editTip")"
-                        @onclick="() => EditCurrentMesh(editMesh, editSub)">@L.T("group.edit")</button>
             </div>
 
-            <div class="pf-gtrow pf-maskrow">
-                <span class="pf-maskv">@MaskPreview</span>
-                <span class="pf-maskv pf-maskdec" data-tip="@L.T("group.mask")">@MaskPreviewDec</span>
-            </div>
-
-            <div class="pf-gtrow">
-                <div class="ui-seg">
-                    <button type="button" disabled="@(_gids.Length == 0)"
-                            @onclick="() => Workspace.SetMaskBits(_gids, true)">@L.T("btn.allOn")</button>
-                    <button type="button" disabled="@(_gids.Length == 0)"
-                            @onclick="() => Workspace.SetMaskBits(_gids, false)">@L.T("btn.allOff")</button>
-                    <button type="button" @onclick="() => Workspace.ResetMask()">@L.T("btn.default")</button>
+            @if (hasMain)
+            {
+                @* 主件：字盒 12（主件 + 灰色掩码，右对齐） *@
+                <div class="pf-gtrow pf-maskrow pf-pierow">
+                    <span class="pf-piecetag">@L.T("mask.mainShort")</span>
+                    <span class="pf-maskv dim" data-tip="@L.T("group.mask")">@MaskHexOf(false)</span>
                 </div>
-            </div>
-
-            @if (_gids.Length == 0)
-            {
-                <div class="pf-empty">@L.T("mask.noGroups")</div>
-            }
-            else
-            {
-                @foreach (var gid in _gids)
-                {
-                    <div class="pf-gitem @(IsBitOn(gid) ? "on" : "")" data-gid="@gid" @key="gid"
-                         @onmouseenter='() => HoverGid(gid, true)'
-                         @onmouseleave='() => HoverGid(gid, false)'
-                         @onclick="() => ToggleBitAt(gid)">
-                        <span class="pf-gno">G@(gid)</span>
-                        <span class="pf-gname">@Workspace.GroupName(Workspace.Part, gid)</span>
-                        <span class="pf-ghex">@WorkspaceState.MaskHex(WorkspaceState.MaskBit(gid))</span>
+                <div class="pf-gtrow">
+                    <div class="ui-seg">
+                        <button type="button" disabled="@(_gids.Length == 0)"
+                                @onclick="() => Workspace.SetMaskBits(_gids, true, false)">@L.T("btn.allOn")</button>
+                        <button type="button" disabled="@(_gids.Length == 0)"
+                                @onclick="() => Workspace.SetMaskBits(_gids, false, false)">@L.T("btn.allOff")</button>
+                        <button type="button" @onclick="() => Workspace.ResetMask(false)">@L.T("btn.default")</button>
                     </div>
+                    <button type="button" class="ui-btn pf-gedit"
+                            disabled="@(string.IsNullOrEmpty(mainMesh))"
+                            data-tip="@L.T("group.editTip")"
+                            @onclick="() => EditCurrentMesh(mainMesh, false)">@L.T("group.edit")</button>
+                </div>
+                @if (_gids.Length == 0)
+                {
+                    <div class="pf-empty">@L.T("mask.noGroups")</div>
+                }
+                else
+                {
+                    @foreach (var gid in _gids)
+                    {
+                        <div class="pf-gitem @(IsBitOn(gid, false) ? "on" : "")" @key="@("m" + gid)"
+                             data-gid="@gid" data-piece="main"
+                             data-hl-key="@HlKey(false, gid)"
+                             @onmouseenter='() => HoverGid(gid, true, false)'
+                             @onmouseleave='() => HoverGid(gid, false, false)'
+                             @onclick="() => ToggleBitAt(gid, false)">
+                            <span class="pf-gno">G@(gid)</span>
+                            <span class="pf-gname">@Workspace.GroupName(Workspace.Part, gid)</span>
+                            <span class="pf-ghex">@WorkspaceState.MaskHex(WorkspaceState.MaskBit(gid))</span>
+                        </div>
+                    }
                 }
             }
 
-            @* 子件分组（只读）：主件模式下把子网格自己的组也列出来，只显示不改 ——
-               子件网格不参与拾取/高亮，掩码要改就切到「子件」。勾选状态读子掩码（槽位 5）。 *@
-            @if (Workspace.MaskMode == "main" && Workspace.ShowSubMesh &&
-                 !string.IsNullOrEmpty(subMesh) && !string.Equals(subMesh, mainMesh, StringComparison.Ordinal) &&
-                 _subGids.Length > 0)
+            @if (hasSub)
             {
-                <div class="pf-gtrow pf-gthead">
-                    <span class="pf-gsub">@L.T("mask.subGroups")</span>
+                @* 子件：字盒 12（子件 + 灰色掩码），可编辑（写槽 5） *@
+                <div class="pf-gtrow pf-maskrow pf-pierow">
+                    <span class="pf-piecetag">@L.T("mask.subShort")</span>
+                    <span class="pf-maskv dim" data-tip="@L.T("group.mask")">@MaskHexOf(true)</span>
                 </div>
-                @foreach (var gid in _subGids)
-                {
-                    <div class="pf-gitem sub" data-gid="@gid" @key="@("sub" + gid)">
-                        <span class="pf-gno">G@(gid)</span>
-                        <span class="pf-gname">@Workspace.GroupName(Workspace.Part, gid)</span>
-                        <span class="pf-ghex">@WorkspaceState.MaskHex(WorkspaceState.MaskBit(gid))</span>
+                <div class="pf-gtrow">
+                    <div class="ui-seg">
+                        <button type="button" disabled="@(_subGids.Length == 0)"
+                                @onclick="() => Workspace.SetMaskBits(_subGids, true, true)">@L.T("btn.allOn")</button>
+                        <button type="button" disabled="@(_subGids.Length == 0)"
+                                @onclick="() => Workspace.SetMaskBits(_subGids, false, true)">@L.T("btn.allOff")</button>
+                        <button type="button" @onclick="() => Workspace.ResetMask(true)">@L.T("btn.default")</button>
                     </div>
+                    <button type="button" class="ui-btn pf-gedit"
+                            disabled="@(string.IsNullOrEmpty(subMesh))"
+                            data-tip="@L.T("group.editTip")"
+                            @onclick="() => EditCurrentMesh(subMesh, true)">@L.T("group.edit")</button>
+                </div>
+                @if (_subGids.Length == 0)
+                {
+                    <div class="pf-empty">@L.T("mask.noGroups")</div>
+                }
+                else
+                {
+                    @foreach (var gid in _subGids)
+                    {
+                        <div class="pf-gitem sub @(IsBitOn(gid, true) ? "on" : "")" @key="@("s" + gid)"
+                             data-gid="@gid" data-piece="sub"
+                             data-hl-key="@HlKey(true, gid)"
+                             @onmouseenter='() => HoverGid(gid, true, true)'
+                             @onmouseleave='() => HoverGid(gid, false, true)'
+                             @onclick="() => ToggleBitAt(gid, true)">
+                            <span class="pf-gno">G@(gid)</span>
+                            <span class="pf-gname">@Workspace.GroupName(Workspace.Part, gid)</span>
+                            <span class="pf-ghex">@WorkspaceState.MaskHex(WorkspaceState.MaskBit(gid))</span>
+                        </div>
+                    }
                 }
             }
         </div>
@@ -335,15 +356,13 @@
     private readonly Dictionary<string, IReadOnlyList<MaterialCandidate>> _materials = new(StringComparer.Ordinal);
     private long _materialsGeneration;
     private int[] _gids = [];
-    /// <summary>子网格自己的组（「子件分组（只读）」那块用；主件模式下才需要）。</summary>
+    /// <summary>子网格自己的组（子件块用）。</summary>
     private int[] _subGids = [];
     private DepsInfo? _deps;
     private DepsInfo? _subDeps;          /* 子网格自己的 clsp/chain；原来六个按钮全读主件 */
     private bool _depsLoaded;
     private string _loadKey = "";
     private int _loadVersion;
-    private string _maskText = "0";
-    private string _maskError = "";
     private bool _copied;
     private bool _disposed;
     private CancellationTokenSource? _copyCts;
@@ -363,7 +382,6 @@
         Favorites.Changed += OnFavoritesChanged;   // 网格收藏变了：下拉候选要重排序 / 换金色
         L.Changed += OnLanguageChanged;
         _materialsGeneration = Host.LoadGeneration;
-        SyncMaskText();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -371,9 +389,9 @@
         if (firstRender) await RefreshAsync();
     }
 
-    private async Task HoverGid(int gid, bool on)
+    private async Task HoverGid(int gid, bool on, bool sub)
     {
-        try { await JS.InvokeVoidAsync("__dd2Island.hoverGid", gid, on); }
+        try { await JS.InvokeVoidAsync("__dd2Island.hoverGid", gid, on, sub ? 1 : 0); }
         catch (JSException) { }
     }
 
@@ -400,12 +418,11 @@
             Host.Settings.CrossEquipLock, Workspace.Categories(), parts);
     }
 
-    /// <summary>「编辑」= 把当前这张网格（主件 / 子件按掩码模式）交给网格修改页（网格绑定）并切过去。</summary>
+    /// <summary>「编辑」= 把这一块的网格（主件 / 子件）交给网格修改页并切过去（统一走 EditorContext 意图）。</summary>
     private void EditCurrentMesh(string? mesh, bool sub)
     {
         if (Workspace.Selected is not { } row || string.IsNullOrEmpty(mesh)) return;
-        Binding.Open(new MeshEditTarget(mesh, Workspace.Part, sub, row.Gender, row.Style));
-        Modes.Switch(EditorMode.FileEdit);
+        Context.OpenMeshEdit(new MeshEditTarget(mesh, Workspace.Part, sub, row.Gender, row.Style));
     }
 
     private string CategoryText(string category) => StyleTerms.Category(category);
@@ -522,7 +539,6 @@
     private void OnLanguageChanged()
     {
         if (_disposed) return;
-        if (_maskError.Length > 0) _maskError = L.T("mask.bad");
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -539,8 +555,6 @@
             _subFilterCategory = null;
             _subFilterPart = null;
         }
-
-        SyncMaskText();
 
         var generation = Host.LoadGeneration;
         if (generation != _materialsGeneration)
@@ -567,10 +581,8 @@
         var version = ++_loadVersion;
         var mainMesh = CurrentName(0);
         var subMesh = CurrentName(2);
-        var modeMesh = CurrentName(Workspace.MaskMode == "sub" ? 2 : 0);
 
-        var gidsTask = MeshLookup.GidsAsync(modeMesh);
-        // 「子件分组（只读）」用：主件模式下也要知道子网格自己的组。GidsAsync 有缓存，重复调用不痛。
+        var gidsTask = MeshLookup.GidsAsync(mainMesh);
         var subGidsTask = MeshLookup.GidsAsync(subMesh);
         var depsTask = MeshLookup.DepsAsync(mainMesh);
         var subDepsTask = MeshLookup.DepsAsync(subMesh);
@@ -751,26 +763,8 @@
         Workspace.SetSlot(Workspace.Part, slot, name.Length == 0 ? "0" : Workspace.IdOf(name) ?? "0");
     }
 
-    private void CommitMask()
-    {
-        if (WorkspaceState.TryParseMask(_maskText, out var value))
-        {
-            Workspace.SetMask(value);
-            _maskText = WorkspaceState.MaskText(value);
-            _maskError = "";
-        }
-        else
-        {
-            _maskText = CurrentMaskText();
-            _maskError = L.T("mask.bad");
-        }
-    }
-
-    private void ToggleBit(int gid, ChangeEventArgs args) =>
-        Workspace.ToggleMaskBit(gid, args.Value is bool value && value);
-
-    /* 整行可点：点文字/色块/位值都切换，复选框自己 stopPropagation 避免重复 */
-    private void ToggleBitAt(int gid) => Workspace.ToggleMaskBit(gid, !IsBitOn(gid));
+    /* 整行可点：点文字/色块/位值都切换 */
+    private void ToggleBitAt(int gid, bool sub) => Workspace.ToggleMaskBit(gid, !IsBitOn(gid, sub), sub);
 
     private void SetSwitchSlot(int slot) =>
         Workspace.SetSlot(Workspace.Part, slot, IsSwitchOn(slot) ? "0" : "1");
@@ -795,18 +789,9 @@
                number != 0;
     }
 
-    private bool IsBitOn(int gid) =>
-        Workspace.IsMaskBitOn(gid);
+    private bool IsBitOn(int gid, bool sub) =>
+        Workspace.IsMaskBitOn(gid, sub);
 
-
-    private string CurrentMaskText() =>
-        WorkspaceState.TryParseMask(Workspace.MaskRaw(), out var value) ? WorkspaceState.MaskText(value) : "0";
-
-    private void SyncMaskText()
-    {
-        _maskText = CurrentMaskText();
-        _maskError = "";
-    }
 
     /// <summary>整个部位被隐藏：0~3 槽全为 "0"，且原始值不全是 "0"（否则是本来就没模型）。</summary>
     private bool IsPartHidden
@@ -823,22 +808,19 @@
         }
     }
 
-    private string MaskPreview
+    /// <summary>这一侧（主件 / 子件）的掩码 = 槽 4 / 槽 5 的十六进制读数（灰色字；十进制读数已取消）。</summary>
+    private string MaskHexOf(bool sub)
     {
-        get
-        {
-            if (_maskError.Length > 0) return _maskError;
-            return WorkspaceState.TryParseMask(_maskText, out var value)
-                ? WorkspaceState.MaskHex(value)
-                : L.T("mask.bad");
-        }
+        var raw = Workspace.MaskRaw(sub);
+        return WorkspaceState.TryParseMask(raw, out var value) ? WorkspaceState.MaskHex(value) : raw ?? "";
     }
 
-    /// <summary>掩码的十进制读数（纯读数，不可编辑）；解析失败时留空。</summary>
-    private string MaskPreviewDec =>
-        _maskError.Length == 0 && WorkspaceState.TryParseMask(_maskText, out var value)
-            ? WorkspaceState.MaskText(value)
-            : "";
+    /// <summary>行高亮作用域键：3D 悬停只点亮对应当前项（样式+性别+部位+主/子+gid）的这一行。</summary>
+    private string HlKey(bool sub, int gid)
+    {
+        var row = Workspace.Selected;
+        return string.Join('|', row?.Style ?? "", row?.Gender ?? "", Workspace.Part, sub ? "sub" : "main", gid);
+    }
 
     private string? CurrentName(int slot)
     {
@@ -861,7 +843,7 @@
         var row = Workspace.Selected;
         if (row == null || Workspace.Part == "other") return "";
         return string.Join('\u001f', row.Style, row.Gender, Workspace.Part,
-            CurrentId(0), CurrentId(2), Workspace.MaskMode);
+            CurrentId(0), CurrentId(2));
     }
 
     private int DiffCount => Workspace.CurrentDiff?.Count ?? 0;

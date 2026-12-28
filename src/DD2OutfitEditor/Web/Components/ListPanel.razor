@@ -5,8 +5,7 @@
 @inject ListState View
 @inject FavoritesStore Favorites
 @inject StyleComponents Components
-@inject MeshEditBinding Binding
-@inject EditorModeState Modes
+@inject EditorContext Context
 @inject NewAssetState Assets
 @inject FileEditState FileEdit
 @inject Localizer L
@@ -150,8 +149,7 @@
         Feed.Changed += OnFeedChanged;
         Workspace.Changed += OnWorkspaceChanged;
         Favorites.Changed += OnFavoritesChanged;
-        Modes.Changed += OnModesChanged;
-        Binding.Changed += OnModesChanged;
+        Context.Changed += OnModesChanged;
         Assets.Changed += OnModesChanged;
         FileEdit.Changed += OnModesChanged;
         L.Changed += OnLanguageChanged;
@@ -162,13 +160,13 @@
         RefreshComponents();
         RebuildFilter();
         // 带着当前装备挂载（从 NPC 列表 / 网格修改页切回来、批量退出）→ 渲染完把高亮行拉回屏中
-        if (Modes.Mode == EditorMode.Mme && _selected != null) _revealActive = true;
+        if (Context.IsStyleEditor && _selected != null) _revealActive = true;
     }
 
     /// <summary>展开区高亮行跟着「当前项」走：网格修改页绑定了这个样式的某张网格 → 高亮那张网格行；否则高亮装备行。</summary>
     private string? ActiveMeshOf(StyleRow row)
     {
-        if (Modes.Mode != EditorMode.FileEdit || Binding.Target is not { } t) return null;
+        if (!Context.IsMeshEditor || Context.MeshTarget is not { } t) return null;
         if (!string.Equals(t.Style, row.Style, StringComparison.Ordinal) ||
             !string.Equals(t.Gender, row.Gender, StringComparison.Ordinal)) return null;
         return t.Mesh;
@@ -181,7 +179,7 @@
     {
         if (_disposed) return;
         // 切到网格修改页（例如编辑页「编辑」按钮）→ 渲染完把左栏高亮行拉回屏中
-        if (Modes.Mode == EditorMode.FileEdit) _revealActive = true;
+        if (Context.IsMeshEditor) _revealActive = true;
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -434,16 +432,15 @@
     {
         SelectCore(row);
         RefreshComponents();
-        Modes.Switch(EditorMode.Mme);
+        Context.OpenStyleEdit(row);
     }
 
     /// <summary>点展开区的网格行 = 网格修改页绑定这张网格（不绑定装备）并切到网格修改页；高亮跟着落到这一行。</summary>
     private void OpenMeshEdit(StyleComponentRow comp)
     {
         if (_selected is not { } row) return;
-        Binding.Open(new MeshEditTarget(comp.Mesh, comp.Code.ToLowerInvariant(), comp.IsSub,
+        Context.OpenMeshEdit(new MeshEditTarget(comp.Mesh, comp.Code.ToLowerInvariant(), comp.IsSub,
             row.Gender, row.Style));
-        Modes.Switch(EditorMode.FileEdit);
     }
 
     private void SelectCore(StyleRow row)
@@ -517,8 +514,7 @@
         Feed.Changed -= OnFeedChanged;
         Workspace.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnFavoritesChanged;
-        Modes.Changed -= OnModesChanged;
-        Binding.Changed -= OnModesChanged;
+        Context.Changed -= OnModesChanged;
         Assets.Changed -= OnModesChanged;
         FileEdit.Changed -= OnModesChanged;
         L.Changed -= OnLanguageChanged;

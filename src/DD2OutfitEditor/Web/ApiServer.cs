@@ -58,13 +58,11 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<StyleComponents>();
         builder.Services.AddSingleton<MotCatalog>();
         builder.Services.AddSingleton<SceneAssembler>()
-            .AddSingleton<MannequinState>()
-            .AddSingleton<EditorModeState>();
+            .AddSingleton<MannequinState>();
+        builder.Services.AddSingleton<EditorContext>();
         builder.Services.AddSingleton<BatchSession>();
         builder.Services.AddSingleton<NewAssetState>();
         builder.Services.AddSingleton<FileEditState>();
-        builder.Services.AddSingleton<MeshEditBinding>();
-        builder.Services.AddSingleton<NpcEquipEditState>();
         builder.Services.AddSingleton<NpcEditStore>();
         builder.Services.AddSingleton<NpcPresetState>();
         builder.Services.AddSingleton<LeftListState>();

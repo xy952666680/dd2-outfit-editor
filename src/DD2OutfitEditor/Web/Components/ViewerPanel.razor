@@ -3,7 +3,7 @@
 @inject MannequinState Mannequin
 @inject MeshLookup MeshLookup
 @inject BatchSession Batch
-@inject EditorModeState Modes
+@inject EditorContext Context
 @inject CharacterPanelModeState PanelMode
 @inject FileEditState FileEdit
 @inject IJSRuntime JS
@@ -79,7 +79,7 @@
         Mannequin.Changed += OnWorkspaceChanged;
         Host.StylesChanged += OnWorkspaceChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
         Batch.Changed += OnBatchChanged;
-        Modes.Changed += OnWorkspaceChanged;
+        Context.Changed += OnWorkspaceChanged;
         PanelMode.Changed += OnWorkspaceChanged;
         FileEdit.Changed += OnWorkspaceChanged;
         L.Changed += OnLanguageChanged;
@@ -224,10 +224,12 @@
             }
 
             var desired = BuildDesired();
+            try { await JS.InvokeVoidAsync("__dd2Island.setHighlightScope", HighlightScope(desired)); }
+            catch (JSException) { }
             Mannequin.SetPreviewParts(desired?.Parts, desired?.Focus);
             var payload = Mannequin.BuildPayload();
             // 「文件修改」页里的眼睛只改预览：把这几个 gid 的 visibleByGid 换掉（不碰掩码、不写文件）
-            if (Modes.Mode == EditorMode.FileEdit) payload = FileEdit.ApplyPreview(payload);
+            if (Context.IsMeshEditor) payload = FileEdit.ApplyPreview(payload);
 
             if (payload.Meshes.Count == 0)
             {
@@ -428,54 +430,70 @@
     private static void Trace(string message) => AppPaths.Log("[viewer] " + message);
 
     /// <summary>
-    /// 编辑页走 `EditorPreview`（整行全部位 + 焦点部位），批量页走 `BatchSession.Preview`
-    /// （当前焦点那一份）。两条策略各算各的，这里只做「哪一页」的分发。
+    /// 3D 显示只查 <see cref="EditorContext.Snapshot"/> 的 (ActiveEdit × MannequinVisible) 矩阵：
+    /// 网格编辑 → FileEditPreview（只画绑定那张网格）；样式编辑（装备修改页开着，无论在样式列表还是
+    /// NPC 列表）→ EditorPreview（整件 + 焦点）；NPC编辑 → 不画当前装备（假人槽位自己画 NPC 套装）；
+    /// 模拟 → 样式编辑同一套（有选中行才画）。批量页走 BatchSession.Preview。
     /// </summary>
     private PreviewSpec? BuildDesired()
     {
         if (Batch.Active) return Batch.Preview;
 
-        var row = Workspace.Selected;
-        // 「看原始外观」= 整件换回原件槽位；选择本身在 `EditorPreview.Build` 里，这里只递两行数据。
+        var snap = Context.Snapshot;
+        if (snap.ActiveEdit == EditLayer.MeshEdit)
+        {
+            if (snap.MeshTarget is not { } target) return null;
+            var row = (target.Style != null && target.Gender != null
+                          ? Workspace.RowOf(target.Style, target.Gender)
+                          : null)
+                      ?? snap.StyleRow;
+            var fallbackMaterial = row == null ? MeshMaterials.Resolve(Host, target.Mesh)?.BestMdf2 : null;
+            return FileEditPreview.Build(target.Mesh, target.Part, target.Sub == true,
+                row, fallbackMaterial, Workspace.NameOf);
+        }
+
+        if (snap.ActiveEdit == EditLayer.NpcEdit) return null;
+
+        // 样式编辑 / 模拟：整行全部位 + 焦点部位（NPC 列表里装备行打开时 snap.StyleRow 就是那件）。
+        var styleRow = snap.StyleRow;
+        if (styleRow == null) return null;
         var showOriginal = Workspace.ShowOriginal;
-        var original = showOriginal && row != null ? Workspace.OriginalOf(row) : null;
+        var original = showOriginal ? Workspace.OriginalOf(styleRow) : null;
+        var part = ResolvePart(styleRow, snap.Part);
+        return EditorPreview.Build(styleRow, original, showOriginal, part, Workspace.NameOf);
+    }
 
-        // 「文件修改」页：画这件的整件（全部位），`Focus` 置空 —— 树里列的是整件、没有「当前部位」这个焦点；
-        // 关掉假人本体时「current 全部显示」（`!focus` 分支），不会像以前那样跟着假人一起消失。
-        // 排最前：NPC 列表里改装备 → 部位「编辑」也能进网格修改页（那时 3D 模式仍是 NPC编辑）。
-        if (Modes.Mode == EditorMode.FileEdit)
+    /// <summary>高亮作用域：只由最高优先级的活动编辑层决定（网格编辑 / 样式编辑 / NPC编辑 / 无）。</summary>
+    private object HighlightScope(PreviewSpec? desired)
+    {
+        var snap = Context.Snapshot;
+        switch (snap.ActiveEdit)
         {
-            if (row == null || row.Parts.Count == 0) return null;
-            var part = Workspace.Part;
-            if (string.IsNullOrEmpty(part) || part == "other" || !row.Parts.ContainsKey(part))
-                part = row.Parts.Keys.First();
-            var feSpec = EditorPreview.Build(row, null, false, part, Workspace.ShowSubMesh, null, "main", Workspace.NameOf);
-            return feSpec == null ? null : feSpec with { Focus = null };
+            case EditLayer.StyleEdit:
+                return new
+                {
+                    kind = "style",
+                    part = snap.Part ?? "",
+                    style = snap.StyleRow?.Style ?? "",
+                    gender = snap.StyleRow?.Gender ?? "",
+                };
+            case EditLayer.MeshEdit:
+                return new { kind = "mesh", part = snap.Part ?? "", style = "", gender = "" };
+            case EditLayer.NpcEdit:
+                return new { kind = "npc", part = "", style = "", gender = "" };
+            default:
+                return new { kind = "none", part = "", style = "", gender = "" };
         }
+    }
 
-        // NPC编辑 模式（3D 模式态，不是中栏页）：3D 只看假人自己的槽（NPC 套装预览 / 点装备行的 Wear），
-        // 不画「当前装备」那一条 —— 点套N 行 / 点 NPC 行才能看到 3D 换成那一套。
-        // 例外：「对照」按下时（装备修改页在 NPC 列表里打开），把这件按原件槽位整件覆盖到假人身上。
-        if (PanelMode.IsNpcEdit)
+    private static string ResolvePart(StyleRow row, string? part)
+    {
+        if (!string.IsNullOrEmpty(part) && part != "other" && row.Parts.ContainsKey(part)) return part!;
+        foreach (var (key, slots) in row.Parts)
         {
-            if (!Workspace.ShowOriginal || Workspace.Selected is not { } npcRow) return null;
-            if (Workspace.OriginalOf(npcRow) is not { } npcOrig) return null;
-            var npcPart = Workspace.Part;
-            if (string.IsNullOrEmpty(npcPart) || npcPart == "other" || !npcOrig.Parts.ContainsKey(npcPart))
-                npcPart = npcOrig.Parts.Keys.First();
-            var origSpec = EditorPreview.Build(npcOrig, null, false, npcPart, Workspace.ShowSubMesh, null, "main", Workspace.NameOf);
-            return origSpec == null ? null : origSpec with { Focus = null };
+            if (!PartSlots.IsEmpty(slots[0]) || !PartSlots.IsEmpty(slots[2])) return key;
         }
-
-        return EditorPreview.Build(
-            row,
-            original,
-            showOriginal,
-            Workspace.Part,
-            Workspace.ShowSubMesh,
-            Workspace.MaskRaw(),
-            Workspace.MaskMode,
-            Workspace.NameOf);
+        return row.Parts.Keys.FirstOrDefault() ?? "";
     }
 
     /// <summary>push 的 key：整份 spec（含每件掩码 / 焦点）拼成一行，日志里直接能看出网格和材质取自哪里。</summary>
@@ -498,7 +516,7 @@
         Mannequin.Changed -= OnWorkspaceChanged;
         Host.StylesChanged -= OnWorkspaceChanged;
         Batch.Changed -= OnBatchChanged;
-        Modes.Changed -= OnWorkspaceChanged;
+        Context.Changed -= OnWorkspaceChanged;
         PanelMode.Changed -= OnWorkspaceChanged;
         FileEdit.Changed -= OnWorkspaceChanged;
         L.Changed -= OnLanguageChanged;

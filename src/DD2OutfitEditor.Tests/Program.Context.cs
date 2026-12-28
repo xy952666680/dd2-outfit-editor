@@ -1,0 +1,156 @@
+using DD2OutfitEditor.Core;
+using DD2OutfitEditor.Web;
+
+namespace DD2OutfitEditor.Tests;
+
+internal static partial class Program
+{
+    // ---- 状态检查器（EditorContext）：替代旧的 EditorModeState / NpcEquipEditState / MeshEditBinding ----
+    private static void EditorContextTests()
+    {
+        var host = new AppHost();
+        var workspace = new WorkspaceState(host, new EditStore());
+        var left = new LeftListState();
+        var panel = new CharacterPanelModeState();
+        var assembler = new SceneAssembler(host, workspace);
+        var mannequin = new MannequinState(host, workspace, assembler, panel);
+        var ctx = new EditorContext(left, panel, mannequin, workspace);
+
+        var initial = ctx.Snapshot;
+        Eq("ctx.initial.center", CenterPage.StyleEditor, initial.Center);
+        Eq("ctx.initial.active", EditLayer.StyleEdit, initial.ActiveEdit);
+        Eq("ctx.initial.left", LeftListKind.Style, initial.LeftList);
+        Check("ctx.initial.mannequinVisible", initial.MannequinVisible);
+
+        var row = new StyleRow { Style = "tops_2140", Category = "Tops", Gender = "M" };
+
+        // 网格列表：中栏 = 网格编辑页，3D = 模拟
+        ctx.SwitchLeftList(LeftListKind.Mesh);
+        Eq("ctx.meshList.center", CenterPage.MeshEditor, ctx.Center);
+        Eq("ctx.meshList.panel", CharacterPanelMode.Simulate, ctx.PanelMode);
+
+        // NPC 列表：中栏空，3D = NPC编辑
+        ctx.SwitchLeftList(LeftListKind.Npc);
+        Eq("ctx.npcList.center", CenterPage.None, ctx.Center);
+        Eq("ctx.npcList.active", EditLayer.NpcEdit, ctx.ActiveEdit);
+        Eq("ctx.npcList.panel", CharacterPanelMode.NpcEdit, ctx.PanelMode);
+
+        // NPC 列表点装备行：中栏样式编辑；仍算样式编辑层（优先于 NPC编辑）
+        ctx.OpenNpcEquip(row);
+        Eq("ctx.npcEquip.center", CenterPage.StyleEditor, ctx.Center);
+        Eq("ctx.npcEquip.active", EditLayer.StyleEdit, ctx.ActiveEdit);
+        Check("ctx.npcEquip.isTarget", ctx.IsNpcEquip(row));
+        Check("ctx.npcEquip.isTarget.gender（同样式异性不算）", !ctx.IsNpcEquip(new StyleRow { Style = "tops_2140", Category = "Tops", Gender = "F" }));
+
+        // 点部位「编辑」→ 网格编辑（显式关掉 NPC 装备页，不靠模式变化事件）
+        var target = new MeshEditTarget("tops_2145_am_m", "am", false, "M", "tops_2140");
+        ctx.OpenMeshEdit(target);
+        Eq("ctx.openMesh.center", CenterPage.MeshEditor, ctx.Center);
+        Eq("ctx.openMesh.active", EditLayer.MeshEdit, ctx.ActiveEdit);
+        Eq("ctx.openMesh.target", target, ctx.MeshTarget);
+        Check("ctx.openMesh.closesNpcEquip", !ctx.IsNpcEquipOpen);
+
+        // 复现「再点 Tops_2140 回样式编辑，再点编辑无效」：回装备行再 OpenMeshEdit 必须再次进入网格编辑
+        ctx.OpenNpcEquip(row);
+        Eq("ctx.repro.backToEquip.center", CenterPage.StyleEditor, ctx.Center);
+        Eq("ctx.repro.backToEquip.active", EditLayer.StyleEdit, ctx.ActiveEdit);
+        ctx.OpenMeshEdit(target);
+        Eq("ctx.repro.reenter.center", CenterPage.MeshEditor, ctx.Center);
+        Eq("ctx.repro.reenter.active", EditLayer.MeshEdit, ctx.ActiveEdit);
+        Check("ctx.repro.reenter.closesNpcEquip", !ctx.IsNpcEquipOpen);
+
+        // 点 NPC 行 → 中栏置空 + 回 NPC编辑
+        ctx.OpenNpcEquip(row);
+        ctx.CloseNpcEquip();
+        Eq("ctx.closeNpcEquip.center", CenterPage.None, ctx.Center);
+        Eq("ctx.closeNpcEquip.active", EditLayer.NpcEdit, ctx.ActiveEdit);
+
+        // 假人显示隐藏进快照（3D 矩阵另一半输入）
+        var beforeVisible = ctx.Snapshot.MannequinVisible;
+        ctx.ToggleMannequin();
+        Eq("ctx.toggleMannequin", !beforeVisible, ctx.Snapshot.MannequinVisible);
+        ctx.ToggleMannequin();
+        Eq("ctx.toggleMannequin.back", beforeVisible, ctx.Snapshot.MannequinVisible);
+
+        // 样式列表点装备行 → 样式编辑层（模拟）
+        ctx.SwitchLeftList(LeftListKind.Style);
+        workspace.Select(row);
+        ctx.OpenStyleEdit(row);
+        Eq("ctx.styleEdit.center", CenterPage.StyleEditor, ctx.Center);
+        Eq("ctx.styleEdit.active", EditLayer.StyleEdit, ctx.ActiveEdit);
+        Eq("ctx.styleEdit.panel", CharacterPanelMode.Simulate, ctx.PanelMode);
+
+        // 批量：盖住中栏但底层模式留着；退出按左栏恢复
+        ctx.SwitchLeftList(LeftListKind.Mesh);
+        ctx.SetBatchActive(true);
+        Eq("ctx.batch.center", CenterPage.BatchPanel, ctx.Center);
+        Eq("ctx.batch.active", EditLayer.Batch, ctx.ActiveEdit);
+        ctx.RestoreCenterAfterBatch();
+        Eq("ctx.batch.restore.center", CenterPage.MeshEditor, ctx.Center);
+        Eq("ctx.batch.restore.active", EditLayer.MeshEdit, ctx.ActiveEdit);
+
+        // 角色面板「编辑」：NPC编辑 → 装备行开在 NPC 列表；模拟 → 切回样式列表
+        ctx.SwitchLeftList(LeftListKind.Npc);
+        ctx.EditFromMannequin(row);
+        Eq("ctx.editFromMannequin.npc.left", LeftListKind.Npc, ctx.LeftList);
+        Eq("ctx.editFromMannequin.npc.center", CenterPage.StyleEditor, ctx.Center);
+        ctx.SwitchLeftList(LeftListKind.Style);
+        ctx.EditFromMannequin(row);
+        Eq("ctx.editFromMannequin.sim.left", LeftListKind.Style, ctx.LeftList);
+        Eq("ctx.editFromMannequin.sim.center", CenterPage.StyleEditor, ctx.Center);
+        Eq("ctx.editFromMannequin.sim.panel", CharacterPanelMode.Simulate, ctx.PanelMode);
+
+        ctx.Dispose();
+    }
+
+    // ---- 网格修改页「当前装备」：只画绑定的那一张网格（FileEditPreview） ----
+    private static void FileEditPreviewTests()
+    {
+        static string? NameOf(string id) => string.IsNullOrEmpty(id) ? null : id;
+
+        var row = new StyleRow
+        {
+            Style = "tops_001", Category = "Tops", Gender = "F",
+            Parts = new Dictionary<string, PartSlots>
+            {
+                ["am"] = new() { MeshId = "tops_001_am_f", SkinId = "tops_001_am_f_mat", PartsEnable = "0x3", SubPartsEnable = "0x80" },
+                ["bd"] = new()
+                {
+                    MeshId = "tops_001_bd_f", SkinId = "tops_001_bd_f_mat",
+                    SubMeshId = "tops_001_bd_f_sub", SubSkinId = "tops_001_bd_f_sub_mat",
+                    PartsEnable = "5", SubPartsEnable = "0x40",
+                },
+            },
+        };
+
+        var main = FileEditPreview.Build("tops_001_bd_f", "bd", false, row, "fallback_mdf", NameOf)!;
+        Eq("fileEditPreview.parts（只一张网格）", 1, main.Parts.Count);
+        Eq("fileEditPreview.mesh", "tops_001_bd_f", main.Parts[0].Mesh);
+        Eq("fileEditPreview.material（槽 1）", "tops_001_bd_f_mat", main.Parts[0].Material);
+        Eq("fileEditPreview.mask（槽 4）", "5", main.Parts[0].Mask);
+        Eq("fileEditPreview.part", "bd", main.Parts[0].Part);
+        Eq("fileEditPreview.category", "Tops", main.Parts[0].Category);
+        Eq("fileEditPreview.focus", "bd", main.Focus);
+        Check("fileEditPreview.noSubPair（不带子件，另一侧是单独一块）", main.Parts[0].SubMesh == null);
+
+        var sub = FileEditPreview.Build("tops_001_bd_f_sub", "bd", true, row, null, NameOf)!;
+        Eq("fileEditPreview.sub.mesh", "tops_001_bd_f_sub", sub.Parts[0].Mesh);
+        Eq("fileEditPreview.sub.material（槽 3）", "tops_001_bd_f_sub_mat", sub.Parts[0].Material);
+        Eq("fileEditPreview.sub.mask（槽 5）", "0x40", sub.Parts[0].Mask);
+
+        // 网格列表直接点进来：没有样式上下文 → 材质用兜底、掩码留空（全 gid 可见）
+        var noRow = FileEditPreview.Build("facewear_020_f", "", false, null, "facewear_020_mat", NameOf)!;
+        Eq("fileEditPreview.noRow.mesh", "facewear_020_f", noRow.Parts[0].Mesh);
+        Eq("fileEditPreview.noRow.material（兜底 BestMdf2）", "facewear_020_mat", noRow.Parts[0].Material);
+        Eq("fileEditPreview.noRow.mask（空 = 全 gid）", "", noRow.Parts[0].Mask);
+        Eq("fileEditPreview.noRow.part（无部位段 → one）", "one", noRow.Parts[0].Part);
+        Eq("fileEditPreview.noRow.category", "Facewear", noRow.Parts[0].Category);
+        Eq("fileEditPreview.noRow.focus", "one", noRow.Focus);
+
+        // 部位不在行里 → 用网格名解析的部位兜底；无网格 → null
+        var fallbackPart = FileEditPreview.Build("tops_001_am_f", "zz", false, row, null, NameOf)!;
+        Eq("fileEditPreview.partFallback", "am", fallbackPart.Parts[0].Part);
+        Eq("fileEditPreview.partFallback.material（行内槽 1）", "tops_001_am_f_mat", fallbackPart.Parts[0].Material);
+        Check("fileEditPreview.emptyMesh.null", FileEditPreview.Build("", "am", false, row, null, NameOf) == null);
+    }
+}

@@ -4,8 +4,7 @@
 @inject MeshListState View
 @inject NewAssetState Assets
 @inject FileEditState FileEdit
-@inject MeshEditBinding Binding
-@inject EditorModeState Modes
+@inject EditorContext Context
 @inject FavoritesStore Favorites
 @inject Localizer L
 @inject IJSRuntime JS
@@ -44,7 +43,7 @@
         <Virtualize Items="_filtered" Context="mesh" ItemSize="36" OverscanCount="20">
             @{
                 var info = MeshCatalog.SplitName(mesh);
-                var open = Modes.Mode == EditorMode.FileEdit && Binding.Target is { } t &&
+                var open = Context.IsMeshEditor && Context.MeshTarget is { } t &&
                            string.Equals(t.Mesh, mesh, StringComparison.Ordinal);
             }
             <div class="lp-row ml-row @(open ? "sel" : "") @(Favorites.IsFavoriteMesh(mesh) ? "fav" : "")" @key="mesh"
@@ -107,8 +106,7 @@
         Host.StylesChanged += OnChanged;
         Assets.Changed += OnChanged;
         FileEdit.Changed += OnChanged;
-        Binding.Changed += OnChanged;
-        Modes.Changed += OnChanged;
+        Context.Changed += OnChanged;
         Favorites.Changed += OnFavoritesChanged;
         L.Changed += OnChanged;
         Rebuild();
@@ -249,8 +247,7 @@
     /// <summary>点一行 = 网格修改页绑定这张网格（部位 / 性别从网格名解析；主 / 子件与样式语境不带）。</summary>
     private void OpenMesh(string mesh, MeshNameParts info)
     {
-        Binding.Open(new MeshEditTarget(mesh, info.Part, null, info.Gender, null));
-        Modes.Switch(EditorMode.FileEdit);
+        Context.OpenMeshEdit(new MeshEditTarget(mesh, info.Part, null, info.Gender, null));
     }
 
     private void ToggleFavorite(string mesh) => Favorites.ToggleMesh(mesh);
@@ -290,8 +287,7 @@
         Host.StylesChanged -= OnChanged;
         Assets.Changed -= OnChanged;
         FileEdit.Changed -= OnChanged;
-        Binding.Changed -= OnChanged;
-        Modes.Changed -= OnChanged;
+        Context.Changed -= OnChanged;
         Favorites.Changed -= OnFavoritesChanged;
         L.Changed -= OnChanged;
     }

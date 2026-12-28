@@ -22,7 +22,6 @@ public sealed partial class WorkspaceState : IDisposable
     private string _part = "";
     private string _extraPart = "";
 
-    private bool _showSubMesh = true;
     private bool _showOriginal;
     private int? _editedCount;
 
@@ -61,25 +60,6 @@ public sealed partial class WorkspaceState : IDisposable
         get
         {
             lock (_gate) return _extraPart;
-        }
-    }
-
-    public string MaskMode
-    {
-        get
-        {
-            lock (_gate) return _maskMode;
-        }
-    }
-
-    public bool ShowSubMesh
-    {
-        get => Volatile.Read(ref _showSubMesh);
-        set
-        {
-            if (Volatile.Read(ref _showSubMesh) == value) return;
-            Volatile.Write(ref _showSubMesh, value);
-            Changed?.Invoke();
         }
     }
 
@@ -129,8 +109,15 @@ public sealed partial class WorkspaceState : IDisposable
                 if (!string.Equals(previousKey, key, StringComparison.Ordinal))
                     Volatile.Write(ref _showOriginal, false);
                 _selected = _working.TryGetValue(key, out var working) ? working : CloneRow(row);
-                if (!_selected.Parts.ContainsKey(_part))
-                    _part = _selected.Parts.Keys.FirstOrDefault() ?? "";
+                // 当前部位要么不存在、要么这个部位没有网格（如 Tops_2020 的 AM 槽是空的）→
+                // 落到该行第一个有网格的部位，编辑页不会停在空的页签上。
+                if (!_selected.Parts.TryGetValue(_part, out var curSlots) || !PartHasMesh(curSlots))
+                {
+                    var firstWithMesh = _selected.Parts.FirstOrDefault(kv => PartHasMesh(kv.Value));
+                    if (!string.IsNullOrEmpty(firstWithMesh.Key)) _part = firstWithMesh.Key;
+                    else if (!_selected.Parts.ContainsKey(_part))
+                        _part = _selected.Parts.Keys.FirstOrDefault() ?? "";
+                }
                 if (!string.Equals(_part, "other", StringComparison.Ordinal))
                     _extraPart = _part;
             }
@@ -138,6 +125,12 @@ public sealed partial class WorkspaceState : IDisposable
 
         Changed?.Invoke();
     }
+
+    private static bool PartHasMesh(PartSlots? slots) =>
+        slots != null && (!IsZeroMesh(slots[0]) || !IsZeroMesh(slots[2]));
+
+    private static bool IsZeroMesh(string? value) =>
+        string.IsNullOrWhiteSpace(value) || value == "0";
 
     public void SelectPart(string part)
     {

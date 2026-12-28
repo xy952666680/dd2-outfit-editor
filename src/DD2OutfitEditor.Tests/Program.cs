@@ -55,6 +55,8 @@ internal static partial class Program
         MeshMaterialCandidates();
         PreviewPolicies();
         BatchPreviewPolicies();
+        FileEditPreviewTests();
+        EditorContextTests();
         NewAssets();
         AssetFingerprints();
         ReplaceRevert();

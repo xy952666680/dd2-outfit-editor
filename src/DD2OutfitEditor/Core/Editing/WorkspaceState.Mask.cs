@@ -4,24 +4,11 @@ namespace DD2OutfitEditor.Core;
 
 public sealed partial class WorkspaceState
 {
-    private string _maskMode = "main";
-
-    public void SetMaskMode(string mode)
-    {
-        if (mode is not ("main" or "sub")) return;
-        lock (_gate)
-        {
-            if (string.Equals(_maskMode, mode, StringComparison.Ordinal)) return;
-            _maskMode = mode;
-        }
-        Changed?.Invoke();
-    }
-
     /// <summary>单个 gid 对应的位值（越界返回 0）。显示与判定都走这里，别在 UI 里写 `1UL &lt;&lt; gid`。</summary>
     public static ulong MaskBit(int gid) => gid is >= 0 and < 64 ? 1UL << gid : 0;
 
-    /// <summary>当前部位的掩码位是否开着；位语义只由 TryParseMask / MaskView 定义。</summary>
-    public bool IsMaskBitOn(int gid) => TryParseMask(MaskRaw(), out var mask) && (mask & MaskBit(gid)) != 0;
+    /// <summary>当前部位某一侧（主件 / 子件）的掩码位是否开着；位语义只由 TryParseMask / MaskView 定义。</summary>
+    public bool IsMaskBitOn(int gid, bool sub) => TryParseMask(MaskRaw(sub), out var mask) && (mask & MaskBit(gid)) != 0;
 
     public static bool TryParseMask(string? text, out ulong value)
     {
@@ -57,31 +44,30 @@ public sealed partial class WorkspaceState
     public static string MaskStored(ulong value) =>
         unchecked((long)value).ToString(CultureInfo.InvariantCulture);
 
-    /// <param name="mode">`main` / `sub`；省略 = 当前编辑的掩码模式（旧行为）</param>
-    public string? MaskRaw(string? mode = null)
+    /// <param name="sub">false = 主件（槽 4 PartsEnable）；true = 子件（槽 5 SubPartsEnable）</param>
+    public string? MaskRaw(bool sub)
     {
         lock (_gate)
         {
             if (_selected == null || string.IsNullOrEmpty(_part) || _part == "other")
                 return null;
             if (!_selected.Parts.TryGetValue(_part, out var slots)) return null;
-            var useSub = string.Equals(mode ?? _maskMode, "sub", StringComparison.Ordinal);
-            return slots[useSub ? 5 : 4];
+            return slots[sub ? 5 : 4];
         }
     }
 
-    public bool SetMask(ulong value) => UpdateCurrentPart(slots =>
+    public bool SetMask(bool sub, ulong value) => UpdateCurrentPart(slots =>
     {
-        slots[_maskMode == "sub" ? 5 : 4] = MaskStored(value);
+        slots[sub ? 5 : 4] = MaskStored(value);
         return true;
     });
 
-    public void ToggleMaskBit(int gid, bool on)
+    public void ToggleMaskBit(int gid, bool on, bool sub)
     {
         if (gid is < 0 or > 63) return;
         UpdateCurrentPart(slots =>
         {
-            var slot = _maskMode == "sub" ? 5 : 4;
+            var slot = sub ? 5 : 4;
             var mask = TryParseMask(slots[slot], out var current) ? current : 0UL;
             var bit = 1UL << gid;
             slots[slot] = MaskStored(on ? (mask | bit) : (mask & ~bit));
@@ -89,7 +75,7 @@ public sealed partial class WorkspaceState
         });
     }
 
-    public void SetMaskBits(IEnumerable<int> gids, bool on)
+    public void SetMaskBits(IEnumerable<int> gids, bool on, bool sub)
     {
         var bits = new List<int>();
         foreach (var gid in gids)
@@ -98,7 +84,7 @@ public sealed partial class WorkspaceState
 
         UpdateCurrentPart(slots =>
         {
-            var slot = _maskMode == "sub" ? 5 : 4;
+            var slot = sub ? 5 : 4;
             var mask = TryParseMask(slots[slot], out var current) ? current : 0UL;
             foreach (var gid in bits)
             {
@@ -113,7 +99,7 @@ public sealed partial class WorkspaceState
     /// <summary>
     /// 给当前选中这一行的某个部位（主件 / 子件）掩码补位 / 清位 —— 「文件修改」页分组手术新建 gid 自动置位用。
     /// 语义与 <see cref="SetMaskBits"/> 同一套（<see cref="TryParseMask"/> + <see cref="MaskBit"/>），
-    /// 只是不吃当前 UI 的 `_part` / `_maskMode`（树里点的可能是另一部位 / 另一网格的组）。
+    /// 只是不吃当前 UI 的 `_part`（树里点的可能是另一部位的组）。
     /// </summary>
     public bool SetPartMaskBits(string part, bool sub, IEnumerable<int> gids, bool on)
     {
@@ -156,7 +142,7 @@ public sealed partial class WorkspaceState
         return changed;
     }
 
-    public void ResetMask()
+    public void ResetMask(bool sub)
     {
         var changed = false;
         lock (_gate)
@@ -168,7 +154,7 @@ public sealed partial class WorkspaceState
             }
 
             var draftBefore = CaptureDraftBeforeLocked();
-            changed |= ResetMaskLocked(_selected);
+            changed |= ResetMaskLocked(_selected, sub);
             if (!changed) return;
 
             RecordDraftStepLocked(draftBefore);
@@ -178,9 +164,9 @@ public sealed partial class WorkspaceState
         Changed?.Invoke();
     }
 
-    private bool ResetMaskLocked(StyleRow row)
+    private bool ResetMaskLocked(StyleRow row, bool sub)
     {
-        var slot = _maskMode == "sub" ? 5 : 4;
+        var slot = sub ? 5 : 4;
         if (!_originals.TryGetValue(KeyOf(row), out var original) ||
             !original.Parts.TryGetValue(_part, out var originalSlots) ||
             !row.Parts.TryGetValue(_part, out var slots))

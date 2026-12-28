@@ -35,7 +35,7 @@ public sealed partial class BatchSession
             item == null ? null : ToPreviewItem(item));
         var labels = new BatchPreviewLabels(
             _localizer.T("batch.srcBadge"), _localizer.T("batch.dstBadge"), _localizer.T("editor.noName"));
-        return BatchPreview.Build(request, labels, _workspace.ShowSubMesh, _workspace.NameOf);
+        return BatchPreview.Build(request, labels, _workspace.NameOf);
     }
 
     /// <summary>

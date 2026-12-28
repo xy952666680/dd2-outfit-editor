@@ -14,6 +14,8 @@ public sealed partial class ApiServer
         {
             app.MapGet("/api/debug/fixture", (string? @case, WorkspaceState workspace, SceneAssembler assembler) =>
                 Json(Fixtures.Build(@case, workspace, assembler)));
+            // 状态检查器：当前上下文快照（ActiveEdit / Center / 假人开没开 / 活动行 / 绑定网格）
+            app.MapGet("/api/debug/context", (EditorContext context) => Json(context.Snapshot));
         }
     }
 }

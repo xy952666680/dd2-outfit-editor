@@ -121,11 +121,12 @@ public static class ArchLint
         new("A12-preview-two-policies",
             ["src/DD2OutfitEditor"],
             [".cs"],
-            // 「当前装备」只有两条策略工厂，且两条都住在 Core/Preview：编辑页 EditorPreview（整行 + 焦点）、
-            // 批量 BatchPreview（当前焦点那一份）。第三处再 new 一份 PreviewSpec，就是两页显示规则各写一遍。
+            // 「当前装备」只有三条策略工厂，且都住在 Core/Preview：样式编辑 EditorPreview（整行 + 焦点）、
+            // 网格编辑 FileEditPreview（绑定那一张网格）、批量 BatchPreview（当前焦点那一份）。
+            // 别处再 new 一份 PreviewSpec，就是两页显示规则各写一遍。
             new Regex(@"new\s+PreviewSpec\s*\(", RegexOptions.Compiled),
             SkipComments: true,
-            AllowFiles: ["Core/Preview/EditorPreview.cs", "Core/Preview/BatchPreview.cs"]),
+            AllowFiles: ["Core/Preview/EditorPreview.cs", "Core/Preview/FileEditPreview.cs", "Core/Preview/BatchPreview.cs"]),
 
         new("A13-atomic-write",
             ["src/DD2OutfitEditor"],

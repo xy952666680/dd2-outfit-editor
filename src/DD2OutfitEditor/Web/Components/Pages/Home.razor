@@ -1,9 +1,7 @@
 @page "/"
 @rendermode InteractiveServer
 @inject BatchSession Batch
-@inject EditorModeState Modes
-@inject LeftListState LeftList
-@inject NpcEquipEditState NpcEquip
+@inject EditorContext Context
 @inject Localizer L
 @inject AppHost Host
 @inject IJSRuntime JS
@@ -60,11 +58,11 @@
         {
             <BatchPanel IsSource="true" />
         }
-        else if (LeftList.Kind == LeftListKind.Npc)
+        else if (Context.LeftList == LeftListKind.Npc)
         {
             <NpcListPanel />
         }
-        else if (LeftList.Kind == LeftListKind.Mesh)
+        else if (Context.LeftList == LeftListKind.Mesh)
         {
             <MeshListPanel />
         }
@@ -75,25 +73,20 @@
         <div class="sp" data-col-split="0"></div>
     </div>
     <div class="p1col">
-        @if (Batch.Active)
+        @switch (Context.Center)
         {
-            <BatchPanel IsSource="false" />
-        }
-        @if (NpcEquip.IsOpen)
-        {
-            <EditorPanel />
-        }
-        else if (Modes.Mode == EditorMode.FileEdit)
-        {
-            <FileEditPanel />
-        }
-        else if (Modes.Mode == EditorMode.Npc)
-        {
-            @* NPC 列表模式：中栏置空（点 NPC 行也回到空） *@
-        }
-        else
-        {
-            <EditorPanel />
+            case CenterPage.BatchPanel:
+                <BatchPanel IsSource="false" />
+                break;
+            case CenterPage.StyleEditor:
+                <EditorPanel />
+                break;
+            case CenterPage.MeshEditor:
+                <FileEditPanel />
+                break;
+            case CenterPage.None:
+                @* NPC 列表模式：中栏置空（点 NPC 行也回到空） *@
+                break;
         }
         <div class="sp" data-col-split="1"></div>
     </div>
@@ -115,10 +108,7 @@
     protected override void OnInitialized()
     {
         Batch.Changed += OnBatchChanged;
-
-        Modes.Changed += OnBatchChanged;
-        LeftList.Changed += OnBatchChanged;
-        NpcEquip.Changed += OnBatchChanged;
+        Context.Changed += OnBatchChanged;
         L.Changed += OnLanguageChanged;
     }
 
@@ -152,10 +142,7 @@
     {
         _disposed = true;
         Batch.Changed -= OnBatchChanged;
-
-        Modes.Changed -= OnBatchChanged;
-        LeftList.Changed -= OnBatchChanged;
-        NpcEquip.Changed -= OnBatchChanged;
+        Context.Changed -= OnBatchChanged;
         L.Changed -= OnLanguageChanged;
     }
 }

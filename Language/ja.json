@@ -84,8 +84,6 @@
     "bad": "形式エラー",
     "mainShort": "本体",
     "subShort": "サブ",
-    "showSub": "サブメッシュも表示",
-    "subGroups": "サブグループ（参照のみ）",
     "noGroups": "（メッシュなし）"
   },
   "btn": {
@@ -93,7 +91,7 @@
     "allOff": "すべて非表示",
     "invert": "反転",
     "solo": "単独表示",
-    "hidePart": "装備を隠す",
+    "hidePart": "部位を隠す",
     "default": "既定値",
     "other": "その他",
     "parts": "パーツビット"

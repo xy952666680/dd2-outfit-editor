@@ -1,17 +1,17 @@
 @using DD2OutfitEditor.Core
 @inject WorkspaceState Workspace
 @inject FileEditState FileEdit
-@inject MeshEditBinding Binding
+@inject EditorContext Context
 @inject FavoritesStore Favorites
 @inject Localizer L
 @inject IJSRuntime JS
 @implements IDisposable
 
 @* 「文件修改」页：中栏 = 绑定网格的分组树（网格 → 组 → submesh → 连通块）——绑的是网格不是装备，
-   由左栏展开区点网格行写入 MeshEditBinding；顶栏第一行网格名、第二行部位代码 + 性别。
+   由左栏展开区点网格行 / 部位块「编辑」写入 EditorContext.MeshTarget；顶栏第一行网格名、第二行部位代码 + 性别。
    左栏仍是 ListPanel；眼睛逐项改预览显隐（不写文件）；拖拽先落草稿，点顶栏「应用」才手术写盘。 *@
 <section class="fe">
-    @if (Binding.Target is not { } target)
+    @if (Context.MeshTarget is not { } target)
     {
         <div class="fe-empty">@L.T("fileEdit.pickMesh")</div>
     }
@@ -149,7 +149,7 @@
         _selfRef = DotNetObjectReference.Create(this);
         Workspace.Changed += OnChanged;
         FileEdit.Changed += OnChanged;
-        Binding.Changed += OnChanged;
+        Context.Changed += OnChanged;
         Favorites.Changed += OnChanged;
         L.Changed += OnChanged;
     }
@@ -157,7 +157,7 @@
     private void OnChanged()
     {
         if (_disposed) return;
-        var t = Binding.Target;
+        var t = Context.MeshTarget;
         var owner = t == null ? "" : t.Mesh + "|" + t.Part + "|" + t.Sub;
         if (!string.Equals(owner, _selOwner, StringComparison.Ordinal))
         {
@@ -296,7 +296,7 @@
     private List<(string RowKey, List<string> Comps)> FlatRows()
     {
         var list = new List<(string RowKey, List<string> Comps)>();
-        if (Binding.Target is not { } target) return list;
+        if (Context.MeshTarget is not { } target) return list;
         var mesh = target.Mesh;
         if (IsClosed("m|" + mesh)) return list;
         var view = GroupViews(mesh);
@@ -404,7 +404,7 @@
         // 折叠后源行会被从 DOM 拆掉 → 源节点上的 dragend 冒泡不到 document（Blazor 收不到），
         // 所以另挂一份 JS 兜底（fileEditDragGuard）在 dragend / 松开鼠标 / Esc 后回调 OnDragGuardEnd 还原折叠。
         _dragCollapsed = new HashSet<string>(_collapsed, StringComparer.Ordinal);
-        if (Binding.Target is { } target)
+        if (Context.MeshTarget is { } target)
         {
             var v = GroupViews(target.Mesh);
             if (v != null)
@@ -774,7 +774,7 @@
         _disposed = true;
         Workspace.Changed -= OnChanged;
         FileEdit.Changed -= OnChanged;
-        Binding.Changed -= OnChanged;
+        Context.Changed -= OnChanged;
         Favorites.Changed -= OnChanged;
         L.Changed -= OnChanged;
         _selfRef?.Dispose();

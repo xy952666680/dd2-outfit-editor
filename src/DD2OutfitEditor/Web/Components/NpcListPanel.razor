@@ -3,8 +3,7 @@
 @inject NpcPresetState Preset
 @inject WorkspaceState Workspace
 @inject MannequinState Mannequin
-@inject EditorModeState Modes
-@inject NpcEquipEditState EquipEdit
+@inject EditorContext Context
 @inject FavoritesStore Favorites
 @inject Localizer L
 @inject IJSRuntime JS
@@ -72,7 +71,7 @@
                                 {
                                     var eq = costume.Equip[i];
                                     var last = i == costume.Equip.Count - 1;
-                                    <div class="np-eq @(EquipEdit.IsTarget(eq.Row) ? "sel" : "")" @key="@(npc.Id + "|" + costume.Index + "|" + eq.Category)"
+                                    <div class="np-eq @(Context.IsNpcEquip(eq.Row) ? "sel" : "")" @key="@(npc.Id + "|" + costume.Index + "|" + eq.Category)"
                                          @onclick="() => OpenStyle(eq.Row)">
                                         <span class="fe-g @(last ? "e" : "ec")"></span>
                                         <span class="np-eq-cat">@StyleTerms.Category(eq.Category)</span>
@@ -146,8 +145,7 @@
         Host.Npcs.Loaded += OnChanged;
         Host.StylesChanged += OnChanged;
         Favorites.Changed += OnChanged;
-        Modes.Changed += OnChanged;
-        EquipEdit.Changed += OnChanged;
+        Context.Changed += OnChanged;
         L.Changed += OnChanged;
     }
 
@@ -225,8 +223,8 @@
     private void Pick(NpcRow row)
     {
         Preset.Select(row.Npc.Id, row.Appearance.Index);
-        EquipEdit.Close();          // 点 NPC 行 = 中栏置空（若中栏正在改某件装备则关掉编辑态）
         Workspace.Select(null);     // 中栏清空当前装备
+        Context.CloseNpcEquip();    // 点 NPC 行 = 中栏置空（若中栏正在改某件装备则关掉编辑态）
     }
 
     /// <summary>
@@ -272,7 +270,7 @@
     {
         Workspace.Select(row);
         Mannequin.Wear(row);
-        EquipEdit.Open(row);
+        Context.OpenNpcEquip(row);
     }
 
     private void OnGender(string? value)
@@ -331,8 +329,7 @@
         Host.Npcs.Loaded -= OnChanged;
         Host.StylesChanged -= OnChanged;
         Favorites.Changed -= OnChanged;
-        Modes.Changed -= OnChanged;
-        EquipEdit.Changed -= OnChanged;
+        Context.Changed -= OnChanged;
         L.Changed -= OnChanged;
     }
 }

@@ -29,7 +29,8 @@ export const S = {
   crossGender: true,          // 改一个性别时另一性别同步（顶栏开关，默认开）
   flags: {}, present: {},
   cat: 'Tops', gen: 'all', q: '',
-  cur: null, part: null, maskMode: 'main',
+  cur: null, part: null,
+  hlScope: { kind: 'none' },   // 3D 高亮作用域（样式/网格/NPC / 无），由 ViewerPanel 推送
   texOn: true,                // 3D 显示贴图（假人控件「贴图」按钮，默认开；关掉只留分组色）
   mesh: null,
   meshName: null,
@@ -63,4 +64,3 @@ export const S = {
 // MME JSON 属于 MOD 的一部分，不该在这个状态下限制编辑。
 
 export const CAT_PFX = { Tops: 'tops', Pants: 'pants', Helm: 'helm', Mantle: 'mantle', Facewear: 'facewear', Underwear: 'underwear' };
-

@@ -55,10 +55,6 @@
                 <button type="button" class="ui-btn ui-tog @(Host.Settings.CrossEquipLock ? "on" : "")"
                         @onclick="ToggleCrossEquipLock">@L.T(Host.Settings.CrossEquipLock ? "common.on" : "common.off")</button>
             </UiFieldRow>
-            <UiFieldRow Label="@L.T("mask.showSub")">
-                <button type="button" class="ui-btn ui-tog @(Workspace.ShowSubMesh ? "on" : "")"
-                        @onclick="ToggleShowSubMesh">@L.T(Workspace.ShowSubMesh ? "common.on" : "common.off")</button>
-            </UiFieldRow>
         </section>
 
         <section class="st-sec">
@@ -185,8 +181,6 @@
         Host.UpdateSettings(s => s.CrossEquipLock = !s.CrossEquipLock);
         Host.NotifySettingsChanged();
     }
-
-    private void ToggleShowSubMesh() => Workspace.ShowSubMesh = !Workspace.ShowSubMesh;
 
     private async Task OnLanguageChangedAsync(string? value)
     {

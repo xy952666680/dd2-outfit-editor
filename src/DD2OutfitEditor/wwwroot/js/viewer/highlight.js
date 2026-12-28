@@ -24,12 +24,36 @@ let lit = [];
    `scroll` 只有**从 3D 指着模型**那一路才传 true（列表要跟着滚到那一行）；
    行悬停时行本来就在眼前，再 scrollIntoView 会让中栏自己往下跳
    （用户报「鼠标滑到分组列表 列表会乱滚」——`block:'nearest'` 也会把整条祖先滚动链拉一下）。 */
-function markRows(gid, on, scroll = false) {
-  if (gid == null) return;
-  for (const el of document.querySelectorAll(`[data-gid="${gid}"]`)) {
-    el.classList.toggle('ho', !!on);
-    if (scroll && on && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+/* 3D 高亮作用域：由 ViewerPanel 每次推送时写入 S.hlScope
+   { kind: 'style'|'mesh'|'npc'|'none', part, style, gender, mesh }
+   - style：只点亮当前装备当前部位（主/子各自）的网格 + 对应分组行（双向）
+   - npc：按整件装备（同一 style 的全部网格）点亮，不碰列表行
+   - 其余：无 3D 悬停高亮（网格编辑只走树行 → 3D 单向） */
+export function setHighlightScope(scope) {
+  const next = scope && typeof scope === 'object' ? scope : { kind: 'none' };
+  const same = JSON.stringify(next) === JSON.stringify(S.hlScope || {});
+  S.hlScope = next;
+  if (!same) clearHl();
+  return true;
+}
+
+export function hlScope() { return S.hlScope || { kind: 'none' }; }
+
+function rowKeyOf(scope, piece, gid) {
+  return [scope.style || '', scope.gender || '', scope.part || '', piece || 'main', gid].join('|');
+}
+
+function markRow(scroll, piece, gid) {
+  const scope = hlScope();
+  const key = rowKeyOf(scope, piece, gid);
+  for (const el of document.querySelectorAll(`[data-hl-key="${key}"]`)) {
+    el.classList.add('ho');
+    if (scroll && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
   }
+}
+
+function clearRows() {
+  for (const el of document.querySelectorAll('.ho')) el.classList.remove('ho');
 }
 
 function isBody(mesh) {
@@ -126,35 +150,46 @@ export function overlayTris(mesh, indexArray) {
 }
 
 /** 熄灭（悬停离开）。 */
-export function clearHl() { return setMeshes([]); }
+export function clearHl() { clearRows(); return setMeshes([]); }
 
 /**
- * 按 gid 点亮一个部位件。同一个 gid 会同时挂在上衣/裤子/头盔上，也会同时存在主件与子件，
- * 所以按「主件子件 → 部位 → 样式」三层收窄；每层都是「过滤结果非空才采用」。
+ * 样式编辑（双向）按 gid 点亮「当前装备 · 当前部位 · 当前主/子」的那一张网格，并描边对应分组行。
+ * 范围精确到 (style, gender, part, piece, gid)：非当前项的装备（裤子/其它槽件）即使同 gid 也不亮。
  */
-export function highlightGid(gid, on, scroll = false) {
+export function highlightGid(gid, on, scroll = false, sub = false) {
   if (!on || gid == null) {
-    for (const mesh of lit) applyTo(mesh, false);
-    for (const el of document.querySelectorAll('.ho')) el.classList.remove('ho');   // 描边必须跟着熄
-    lit = [];
+    clearHl();
     return 0;
   }
+  const scope = hlScope();
+  if (scope.kind !== 'style') return 0;
+  const piece = sub ? 'sub' : 'main';
+  const meshes = (S.groups.get(gid) || []).filter(m =>
+    !isBody(m) &&
+    m.userData.style && m.userData.style.s === scope.style &&
+    (m.userData.part || null) === (scope.part || null) &&
+    (!!m.userData.sub) === !!sub &&
+    m.userData.__dd2BaseVisible !== false);
+  const n = setMeshes(meshes);
+  clearRows();
+  if (n > 0) markRow(scroll, piece, gid);
+  return n;
+}
 
-  let meshes = (S.groups.get(gid) || []).filter(m => !isBody(m));
-  if (meshes.length > 1) {
-    const wantSub = S.maskMode === 'sub';
-    const sameKind = meshes.filter(m => !!m.userData.sub === wantSub);
-    if (sameKind.length) meshes = sameKind;
-    if (S.part) {
-      const byPart = meshes.filter(m => m.userData.part === S.part);
-      if (byPart.length) meshes = byPart;
-    }
-    if (S.cur) {
-      const byStyle = meshes.filter(m => m.userData.style && m.userData.style.s === S.cur.s);
-      if (byStyle.length) meshes = byStyle;
+/** NPC编辑（无样式/网格编辑活动）：按整件装备为粒度点亮命中的那一件（同一 style 的全部网格），不碰列表行。 */
+export function highlightNpcItem(style, on) {
+  if (!on || !style) {
+    clearHl();
+    return 0;
+  }
+  const meshes = [];
+  for (const list of S.groups.values()) {
+    for (const m of list) {
+      if (!m || !m.isMesh || isBody(m) || !m.visible) continue;
+      if (m.userData.style && m.userData.style.s === style) meshes.push(m);
     }
   }
   const n = setMeshes(meshes);
-  markRows(gid, true, scroll);       // 点亮部位件 = 对应行描边（3D 悬停或行悬停都一样；只有 3D 那一路滚列表）
+  clearRows();
   return n;
 }

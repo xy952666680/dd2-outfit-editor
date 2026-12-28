@@ -168,7 +168,7 @@ public sealed class MannequinState
                     g => g.Key,
                     g => new SceneAssembler.OverridePart(
                         g.First().Mesh, g.First().Material, g.First().Mask,
-                        g.First().SubMesh, g.First().SubMaterial, g.First().SubMask),
+                        g.First().SubMesh, g.First().SubMaterial, g.First().SubMask, g.First().Style),
                     StringComparer.Ordinal);
             // 同一份 parts 再设一次不发事件：push 里每次都会设，发了就自激成 90ms 一轮
             if (SameParts(_previewParts, next) &&
