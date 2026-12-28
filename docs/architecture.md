@@ -794,7 +794,7 @@ grid-template-columns: 300fr 300fr 300fr 600fr      /* 1500 基准 = 300/300/300
 | 推「锁不锁」/ 算筛选候选 | `Core/FilterScope`（见 §7.1） |
 | 自己拼「当前装备」/ 自己判断该画组件还是整件 | `Core/Preview/EditorPreview`（样式编辑）、`Core/Preview/FileEditPreview`（网格编辑）、`Core/Preview/BatchPreview`（批量）、`island:show`（选入口）——`A12` 守着 |
 
-**顶栏 MOD 分段**（`TopBar.razor`，`.ui-seg.mme-seg`）：左段 `MOD {n} 件`（`status.mmeBadge`，未加载 = `MOD 0 件`，点击打开 mod 目录，原 `mme-badge` 行为保留），右段 `加载` / `卸载`（`action.loadModsShort` / `action.unloadMods`，点击走 `OnLoadModsToggleAsync`）；整组同色——未加载绿框绿底绿字（`--accent` / `--accent-bg` / `--accent-fg`），加载后加 `.on` 变金框金底金字（`--warn` / `--warn-bg` / `--warn`），段间 1px 线同外框色，高 24。
+**顶栏 MOD 分段**（`TopBar.razor`，`.ui-seg.mme-seg`）：左段 `MOD {n} 件`（`status.mmeBadge`，**数量与加载开关无关** = `ModIndex.Count(gameDir)` 始终显示真实数量，点击打开 mod 目录，原 `mme-badge` 行为保留），右段 `加载` / `卸载`（`action.loadModsShort` / `action.unloadMods`，点击走 `OnLoadModsToggleAsync`）；整组同色——未加载绿框绿底绿字（`--accent` / `--accent-bg` / `--accent-fg`），加载后加 `.on` 变金框金底金字（`--warn` / `--warn-bg` / `--warn`），段间 1px 线同外框色，高 24。
 
 **弹窗尺寸与关闭约定**（`tokens.css` 的 `--w-*` / `--h-dlg-max`）：设置 300；导出两列 300×2=600；修改管理宽 900、高最高 600；修改管理确认卡片 / 新增网格 450；网格修改·分组管理 300；批量替换确认 600；顶栏确认 450；启动闸门 450；**所有弹窗高度最高不超过 `--h-dlg-max` 600**（仍按视口留白收窄：常规 40、修改管理/导出/新增 48、闸门 32）；**弹窗一律不准点遮罩（框外）关闭**——`UiModal .ui-mask`、导出 `.ex-mask`、修改管理 `.em-mask` / 确认层 `.em-cmask` 都没有 `@onclick` 关闭，只能点按钮；下拉候选的 `.bp-backdrop` 点外面关闭保留（菜单不是弹窗）。纯文字确认（顶栏 `.tb-modal`、修改管理确认卡片 `.em-card`）内容与按钮居中；批量替换确认的标题/目标/按钮居中，变更列表左对齐。
 

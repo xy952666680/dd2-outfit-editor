@@ -106,8 +106,8 @@
 </style>
 
 @{
-    // 「MOD N 件」= MME JSON 与散文件影响到的样式，按「样式|性别」去重
-    var modCount = Host.Settings.LoadMods ? ModIndex.Count(Host.Settings.GameDir) : 0;
+    // 「MOD N 件」= MME JSON 与散文件影响到的样式，按「样式|性别」去重；与加载开关无关，始终显示真实数量
+    var modCount = ModIndex.Count(Host.Settings.GameDir);
 }
 
 <div class="tb">
