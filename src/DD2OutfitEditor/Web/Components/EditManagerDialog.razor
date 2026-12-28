@@ -245,7 +245,7 @@
                         var row = _npcView[i];
                         var npc = row.Npc;
                         var on = _npcSel.Contains(npc.Id);
-                        <div class="lp-row np-rowitem @(on ? "sel" : "") @(Favorites.IsFavoriteNpc(npc) ? "fav" : "")" @key="@(npc.Id + "|" + row.Appearance.Index)"
+                        <div class="lp-row np-rowitem @(on ? "sel" : "") @(Favorites.IsFavoriteNpcAppearance(row) ? "fav" : "")" @key="@(npc.Id + "|" + row.Appearance.Index)"
                              @onclick="e => ClickNpc(row, i, e)">
                             <span class="lp-name @(row.HasName ? "" : "noitem")" data-tip="@row.DisplayName">@RowLabel(row)</span>
                             <div class="lp-badges">
@@ -256,9 +256,9 @@
                                 <span class="lp-edited">@L.T("list.editedBadge")</span>
                             </div>
                             <span class="lp-gender @(row.Appearance.Gender == "Female" ? "f" : row.Appearance.Gender == "Male" ? "m" : "")">@NpcGenderText(row)</span>
-                            <button type="button" class="lp-star @(Favorites.IsFavoriteNpc(npc) ? "on" : "")"
-                                    data-tip="@(Favorites.IsFavoriteNpc(npc) ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
-                                    @onclick="() => Favorites.ToggleNpc(npc)" @onclick:stopPropagation="true"></button>
+                            <button type="button" class="lp-star @(Favorites.IsFavoriteNpcAppearance(row) ? "on" : "")"
+                                    data-tip="@(Favorites.IsFavoriteNpcAppearance(row) ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
+                                    @onclick="() => Favorites.ToggleNpcAppearance(row)" @onclick:stopPropagation="true"></button>
                         </div>
                     }
                     @if (_npcView.Count == 0)

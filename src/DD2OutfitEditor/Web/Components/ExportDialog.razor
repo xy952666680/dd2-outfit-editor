@@ -223,7 +223,7 @@
                         var key = NpcKey(row);
                         var on = _npcSelected.Contains(key);
                         <div class="ex-row np-npcrow @(on ? "sel" : "")" @onclick="() => ToggleNpc(key)">
-                            <span class="ex-name @(Favorites.Contains(FavoritesStore.KeyOfNpc(row.NpcId)) ? "fav" : "")">@row.Name · @L.T("npcPreset.setN", row.CostumeIndex + 1)</span>
+                            <span class="ex-name @(Favorites.IsFavoriteAnyAppearance(row.NpcId, Host.Npcs.Entries.FirstOrDefault(e => e.Id == row.NpcId)?.AllAppearances.Count ?? 1) ? "fav" : "")">@row.Name · @L.T("npcPreset.setN", row.CostumeIndex + 1)</span>
                             <span class="ex-g">
                                 @if (!string.IsNullOrEmpty(row.GenderCode))
                                 {

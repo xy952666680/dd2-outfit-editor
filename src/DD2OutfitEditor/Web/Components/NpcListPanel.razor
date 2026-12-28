@@ -52,7 +52,7 @@
             <NpcItem @key="@(row.Npc.Id + "|" + row.Appearance.Index)"
                      Row="row"
                      Open="open"
-                     Fav="@Favorites.IsFavoriteNpc(row.Npc)"
+                     Fav="@Favorites.IsFavoriteNpcAppearance(row)"
                      Draft="@_draftIds.Contains(row.Id)"
                      Edited="@_editedIds.Contains(row.Id)"
                      Lang="@L.CurrentLanguage"
@@ -495,7 +495,7 @@
         Context.OpenNpcEquip(row);
     }
 
-    private void ToggleFavorite(NpcEntry npc) => Favorites.ToggleNpc(npc);
+    private void ToggleFavorite(NpcRow row) => Favorites.ToggleNpcAppearance(row);
 
     private void OnGender(string? value)
     {

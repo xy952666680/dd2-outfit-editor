@@ -236,7 +236,7 @@
 
     private SelectOption NpcLabel(NpcEntry entry) =>
         new(entry.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            $"{entry.Name} ({entry.Costumes.Count})", Favorite: Favorites.IsFavoriteNpc(entry));
+            $"{entry.Name} ({entry.Costumes.Count})", Favorite: Favorites.IsFavoriteAnyAppearance(entry));
 
     private void OnSourceNpcChanged(string? value)
     {

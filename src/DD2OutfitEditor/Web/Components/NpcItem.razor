@@ -25,7 +25,7 @@
         <span class="lp-gender @(Row.Appearance.Gender == "Female" ? "f" : Row.Appearance.Gender == "Male" ? "m" : "")">@GenderText(Row)</span>
         <button type="button" class="lp-star @(Fav ? "on" : "")"
                 data-tip="@(Fav ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
-                @onclick="() => OnToggleFavorite.InvokeAsync(Row.Npc)" @onclick:stopPropagation="true"></button>
+                @onclick="() => OnToggleFavorite.InvokeAsync(Row)" @onclick:stopPropagation="true"></button>
     </div>
     @if (Open && Costumes != null)
     {
@@ -64,7 +64,7 @@
     [Parameter] public EventCallback<NpcRow> OnPick { get; set; }
     [Parameter] public EventCallback<int> OnPickCostume { get; set; }
     [Parameter] public EventCallback<StyleRow> OnOpenStyle { get; set; }
-    [Parameter] public EventCallback<NpcEntry> OnToggleFavorite { get; set; }
+    [Parameter] public EventCallback<NpcRow> OnToggleFavorite { get; set; }
 
     private readonly record struct Snap(
         NpcRow Row, bool Open, bool Fav, bool Draft, bool Edited, string Lang,

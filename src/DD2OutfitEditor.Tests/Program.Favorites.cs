@@ -47,16 +47,34 @@ internal static partial class Program
             // 无名称的行也能收藏（金色仍斜体只是 UI 样式）
             Check("fav.noItemName", fav.Toggle(other) && fav.IsFavorite(other));
 
-            // NPC 收藏：同一份 Items（键 npc:<id>），按 NPC 置顶
-            var n1 = new NpcEntry("甲", 1001, null, []);
-            var n2 = new NpcEntry("乙", 1002, null, []);
-            Eq("fav.npcKey", "npc:1001", FavoritesStore.KeyOfNpc(n1));
-            Check("fav.npcToggle", fav.ToggleNpc(n1) && fav.IsFavoriteNpc(n1) && !fav.IsFavoriteNpc(n2));
+            // NPC 外观条目收藏：键 npc:<id>#p<N>（P1/P2 各收各的；旧 npc:<id> 键载入时丢弃）
+            var npcApp1 = new NpcAppearance(0, "甲", "Female", "Human", null, []);
+            var npcApp2 = new NpcAppearance(1, "乙", "Female", "Human", null, []);
+            var n1 = new NpcEntry("甲", 1001, null, [], Appearances: [npcApp1, npcApp2]);
+            var n2 = new NpcEntry("乙", 1002, null, [], Appearances: [new NpcAppearance(0, "乙", "Male", "Human", null, [])]);
+            var nr1 = new NpcRow(n1, npcApp1);
+            var nr1b = new NpcRow(n1, npcApp2);
+            var nr2 = new NpcRow(n2, n2.AllAppearances[0]);
+            Eq("fav.npcKey", "npc:1001#p1", FavoritesStore.KeyOfNpcAppearance(nr1));
+            Eq("fav.npcKeyP2", "npc:1001#p2", FavoritesStore.KeyOfNpcAppearance(nr1b));
+            Check("fav.npcToggle", fav.ToggleNpcAppearance(nr1) && fav.IsFavoriteNpcAppearance(nr1) &&
+                                   !fav.IsFavoriteNpcAppearance(nr1b) && !fav.IsFavoriteNpcAppearance(nr2));
+            Check("fav.npcAnyAppearance", fav.IsFavoriteAnyAppearance(n1) && !fav.IsFavoriteAnyAppearance(n2));
+            var npcRowsPinned = fav.PinRows(new[] { nr2, nr1b, nr1 }).Select(FavoritesStore.KeyOfNpcAppearance).ToList();
+            Eq("fav.npcPinRowFirst", "npc:1001#p1", npcRowsPinned[0]);
+            Eq("fav.npcPinRowStable", "npc:1002#p1,npc:1001#p2", string.Join(",", npcRowsPinned.Skip(1)));
             var npcPinned = fav.PinNpcs(new[] { n2, n1 }).Select(e => e.Id).ToList();
             Eq("fav.npcPinFirst", 1001u, npcPinned[0]);
             Eq("fav.npcPinStable", 1002u, npcPinned[1]);
             var reloadedNpc = new FavoritesStore(path);
-            Check("fav.npcRoundTrip", reloadedNpc.IsFavoriteNpc(n1) && !reloadedNpc.IsFavoriteNpc(n2));
+            Check("fav.npcRoundTrip", reloadedNpc.IsFavoriteNpcAppearance(nr1) && !reloadedNpc.IsFavoriteNpcAppearance(nr1b) &&
+                                      !reloadedNpc.IsFavoriteNpcAppearance(nr2));
+            // 旧版键 npc:<id>（整只 NPC 收藏）不再识别：载入时丢弃
+            var legacyPath = Path.Combine(root, "legacy.json");
+            File.WriteAllText(legacyPath, "{\"Version\":1,\"Items\":[\"npc:1001\",\"npc:1002#p2\"]}");
+            var legacyStore = new FavoritesStore(legacyPath);
+            Check("fav.legacyNpcDropped", legacyStore.Count == 1 && legacyStore.Contains("npc:1002#p2") &&
+                                          !legacyStore.IsFavoriteAnyAppearance(n1));
 
             // 坏文件：当空表，不崩
             var broken = Path.Combine(root, "broken.json");

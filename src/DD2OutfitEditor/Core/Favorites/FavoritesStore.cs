@@ -40,9 +40,19 @@ public sealed class FavoritesStore
     /// <summary>收藏键只有这一处：`样式|性别`（与 edits.json / 锁表的行键同格式）。</summary>
     public static string KeyOf(StyleRow row) => row.Style + "|" + row.Gender;
 
-    /// <summary>收藏键：NPC = `npc:` + 角色 id（与 `样式|性别` 键空间不会撞）。</summary>
-    public static string KeyOfNpc(uint id) => "npc:" + id.ToString(CultureInfo.InvariantCulture);
-    public static string KeyOfNpc(NpcEntry npc) => KeyOfNpc(npc.Id);
+    /// <summary>
+    /// 收藏键：NPC 外观条目 = `npc:` + 角色 id + `#p` + 外观编号（**1 起**，与界面 P1/P2 一致）。
+    /// 同一 NPC 的每份外观各收各的（不是按 `npc:<id>` 整只 NPC 收藏）。
+    /// </summary>
+    public static string KeyOfNpcAppearance(uint id, int appearanceIndex) =>
+        "npc:" + id.ToString(CultureInfo.InvariantCulture) + "#p" +
+        (appearanceIndex + 1).ToString(CultureInfo.InvariantCulture);
+
+    public static string KeyOfNpcAppearance(NpcRow row) => KeyOfNpcAppearance(row.Id, row.Appearance.Index);
+
+    /// <summary>旧版按整只 NPC 收藏的键（`npc:<id>`，没有 `#pN`）：载入时丢弃，不再识别。</summary>
+    private static bool IsLegacyNpcKey(string key) =>
+        key.StartsWith("npc:", StringComparison.Ordinal) && !key.Contains("#p", StringComparison.Ordinal);
 
     /// <summary>组件（网格）收藏键：`mesh:` + 网格名（如 `mesh:tops_003_am_f`；网格名自带性别后缀，不再带性别）。</summary>
     public static string KeyOfMesh(string mesh) => "mesh:" + mesh;
@@ -52,7 +62,23 @@ public sealed class FavoritesStore
 
     public bool IsFavorite(StyleRow row) => Contains(KeyOf(row));
 
-    public bool IsFavoriteNpc(NpcEntry npc) => Contains(KeyOfNpc(npc));
+    public bool IsFavoriteNpcAppearance(uint id, int appearanceIndex) => Contains(KeyOfNpcAppearance(id, appearanceIndex));
+
+    public bool IsFavoriteNpcAppearance(NpcRow row) => Contains(KeyOfNpcAppearance(row));
+
+    /// <summary>该 NPC 的任一外观被收藏？（导出弹窗 NPC 列 = 「NPC · 套N」、克隆来源下拉只列 NPC，都没有外观维度，用这个口径）</summary>
+    public bool IsFavoriteAnyAppearance(uint id, int appearanceCount)
+    {
+        lock (_gate)
+        {
+            for (var i = 0; i < Math.Max(1, appearanceCount); i++)
+                if (_keys.Contains(KeyOfNpcAppearance(id, i))) return true;
+        }
+        return false;
+    }
+
+    public bool IsFavoriteAnyAppearance(NpcEntry npc) =>
+        IsFavoriteAnyAppearance(npc.Id, npc.AllAppearances.Count);
 
     public bool IsFavoriteMesh(string mesh) => Contains(KeyOfMesh(mesh));
 
@@ -71,8 +97,10 @@ public sealed class FavoritesStore
     /// <summary>切换收藏并立即落盘；返回切换后的状态（true = 现在已收藏）。</summary>
     public bool Toggle(StyleRow row) => ToggleKey(KeyOf(row));
 
-    /// <summary>切换 NPC 收藏并立即落盘；返回切换后的状态。</summary>
-    public bool ToggleNpc(NpcEntry npc) => ToggleKey(KeyOfNpc(npc));
+    /// <summary>切换 NPC 外观条目收藏并立即落盘；返回切换后的状态。</summary>
+    public bool ToggleNpcAppearance(NpcRow row) => ToggleKey(KeyOfNpcAppearance(row));
+
+    public bool ToggleNpcAppearance(uint id, int appearanceIndex) => ToggleKey(KeyOfNpcAppearance(id, appearanceIndex));
 
     /// <summary>切换组件（网格）收藏并立即落盘；返回切换后的状态。</summary>
     public bool ToggleMesh(string mesh) => ToggleKey(KeyOfMesh(mesh));
@@ -121,11 +149,29 @@ public sealed class FavoritesStore
     /// <summary>装备行收藏置顶（稳定排序，不改其它排序规则）。</summary>
     public List<StyleRow> Pin(IEnumerable<StyleRow> rows) => Pin(rows, KeyOf);
 
-    /// <summary>NPC 行收藏置顶（稳定排序）。</summary>
-    public List<NpcEntry> PinNpcs(IEnumerable<NpcEntry> entries) => Pin(entries, KeyOfNpc);
+    /// <summary>NPC 列表（没有外观维度：克隆来源下拉）收藏置顶：该 NPC 任一外观被收藏即置顶（稳定排序）。</summary>
+    public List<NpcEntry> PinNpcs(IEnumerable<NpcEntry> entries)
+    {
+        var source = entries as IList<NpcEntry> ?? entries.ToList();
+        HashSet<string> favorites;
+        lock (_gate) favorites = new HashSet<string>(_keys, StringComparer.Ordinal);
 
-    /// <summary>NPC 外观行（<see cref="NpcRow"/>）收藏置顶：同一个 NPC 的每行按 NPC 键一起置顶（稳定排序）。</summary>
-    public List<NpcRow> PinRows(IEnumerable<NpcRow> rows) => Pin(rows, r => KeyOfNpc(r.Npc));
+        var pinned = new List<NpcEntry>(source.Count);
+        var rest = new List<NpcEntry>(source.Count);
+        foreach (var entry in source)
+        {
+            var hit = false;
+            var count = Math.Max(1, entry.AllAppearances.Count);
+            for (var i = 0; i < count && !hit; i++)
+                hit = favorites.Contains(KeyOfNpcAppearance(entry.Id, i));
+            (hit ? pinned : rest).Add(entry);
+        }
+        pinned.AddRange(rest);
+        return pinned;
+    }
+
+    /// <summary>NPC 外观行（<see cref="NpcRow"/>）收藏置顶：按外观条目键，同 NPC 的其它外观行不受影响（稳定排序）。</summary>
+    public List<NpcRow> PinRows(IEnumerable<NpcRow> rows) => Pin(rows, KeyOfNpcAppearance);
 
     /// <summary>组件（网格）候选收藏置顶（稳定排序）。</summary>
     public List<string> PinMeshes(IEnumerable<string> meshes) => Pin(meshes, KeyOfMesh);
@@ -148,10 +194,15 @@ public sealed class FavoritesStore
             }
 
             if (payload.Items == null) return;
+            var legacy = 0;
             foreach (var key in payload.Items)
             {
-                if (!string.IsNullOrWhiteSpace(key)) _keys.Add(key);
+                if (string.IsNullOrWhiteSpace(key)) continue;
+                if (IsLegacyNpcKey(key)) { legacy++; continue; }   // 旧版按整只 NPC 收藏的键：丢弃（下次写盘自然消失）
+                _keys.Add(key);
             }
+            if (legacy > 0)
+                AppPaths.Log($"favorites.json：忽略 {legacy} 个旧 NPC 收藏键（npc:<id>，现按外观条目 npc:<id>#pN）");
         }
         catch (Exception e)
         {

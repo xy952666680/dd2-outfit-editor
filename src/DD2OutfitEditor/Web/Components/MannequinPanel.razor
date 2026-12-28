@@ -374,8 +374,9 @@
         PanelMode.IsNpcEdit && Preset.SelectedDisplayName is { Length: > 0 } name ? name : L.T("mq.title");
     /// <summary>NPC编辑 下当前选中的 NPC（用于标题收藏星；没选 = null）。</summary>
     private NpcEntry? NpcHead => PanelMode.IsNpcEdit ? Preset.Selected : null;
-    private bool NpcFav => NpcHead is { } npc && Favorites.IsFavoriteNpc(npc);
-    private void ToggleNpcFavorite(NpcEntry npc) => Favorites.ToggleNpc(npc);
+    /// <summary>标题星按外观条目收藏（当前选中 NPC 的当前外观 P{N}）。</summary>
+    private bool NpcFav => NpcHead is { } npc && Favorites.IsFavoriteNpcAppearance(npc.Id, Preset.SelectedAppearance);
+    private void ToggleNpcFavorite(NpcEntry npc) => Favorites.ToggleNpcAppearance(npc.Id, Preset.SelectedAppearance);
 
     protected override void OnInitialized()
     {
