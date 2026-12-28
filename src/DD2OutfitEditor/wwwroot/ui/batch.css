@@ -13,26 +13,29 @@
         color: var(--fg);
         font-size: var(--fs-body);
     }
-    /* 上栏：标题 18px，上边距 18、左边距 18 */
+    /* 原组件 / 目标组件统一高度节奏：顶 12 | 行 24 | 12 | 行 24 | 12 | 行 24 | 12 | 行 24 | 12 | 分界线
+       （行依次 = 标题 / 筛选 / 组件框 / 编号+按钮行；标题文字落 18 = 块 12 + 内缩 6，右侧开关贴 12） */
     .bp-title {
         flex: none;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: var(--sp-3);
-        min-height: var(--h-md);
-        margin: var(--sp-4) var(--sp-3) 0 var(--sp-4);
+        height: var(--h-md);
+        margin: var(--sp-3) var(--sp-3) 0 var(--sp-3);
+        padding-left: var(--sp-2);
         font-size: var(--fs-md);
         font-weight: 700;
-        line-height: 1.1;
+        line-height: 1;
         letter-spacing: .2px;
     }
-    /* 中间三个框：左右边距 12、上下边距 12、彼此 12、满铺三等分 */
+    /* 中间三个框：左右边距 12、彼此 12、满铺三等分、行高 24 */
     .bp-row {
         flex: none;
         display: flex;
         gap: var(--sp-3);
         min-width: 0;
+        height: var(--h-md);
         margin: var(--sp-3) var(--sp-3) 0;
     }
     /* 下拉统一用 ui/controls.css 的 .ui-select（自带右侧 6px 箭头）；这里只管布局 */
@@ -59,7 +62,12 @@
     .bp-pick.hl { box-shadow: inset 0 0 0 1px var(--warn); }
     .bp-pick .arrow {
         flex: none;
-        width: 14px;
+        width: var(--h-md);
+        height: var(--h-md);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-left: calc(-1 * var(--sp-2));
         padding: 0;
         border: 0;
         background: transparent;
@@ -77,7 +85,7 @@
         white-space: nowrap;
     }
     .bp-pick .pick-name.none { color: var(--fg-off); }
-    .bp-pickwrap { flex: none; position: relative; margin: var(--sp-3) var(--sp-3) 0; }
+    .bp-pickwrap { flex: none; position: relative; height: var(--h-md); margin: var(--sp-3) var(--sp-3) 0; }
     .bp-cands {
         position: absolute;
         top: calc(100% + 4px);
@@ -115,6 +123,7 @@
         display: flex;
         align-items: center;
         gap: var(--sp-3);
+        height: var(--h-md);
         margin: var(--sp-3) var(--sp-3) var(--sp-3) 0;
         padding-left: var(--sp-4);
     }
