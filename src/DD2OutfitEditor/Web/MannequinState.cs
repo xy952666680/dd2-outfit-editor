@@ -170,13 +170,13 @@ public sealed class MannequinState
                         g.First().Mesh, g.First().Material, g.First().Mask,
                         g.First().SubMesh, g.First().SubMaterial, g.First().SubMask, g.First().Style),
                     StringComparer.Ordinal);
-            // 同一份 parts 再设一次不发事件：push 里每次都会设，发了就自激成 90ms 一轮
+            // 不触发 Changed：这一份只给 3D 预览用（唯一调用方是 ViewerPanel.PushOnceAsync），
+            // 在 push 里发 Changed 会让 ViewerPanel 的网关再自激一轮（实测每点一次列表行推两遍、key 相同）
             if (SameParts(_previewParts, next) &&
                 string.Equals(_previewFocus, focus, StringComparison.Ordinal)) return;
             _previewParts = next;
             _previewFocus = focus;
         }
-        Changed?.Invoke();
     }
 
     private static bool SameParts(

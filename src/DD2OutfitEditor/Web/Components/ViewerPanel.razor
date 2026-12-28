@@ -61,8 +61,8 @@
     private string _msg = "";
     private string _statsText = "";
     private string? _builtKey;
-    private int _pushVersion;
-    private CancellationTokenSource? _pushDebounce;
+    /// <summary>进程内预览网关：去抖 + single-flight + latest-wins 全在 PreviewGateway（Web/PreviewGateway.cs）。</summary>
+    private PreviewGateway? _gateway;
     private const int PushDebounceMs = 90;   // 连打槽位/滑块时合并推送：一次操作只推一次
     private long _builtGeneration;
     private long _feGeometryVersion;
@@ -71,10 +71,12 @@
     private int _emptyRetries;
     /// <summary>「岛少建了几件」的连续重试计数（/api/mesh 取不到；成功即清零）。</summary>
     private int _meshRetries;
-    private readonly SemaphoreSlim _pushGate = new(1, 1);
 
     protected override void OnInitialized()
     {
+        // 网关回调切回 UI 线程（InvokeAsync）：事件可能来自后台线程，推送里的 StateHasChanged / JS interop 都要在 circuit 上下文里跑
+        _gateway = new PreviewGateway(version => InvokeAsync(() => PushOnceAsync(version)),
+            TimeSpan.FromMilliseconds(PushDebounceMs));
         Workspace.Changed += OnWorkspaceChanged;
         Mannequin.Changed += OnWorkspaceChanged;
         Host.StylesChanged += OnWorkspaceChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
@@ -88,56 +90,19 @@
     private void OnWorkspaceChanged()
     {
         if (_disposed) return;
-        SchedulePush();
+        _gateway?.Schedule();
     }
 
     private void OnBatchChanged()
     {
         if (_disposed) return;
-        SchedulePush();
-    }
-
-    /// <summary>
-    /// 去抖：连续改值（点槽位、拖滑块、批量套用）只在停下 90ms 后推一次 3D。
-    /// 旧行为是每个 Changed 都整包 push，靠 _pushVersion 覆盖，白白把中间态串行跑一遍。
-    /// </summary>
-    private void SchedulePush()
-    {
-        var cts = new CancellationTokenSource();
-        var previous = Interlocked.Exchange(ref _pushDebounce, cts);
-        if (previous != null)
-        {
-            try { previous.Cancel(); } catch (ObjectDisposedException) { }
-            previous.Dispose();
-        }
-        _ = DebouncedPushAsync(cts);
-    }
-
-    private async Task DebouncedPushAsync(CancellationTokenSource cts)
-    {
-        try
-        {
-            await Task.Delay(PushDebounceMs, cts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;                       // 被后一次改值合并掉了
-        }
-        catch (ObjectDisposedException)
-        {
-            return;                       // 上一个 CTS 已释放（同一瞬间又来了新值）
-        }
-
-        if (_disposed || cts.IsCancellationRequested) return;
-        Interlocked.CompareExchange(ref _pushDebounce, null, cts);
-        try { await InvokeAsync(PushAsync); }
-        catch (Exception e) { AppPaths.Log("viewer debounce push failed: " + e.Message); }
+        _gateway?.Schedule();
     }
 
     private void OnLanguageChanged()
     {
         if (_disposed) return;
-        if (_initialized) _ = InvokeAsync(PushAsync);
+        if (_initialized) _gateway?.RequestNow();
         else
         {
             if (_msg.Length > 0) _msg = L.T("viewer.notLoaded");
@@ -169,10 +134,11 @@
             }
         }
 
-        await PushAsync();
+        _gateway?.RequestNow();
     }
 
-    private async Task PushAsync()
+    /// <summary>网关回调：一次完整推送（single-flight 由 PreviewGateway 保证，这里不会并发进来）。</summary>
+    private async Task PushOnceAsync(int version)
     {
         if (_disposed || !_initialized) return;
 
@@ -184,13 +150,11 @@
             _builtKey = null;
         }
 
-        var version = Interlocked.Increment(ref _pushVersion);
         Trace($"push#{version} begin gen={generation}");
-        await _pushGate.WaitAsync();
         var settled = false;
         try
         {
-            if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{Volatile.Read(ref _pushVersion)}"); return; }
+            if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{CurrentVersion}"); return; }
 
             // 告诉 3D 侧当前编辑的是哪个部位：同一个 gid 在 AM/BD 都有，高亮不能同时点亮
             try { await JS.InvokeVoidAsync("__dd2Island.setContext", Workspace.Part); }
@@ -207,7 +171,7 @@
                 {
                 }
                 _cacheGeneration = generation;
-                if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{Volatile.Read(ref _pushVersion)} after clearCaches"); return; }
+                if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{CurrentVersion} after clearCaches"); return; }
             }
 
             // 没选装备 ≠ 什么都不画：假人开了性别就该看到身体和身上那几件（装配永远一条路，
@@ -243,7 +207,7 @@
                     return;
                 }
                 await ClearCoreAsync(L.T("viewer.noMesh"), version);
-                if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{Volatile.Read(ref _pushVersion)} after clear"); return; }
+                if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{CurrentVersion} after clear"); return; }
                 settled = true;
                 Trace($"push#{version} clear (nothing to draw)");
                 return;
@@ -271,7 +235,7 @@
                 Trace($"push#{version} key same but island empty → force rebuild");
             }
 
-            if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{Volatile.Read(ref _pushVersion)} before loading"); return; }
+            if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{CurrentVersion} before loading"); return; }
             _msg = L.T("status.loading");
             StateHasChanged();
 
@@ -300,7 +264,7 @@
                 mannequin = new { payload },
             });
 
-            if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{Volatile.Read(ref _pushVersion)} after show"); return; }
+            if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{CurrentVersion} after show"); return; }
             if (result == null)
             {
                 _builtKey = null;
@@ -317,7 +281,7 @@
                 _emptyRetries++;
                 _builtKey = null;
                 Trace($"push#{version} empty build, retry {_emptyRetries}");
-                SchedulePush();
+                _gateway?.Schedule();
             }
             else if (result.Ok && missingNow > 0)
             {
@@ -332,7 +296,7 @@
                 {
                     _meshRetries++;
                     Trace($"push#{version} missing {missingNow} mesh ({string.Join(",", (result.Missing ?? []).Take(4))}), retry {_meshRetries}");
-                    SchedulePush();
+                    _gateway?.Schedule();
                 }
                 else
                 {
@@ -358,13 +322,8 @@
             var showBadge = string.IsNullOrEmpty(desired?.Badge) ? "(mannequin only)" : desired!.Badge;
             Trace($"push#{version} show ok={result.Ok} tris={result.Triangles} meshes={result.Meshes} err={showError} badge={showBadge} missing={missingNow}");
             // 链黑匣子：头发/挂件的链骨偏离建链时的静止位置就记一行（JS 侧只留第一次）。
-            // 随机 bug（某个发型糊脸 / 一撮朝上）靠这一行区分是「建链时静止位置记错」还是「verlet 推的」。
-            try
-            {
-                var drift = await JS.InvokeAsync<string>("__dd2Island.chainDrift");
-                if (!string.IsNullOrEmpty(drift)) Trace($"push#{version} chain drift: {drift}");
-            }
-            catch (JSException e) { Trace($"push#{version} chain drift read failed: {e.Message}"); }
+            // 不 await：新场景首帧上传/编译会把 WebView2 主线程堵 0.6~0.9s，等它会把网关这一轮拖住、挡住下一轮推送。
+            _ = LogChainDriftAsync(version);
         }
         catch (JSException e)
         {
@@ -396,7 +355,6 @@
         }
         finally
         {
-            _pushGate.Release();
             if (IsCurrent(version))
             {
                 if (!settled)
@@ -408,6 +366,20 @@
             }
             Trace($"push#{version} end settled={settled} current={IsCurrent(version)}");
         }
+    }
+
+    private int CurrentVersion => _gateway?.CurrentVersion ?? 0;
+
+    private async Task LogChainDriftAsync(int version)
+    {
+        try
+        {
+            var drift = await JS.InvokeAsync<string>("__dd2Island.chainDrift");
+            if (!string.IsNullOrEmpty(drift)) Trace($"push#{version} chain drift: {drift}");
+        }
+        catch (JSException e) { Trace($"push#{version} chain drift read failed: {e.Message}"); }
+        catch (JSDisconnectedException) { }
+        catch (ObjectDisposedException) { }
     }
 
     private async Task ClearCoreAsync(string message, int version)
@@ -425,7 +397,7 @@
     }
 
     private bool IsCurrent(int version) =>
-        !_disposed && version == Volatile.Read(ref _pushVersion);
+        !_disposed && _gateway?.IsCurrent(version) == true;
 
     private static void Trace(string message) => AppPaths.Log("[viewer] " + message);
 
@@ -506,12 +478,7 @@
     public void Dispose()
     {
         _disposed = true;
-        var debounce = Interlocked.Exchange(ref _pushDebounce, null);
-        if (debounce != null)
-        {
-            try { debounce.Cancel(); } catch (ObjectDisposedException) { }
-            debounce.Dispose();
-        }
+        _gateway?.Dispose();
         Workspace.Changed -= OnWorkspaceChanged;
         Mannequin.Changed -= OnWorkspaceChanged;
         Host.StylesChanged -= OnWorkspaceChanged;

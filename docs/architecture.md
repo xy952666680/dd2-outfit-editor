@@ -442,12 +442,12 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   `SubPartsEnable`），**有就原样带、没有就空**（空 = 不过滤）；不再写 `"U"` 占位、也不让子网格借用主件掩码。
   正在改的那一部位带编辑中的值（`WorkspaceState.MaskRaw()`），其余部位带各自的 `PartsEnable`。
 - **「key 没变」不等于「屏幕上有东西」**：换 MOD / 重载数据时 `clearCaches` 清空岛里的组，
-  之后同一个 payload key 再来，`PushAsync` 直接跳过 → 3D 永远停在空场景（用户报「开关 MOD 假人消失」）。
+  之后同一个 payload key 再来，推送直接跳过（`PushOnceAsync` 的 key 相等分支）→ 3D 永远停在空场景（用户报「开关 MOD 假人消失」）。
   判据改成 `__dd2Island.hasContent()`：key 相同也要先问岛有没有内容，没内容就强制重建。
 - **「岛报 ok」也不等于「每件都建出来了」**：`/api/mesh` 取不到的网格原先被静默丢掉（`if (data) fetched.push(...)`），
   日志照样 `ok=True`，只有三角数少一截 —— 用户看到的是「点开下拉框之后那一件才出现」（下一次推送重新取才补上）。
   现在两边一起收口：岛在取数失败时**当场重试一次**（`fetchMeshData` 失败会从 `geoCache` 删条目，第二次是真重取），
-  仍失败就把名字放进 `missing[]` 随结果返回；`PushAsync` 见 `missing > 0` **不记 `_builtKey`** 并最多自动重推 5 次
+  仍失败就把名字放进 `missing[]` 随结果返回；推送见 `missing > 0` **不记 `_builtKey`** 并最多自动重推 5 次
   （`_meshRetries`）。一件都没取到 = `ok=false` + `error=mesh_missing`，不再冒充成功。
   日志指纹：`push#N missing 1 mesh (名字), retry K` → 下一帧 `missing=0`。
 - **MOD 文件替换件的骨骼 root 可能带旋转**（实测 loose 版 `pants_001_wl_f`：root 的 rest 是 -90°X，
@@ -599,7 +599,7 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   验收用 `__dd2Island.materialReport()`（每个网格的 `map`/`normal`/`bareMetal`），别看截图猜。
 - **「每隔一会儿链骨/头发飘一下」这类间歇症状先装仪表，别改 verlet**：`chain.js` 每帧比当前位置与建链时
   记的 `restWorld`，偏 >5cm 的**第一次**记一行 `group=… bone=… dist=… rest=(x,y,z)`（每组只记首次），
-  经 `__dd2Island.inspectChains().drift` / `chainDrift()` 交给 `ViewerPanel`，每次 push 打成
+  经 `__dd2Island.inspectChains().drift` / `chainDrift()` 交给 `ViewerPanel`（**不 await**，见下「预览网关」），每次 push 打成
   `push#N chain drift: …`；**读失败也落一行**（`push#N chain drift read failed: …`），否则「日志里没这行」
   会把「没漂」和「读不到」混成一件事。
   **`rest=` 是分支判据，两种修法完全不同**：`rest` 本身离谱（在脸前 / 在头顶）= 建链那一刻骨还没摆好
@@ -675,8 +675,14 @@ background = #000000（读 tokens.css 的 --bg-3d；取不到退回 #000）
 
 ```
 initViewer() 一次 → 每帧 hooks → renderer.render(scene, camera)
-C# push（ViewerPanel.PushAsync）→ __dd2Island.show / showMannequin / setMask
-  └─ 每次 Changed 先 90ms 去抖（`SchedulePush`）：连点槽位 / 连续改值只推最后一次
+C# push（ViewerPanel.PushOnceAsync）→ __dd2Island.show / showMannequin / setMask
+  └─ 调度只有一处：Web/PreviewGateway（进程内预览网关）—— 每次 Changed 先 90ms 去抖（`Schedule`），
+     single-flight（同一时刻只推一轮），推的过程中再有改动只记 pending，当前这轮结束后按最新状态最多补推一轮（latest-wins）；
+     语言切换 / 初始化走 `RequestNow()` 不走去抖；没变化不推、同 key 跳过
+  └─ 想改 3D 的输入是 `SetPreviewParts`（只由 PushOnceAsync 调）→ `BuildPayload`；**SetPreviewParts 不发 Changed**
+     （发了就是 push 自己触发 Mannequin.Changed → 网关再排一轮，同一 key 再画一遍 —— 实测每点一次列表行推两遍、预览分步跳）
+  └─ showMannequin 取网格数据并行（Promise.all，保序），首次换装的 70~90 份 /api/mesh 不再串行；
+     chainDrift 黑匣子查询 fire-and-forget，不挡网关（否则首帧上传/编译把主线程堵 0.6~0.9s 时会顺带卡住下一次推送）
   └─ scene.show(kind, groups)：先清同类旧组，再 add 新组；可见性应用后 frameIfDisplayChanged 取景
   └─ 没选装备 ≠ 清空：`desired` 为 null 时照样 `SetPreviewParts(null)` + `BuildPayload()`，
      装配路径只有一条，覆盖部位为空就只剩 body/head + 六槽（默认性别 F）；只有 `payload.Meshes` 真为空才清屏。

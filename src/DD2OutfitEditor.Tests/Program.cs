@@ -78,6 +78,7 @@ internal static partial class Program
         Favorites();
         BodySliders();
         VirtualWindowTests();
+        PreviewGatewayTests();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;

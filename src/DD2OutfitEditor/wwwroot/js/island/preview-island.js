@@ -494,13 +494,14 @@ async function showMannequin(payload) {
     // fetchMeshData 失败时会从 geoCache 删掉条目，所以第二次是真重取，不是读缓存。
     const fetched = [];
     const missing = [];
-    for (const item of items) {
+    // 并行取（保持 items 顺序）：70~90 份 /api/mesh 串行 await 时首次换装要 400ms+；失败仍当场重试一次
+    const got = await Promise.all(items.map(async item => {
       let data = await fetchMeshData(item.name);
-      if (seq !== mannequinSeq) return { ok: false, error: 'stale', triangles: 0, meshes: 0 };
-      if (!data) {
-        data = await fetchMeshData(item.name);
-        if (seq !== mannequinSeq) return { ok: false, error: 'stale', triangles: 0, meshes: 0 };
-      }
+      if (!data) data = await fetchMeshData(item.name);
+      return { item, data };
+    }));
+    if (seq !== mannequinSeq) return { ok: false, error: 'stale', triangles: 0, meshes: 0 };
+    for (const { item, data } of got) {
       if (data) fetched.push({ item, data });
       else missing.push(item.name);
     }
