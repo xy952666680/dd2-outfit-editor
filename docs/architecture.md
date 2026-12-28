@@ -676,6 +676,7 @@ background = #000000（读 tokens.css 的 --bg-3d；取不到退回 #000）
 ```
 initViewer() 一次 → 每帧 hooks → renderer.render(scene, camera)
 C# push（ViewerPanel.PushOnceAsync）→ __dd2Island.show / showMannequin / setMask
+  └─ opt = { spec, mannequin: { payload }, body: 体型快照, bodyVersion }：体型与装备同一次推、同一帧换场
   └─ 调度只有一处：Web/PreviewGateway（进程内预览网关）—— 每次 Changed 先 90ms 去抖（`Schedule`），
      single-flight（同一时刻只推一轮），推的过程中再有改动只记 pending，当前这轮结束后按最新状态最多补推一轮（latest-wins）；
      语言切换 / 初始化走 `RequestNow()` 不走去抖；没变化不推、同 key 跳过
@@ -805,10 +806,11 @@ grid-template-columns: 300fr 300fr 300fr 600fr      /* 1500 基准 = 300/300/300
 
 落盘失败、`edits.json` 版本不认这类「数据面出问题」，统一在顶栏 `tb-hint` 一行说，不在 3D 区或弹窗里重复。
 
-**体型值的唯一真值在 C#**：体型在 `MannequinPanel._bodyValues`（**男 / 女两套彻底分开**：`_bodyValues["M"]` / `["F"]`，只在内存——**假人数据不记录**，启动回中性、关闭丢弃、不写 `prefs.json`；换性别时 `OnMannequinChanged` 把新性别那套 `applyBodyValues` 推给岛）；`/api/prefs` 的 `MergeFrom` 只收 JS 管的 `Light`（`AnimName` 非空才跟）；
-三个交互入口（`setBodyValue` / `applyBodyValues` / `resetBody`）只标脏、由 `queueBodyApply()` 在 `requestAnimationFrame` 里一帧最多 `body.applyTo(root)` + `syncDom()` 一次（拖动时每格 input 一次事件，不合并会掉帧）；`ApplyBodyValue` 不再每格 `StateHasChanged`（数值框回写靠 JS `syncDom`）；
-**点 NPC → 读出身形显示**：`NpcPresetState.Select`（装备照旧同步 = 新 NPC 默认套 1）/ 换外观 → `MannequinPanel.OnPresetChanged` → `ApplySelectedNpcBody()`：`NpcBodyValues.ToUi(外观, 性别, 滑条)` 把该外观 `_BodyEdit`（+ `_FaceEdit` 的脸部位置）内部值经 `BodySliderMath.InternalToUi` 换成 UI 刻度并按步长 Quantize 填进 `_npcBody[性别]`（NPC编辑 那份；模拟的 `_bodyValues` 不动；按外观 `_Gender` 取 gain/range；缺键 neutral；未知 hash 忽略；重复 key 后者为准；同 NPC 同外观不重复载入 → 切套装不清用户改过的值），NPC编辑 模式下推 `applyBodyValues` 给岛；**不写 prefs**（点 NPC 只是看它的身形；模拟那份体型也只在内存）。JS 不再自己 `reset()`、不读不写 prefs 的 bodies；
-`MannequinPanel` 首帧带重试（20×200ms）把 C# 当前性别那套体型值推给岛（JS 不读 `/api/prefs` 的 body）。
+**体型值的唯一真值在 C#**：`Web/BodyShapeState`（Singleton，独立模块；**模拟 / NPC编辑 × 男 / 女** 四套彻底分开，只在内存——**假人数据不记录**，启动回中性、关闭丢弃、不写 `prefs.json`；`/api/prefs` 的 `MergeFrom` 只收 JS 管的 `Light`（`AnimName` 非空才跟））。
+体型进预览网关、和装备**同一帧**换场：换性别 / 切 NPC / 切模式 / 撤销重做 / 重置 / 对照开关都只改 C# 状态并发 `BodyShapeState.Changed` → `ViewerPanel` 的 `PreviewGateway` 推一次；`ViewerPanel.BodySnapshotForPush()` 取当前模式/性别那套（NPC「对照」中 = 该 NPC 原表身形，覆盖走 `BodyShapeState.Snapshot(overrideUi)`，不写回状态），随 payload 一起放进 `__dd2Island.show` 的 `opt.body` / `opt.bodyVersion`；岛在 `showMannequin` 的 `showScene` / `reconcileScene` 之后**同一个 JS task** 里 `body.applyTo(root)`，浏览器不会画出中间帧（以前 `MannequinPanel` 直连 `__dd2Island.applyBodyValues`，换装时先变体型、装备再跟上 → 两段变）。`BodyShapeState.Revision` 每次改动（含拖动）递增；岛记 `bodyRevision`，推送快照版本比本地旧就跳过 → 慢推送不会把用户正在拖的滑块回退。
+`MannequinPanel` 只留拖动直连：`ApplyBodyValue` 写 `BodyShapeState.Set` + `__dd2Island.setBodyValue(key, value, Body.Revision)`，由 `queueBodyApply()` 在 `requestAnimationFrame` 里一帧最多 `body.applyTo(root)` + `syncDom()` 一次（拖动时每格 input 一次事件，不合并会掉帧）；不再每格 `StateHasChanged`（数值框回写靠 JS `syncDom`）。
+**点 NPC → 读出身形显示**：`NpcPresetState.Select`（装备照旧同步 = 新 NPC 默认套 1）/ 换外观 → `MannequinPanel.OnPresetChanged` → `ApplySelectedNpcBody()`：`NpcBodyValues.ToUi(外观, 性别, 滑条)` 把该外观 `_BodyEdit`（+ `_FaceEdit` 的脸部位置）内部值经 `BodySliderMath.InternalToUi` 换成 UI 刻度并按步长 Quantize 填进 `BodyShapeState.SyncNpcSelection` 的 NPC 那套（同 NPC 同外观不重复载入 → 切套装不清用户改过的值；模拟那套不动；按外观 `_Gender` 取 gain/range；缺键 neutral；未知 hash 忽略；重复 key 后者为准），并发 `Changed` → 网关推一次；**不写 prefs**（点 NPC 只是看它的身形；模拟那份体型也只在内存）。
+`MannequinPanel` 不再有首帧 `applyBodyValues`：启动时 `ViewerPanel` 的首次推送自带 `BodyShapeState.Snapshot()` 中性体型（JS 不读 `/api/prefs` 的 body）；`applyBodyValues` / `resetBody` 仍留在岛 API 里给探针用，正常界面不再调。
 
 `App.razor` 是**静态 SSR 外壳**（没有 `@rendermode`，每个 HTTP 请求渲染一次就丢）：它不许订阅 `Localizer.Changed` 这类长生命周期的单例事件——那样每刷新一次页面就泄漏一个 handler。需要跟随语言的只有 `window.__dd2I18n` 与 `__dd2SetLanguage`，都在 JS 侧。
 

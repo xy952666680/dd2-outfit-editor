@@ -201,6 +201,9 @@ function applyVisibility(gidsVisible) {
 let maskByGid = null;
 // 上一次 show 上场的网格名集合（排序后拼音串）：变了就要重建骨树，见 showMannequin 里那段注释
 let lastMeshKey = '';
+// 体型数据版本：C# BodyShapeState.Revision（拖动滑块直连 setBodyValue 也带它）；
+// 推送里的体型快照版本比本地旧就跳过，别把用户正在拖的滑块/更新值回退。
+let bodyRevision = 0;
 
 /* 取景分三类，别混在一起（用户口径）：
      ① **编辑数据**（显示态下换装备 / 换性别 / 勾部件组 / 换材质）：镜头**一点不动**——「位置属于显示」，
@@ -429,7 +432,7 @@ async function show(opt) {
   // 只有「画的是组件还是整装备」这一个事实（探针读它）；有没有假人不再是一条分支
   lastShown = spec?.focus || (spec?.parts?.length || 0) <= 1 ? 'component' : 'equipment';
   lastPayload = payload;
-  return showMannequin(payload);
+  return showMannequin(payload, opt?.body || null, opt?.bodyVersion ?? null);
 }
 
 /* 假人 = 一张部位表（9 条，键是「分类|部位」）：每条有 source（mannequin / current）和 visible。
@@ -467,9 +470,9 @@ function applyBodyVisibility(payload) {
   }
 }
 
-async function showMannequin(payload) {
+async function showMannequin(payload, bodyValues = null, bodyVersion = null) {
   if (!initialized) {
-    pending = { spec: null, mannequin: { on: true, payload } };
+    pending = { spec: null, mannequin: { payload }, body: bodyValues, bodyVersion };
     return { ok: true, triangles: 0, meshes: 0 };
   }
 
@@ -480,6 +483,12 @@ async function showMannequin(payload) {
     syncError();
     await body.load();
     body.setGender(payload?.gender);
+    // 体型随装备一起换（下面 showScene / reconcile 之后统一 body.applyTo(root)，同一个 JS task 里 → 同一帧画面）。
+    // 版本比本地旧的快照不应用（用户在推送途中拖了滑块：local bodyRevision 更大）。
+    if (bodyValues && (bodyVersion == null || bodyVersion >= bodyRevision)) {
+      body.setValues(bodyValues);
+      if (bodyVersion != null) bodyRevision = Math.max(bodyRevision, bodyVersion);
+    }
 
     const items = payload?.meshes || [];
     const chainData = await Promise.all(items.map(async item => ({
@@ -929,18 +938,23 @@ window.__dd2Island = {
     return out;
   },
   setLight: setKeyLight,
-  setBodyValue: function (key, value) {
+  setBodyValue: function (key, value, revision) {
+    // 拖动直连（不走预览网关）：带 C# 的 BodyShapeState.Revision，岛记住最新版本，
+    // 之后到达的旧版本推送快照就不会把刚拖的值改回去。
+    if (typeof revision === 'number' && revision > bodyRevision) bodyRevision = revision;
     body.setValue(key, value);
     queueBodyApply();                            // 拖动态：合并到下一帧，一帧最多 apply 一次
     return true;                                 // prefs 落盘归 C#（JS 不再写 body）
   },
   applyBodyValues: function (values) {
     body.setValues(values || {});
+    bodyRevision += 1;                           // 外部直接改值也算更新，旧推送快照不许覆盖
     queueBodyApply();
     return body.getValues();
   },
   resetBody: function () {
     body.reset();
+    bodyRevision += 1;
     queueBodyApply();
     return body.getValues();
   },

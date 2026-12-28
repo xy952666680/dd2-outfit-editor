@@ -79,6 +79,7 @@ internal static partial class Program
         BodySliders();
         VirtualWindowTests();
         PreviewGatewayTests();
+        BodyShapeTests();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;

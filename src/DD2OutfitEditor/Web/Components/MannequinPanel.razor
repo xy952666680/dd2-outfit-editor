@@ -1,4 +1,5 @@
 ﻿@inject MannequinState Mannequin
+@inject BodyShapeState Body
 @inject CharacterPanelModeState PanelMode
 @inject EditorContext Context
 @inject NpcPresetState Preset
@@ -318,32 +319,16 @@
     private string _tab = "gear";   /* 装备 / 体型 / 克隆 */
     private string _animTime = "";  /* 动作模式底栏显示的时间（AnimationPanel 回传） */
     private string _bodyTab = "body"; /* 身体 / 头部 / 上半身 / 下半身 */
-    /* 模拟的体型滑块值：男 / 女两套彻底分开（键 "M" / "F"），只在内存（关闭丢弃，不落盘） */
-    private readonly Dictionary<string, Dictionary<string, double>> _bodyValues = new(StringComparer.Ordinal)
-    {
-        ["M"] = new(StringComparer.Ordinal),
-        ["F"] = new(StringComparer.Ordinal),
-    };
-    /* NPC编辑 的体型值：男 / 女各一份（基线来自当前 NPC 外观，只在内存——改滑块是草稿步；和模拟互不覆盖） */
-    private readonly Dictionary<string, Dictionary<string, double>> _npcBody = new(StringComparer.Ordinal)
-    {
-        ["M"] = new(StringComparer.Ordinal),
-        ["F"] = new(StringComparer.Ordinal),
-    };
-    /* 上一次载入过身形滑块的 NPC 外观（id + appearance 下标）：选中同一行不重复载入（改套装 / 重绘不冲掉用户拖过的值） */
-    private uint _bodyNpcId;
-    private int _bodyAppearance = -1;
-    private string _lastBodyGender = "F";
+    /* 体型值真值在 Web/BodyShapeState（模拟/NPC编辑 × 男/女），ViewerPanel 的预览网关推送时直接取快照
+       → 体型与装备同一帧换场；这里只管编辑与载入 NPC 身形。 */
     /* 一次体型滑块操作（按下→松手 / 数值框提交）开始前的整份值：drag 中的 input 只记第一次，松手（change）才收成一步 */
     private Dictionary<string, double>? _bodyStepBefore;
-    /* 上次看到的「对照」状态：Preset.Changed 时比对，切对照要把对应体型推给岛 */
+    /* 上次看到的「对照」状态：Preset.Changed 时比对，切对照要让网关把原表身形推给岛 */
     private bool _lastCompare;
     private string BodyGender => Mannequin.Gender is "M" or "F" ? Mannequin.Gender! : "F";
-    private Dictionary<string, double> CurrentBody => PanelMode.IsNpcEdit ? _npcBody[BodyGender] : _bodyValues[BodyGender];
 
     protected override void OnInitialized()
     {
-        _lastBodyGender = BodyGender;
         Mannequin.Changed += OnMannequinChanged;
         Preset.Changed += OnPresetChanged;
         Preset.BodyRestored += OnBodyRestored;
@@ -359,15 +344,14 @@
     private void OnPresetChanged()
     {
         if (_disposed) return;
-        _ = InvokeAsync(async () =>
+        _ = InvokeAsync(() =>
         {
-            var loaded = ApplySelectedNpcBody();
+            var loaded = ApplySelectedNpcBody();   // 载入新 NPC 身形（Body.SyncNpcSelection 会发 Changed）
             var compare = PanelMode.IsNpcEdit && Preset.CompareOriginal;
             if (PanelMode.IsNpcEdit && (loaded || compare != _lastCompare))
             {
                 _lastCompare = compare;
-                try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", IslandBodySnapshot()); }
-                catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
+                if (!loaded) Body.RequestPreviewRefresh();   // 「对照」开关：让网关把原表身形/草稿一起推一次
             }
             if (!_disposed) StateHasChanged();
         });
@@ -383,116 +367,53 @@
         var npc = Preset.Selected;
         if (npc == null)
         {
-            _bodyNpcId = 0;
-            _bodyAppearance = -1;
+            Body.ClearNpcTracking();
             return false;
         }
         if (npc.AllAppearances.Count == 0) return false;
         var ai = Math.Clamp(Preset.SelectedAppearance, 0, npc.AllAppearances.Count - 1);
-        if (npc.Id == _bodyNpcId && ai == _bodyAppearance) return false;
-        _bodyNpcId = npc.Id;
-        _bodyAppearance = ai;
         var app = npc.AllAppearances[ai];
         var gender = MannequinState.GenderCode(app.Gender);
-        if (gender == null) return false;
         var view = Preset.NpcBodyUi;   // 草稿 → 已应用 → 原表（Preset 拥有 NPC 体型数据）
-        var dst = _npcBody[gender];    // 只写 NPC编辑 那份显示缓存；模拟的 _bodyValues 不动
-        dst.Clear();
-        foreach (var slider in BodySliderCatalog.Sliders)
-            dst[slider.Key] = view.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
-        _bodyStepBefore = null;   // 载入身形不是编辑动作：进行中的滑块操作作废、不算步
-        return true;
+        var loaded = Body.SyncNpcSelection(npc.Id, ai, gender, view);   // 同一 NPC 同一外观不重复载入
+        if (loaded) _bodyStepBefore = null;   // 载入身形不是编辑动作：进行中的滑块操作作废、不算步
+        return loaded;
     }
 
     private void OnMannequinChanged()
     {
         if (_disposed) return;
-        _ = InvokeAsync(async () =>
-        {
-            // 换性别 = 换那套体型记录：把新性别那套值推给岛
-            var g = BodyGender;
-            if (!string.Equals(g, _lastBodyGender, StringComparison.Ordinal))
-            {
-                _lastBodyGender = g;
-                try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", IslandBodySnapshot()); }
-                catch (JSException) { /* 岛没就绪：下次开页签会再推 */ }
-            }
-            StateHasChanged();
-        });
+        // 换性别 → BodyGender 跟着变，网关下一次推送（同一次 Wear 已经排上了）自带新性别那套体型，不用单独推 JS
+        _ = InvokeAsync(StateHasChanged);
     }
 
     /// <summary>角色面板 取消 / 恢复：当前 NPC 的草稿被整体清掉 → 体型草稿也清回该 NPC 原值并推 3D。</summary>
     private void OnNpcChangesCleared()
     {
         if (_disposed) return;
-        _ = InvokeAsync(async () =>
+        _ = InvokeAsync(() =>
         {
-            _bodyNpcId = 0;
-            _bodyAppearance = -1;
+            Body.ClearNpcTracking();
             _bodyStepBefore = null;
             _lastCompare = false;
-            ApplySelectedNpcBody();   // 清空 _npcBody 并载入该 NPC 原身形
-            if (PanelMode.IsNpcEdit)
-            {
-                try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
-                catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
-            }
+            ApplySelectedNpcBody();   // 清空 _npcBody 并载入该 NPC 原身形（发 Changed → 网关推一次）
+            if (PanelMode.IsNpcEdit) Body.RequestPreviewRefresh();
             if (!_disposed) StateHasChanged();
         });
-    }
-
-    /// <summary>推给岛的体型值：NPC编辑 对照中 → 该 NPC 原表身形（不写回 `_npcBody`）；否则 = 当前激活那份（`BodySnapshot()`）。</summary>
-    private Dictionary<string, double> IslandBodySnapshot()
-    {
-        if (PanelMode.IsNpcEdit && Preset.CompareOriginal)
-        {
-            var npc = Preset.Selected;
-            if (npc != null && npc.AllAppearances.Count > 0)
-            {
-                var ai = Math.Clamp(Preset.SelectedAppearance, 0, npc.AllAppearances.Count - 1);
-                var app = npc.AllAppearances[ai];
-                var gender = MannequinState.GenderCode(app.Gender) ?? BodyGender;
-                var baseMap = NpcBodyValues.ToUi(app, gender, BodySliderCatalog.Sliders);
-                var snap = new Dictionary<string, double>(StringComparer.Ordinal);
-                foreach (var slider in BodySliderCatalog.Sliders)
-                    snap[slider.Key] = baseMap.TryGetValue(slider.Key, out var b) ? b : slider.Neutral;
-                return snap;
-            }
-        }
-        return BodySnapshot();
     }
 
     /// <summary>切模式（模拟 ↔ NPC编辑 ↔ 动作）：换激活的那份体型值 → 进 NPC编辑 先载入当前 NPC 身形，再把激活那份推给 3D。</summary>
     private void OnPanelModeChanged()
     {
         if (_disposed) return;
-        _ = InvokeAsync(async () =>
+        _ = InvokeAsync(() =>
         {
-            if (PanelMode.IsNpcEdit)
-            {
-                ApplySelectedNpcBody();   // 同 NPC 同外观不重发；进了 NPC编辑 至少把 _npcBody 载到位
-                _lastBodyGender = BodyGender;
-            }
-            else if (PanelMode.IsSimulate)
-            {
-                _lastBodyGender = BodyGender;
-            }
+            if (PanelMode.IsNpcEdit) ApplySelectedNpcBody();   // 同 NPC 同外观不重发；进了 NPC编辑 至少把 _npcBody 载到位
             _bodyStepBefore = null;   // 模式切换把进行中的滑块操作作废
             _lastCompare = PanelMode.IsNpcEdit && Preset.CompareOriginal;
-            try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", IslandBodySnapshot()); }
-            catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
+            Body.RequestPreviewRefresh();   // 换激活那份体型 → 网关推一次（同帧带新体型 + 装备）
             if (!_disposed) StateHasChanged();
         });
-    }
-
-    /// <summary>当前性别那套体型值的完整快照（缺的键按滑块中性值补）。</summary>
-    private Dictionary<string, double> BodySnapshot()
-    {
-        var snap = new Dictionary<string, double>(StringComparer.Ordinal);
-        var cur = CurrentBody;
-        foreach (var slider in BodySliderCatalog.Sliders)
-            snap[slider.Key] = cur.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
-        return snap;
     }
 
     private IReadOnlyList<SelectOption> SlotOptions(string category)
@@ -526,8 +447,7 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private double BodyValue(BodySliderDef slider) =>
-        CurrentBody.TryGetValue(slider.Key, out var value) ? value : slider.Neutral;
+    private double BodyValue(BodySliderDef slider) => Body.Get(PanelMode.IsNpcEdit, BodyGender, slider);
 
     private string BodyText(BodySliderDef slider) => Num(BodyValue(slider));
 
@@ -538,16 +458,17 @@
     private void ApplyBodyValue(BodySliderDef slider, double value)
     {
         value = BodySliderMath.Quantize(slider, Mannequin.Gender, value);
-        CurrentBody[slider.Key] = value;
+        Body.Set(PanelMode.IsNpcEdit, BodyGender, slider.Key, value);
         // 主滑块（有 Drives）自己没有关节，但也得把值告诉 JS：
         // 否则 JS 侧的 syncDom() 会拿中立值把滑块写回去，看着像"自动回中"
-        _ = JS.InvokeVoidAsync("__dd2Island.setBodyValue", slider.Key, value);
+        // 拖动直连（不经网关，60fps 跟手）；带 Revision，岛会拒绝比它更新的拖动更旧的推送快照
+        _ = JS.InvokeVoidAsync("__dd2Island.setBodyValue", slider.Key, value, Body.Revision);
         if (slider.Drives.Length > 0)
         {
             foreach (var child in slider.Drives)
             {
-                CurrentBody[child] = value;
-                _ = JS.InvokeVoidAsync("__dd2Island.setBodyValue", child, value);
+                Body.Set(PanelMode.IsNpcEdit, BodyGender, child, value);
+                _ = JS.InvokeVoidAsync("__dd2Island.setBodyValue", child, value, Body.Revision);
             }
         }
         // 不再每格 StateHasChanged：数值框/滑条的值由 JS syncDom（rAF 合并）回写，省掉拖动期间整面板重渲染
@@ -586,7 +507,7 @@
     }
 
     /// <summary>一次体型操作开始：还没拍过才拍当前整份值（拖动中多格 input 只拍第一次）。</summary>
-    private void BeginBodyStep() => _bodyStepBefore ??= BodySnapshot();
+    private void BeginBodyStep() => _bodyStepBefore ??= Body.Snapshot(PanelMode.IsNpcEdit, BodyGender);
 
     /// <summary>一次体型操作收尾：值真的变了、且正在 NPC编辑 模式下就记一步草稿历史（模拟不记步）。</summary>
     private void CommitBodyStep()
@@ -595,21 +516,17 @@
         _bodyStepBefore = null;
         if (before == null) return;
         if (!PanelMode.IsNpcEdit || Preset.SelectedId == 0) return;
-        Preset.RecordBodyStep(before, BodySnapshot());
+        Preset.RecordBodyStep(before, Body.Snapshot(PanelMode.IsNpcEdit, BodyGender));
     }
 
     /// <summary>撤销 / 重做还原到体型那一步：把值写回当前模式当前性别那套（NPC编辑 = _npcBody）、推给 3D。</summary>
     private void OnBodyRestored(IReadOnlyDictionary<string, double> body)
     {
         if (_disposed) return;
-        _ = InvokeAsync(async () =>
+        _ = InvokeAsync(() =>
         {
-            var dst = CurrentBody;
-            foreach (var slider in BodySliderCatalog.Sliders)
-                dst[slider.Key] = body.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
             _bodyStepBefore = null;
-            try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
-            catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
+            Body.Copy(PanelMode.IsNpcEdit, BodyGender, body);   // 发 Changed → 网关推一次（体型随推送同帧生效）
             if (!_disposed) StateHasChanged();
         });
     }
@@ -618,9 +535,7 @@
     private void OnBodyReset()
     {
         _bodyStepBefore = null;   // 重置只出现在模拟底栏、不记步
-        foreach (var slider in BodySliderCatalog.Sliders)
-            CurrentBody[slider.Key] = slider.Neutral;
-        _ = JS.InvokeVoidAsync("__dd2Island.resetBody");
+        Body.Reset(PanelMode.IsNpcEdit, BodyGender);   // 发 Changed → 网关推一次
         StateHasChanged();
     }
 
@@ -629,24 +544,6 @@
 
     /// <summary>动作页回传时间文本（底栏显示）。</summary>
     private void OnAnimTime(string text) => _animTime = text;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
-        for (var attempt = 0; attempt < 20; attempt++)
-        {
-            try
-            {
-                // 值唯一真值在 C#：启动时把内存值推给岛（JS 不读 prefs 的 body）
-                await JS.InvokeVoidAsync("__dd2Island.applyBodyValues", BodySnapshot());
-                break;
-            }
-            catch (JSException)
-            {
-                await Task.Delay(200);     // 岛还没 init 完
-            }
-        }
-    }
 
     private void OnSlotChanged(string category, string? value)
     {

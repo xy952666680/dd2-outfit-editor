@@ -1,6 +1,8 @@
 ﻿@using System.Text.Json
 @inject WorkspaceState Workspace
 @inject MannequinState Mannequin
+@inject BodyShapeState Body
+@inject NpcPresetState Preset
 @inject MeshLookup MeshLookup
 @inject BatchSession Batch
 @inject EditorContext Context
@@ -79,6 +81,7 @@
             TimeSpan.FromMilliseconds(PushDebounceMs));
         Workspace.Changed += OnWorkspaceChanged;
         Mannequin.Changed += OnWorkspaceChanged;
+        Body.Changed += OnWorkspaceChanged;
         Host.StylesChanged += OnWorkspaceChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
         Batch.Changed += OnBatchChanged;
         Context.Changed += OnWorkspaceChanged;
@@ -194,6 +197,9 @@
             var payload = Mannequin.BuildPayload();
             // 「文件修改」页里的眼睛只改预览：把这几个 gid 的 visibleByGid 换掉（不碰掩码、不写文件）
             if (Context.IsMeshEditor) payload = FileEdit.ApplyPreview(payload);
+            // 体型也进网关：和装备同一帧换场（以前 MannequinPanel 直连 applyBodyValues → 先变体型再变装备）
+            var bodyUi = BodySnapshotForPush();
+            var bodyVersion = Body.Revision;
 
             if (payload.Meshes.Count == 0)
             {
@@ -213,7 +219,8 @@
                 return;
             }
 
-            var key = (desired == null ? "" : SpecKey(desired)) + (char)0x1f + JsonSerializer.Serialize(payload);
+            var key = (desired == null ? "" : SpecKey(desired)) + (char)0x1f + JsonSerializer.Serialize(payload) +
+                      (char)0x1f + JsonSerializer.Serialize(bodyUi);
             key = generation.ToString() + (char)0x1f + feGeometry + (char)0x1f + key;
             Trace($"push#{version} key={key.Replace('\u001f', '|')}");
 
@@ -262,6 +269,8 @@
                     }),
                 },
                 mannequin = new { payload },
+                body = bodyUi,
+                bodyVersion,
             });
 
             if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{CurrentVersion} after show"); return; }
@@ -369,6 +378,26 @@
     }
 
     private int CurrentVersion => _gateway?.CurrentVersion ?? 0;
+
+    /// <summary>推给岛的体型快照：NPC编辑「对照」中 → 该 NPC 原表身形（不写回状态）；否则 = 当前模式/性别那套。</summary>
+    private Dictionary<string, double> BodySnapshotForPush()
+    {
+        var npcMode = PanelMode.IsNpcEdit;
+        var gender = Mannequin.Gender is "M" or "F" ? Mannequin.Gender! : "F";
+        if (npcMode && Preset.CompareOriginal)
+        {
+            var npc = Preset.Selected;
+            if (npc != null && npc.AllAppearances.Count > 0)
+            {
+                var ai = Math.Clamp(Preset.SelectedAppearance, 0, npc.AllAppearances.Count - 1);
+                var app = npc.AllAppearances[ai];
+                var bg = MannequinState.GenderCode(app.Gender) ?? gender;
+                var baseMap = NpcBodyValues.ToUi(app, bg, BodySliderCatalog.Sliders);
+                return Body.Snapshot(true, bg, baseMap);
+            }
+        }
+        return Body.Snapshot(npcMode, gender);
+    }
 
     private async Task LogChainDriftAsync(int version)
     {
@@ -481,6 +510,7 @@
         _gateway?.Dispose();
         Workspace.Changed -= OnWorkspaceChanged;
         Mannequin.Changed -= OnWorkspaceChanged;
+        Body.Changed -= OnWorkspaceChanged;
         Host.StylesChanged -= OnWorkspaceChanged;
         Batch.Changed -= OnBatchChanged;
         Context.Changed -= OnWorkspaceChanged;
