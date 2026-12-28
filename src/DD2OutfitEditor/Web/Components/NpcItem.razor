@@ -72,15 +72,23 @@
         NpcRow Row, int Order, bool Hidden, bool Open, bool Fav, bool Draft, bool Edited, string Lang,
         IReadOnlyList<NpcCostumeView>? Costumes, int SelectedCostumeIndex);
 
-    private Snap? _last;
+    /// <summary>
+    /// 上次**真正画完**时的参数快照：只在 <see cref="OnAfterRender"/> 记，别在 ShouldRender 里记 ——
+    /// 渲染排队期间参数又变时 Blazor 会跳过 ShouldRender 却仍写入新参数，记早了下一帧会被误判成「没变」
+    /// 不再重画，旧展开卡片就关不掉（刚切列表后点第一行再点第二行必中）。
+    /// </summary>
+    private Snap? _rendered;
+
+    private Snap CurrentSnap() =>
+        new(Row, Order, Hidden, Open, Fav, Draft, Edited, Lang, Costumes, SelectedCostumeIndex);
 
     protected override bool ShouldRender()
     {
-        var next = new Snap(Row, Order, Hidden, Open, Fav, Draft, Edited, Lang, Costumes, SelectedCostumeIndex);
-        if (_last.HasValue && _last.Value.Equals(next)) return false;
-        _last = next;
-        return true;
+        var next = CurrentSnap();
+        return !_rendered.HasValue || !_rendered.Value.Equals(next);
     }
+
+    protected override void OnAfterRender(bool firstRender) => _rendered = CurrentSnap();
 
     /// <summary>行文案：名字（有真名按名字、没真名 `{代号}·p{N}`）+ 多套时的套数（同一 NPC 的 p1 / p2 都标）。</summary>
     private static string RowLabel(NpcRow row) =>

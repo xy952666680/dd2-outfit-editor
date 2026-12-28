@@ -86,15 +86,23 @@
         StyleRow Row, bool Open, bool RowSel, bool Locked, bool Fav, bool Draft, bool Edited,
         string? ActiveMesh, IReadOnlyList<StyleCompView> Components, string Lang);
 
-    private Snap? _last;
+    /// <summary>
+    /// 上次**真正画完**时的参数快照：只在 <see cref="OnAfterRender"/> 记，别在 ShouldRender 里记 ——
+    /// 渲染排队期间参数又变时 Blazor 会跳过 ShouldRender 却仍写入新参数，记早了下一帧会被误判成「没变」
+    /// 不再重画，旧展开卡片就关不掉。
+    /// </summary>
+    private Snap? _rendered;
+
+    private Snap CurrentSnap() =>
+        new(Row, Open, RowSel, Locked, Fav, Draft, Edited, ActiveMesh, Components, Lang);
 
     protected override bool ShouldRender()
     {
-        var next = new Snap(Row, Open, RowSel, Locked, Fav, Draft, Edited, ActiveMesh, Components, Lang);
-        if (_last.HasValue && _last.Value.Equals(next)) return false;
-        _last = next;
-        return true;
+        var next = CurrentSnap();
+        return !_rendered.HasValue || !_rendered.Value.Equals(next);
     }
+
+    protected override void OnAfterRender(bool firstRender) => _rendered = CurrentSnap();
 
     private string GenderText(string gender) =>
         L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
