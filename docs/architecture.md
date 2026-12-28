@@ -421,8 +421,14 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   有带网格的件都算穿着，模拟 / NPC编辑 / 批量 / 编辑页预览同一套。数据见 `docs/data-registry.md` observations「NPC 内衣与套装」。
 - **装配一条路、画法一个开关**：`island:show` 永远 `showMannequin(payload)`；
   **假人本体 = 头身发 + 6 槽装备**，`visible=false` 时它们全隐藏，「当前装备」（`current`）继续可见。
-  取景 `frameAll(force)` 只框**可见**网格（读数见 `ui_scene_readings`）。**关 / 开假人本体是会回中的**
-  ——那是显示开关（用户按专门的按钮切显示逻辑），和「编辑数据」不是一类（分类见 §6 契约）。
+  取景 `frameAll(force)` 只框**可见**网格（读数见 `ui_scene_readings`）。**关 / 开假人本体是会回中的**，
+  隐藏态下换装备 / 换焦点件也重新框（单件屏中）——那是显示开关与隐藏态内容变化（用户按专门的按钮切显示逻辑），
+  和「显示态的编辑数据」不是一类（分类见 §6 契约）。
+  **取景距离按可见顶点采样投影（`FILL = 0.8`）**：`frameAll / frameVisible` 在居中原点后按网格抽 ≤800 个可见顶点
+  （`setFitPoints`；整只假人约 90k 顶点，轮廓误差毫米级——用包围盒 8 个角会因空角落到 66%），
+  按当前相机 right/up/dir 投影，`dist = max(采样点 w + max(|u|/(tanH·0.8), |v|/(tanV·0.8)))`——限制那一维占画布 80%，
+  不再用包围球半径 + `min(vFov,hFov)`（竖长画布下球半径会把模型缩到 46%）。`scene.js:frameAll / frameVisible / fitDistance`
+  与 `mesh.js:frameEdit`（从 `data.groups` 顶点采样，限定在 `robustBox` 内）共用这一份。
   读数 `__dd2Island.previewMode()`（`component` / `equipment`）。
 - **相机状态只在「换场景类型」时重置**：`clearScene()` 不再动 `userZoom` / `pan`（编辑页每换一次网格都会走
   `show('edit')`，在那清就等于把用户手调的视角打回一半 —— 用户报「操作按钮导致镜头半复位」）。
@@ -661,7 +667,7 @@ background = #000000（读 tokens.css 的 --bg-3d；取不到退回 #000）
 initViewer() 一次 → 每帧 hooks → renderer.render(scene, camera)
 C# push（ViewerPanel.PushAsync）→ __dd2Island.show / showMannequin / setMask
   └─ 每次 Changed 先 90ms 去抖（`SchedulePush`）：连点槽位 / 连续改值只推最后一次
-  └─ scene.show(kind, groups)：先清同类旧组，再 add 新组 → frameAll（需要时）
+  └─ scene.show(kind, groups)：先清同类旧组，再 add 新组；可见性应用后 frameIfDisplayChanged 取景
   └─ 没选装备 ≠ 清空：`desired` 为 null 时照样 `SetPreviewParts(null)` + `BuildPayload()`，
      装配路径只有一条，覆盖部位为空就只剩 body/head + 六槽（默认性别 F）；只有 `payload.Meshes` 真为空才清屏。
      以前这里直接 ClearCore，用户报「开了假人不显示，得先选一件装备」。
@@ -671,16 +677,21 @@ C# push（ViewerPanel.PushAsync）→ __dd2Island.show / showMannequin / setMask
 
 - 只有这里能动 `root`；要显示什么必须「造 Group + 调 show」。
 - **取景分三类，别混**（用户口径：「位置属于显示」；但「显示开关」和「复位」是两个独立操作）：
-  ① **编辑数据**（换装备 / 换性别 / 勾部件组 / 换材质）→ **镜头一点不动**，数据跟相机没有因果；
-  ② **显示开关**（关 / 开假人本体）→ **回中**：`frameAll()` 按还画着的那几件重新框（不重置角度，
-  `userZoom` 时距离也保持）；③ **复位按钮** → 角度 + 取景一起回默认（`resetOrbit()` + `frameAll(true)`）。
+  ① **编辑数据**（显示态下的换装备 / 换性别 / 勾部件组 / 换材质）→ **镜头一点不动**，数据跟相机没有因果；
+  ② **显示开关**（关 / 开假人本体）与**隐藏态下的内容变化**（隐藏时换装备 / 换焦点件）→ **回中 + 重新取景**
+  （`frameAll(true)`：角度保持、`pan` 归零、距离按 `FILL = 0.8` 重算，忽略 `userZoom`）；
+  ③ **复位按钮** → 角度 + 取景一起回默认（`resetOrbit()` + `frameAll(true)`）。
   另外还有一次自动取景：这一类场景（`S.sceneKind`）**第一次真的画出东西**（首次装配 / 清屏后又有内容）。
-  实现在 `preview-island.js` 的 `frameIfDisplayChanged(payload)`：`sceneKind` 变了、或 `payload.visible`（本体开关）
-  翻转才 `frameAll()`；`framedKind` / `framedBody` 在清屏 / 空场景 / `clearMannequin` 置空。
+  实现在 `preview-island.js` 的 `frameIfDisplayChanged(payload)`：`sceneKind` 变了、`payload.visible`（本体开关）
+  翻转、或隐藏态下可见单件签名（`hiddenContentKey` = `focus` + 可见 `current` 网格名/部位/主子；掩码与材质不在其中）
+  变了才 `frameAll(true)`；`framedKind` / `framedBody` / `framedContent` 在清屏 / 空场景 / `clearMannequin` 置空。
+  **可见性必须在取景之前应用**：整场重建路径先 `applyBodyVisibility(payload)` 再 `showScene('mannequin', groups)`，
+  `scene.show` 自己不再给假人自动 `frameAll()`（之前先按整只假人框、隐藏态之后又没状态变化触发重框 →
+  单件停在假人位置 / 要复位一次）。
   以前两次踩坑：① 增量换装那条路无条件 `frameAll()`；② 按「内容签名（含网格集合）」判断，换装备仍会命中——
-  两次都是因为 `frameAll` 会 `pan=0`、`userZoom=false` 时重算 `dist`，视角被拽回去。
-  读数（`inspectCamera()`）：调过视角（`az -0.2 / elv 0.52 / dist 4.5839 / pan [-0.3716,0.2427,0.1697]`）后
-  换装备、勾组 → 逐位相同；关本体 → `pan` 归零、角度与距离不动；复位后关本体 → `dist` 5.1401 → 0.3647，开回 5.1401。
+  两次都是因为 `frameAll` 会 `pan=0`、`userZoom=false` 时重算 `dist`，视角被拽回去（显示态下仍不按内容签名重框）。
+  读数（`inspectCamera()`）：显示态调过视角（`az -0.2 / elv 0.52 / dist 4.5839 / pan [-0.3716,0.2427,0.1697]`）后
+  换装备、勾组 → 逐位相同；关本体 / 隐藏态换件 → `pan` 归零、`dist` 按单件重算、角度不变。
 - 不解析业务数据、不改编辑模型、不写导出。
 - 金属发紫 = `S.metalEnv` 作用于 `applyBareMetal` 的件，属预期；皮肤/布甲不该有。
 
@@ -1555,7 +1566,9 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | 批量全选后偶尔少一件，碰一下 UI 又出现 | ③ 岛取数（`fetchMeshData`）× ⑥ `PushAsync` 的 key 记忆 | 取不到就报 `missing[]`、**不记 key** 并重推 ≤5 次。判据：日志 `missing N mesh (名字), retry K` → 下一帧 `missing=0` |
 | 批量「目标装备行」选中时不显示，点开下拉才出来 | ② 掩码取哪份 × ③ `ToPayload` 的 gid 门控 | 换来的网格用**组件自己的** `PartsEnable`（`BatchSession.Request.PrimaryMask`）。判据：`key` 里的掩码段 = 该网格在原版里的掩码（805 → 见 `data-registry`「原版掩码示例」） |
 | 主件模式下看不到子件的组 | ⑤ 掩码面板 × ② 子掩码（槽位 5） | 只读列出 `_subGids`，勾选读 `MaskRaw("sub")`，不给点击/悬停。判据：`Pants_007` 9 行、只勾 `G33` |
-| 换装备 / 勾部件组后镜头自己回位（还以为被「重置」了） | ④ `preview-island.js` 的 `frameIfDisplayChanged` × ⑤ 掩码/数据入口 | 编辑数据与相机解耦：只有「显示开关（本体开/关）」「第一次有内容」「复位」才取景。判据：调过视角（`az -0.2/elv 0.52/dist 4.5839/pan [-0.3716,0.2427,0.1697]`）后换装备、勾组 → `inspectCamera()` 逐位相同；关本体 → `pan` 归零（回中，角度/距离不动），复位后关本体 `dist` 5.1401 → 0.3647 |
+| 换装备 / 勾部件组后镜头自己回位（还以为被「重置」了） | ④ `preview-island.js` 的 `frameIfDisplayChanged` × ⑤ 掩码/数据入口 | 显示态下编辑数据与相机解耦：只有「显示开关（本体开/关）」「隐藏态内容变化」「第一次有内容」「复位」才取景。判据：显示态调过视角后换装备、勾组 → `inspectCamera()` 逐位相同；关本体 / 隐藏态换件 → `pan` 归零、`dist` 按单件重算、角度不变 |
+| 隐藏态下换装备停在假人位置 / 隐藏后单件不在屏中要复位一次 | ④ `preview-island.js` 整场重建顺序 × `scene.show` 的自动 `frameAll` | 可见性先于取景：整场重建先 `applyBodyVisibility(payload)` 再 `showScene('mannequin', groups)`，`scene.show` 不再给假人自动 `frameAll()`；隐藏态可见单件签名变化 → `frameAll(true)` |
+| 默认 3D 框里模型偏小 | ④ `scene.js:fitDistance` | 按可见顶点采样投影 + `FILL = 0.8` 算距离（不是包围球半径 + `min(vFov,hFov)`，也不是包围盒空角）；竖长画布下限制维是高度，角色实测占 79.7% 高 |
 | 换网格后镜头自己跳 / 复位按钮没反应 | ④ `show` / `clearScene` × ⑤ 复位按钮 | 相机状态只在**换场景类型**时重置（`show(kind)` 里 `sceneKind` 变了才清 `userZoom`/`pan`）；复位 = `resetOrbit()` + `frameAll(true)` |
 | 鼠标滑过分组列表，中栏自己乱滚 | ④ `highlight.js` 的 `scrollIntoView` × ⑤ 行悬停入口 | 只有 3D 指着模型那一路 `scroll=true`。判据：行悬停 `scrollTop` 不变；3D 拾取会滚到那一行且 `.ho` 落上 |
 | 点了「原始」外观没变 / 换件装备后还停在原件 | ② `WorkspaceState.ShowOriginal` × ③ `EditorPreview.Build` | 切原始 = 整件喂 `OriginalOf(row)` 那行、掩码也取原件（正在编的 `maskRaw` 不参与）；换选装备 / 重载 / 还原后自动收回 false。判据：`inspectPayload()` 里该部位网格名回到槽位 0 的那个名字（不是改后那个） |

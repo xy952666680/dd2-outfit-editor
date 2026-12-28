@@ -6,7 +6,7 @@ import { S, CAT_PFX } from '../core/state.js';
 import { $, T, isNullTexPath } from '../core/util.js';
 import { apiMesh, apiMdf, apiTex } from '../core/api.js';
 import { hooks } from '../core/hooks.js';
-import { show, fitDistance, updateCamera, frameAll } from '../viewer/scene.js';
+import { show, fitDistance, updateCamera, frameAll, setFitBox, setFitPoints } from '../viewer/scene.js';
 
 /* 分类 → 网格名前缀（ui/list.js 里的 filterOf 用的是同一张表，这里网格候选名要用到） */
 
@@ -268,14 +268,27 @@ export function registerGroups(groups) {
   }
 }
 
-/* 取景必须在 show 之后：clearScene 会复位 pan / S.userZoom / S.fitRadius */
+/* 取景必须在 show 之后：clearScene 会复位 pan / S.userZoom / 取景盒 */
 function frameEdit(group, data) {
   // 居中 + 相机适配：用分位数 bbox，避免个别离群顶点把整个模型缩成一点
   const box = robustBox(data.groups);
   const c = box.getCenter(new THREE.Vector3());
   group.position.copy(c).negate();   // 绝对赋值：多次载入不会累积偏移
   const size = box.getSize(new THREE.Vector3());
-  S.fitRadius = Math.max(size.length() / 2, 1e-3);
+  // 取景采样：robustBox 里的真实顶点（相对居中点），不用盒子空角
+  const pts = [];
+  for (const g of data.groups || []) {
+    const v = g.v;
+    if (!v || !v.length) continue;
+    const step = Math.max(1, Math.floor((v.length / 3) / 800));
+    for (let i = 0; i < v.length; i += step * 3) {
+      const x = v[i], y = v[i + 1], z = v[i + 2];
+      if (x < box.min.x || x > box.max.x || y < box.min.y || y > box.max.y || z < box.min.z || z > box.max.z) continue;
+      pts.push(new THREE.Vector3(x - c.x, y - c.y, z - c.z));
+    }
+  }
+  if (pts.length) setFitPoints(pts);
+  else setFitBox(size.x / 2, size.y / 2, size.z / 2);
   fitDistance();
   updateCamera();
 }

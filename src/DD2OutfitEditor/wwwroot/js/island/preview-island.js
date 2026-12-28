@@ -204,25 +204,43 @@ let maskByGid = null;
 let lastMeshKey = '';
 
 /* 取景分三类，别混在一起（用户口径）：
-     ① **编辑数据**（换装备 / 换性别 / 勾部件组 / 换材质）：镜头**一点不动**——「位置属于显示」，
+     ① **编辑数据**（显示态下换装备 / 换性别 / 勾部件组 / 换材质）：镜头**一点不动**——「位置属于显示」，
         跟数据没有因果。
-     ② **显示开关**（关 / 开假人本体）：这是用户按专门的按钮切显示逻辑，**要回中**——
-        关掉本体就重新框住还画着的那几件（`frameAll()`，不重置角度）。
+     ② **显示开关**（关 / 开假人本体）与**隐藏态下的内容变化**（隐藏时换装备 / 换焦点件）：**回中 + 重新取景**
+        ——`frameAll(true)` 按还画着的那几件重新框（角度保持、距离和 pan 按 FILL 重算）。
      ③ **复位按钮**：角度 + 取景一起回默认（`resetOrbit()` + `frameAll(true)`）。
    ④ 另外还有一次：这一类场景**第一次真的画出东西**（首次装配 / 清屏后又有内容 / 换场景类型）。
    以前的坑：增量换装那条路无条件 `frameAll()`，而它 `pan=0`、`userZoom=false` 时还按新包围盒
-   重算 `dist`，于是「勾一个组」和「换一件装备」都会把视角拽回去（用户连报两次）。 */
+   重算 `dist`，于是「勾一个组」和「换一件装备」都会把视角拽回去（用户连报两次）；
+   整场重建时 `scene.show('mannequin')` 在 `applyBodyVisibility` 之前就框了一次（按整只假人算包围盒），
+   隐藏态下之后又没有状态变化触发重框 → 单件停在假人位置（用户报「隐藏要复位一次、换装备还在假人位置」）。 */
 let framedKind = null;    // 这份内容已经按哪个 sceneKind 装过框；null = 还没装（或场景刚清空）
 let framedBody = null;    // 上次取景时的「假人本体开关」（null = 还没装过）
+let framedContent = null; // 隐藏态下上次取景时的可见单件签名（显示态为 null）
+
+/* 隐藏态「屏上画的是哪几件」：focus + 可见的 current 网格（名字 / 部位 / 主子）。
+   掩码、材质不在这份签名里 → 隐藏态下勾部件组 / 换材质不会动镜头。 */
+function hiddenContentKey(payload) {
+  const focus = payload?.focus || '';
+  const names = (payload?.meshes || [])
+    .filter(m => m.source === 'current' && m.visible !== false)
+    .map(m => `${m.name}:${m.part || ''}:${m.sub ? 1 : 0}`)
+    .sort()
+    .join('|');
+  return focus + '#' + names;
+}
 
 function frameIfDisplayChanged(payload) {
   const body = !(payload && payload.visible === false);
   const newScene = framedKind !== S.sceneKind;
   const bodyToggled = framedBody !== null && framedBody !== body;
-  if (!newScene && !bodyToggled) return false;
+  const contentKey = body ? null : hiddenContentKey(payload);
+  const hiddenContentChanged = !body && framedContent !== contentKey;
   framedKind = S.sceneKind;
   framedBody = body;
-  frameAll();
+  framedContent = contentKey;
+  if (!newScene && !bodyToggled && !hiddenContentChanged) return false;
+  frameAll(true);
   return true;
 }
 
@@ -486,6 +504,7 @@ async function showMannequin(payload) {
       anim.stop();                    // 空场景：停动画并清掉续播状态
       framedKind = null;              // 场景空了：下次真的有内容时要重新装框
       framedBody = null;
+      framedContent = null;
       showScene('mannequin', []);
       // 一件都没取到 = 真正的失败，不能报 ok：否则 C# 会记住 key，同一条 payload 永远被当成「没变化」。
       return { ok: missing.length === 0, error: missing.length ? 'mesh_missing' : null,
@@ -595,6 +614,9 @@ async function showMannequin(payload) {
     if (seq !== mannequinSeq) return { ok: false, error: 'stale', triangles: 0, meshes: 0 };
     characterNow.setStats(skelStats);      // 装配成功才提交骨架探针
     maskByGid = null;
+    // 可见性必须在 showScene 的取景之前应用：反过来的话包围盒按整只假人算，
+    // 隐藏态下之后帧状态没变化、不会再重框（单件停在假人位置）
+    applyBodyVisibility(payload);
     showScene('mannequin', groups);
     characterNow.attach(root);
     anim.attachRoot(characterNow.root, animState, characterNow.generation);
@@ -603,8 +625,7 @@ async function showMannequin(payload) {
       if (o.isSkinnedMesh) { o.boundingBox = null; o.boundingSphere = null; }
     });
     registerGroups(groups);
-    applyBodyVisibility(payload);
-    frameIfDisplayChanged(payload);     // 整场重建：只有「显示开关 / 第一次有内容」才装框
+    frameIfDisplayChanged(payload);     // 整场重建：显示开关 / 第一次有内容 / 隐藏态内容变化才装框
     body.applyTo(root);
     chain.attach(root, chainData);
 
@@ -625,6 +646,7 @@ function clearMannequin() {
   lastMeshKey = '';               // 骨树跟着这次清空一起作废，下次必须重建
   framedKind = null;              // 清屏了：下一次有内容必须重新装框
   framedBody = null;
+  framedContent = null;
   chain.clear();
   anim.stop();                      // 停动画并清续播状态
   anim.attachRoot(null, null, null);

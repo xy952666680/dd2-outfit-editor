@@ -14,6 +14,43 @@ const AZ0 = .5, ELV0 = .12, DIST0 = 3.2;
 let az = AZ0, elv = ELV0, dist = DIST0, dragging = false, lx = 0, ly = 0;
 let lastFrame = 0;
 const pan = new THREE.Vector3();
+/* 取景体积：居中后的可见顶点采样（世界轴、相对居中点）。不是包围球半径，也不是包围盒的 8 个角——
+   盒子有大量空角（头顶 + 手宽组合出来的假角），按角算会把模型缩到 66%。
+   距离把采样点投到当前相机的 right/up/dir 上算，限制那一维占画布 FILL（用户口径：占满 80%）。 */
+const FILL = .8;
+let fitPoints = [];
+let hasFit = false;
+export function setFitPoints(points) {
+  fitPoints = Array.isArray(points) ? points : [];
+  hasFit = fitPoints.length > 0;
+}
+/* 没有顶点数据时的退回路径：用盒子的 8 个角当采样点 */
+export function setFitBox(hx, hy, hz) {
+  const x = Math.max(hx, 0), y = Math.max(hy, 0), z = Math.max(hz, 0);
+  fitPoints = [];
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1])
+    fitPoints.push(new THREE.Vector3(sx * x, sy * y, sz * z));
+  hasFit = fitPoints.length > 0;
+}
+function clearFit() { fitPoints = []; hasFit = false; }
+
+/* 单网格采样上限：整只假人 ~90k 顶点，每张网格抽 ≤800 个点足够贴到轮廓 */
+const SAMPLE_PER_MESH = 800;
+const _sampleTmp = new THREE.Vector3();
+const _zero = new THREE.Vector3();
+function sampleVisiblePoints(node, visibleAncestor, out, origin) {
+  const vis = visibleAncestor && node.visible !== false;
+  const pos = vis && node.isMesh && node.geometry?.attributes?.position;
+  if (pos) {
+    node.updateWorldMatrix(true, false);
+    const step = Math.max(1, Math.floor(pos.count / SAMPLE_PER_MESH));
+    for (let i = 0; i < pos.count; i += step) {
+      _sampleTmp.fromBufferAttribute(pos, i).applyMatrix4(node.matrixWorld);
+      out.push(new THREE.Vector3(_sampleTmp.x - origin.x, _sampleTmp.y - origin.y, _sampleTmp.z - origin.z));
+    }
+  }
+  for (const child of node.children) sampleVisiblePoints(child, vis, out, origin);
+}
 
 
 let frameHooks = [];
@@ -176,12 +213,24 @@ function resizeViewer() {
   updateCamera();
 }
 
-/* 按包围球 + 视角/宽高比算距离，保证四周都留边 */
+/* 按盒子投影取景：限制维（限制宽/高）占画布 FILL，四周不再按包围球多留一圈 */
 export function fitDistance() {
-  if (!S.fitRadius) { dist = 2; return; }
+  if (!hasFit) { dist = 2; return; }
   const vFov = camera.fov * Math.PI / 180;
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(camera.aspect, 0.0001));
-  dist = S.fitRadius / Math.sin(Math.min(vFov, hFov) / 2) * 1.12;
+  const dir = new THREE.Vector3(Math.cos(elv) * Math.sin(az), Math.sin(elv), Math.cos(elv) * Math.cos(az));
+  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
+  const up = new THREE.Vector3().crossVectors(dir, right).normalize();
+  const tanV = Math.tan(vFov / 2), tanH = Math.tan(hFov / 2);
+  // 采样点 (u, v, w)（w = 朝相机方向的深度）投影 |v| ≤ FILL·tanV·(d − w)
+  // → d ≥ w + max(|u|/(tanH·FILL), |v|/(tanV·FILL))，取所有采样点里最远的
+  let need = 0;
+  for (const p of fitPoints) {
+    const w = p.dot(dir);
+    const d = w + Math.max(Math.abs(p.dot(right)) / (tanH * FILL), Math.abs(p.dot(up)) / (tanV * FILL));
+    if (d > need) need = d;
+  }
+  dist = need;
 }
 
 export function updateCamera() {
@@ -214,7 +263,7 @@ function clearScene() {
   }
   S.groups.clear();
   S.hoverGid = null;
-  S.fitRadius = 0;
+  clearFit();
   S.sceneKind = 'none';
 }
 
@@ -250,8 +299,9 @@ export function show(kind, items) {
     pan.set(0, 0, 0);
   }
   for (const it of items || []) if (it) root.add(it);
-  if (kind === 'mannequin') { if (!S.userZoom) frameAll(); }
-  else if (kind === 'edit') { root.position.set(0, 0, 0); }
+  // 假人的取景统一在「可见性应用之后」由 preview-island.frameIfDisplayChanged 做
+  // （在这里先框一次会按没应用隐藏的整只假人算包围盒，隐藏态下框错）
+  if (kind === 'edit') { root.position.set(0, 0, 0); }
   setStats(kind, items);
   // 场景切换后引用关系已稳定，再按预算淘汰；此处不会误伤新场景正在用的贴图
   S.texCache?.trim?.();
@@ -341,8 +391,12 @@ export function frameAll(force = false) {
   const c = box.getCenter(new THREE.Vector3());
   const sz = box.getSize(new THREE.Vector3());
   root.position.set(-c.x, -c.y, -c.z);
-  S.fitRadius = sz.length() / 2;   // 用包围球半径，整件装备才装得下
   root.updateMatrixWorld(true);
+  // 居中后世界原点就是内容中心：采样点直接是世界轴相对坐标（别再减一次 c）
+  const pts = [];
+  for (const m of root.children) sampleVisiblePoints(m, m.visible !== false, pts, _zero);
+  if (pts.length) setFitPoints(pts);
+  else setFitBox(sz.x / 2, sz.y / 2, sz.z / 2);
   if (!S.userZoom) fitDistance();
   updateCamera();
 }
@@ -376,7 +430,7 @@ export function frameVisible(group) {
   }
 
   if (!visible || box.isEmpty()) {
-    S.fitRadius = 0;
+    clearFit();
     if (!S.userZoom) {
       pan.set(0, 0, 0);
       fitDistance();
@@ -391,7 +445,12 @@ export function frameVisible(group) {
   root.updateMatrixWorld(true);
 
   const size = box.getSize(new THREE.Vector3());
-  S.fitRadius = Math.max(size.length() / 2, 1e-3);
+  const pts = [];
+  for (const mesh of group.children) {
+    if (mesh.isMesh && mesh.visible === true) sampleVisiblePoints(mesh, true, pts, _zero);
+  }
+  if (pts.length) setFitPoints(pts);
+  else setFitBox(size.x / 2, size.y / 2, size.z / 2);
   if (!S.userZoom) fitDistance();   // 用户手动缩放过就别抢镜头
   updateCamera();
   return true;
