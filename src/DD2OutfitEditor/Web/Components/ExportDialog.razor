@@ -18,6 +18,7 @@
     .ex-dlg {
         position: relative;   /* ::after 整窗描边挂在这上面 */
         width: min(calc(var(--w-dlg) * 2), calc(100vw - 2 * var(--sp-5)));
+        max-height: min(var(--h-dlg-max), calc(100vh - 2 * var(--sp-5)));
         display: flex;
         flex-direction: column;
         border: 0;
@@ -161,8 +162,8 @@
     .ex-actions { display: flex; align-items: center; gap: var(--sp-2); }
 </style>
 
-<div class="ex-mask" @onclick="Cancel">
-    <div class="ex-dlg" role="dialog" aria-label="@L.T("export.title")" @onclick:stopPropagation="true">
+<div class="ex-mask">
+    <div class="ex-dlg" role="dialog" aria-label="@L.T("export.title")">
         <div class="ex-head">
             <span class="ex-title">@L.T("export.title")<span class="ex-sub">@L.T("export.count", _rows.Count + _npcRows.Count)</span></span>
         </div>

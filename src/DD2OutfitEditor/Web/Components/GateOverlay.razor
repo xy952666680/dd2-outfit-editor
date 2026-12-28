@@ -16,6 +16,8 @@
     .gatebox {
         width: var(--w-gate);   /* 四个按钮（GitHub / 打开目录 / 重新检测 / 退出）能排一行 */
         max-width: calc(100vw - var(--w-vp-gap-gate));
+        max-height: min(var(--h-dlg-max), calc(100vh - var(--w-vp-gap-gate)));
+        overflow-y: auto;
         box-sizing: border-box;
         padding: var(--sp-5);
         border: 0;

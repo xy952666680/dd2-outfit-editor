@@ -172,10 +172,15 @@
 | 弹窗 | 宽 | 结构 | 出处 |
 |---|---|---|---|
 | `UiModal`（确认弹窗，默认） | `min(460, 100vw - 40)` | 头 40（标题 + ✕）+ 体（滚动，padding 12）+ 底（上 6 / 左右 12） | `ui/controls.css` |
-| 设置弹窗（`UiModal` `Size="sm"` + `CloseText`，无底栏） | `--w-dlg-sm` **320** | 标题行 `12|行盒24|12|1px` = 49，右上是 `.ui-btn`「关闭」代替 ✕；体 顶 18 / 底 12 / 左 12 + `margin-right 6` 让滚动槽；分类间 18、分类字盒 12、行间 6、行盒 24 | `tokens.css` + `ui/controls.css` + `SettingsDialog.razor` |
-| 导出弹窗 | 两列 = `--w-dlg` × 2 = **800** | 头 `--h-dlg-head` 40 + 两列（各带 40 高列头：列名 / 计数 / 全选 / 全部·女·男）+ 列表 `--h-dlg-list` **306**（固定 10 行，不满也留位；左 = 装备行、右 = NPC 行）+ 底部选项两行（包名 / 目录，行盒间隔 12、左 18 右 12）+ 底行（已选 N 项 + 三键） | `tokens.css` + `architecture.md` §9 |
+| 设置弹窗（`UiModal` `Size="sm"` + `CloseText`，无底栏） | `--w-dlg-sm` **300**（最高 600 / 76vh） | 标题行 `12|行盒24|12|1px` = 49，右上是 `.ui-btn`「关闭」代替 ✕；体 顶 18 / 底 12 / 左 12 + `margin-right 6` 让滚动槽；分类间 18、分类字盒 12、行间 6、行盒 24 | `tokens.css` + `ui/controls.css` + `SettingsDialog.razor` |
+| 导出弹窗 | 两列 = `--w-dlg` × 2 = **600**（最高 600） | 头 `--h-dlg-head` 40 + 两列（各带 40 高列头：列名 / 计数 / 全选 / 全部·女·男）+ 列表 `--h-dlg-list` **306**（固定 10 行，不满也留位；左 = 装备行、右 = NPC 行）+ 底部选项两行（包名 / 目录，行盒间隔 12、左 18 右 12）+ 底行（已选 N 项 + 三键） | `tokens.css` + `architecture.md` §9 |
 | NPC 套装页 | 四栏同主界面 | 左栏 `NpcListPanel`（`.lp` 骨架：筛选行三段均分间距 12、底部 NPC 统计 + 修改计数）；中栏空着（`NpcPresetPanel` 已删），点展开区装备行才换成 `EditorPanel`；样式在 `wwwroot/ui/npc-preset.css`（`.np` 骨架 / 头三行已删，只剩左栏筛选行与角色面板克隆页签那套 `.np-row` / `.np-cfilters` / `.np-pick` / `.np-label`） | `npc-preset.css` + `architecture.md` §7 |
-| 网格管理弹窗 | `--w-dlg-wide` **400** | 用户拍板（880 → 440 → 320 → 400） | `tokens.css` |
+| 新增网格弹窗 | `--w-dlg-wide` **450** | 最高 600 | `tokens.css` |
+| 网格修改·分组管理弹窗 | `--w-dlg-group` **300** | 最高 600 | `tokens.css` |
+| 修改管理确认卡片 | `--w-dlg-wide` **450** | 纯文字，内容居中 | `EditManagerDialog.razor` |
+| 批量替换确认 | `--w-dlg-batch` **600** | 最高 600 | `ui/batch.css` |
+| 顶栏确认 | `--w-tb-modal` **450** | 纯文字，内容居中 | `TopBar.razor` |
+| 启动闸门 | `--w-gate` **450** | 内容居中；最高 600 | `GateOverlay.razor` |
 
 **导出弹窗右侧有两套尺寸链，都要成立**（实测，别只改一项）：
 
@@ -243,7 +248,7 @@ NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行
 **面板级尺寸 token**（`tokens.css` 的「面板级尺寸」段，实测值不是档位）：
 `--h-range` 22（滑块）· `--w-split` 7（四栏分界热区）· `--w-grip` 6（窗口缩放热区）·
 `--w-titlebtn` 48（窗口键 48×48）· `--w-drag-min` 80（标题栏拖动热区最小宽）· `--w-cask` 380（关闭询问卡片）·
-`--w-tb-hint` 220 · `--w-tb-modal` 430 · `--w-gate` 520（闸门卡）· `--h-gate-btn` 32 · `--w-gate-btn-min` 100 ·
+`--w-tb-hint` 220 · `--w-tb-modal` 450 · `--w-gate` 450（闸门卡）· `--h-gate-btn` 32 · `--w-gate-btn-min` 100 · `--h-dlg-max` 600（所有弹窗最高）·
 `--w-vp-gap` 40（弹窗离视口边）· `--w-vp-gap-gate` 32（闸门离视口边）· `--w-val` 48（角色面板数值框，可填数字）·
 `--h-track` 4（体型滑块轨道厚）· `--h-thumb` 12（体型滑块圆点）·
 `--w-mq-lab` 46（角色面板标签列）· `--h-xf-list` 258（字段分组列表最大高）· `--min-h-ab-hint` 16（底栏提示最小高）。

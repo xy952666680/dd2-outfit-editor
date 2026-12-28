@@ -504,7 +504,7 @@
 }
 .ui-modal {
     width: min(460px, calc(100vw - 40px));
-    max-height: 76vh;
+    max-height: min(var(--h-dlg-max), 76vh);
     box-sizing: border-box;
     display: flex; flex-direction: column;
     border: 0;

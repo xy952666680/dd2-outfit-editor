@@ -85,8 +85,11 @@
     }
     .tb-modal {
         width: min(var(--w-tb-modal), calc(100vw - var(--w-vp-gap)));
+        max-height: min(var(--h-dlg-max), calc(100vh - var(--w-vp-gap)));
+        overflow-y: auto;
         box-sizing: border-box;
         padding: var(--sp-4);
+        text-align: center;
         border: 0;
         box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
         border-radius: var(--r-3);
@@ -96,7 +99,7 @@
     .tb-modal-text { line-height: 1.65; }
     .tb-modal-actions {
         display: flex;
-        justify-content: flex-end;
+        justify-content: center;
         gap: var(--sp-3);
         margin-top: var(--sp-3);
     }

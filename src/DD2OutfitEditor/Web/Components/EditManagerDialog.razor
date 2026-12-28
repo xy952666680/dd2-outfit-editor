@@ -29,7 +29,7 @@
     .em-dlg {
         position: relative;
         width: min(var(--w-mgr), calc(100vw - 2 * var(--sp-5)));
-        height: min(var(--h-mgr), calc(100vh - 2 * var(--sp-5)));
+        height: min(var(--h-dlg-max), calc(100vh - 2 * var(--sp-5)));
         display: flex;
         flex-direction: column;
         border: 0;
@@ -100,10 +100,13 @@
     }
     .em-card {
         width: min(var(--w-dlg-wide), calc(100vw - var(--w-vp-gap)));
+        max-height: min(var(--h-dlg-max), calc(100vh - 2 * var(--sp-5)));
         display: flex;
         flex-direction: column;
+        align-items: center;
         gap: var(--sp-3);
         padding: var(--sp-4);
+        text-align: center;
         border-radius: var(--r-2);
         background: var(--bg-raise);
         color: var(--fg);
@@ -111,11 +114,11 @@
     }
     .em-ask { color: var(--fg); font-size: var(--fs-body); line-height: 1.5; }
     .em-askrows { color: var(--fg-dim); font-size: var(--fs-body); line-height: 1.5; }
-    .em-cardfoot { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+    .em-cardfoot { display: flex; justify-content: center; gap: var(--sp-2); }
 </style>
 
-<div class="em-mask" @onclick="() => OnClose.InvokeAsync()">
-    <div class="em-dlg" role="dialog" aria-label="@L.T("editMgr.title")" @onclick:stopPropagation="true">
+<div class="em-mask">
+    <div class="em-dlg" role="dialog" aria-label="@L.T("editMgr.title")">
         <div class="em-head">
             <span class="em-title">@L.T("editMgr.title")</span>
         </div>
@@ -274,8 +277,8 @@
 
         @if (_confirm != ConfirmKind.None)
         {
-            <div class="em-cmask" @onclick="() => _confirm = ConfirmKind.None">
-                <div class="em-card" role="dialog" @onclick:stopPropagation="true">
+            <div class="em-cmask">
+                <div class="em-card" role="dialog">
                     <div class="em-ask">@L.T("editMgr.ask", AskTotal)</div>
                     <div class="em-askrows">@L.T("editMgr.byCol", AskMesh, AskStyle, AskNpc)</div>
                     <div class="em-cardfoot">

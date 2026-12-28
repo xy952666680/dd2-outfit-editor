@@ -295,13 +295,13 @@
         justify-content: center; background: var(--scrim); user-select: none;
     }
     .bpm {
-        width: min(680px, calc(100vw - 40px)); max-height: min(720px, calc(100vh - 48px));
+        width: min(var(--w-dlg-batch), calc(100vw - 40px)); max-height: min(var(--h-dlg-max), calc(100vh - 48px));
         box-sizing: border-box; display: flex; flex-direction: column; padding: 16px;
         border: 0; border-radius: 8px; background: var(--bg-1);
         box-shadow: 0 12px 40px var(--shadow-ink), inset 0 0 0 1px var(--line-hi); color: var(--fg); font-size: var(--fs-body);
     }
-    .bpm-title { flex: none; font-weight: 700; }
-    .bpm-target { flex: none; margin-top: 6px; color: var(--link); }
+    .bpm-title { flex: none; font-weight: 700; text-align: center; }
+    .bpm-target { flex: none; margin-top: 6px; color: var(--link); text-align: center; }
     .bpm-list {
         flex: 1; min-height: 80px; margin-top: 10px; overflow-y: auto;
         border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
@@ -315,7 +315,7 @@
     .bpm-line .val {
         margin-left: auto; color: var(--fg-mute); font-family: var(--font-mono); white-space: nowrap;
     }
-    .bpm-actions { flex: none; display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: 14px; }
+    .bpm-actions { flex: none; display: flex; justify-content: center; gap: var(--sp-3); margin-top: 14px; }
     .bp-empty { padding: 10px 12px; color: var(--fg-mute); }
 
 /* .bp-li 只当钩子（JS/探针按它找行）；行样式全部沿用 ui/lists.css 的 .lp-row.has-ctl */

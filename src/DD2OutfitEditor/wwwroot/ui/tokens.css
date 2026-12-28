@@ -103,11 +103,13 @@
     --w-indent: 60px;         /* 嵌套行左缩进（对齐上一级首列） */
     --w-npc-set: 46px;        /* 角色面板 NPC 行右侧那颗「套装」下拉：够放一个数字 */
     --h-json-max: 240px;      /* JSON 预览最大高度 */
-    --w-dlg-wide: 400px;      /* 新增网格弹窗宽（用户拍板 400） */
-    --w-dlg: 400px;           /* 导出弹窗单列宽（弹窗 = ×2 = 800：左装备列 + 右 NPC 列） */
-    --w-dlg-sm: 320px;        /* 设置弹窗宽度 */
-    --w-mgr: 900px;           /* 修改管理弹窗宽（用户拍板 900×900） */
-    --h-mgr: 900px;           /* 修改管理弹窗高 */
+    --w-dlg-wide: 450px;      /* 新增网格 / 修改管理确认卡片宽 */
+    --w-dlg-group: 300px;     /* 网格修改·分组管理弹窗宽 */
+    --w-dlg: 300px;           /* 导出弹窗单列宽（弹窗 = ×2 = 600：左装备列 + 右 NPC 列） */
+    --w-dlg-sm: 300px;        /* 设置弹窗宽度 */
+    --w-dlg-batch: 600px;     /* 批量替换确认弹窗宽 */
+    --w-mgr: 900px;           /* 修改管理弹窗宽 */
+    --h-dlg-max: 600px;       /* 所有弹窗最高不超过 600 */
     --h-dlg-head: 40px;       /* 弹窗标题行 */
     --h-dlg-list: 306px;      /* 弹窗列表上限：10 行 × (24 + 6) + 6 */
     --field-label-w: 100px;  /* 字段标签列宽：按最长语言定（日文 84），再留余量；中文只占 36 */
@@ -124,8 +126,8 @@
     --w-drag-min: 80px;       /* 标题栏中间拖动热区最小宽（App .grow） */
     --w-tb-hint: 220px;       /* 顶栏提示最大宽（TopBar .tb-hint） */
     --w-tip: 260px;           /* 统一悬停气泡最大宽（controls.css .ui-float-tip；宽按内容、到它就换行） */
-    --w-tb-modal: 430px;      /* 顶栏确认弹窗宽（TopBar .tb-modal） */
-    --w-gate: 520px;          /* 闸门卡片宽（GateOverlay .gatebox：四个按钮能排一行） */
+    --w-tb-modal: 450px;      /* 顶栏确认弹窗宽（TopBar .tb-modal） */
+    --w-gate: 450px;          /* 闸门卡片宽（GateOverlay .gatebox） */
     --h-gate-btn: 32px;       /* 闸门按钮高（GateOverlay） */
     --w-gate-btn-min: 100px;  /* 闸门按钮最小宽（GateOverlay） */
     --w-vp-gap: 40px;         /* 弹窗离视口边的留白（TopBar .tb-modal，controls.css .ui-modal 同值） */

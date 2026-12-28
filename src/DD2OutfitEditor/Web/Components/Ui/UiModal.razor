@@ -1,6 +1,6 @@
 @* 弹窗外壳：遮罩 + 窗口 + 标题栏（含关闭键）+ 内容 + 底部按钮区。 *@
-<div class="ui-mask" @onclick="() => OnClose.InvokeAsync()">
-    <div class="ui-modal" data-size="@Size" @onclick:stopPropagation="true">
+<div class="ui-mask">
+    <div class="ui-modal" data-size="@Size">
         <div class="ui-modal-head">
             <span class="ui-modal-title">@Title</span>
             @if (!string.IsNullOrEmpty(CloseText))

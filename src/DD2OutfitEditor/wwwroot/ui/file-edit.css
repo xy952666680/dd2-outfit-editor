@@ -366,8 +366,8 @@
 /* 组管理弹窗（壳直接用新增网格的 .na-mask / .na-dlg / .na-head / .na-body / .na-foot：
    中列表上/左/右 12 + 滚动条通用规则都在 .na-body 里）。 */
 .fe-gdlg {
-    width: min(var(--w-dlg-wide), calc(100vw - 2 * var(--sp-5)));
-    max-height: calc(100vh - 2 * var(--sp-5));
+    width: min(var(--w-dlg-group), calc(100vw - 2 * var(--sp-5)));
+    max-height: min(var(--h-dlg-max), calc(100vh - 2 * var(--sp-5)));
 }
 
 .fe-gdlg-sub {
