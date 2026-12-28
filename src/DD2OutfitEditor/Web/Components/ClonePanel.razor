@@ -5,9 +5,11 @@
 @inject Localizer L
 @implements IDisposable
 
-@* 角色面板「克隆」页签：替换NPC套装模块 —— 从「NPC 套装」页中栏原封搬过来的克隆区
-   （标题 / 筛选行 性别·种族·套装·排序 / NPC 选择框 / 套用 + 切换预览）。
-   动作仍落在 NpcPresetState（SetCloneSource / ApplyClone / TogglePreviewSource），这里只搬 UI。 *@
+@* 角色面板「克隆」页签：两块 —— 替换NPC套装 / 替换NPC体型，同一套三列等分栅格（列距 12，行盒 24，块内行距 12，块间 24）：
+   标题（字盒 12）/ 筛选行（性别锁当前 NPC 性别 · 种族 · 排序）/ NPC 选择框（通栏）/
+   操作行（套装占左列 + 应用占右列；体型只有应用占右列）。
+   选中来源 NPC 即预览（套号默认套1、预览套1；体型选中即预览来源体型），没有预览按钮。
+   动作落在 NpcPresetState（SetCloneSource / ApplyClone / SetCloneBodySource / ApplyBodyClone）。 *@
 
 <style>
     .cl-wrap {
@@ -17,68 +19,112 @@
         overflow-x: hidden;
         display: flex;
         flex-direction: column;
-        gap: var(--sp-3);
+        gap: var(--sp-5);              /* 块间距 24 */
         /* 滚动条离面板边界 6（同 .mq-scroll） */
         margin-right: calc(var(--sp-2) - var(--sp-3));
         padding-right: var(--sp-2);
     }
+    .cl-block {
+        flex: none;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-3);              /* 块内行距 12 */
+    }
     /* 角色面板正文本来就有左右 12 内边距：克隆区行自带的 margin 12 归零，避免缩成 24 */
     .cl-wrap .np-row,
-    .cl-wrap .np-cfilters { margin-left: 0; margin-right: 0; }
+    .cl-wrap .np-cfilters,
+    .cl-wrap .np-crow { margin-left: 0; margin-right: 0; }
 </style>
 
 <div class="cl-wrap">
-    <div class="np-row np-clone-title">
-        <span class="np-label">@L.T("npcPreset.clone")</span>
-    </div>
-    <div class="np-cfilters">
-        <UiSelect Value="@(_cloneGender ?? "")" ValueChanged="OnCloneGender" Options="GenderOptions()"
-                  Placeholder="@L.T("mq.genderAny")" Tip="@L.T("mq.genderAny")" />
-        <UiSelect Value="@(_cloneSpecies ?? "")" ValueChanged="OnCloneSpecies" Options="SpeciesOptions()"
-                  Placeholder="@L.T("mq.speciesAny")" Tip="@L.T("mq.speciesAny")" />
-        <UiSelect Value="@_sourceCostume.ToString()" ValueChanged="OnSourceCostumeChanged"
-                  Options="SourceCostumeOptions()" Disabled="@(_sourceNpcId == 0)"
-                  Tip="@L.T("npcPreset.cloneSetTip")" />
-        <UiSelect Value="@_cloneSortText" ValueChanged="OnCloneSort" Options="SortOptions()"
-                  Placeholder="@L.T("npc.sortTitle")" Tip="@L.T("npc.sortTitle")" />
-    </div>
-    <div class="np-row">
-        <UiSelect Class="np-pick" Value="@(_sourceNpcId == 0 ? "" : _sourceNpcId.ToString())"
-                  ValueChanged="OnSourceNpcChanged" Options="SourceNpcOptions()"
-                  Tip="@L.T("npcPreset.cloneNpcTip")" />
-    </div>
-    <div class="np-row">
-        <button type="button" class="ui-btn" data-kind="primary"
-                disabled="@(!CanClone)" @onclick="CloneApply">@L.T("npcPreset.cloneApply")</button>
-        <button type="button" class="ui-btn ui-tog @(Preset.PreviewSource ? "on" : "")"
-                disabled="@(!Preset.HasCloneSource)"
-                data-tip="@L.T("npcPreset.previewTip")"
-                @onclick="() => Preset.TogglePreviewSource()">@L.T("npcPreset.preview")</button>
-    </div>
+    <section class="cl-block">
+        <div class="np-row np-clone-title">
+            <span class="np-label">@L.T("npcPreset.clone")</span>
+        </div>
+        <div class="np-cfilters">
+            <UiSelect Value="@LockedGender" ValueChanged="OnLockedGender" Options="LockedGenderOptions()"
+                      Disabled="true" Placeholder="@L.T("mq.genderAny")" Tip="@L.T("mq.genderAny")" />
+            <UiSelect Value="@(_cloneSpecies ?? "")" ValueChanged="OnCloneSpecies" Options="SpeciesOptions()"
+                      Placeholder="@L.T("mq.speciesAny")" Tip="@L.T("mq.speciesAny")" />
+            <UiSelect Value="@_cloneSortText" ValueChanged="OnCloneSort" Options="SortOptions()"
+                      Placeholder="@L.T("npc.sortTitle")" Tip="@L.T("npc.sortTitle")" />
+        </div>
+        <div class="np-row">
+            <UiSelect Class="np-pick" Value="@(_sourceNpcId == 0 ? "" : _sourceNpcId.ToString())"
+                      ValueChanged="OnSourceNpcChanged" Options="SourceNpcOptions()"
+                      Tip="@L.T("npcPreset.cloneNpcTip")" />
+        </div>
+        <div class="np-crow">
+            <UiSelect Value="@_sourceCostume.ToString()" ValueChanged="OnSourceCostumeChanged"
+                      Options="SourceCostumeOptions()" Disabled="@(_sourceNpcId == 0)"
+                      Tip="@L.T("npcPreset.cloneSetTip")" />
+            <button type="button" class="ui-btn cl-apply" data-kind="primary"
+                    disabled="@(!CanClone)" @onclick="CloneApply">@L.T("npcPreset.cloneApply")</button>
+        </div>
+    </section>
+
+    <section class="cl-block">
+        <div class="np-row np-clone-title">
+            <span class="np-label">@L.T("npcPreset.cloneBody")</span>
+        </div>
+        <div class="np-cfilters">
+            <UiSelect Value="@LockedGender" ValueChanged="OnLockedGender" Options="LockedGenderOptions()"
+                      Disabled="true" Placeholder="@L.T("mq.genderAny")" Tip="@L.T("mq.genderAny")" />
+            <UiSelect Value="@(_bodySpecies ?? "")" ValueChanged="OnBodySpecies" Options="SpeciesOptions()"
+                      Placeholder="@L.T("mq.speciesAny")" Tip="@L.T("mq.speciesAny")" />
+            <UiSelect Value="@_bodySortText" ValueChanged="OnBodySort" Options="SortOptions()"
+                      Placeholder="@L.T("npc.sortTitle")" Tip="@L.T("npc.sortTitle")" />
+        </div>
+        <div class="np-row">
+            <UiSelect Class="np-pick" Value="@(_bodySourceNpcId == 0 ? "" : _bodySourceNpcId.ToString())"
+                      ValueChanged="OnBodySourceNpcChanged" Options="BodySourceNpcOptions()"
+                      Tip="@L.T("npcPreset.cloneBodyNpcTip")" />
+        </div>
+        <div class="np-crow">
+            <button type="button" class="ui-btn cl-apply" data-kind="primary"
+                    disabled="@(!CanBodyClone)" @onclick="BodyCloneApply">@L.T("npcPreset.cloneApply")</button>
+        </div>
+    </section>
 </div>
 
 @code {
     private bool _disposed;
     private uint _sourceNpcId;
     private int _sourceCostume;
-    // 克隆区筛选行（性别 / 种族 / 套装 / 排序）：前两段只影响来源 NPC 下拉的候选，不改已选中的来源；
-    // 套装 = 选完来源 NPC 后选他那几套（不是筛选），排序只影响候选顺序
-    private string? _cloneGender;
+    // 克隆区筛选行（性别锁当前 NPC 的性别；种族 / 排序用来筛来源 NPC 候选，不改已选中的来源）
     private string? _cloneSpecies;
     /// <summary>排序下拉当前值（"" = 置空灰字占位「排序」；"Default" / "Name" 走 NpcSort）。</summary>
     private string _cloneSortText = "";
     private NpcSort CloneSort => _cloneSortText == nameof(NpcSort.Name) ? NpcSort.Name : NpcSort.Default;
 
+    // 体型克隆区：单独一份来源 / 筛选（跟套装克隆互不共用）
+    private uint _bodySourceNpcId;
+    private string? _bodySpecies;
+    private string _bodySortText = "";
+    private NpcSort BodySort => _bodySortText == nameof(NpcSort.Name) ? NpcSort.Name : NpcSort.Default;
+
+    /// <summary>性别筛选强制锁当前 NPC 的性别（没选当前 NPC = 空）。</summary>
+    private string LockedGender => Preset.Selected?.Gender is "Male" or "Female" ? Preset.Selected!.Gender : "";
+
     private bool CanClone =>
         Preset.Selected != null && _sourceNpcId != 0 &&
         Preset.Selected.Id != _sourceNpcId &&
         Host.Npcs.Entries.FirstOrDefault(e => e.Id == _sourceNpcId) is { } src &&
+        string.Equals(src.Gender, LockedGender, StringComparison.Ordinal) &&
         _sourceCostume >= 0 && _sourceCostume < src.Costumes.Count;
+
+    private bool CanBodyClone =>
+        Preset.Selected != null && _bodySourceNpcId != 0 &&
+        Preset.Selected.Id != _bodySourceNpcId &&
+        Host.Npcs.Entries.FirstOrDefault(e => e.Id == _bodySourceNpcId) is { } src &&
+        string.Equals(src.Gender, LockedGender, StringComparison.Ordinal);
 
     protected override void OnInitialized()
     {
         _sourceNpcId = Preset.CloneNpcId;
         _sourceCostume = Preset.CloneCostumeIndex;
+        _bodySourceNpcId = Preset.CloneBodyNpcId;
         Preset.Changed += OnChanged;
         Favorites.Changed += OnChanged;
         Host.StylesChanged += OnChanged;
@@ -89,15 +135,49 @@
     private void OnChanged()
     {
         if (_disposed) return;
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            SyncSourcesWithGender();
+            StateHasChanged();
+        });
     }
 
-    private IReadOnlyList<SelectOption> GenderOptions() =>
-    [
-        new("", ""),
-        new("Male", L.T("npc.gender.Male")),
-        new("Female", L.T("npc.gender.Female")),
-    ];
+    /// <summary>当前 NPC 一换性别（或没换）：已选来源若跟锁定的性别不符就清掉，保证来源永远同性别。</summary>
+    private void SyncSourcesWithGender()
+    {
+        var gender = LockedGender;
+        if (gender.Length == 0) return;
+        if (_sourceNpcId != 0)
+        {
+            var src = Host.Npcs.Entries.FirstOrDefault(e => e.Id == _sourceNpcId);
+            if (src == null || !string.Equals(src.Gender, gender, StringComparison.Ordinal))
+            {
+                _sourceNpcId = 0;
+                _sourceCostume = 0;
+                Preset.SetCloneSource(0, 0);
+            }
+        }
+        if (_bodySourceNpcId != 0)
+        {
+            var src = Host.Npcs.Entries.FirstOrDefault(e => e.Id == _bodySourceNpcId);
+            if (src == null || !string.Equals(src.Gender, gender, StringComparison.Ordinal))
+            {
+                _bodySourceNpcId = 0;
+                Preset.SetCloneBodySource(0);
+            }
+        }
+    }
+
+    private void OnLockedGender(string? _) { }   // 锁死只读：下拉点不开
+
+    /// <summary>锁定性别下拉的候选：只列当前 NPC 的性别那一项（没选 NPC = 空项，显示占位字）。</summary>
+    private IReadOnlyList<SelectOption> LockedGenderOptions()
+    {
+        var g = LockedGender;
+        if (g.Length == 0) return [new("", "")];
+        return [new(g, L.T(g == "Male" ? "npc.gender.Male" : "npc.gender.Female"))];
+    }
 
     private IReadOnlyList<SelectOption> SpeciesOptions() =>
     [
@@ -113,40 +193,40 @@
         new(nameof(NpcSort.Name), L.T("npc.sortName")),
     ];
 
-    private void OnCloneGender(string? value)
-    {
-        _cloneGender = string.IsNullOrEmpty(value) ? null : value;
-    }
+    private void OnCloneSpecies(string? value) => _cloneSpecies = string.IsNullOrEmpty(value) ? null : value;
 
-    private void OnCloneSpecies(string? value)
-    {
-        _cloneSpecies = string.IsNullOrEmpty(value) ? null : value;
-    }
+    private void OnCloneSort(string? value) => _cloneSortText = value ?? "";
 
-    private void OnCloneSort(string? value)
-    {
-        _cloneSortText = value ?? "";
-    }
+    private void OnBodySpecies(string? value) => _bodySpecies = string.IsNullOrEmpty(value) ? null : value;
 
-    /// <summary>克隆区来源 NPC 的候选：经 <see cref="NpcFilter.ApplyNpcs"/>（走 NPC 外观行的筛选 / 排序逻辑再按 NPC 去重），
+    private void OnBodySort(string? value) => _bodySortText = value ?? "";
+
+    /// <summary>套装克隆区来源 NPC 候选：性别锁当前 NPC 性别，种族 / 排序走同一套 NpcFilter.ApplyNpcs 规则；
     /// 已选中的来源被筛掉也照样列出来（框里不空白）。</summary>
-    private IReadOnlyList<SelectOption> SourceNpcOptions()
+    private IReadOnlyList<SelectOption> SourceNpcOptions() =>
+        NpcOptions(new NpcQuery(NullIfEmpty(LockedGender), _cloneSpecies, "", CloneSort), _sourceNpcId);
+
+    private IReadOnlyList<SelectOption> BodySourceNpcOptions() =>
+        NpcOptions(new NpcQuery(NullIfEmpty(LockedGender), _bodySpecies, "", BodySort), _bodySourceNpcId);
+
+    private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
+
+    private IReadOnlyList<SelectOption> NpcOptions(NpcQuery query, uint selectedId)
     {
-        var query = new NpcQuery(_cloneGender, _cloneSpecies, "", CloneSort);
         var entries = Favorites.PinNpcs(NpcFilter.ApplyNpcs(Host.Npcs.Entries, query, L.CurrentLanguage));
         var list = new List<SelectOption>(entries.Count + 1)
         {
             new("", L.T("npcPreset.pickNpc")),
         };
-        var hasCurrent = _sourceNpcId == 0;
+        var hasCurrent = selectedId == 0;
         foreach (var entry in entries)
         {
-            if (entry.Id == _sourceNpcId) hasCurrent = true;
+            if (entry.Id == selectedId) hasCurrent = true;
             list.Add(NpcLabel(entry));
         }
         if (!hasCurrent)
         {
-            var current = Host.Npcs.Entries.FirstOrDefault(e => e.Id == _sourceNpcId);
+            var current = Host.Npcs.Entries.FirstOrDefault(e => e.Id == selectedId);
             if (current != null) list.Insert(1, NpcLabel(current));
         }
         return list;
@@ -159,8 +239,8 @@
     private void OnSourceNpcChanged(string? value)
     {
         _sourceNpcId = uint.TryParse(value, out var id) ? id : 0;
-        _sourceCostume = 0;
-        Preset.SetCloneSource(_sourceNpcId, 0);
+        _sourceCostume = 0;                 // 选完来源 NPC：套号默认套1
+        Preset.SetCloneSource(_sourceNpcId, 0);   // 选中即预览套1
     }
 
     private IReadOnlyList<SelectOption> SourceCostumeOptions()
@@ -185,6 +265,18 @@
     {
         if (_sourceNpcId == 0) return;
         Preset.ApplyClone(_sourceNpcId, _sourceCostume);
+    }
+
+    private void OnBodySourceNpcChanged(string? value)
+    {
+        _bodySourceNpcId = uint.TryParse(value, out var id) ? id : 0;
+        Preset.SetCloneBodySource(_bodySourceNpcId);   // 选中即预览来源体型
+    }
+
+    private void BodyCloneApply()
+    {
+        if (_bodySourceNpcId == 0) return;
+        Preset.ApplyBodyClone(_bodySourceNpcId);
     }
 
     public void Dispose()

@@ -389,11 +389,14 @@
 
     private int CurrentVersion => _gateway?.CurrentVersion ?? 0;
 
-    /// <summary>推给岛的体型快照：NPC编辑「对照」中 → 该 NPC 原表身形（不写回状态）；否则 = 当前模式/性别那套。</summary>
+    /// <summary>推给岛的体型快照：选了体型克隆来源 → 来源 NPC 的体型；NPC编辑「对照」中 → 该 NPC 原表身形（不写回状态）；
+    /// 否则 = 当前模式/性别那套。</summary>
     private Dictionary<string, double> BodySnapshotForPush()
     {
         var npcMode = PanelMode.IsNpcEdit;
         var gender = Mannequin.Gender is "M" or "F" ? Mannequin.Gender! : "F";
+        if (npcMode && Preset.CloneBodySourceUi is { } cloneBody)
+            return Body.Snapshot(true, gender, cloneBody);
         if (npcMode && Preset.CompareOriginal)
         {
             var npc = Preset.Selected;

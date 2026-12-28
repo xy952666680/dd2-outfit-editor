@@ -23,15 +23,17 @@ public sealed class NpcPresetState : IDisposable
     private readonly MannequinState _mannequin;
     private readonly CharacterPanelModeState _modes;
     private readonly NpcEditStore _store;
+    private readonly BodyShapeState _body;
     private readonly object _gate = new();
 
-    public NpcPresetState(AppHost host, WorkspaceState workspace, MannequinState mannequin, CharacterPanelModeState modes, NpcEditStore store)
+    public NpcPresetState(AppHost host, WorkspaceState workspace, MannequinState mannequin, CharacterPanelModeState modes, NpcEditStore store, BodyShapeState body)
     {
         _host = host;
         _workspace = workspace;
         _mannequin = mannequin;
         _modes = modes;
         _store = store;
+        _body = body;
         LoadApplied();
         _host.Npcs.Loaded += OnTableLoaded;
         _modes.Changed += OnPanelModeChanged;
@@ -75,10 +77,11 @@ public sealed class NpcPresetState : IDisposable
     // NPC编辑 模式的草稿步历史：按 (NPC, 套) 各存一份 undo / redo（纯内存，关软件即丢；模拟不记步）
     private readonly NpcDraftHistory _history = new();
 
-    // 克隆区选中的来源（NPC id + 套下标，0 / -1 = 没选）与「切换预览」开关
+    // 克隆区选中的来源（NPC id + 套下标，0 / -1 = 没选）：选中即预览来源套，没有预览开关
     private uint _cloneNpcId;
     private int _cloneCostume;
-    private bool _previewSource;
+    // 体型克隆区选中的来源 NPC（0 = 没选）：选中即预览来源体型
+    private uint _cloneBodyNpcId;
 
     // 「对照」按下状态：假人显示当前 NPC 的原表外观（原始七槽 + 原始发型）；只影响 3D
     private bool _compareOriginal;
@@ -156,7 +159,7 @@ public sealed class NpcPresetState : IDisposable
     /// <summary>克隆区选的来源套下标（0 起）。</summary>
     public int CloneCostumeIndex { get { lock (_gate) return _cloneCostume; } }
 
-    /// <summary>选了来源 NPC（「切换预览」可点）。</summary>
+    /// <summary>选了来源 NPC（真假人预览跟着来源走）。</summary>
     public bool HasCloneSource
     {
         get
@@ -167,13 +170,7 @@ public sealed class NpcPresetState : IDisposable
         }
     }
 
-    /// <summary>「切换预览」按下状态：假人穿克隆来源 NPC 的外观；弹起 = 穿当前 NPC 的外观（草稿）。</summary>
-    public bool PreviewSource
-    {
-        get { lock (_gate) return _previewSource && _cloneNpcId != 0; }
-    }
-
-    /// <summary>克隆区换了来源 NPC / 来源套：记下来并重新同步假人（预览按下时立刻换上来源外观）。</summary>
+    /// <summary>克隆区换了来源 NPC / 来源套：记下来并重新同步假人（只要选了来源，假人就直接预览来源外观）。</summary>
     public void SetCloneSource(uint npcId, int costumeIndex)
     {
         var entry = npcId == 0 ? null : _host.Npcs.Entries.FirstOrDefault(e => e.Id == npcId);
@@ -181,19 +178,84 @@ public sealed class NpcPresetState : IDisposable
         {
             _cloneNpcId = entry?.Id ?? 0;
             _cloneCostume = entry == null || entry.Costumes.Count == 0 ? 0 : Math.Clamp(costumeIndex, 0, entry.Costumes.Count - 1);
-            if (_cloneNpcId == 0) _previewSource = false;   // 来源被清掉：预览自动弹起
         }
         SyncMannequin();
         Changed?.Invoke();
     }
 
-    /// <summary>「切换预览」：按下 → 假人穿来源 NPC 的外观；弹起 → 回当前 NPC 的外观（草稿）。没选来源时点不动。</summary>
-    public void TogglePreviewSource()
+    /// <summary>体型克隆区选的来源 NPC（0 = 没选）。</summary>
+    public uint CloneBodyNpcId { get { lock (_gate) return _cloneBodyNpcId; } }
+
+    /// <summary>体型克隆区选了来源 NPC（假人预览跟着来源体型走）。</summary>
+    public bool HasBodyCloneSource
     {
-        if (!HasCloneSource) return;
-        lock (_gate) _previewSource = !_previewSource;
+        get
+        {
+            uint id;
+            lock (_gate) id = _cloneBodyNpcId;
+            return id != 0 && _host.Npcs.Entries.Any(e => e.Id == id);
+        }
+    }
+
+    /// <summary>体型克隆区换了来源 NPC：记下来并让 3D 预览推一帧（选中即预览，没有预览开关）。</summary>
+    public void SetCloneBodySource(uint npcId)
+    {
+        var exists = npcId != 0 && _host.Npcs.Entries.Any(e => e.Id == npcId);
+        lock (_gate)
+        {
+            var next = exists ? npcId : 0;
+            if (_cloneBodyNpcId == next) return;
+            _cloneBodyNpcId = next;
+        }
+        _body.RequestPreviewRefresh();
+        Changed?.Invoke();
+    }
+
+    /// <summary>体型克隆预览：来源 NPC 的体型 UI 值（草稿 → 已应用 → 原表；体型按角色一份，不分外观）；没选回 null。</summary>
+    public IReadOnlyDictionary<string, double>? CloneBodySourceUi
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_cloneBodyNpcId == 0 || _host.Npcs.Entries.All(e => e.Id != _cloneBodyNpcId)) return null;
+                return EffectiveBodyUiLocked(_cloneBodyNpcId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 体型克隆的「应用」：把来源 NPC 的体型整份写进**当前 NPC 当前外观的体型草稿**（记一步、可撤销，不落盘；
+    /// 顶部「保存」才进 npc-edits.json）。来源 = 当前 NPC / 没选 → false。
+    /// </summary>
+    public bool ApplyBodyClone(uint sourceNpcId)
+    {
+        if (sourceNpcId == 0) return false;
+        Dictionary<string, double> sourceUi;
+        lock (_gate)
+        {
+            if (_selectedId == 0 || _selectedId == sourceNpcId) return false;
+            if (_host.Npcs.Entries.All(e => e.Id != sourceNpcId)) return false;
+            sourceUi = EffectiveBodyUiLocked(sourceNpcId);
+            var before = BodyViewLocked(_selectedId, _appearanceIndex);
+            if (BodyEqual(before, sourceUi)) return false;
+            if (!_history.RecordBody(_selectedId, _costumeIndex, before, sourceUi)) return false;
+            if (!_bodyDrafts.TryGetValue(_selectedId, out var byApp)) _bodyDrafts[_selectedId] = byApp = new();
+            byApp[_appearanceIndex] = CopyBody(sourceUi);
+        }
+        BodyRestored?.Invoke(sourceUi);
         SyncMannequin();
         Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>某 NPC 的体型 UI 值（体型按角色一份：有草稿 / 已应用的那份外观优先，否则第 1 份外观）。调用方须持锁。</summary>
+    private Dictionary<string, double> EffectiveBodyUiLocked(uint npcId)
+    {
+        var appIdx = 0;
+        if (_bodyDrafts.TryGetValue(npcId, out var drafts) && drafts.Count > 0) appIdx = drafts.Keys.Min();
+        else if (_bodyApplied.TryGetValue(npcId, out var applied) && applied.Count > 0) appIdx = applied.Keys.Min();
+        return BodyViewLocked(npcId, appIdx);
     }
 
     /// <summary>
@@ -971,16 +1033,16 @@ public sealed class NpcPresetState : IDisposable
         return apps[appearanceIndex].Hair;
     }
 
-    /// <summary>把假人七槽（+ 性别 + 草稿发型）同步成当前草稿；「切换预览」按下时改穿克隆来源 NPC 的外观；
+    /// <summary>把假人七槽（+ 性别 + 草稿发型）同步成当前草稿；选了克隆来源时改穿来源 NPC 的外观（选中即预览）；
     /// 「对照」按下时改成该 NPC 的原表外观（原始七槽 + 原始发型）。</summary>
     private void SyncMannequin()
     {
         var npc = Selected;
         if (npc == null) return;
-        uint srcId; int srcIdx; bool preview; string? draftHair; Dictionary<string, string?> slots;
+        uint srcId; int srcIdx; string? draftHair; Dictionary<string, string?> slots;
         lock (_gate)
         {
-            srcId = _cloneNpcId; srcIdx = _cloneCostume; preview = _previewSource;
+            srcId = _cloneNpcId; srcIdx = _cloneCostume;
             var compare = _compareOriginal && _selectedId != 0;
             draftHair = compare
                 ? HairBaselineLocked(_selectedId, _appearanceIndex, withApplied: false)
@@ -989,7 +1051,7 @@ public sealed class NpcPresetState : IDisposable
                 ? Baseline(_selectedId, _costumeIndex, withApplied: false)
                 : new Dictionary<string, string?>(DraftLocked(_selectedId, _costumeIndex), StringComparer.Ordinal);
         }
-        if (preview && srcId != 0)
+        if (srcId != 0)
         {
             var source = _host.Npcs.Entries.FirstOrDefault(e => e.Id == srcId);
             if (source != null && TryResolveCostume(source, srcIdx, out var sourceMap))

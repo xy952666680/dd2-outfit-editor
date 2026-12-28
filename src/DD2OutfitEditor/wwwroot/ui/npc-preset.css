@@ -99,24 +99,45 @@
     line-height: 1;
 }
 
-/* 克隆区标题：文字离边 18（行边 12 + 标签左 6）；「替换NPC套装」用绿字（--fg） */
+/* 克隆区标题：文字离边 18（行边 12 + 标签左 6）；「替换NPC套装 / 替换NPC体型」用绿字（--fg）；行高 = 字盒 12（不是 24） */
 .np-clone-title {
     padding-left: var(--sp-2);
+    min-height: 0;
+    height: var(--fs-body);
 }
 
 .np-clone-title .np-label {
     color: var(--fg);
 }
 
-/* 克隆区筛选行：性别 / 种族 / 套装（套数）/ 排序 四个下拉，四段均分一行，左右边距 12、间距 12 */
+/* 克隆区筛选行：性别（锁当前 NPC 性别）/ 种族 / 排序 三个下拉，三段均分一行，左右边距 12、间距 12 */
 .np-cfilters {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--sp-3);
     margin: 0 var(--sp-3);
 }
 
 .np-cfilters > .ui-select {
+    min-width: 0;
+    width: 100%;
+}
+
+/* 克隆区操作行：三列同宽栅格（套装占左列 + 应用占右列；体型只有应用占右列），间距 12 */
+.np-crow {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--sp-3);
+    margin: 0 var(--sp-3);
+}
+
+.np-crow > .ui-select {
+    min-width: 0;
+    width: 100%;
+}
+
+.np-crow > .cl-apply {
+    grid-column: 3;
     min-width: 0;
     width: 100%;
 }
