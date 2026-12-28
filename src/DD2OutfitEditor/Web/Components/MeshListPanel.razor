@@ -50,7 +50,11 @@
                  @onclick="() => OpenMesh(mesh, info)">
                 <span class="lp-name" data-tip="@mesh">@mesh</span>
                 <div class="lp-badges">
-                    @if (MeshEdited(mesh))
+                    @if (FileEdit.IsDirty(mesh))
+                    {
+                        <span class="lp-draft">@L.T("list.draftBadge")</span>
+                    }
+                    @if (Assets.IsReplaced(mesh))
                     {
                         <span class="lp-edited">@L.T("list.editedBadge")</span>
                     }
@@ -95,7 +99,7 @@
     private FilterScope Scope =>
         FilterScope.ForBatchSource(View.Category, View.Part, View.Gender, _categories, _parts);
 
-    /// <summary>这张网格自己改过：网格修改落盘的替换件（<see cref="NewAssetState.IsReplaced"/>）或有未应用的草稿。</summary>
+    /// <summary>这张网格有没有任何改动（已落盘替换件或有未应用草稿）：列表「只看已改」筛选与底栏计数用（徽标分两枚：编辑中 / 已修改）。</summary>
     private bool MeshEdited(string mesh) => Assets.IsReplaced(mesh) || FileEdit.IsDirty(mesh);
 
     private string GenderText(string gender) =>

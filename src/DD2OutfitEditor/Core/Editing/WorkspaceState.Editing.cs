@@ -129,6 +129,7 @@ public sealed partial class WorkspaceState
                 _draftRedo.Remove(k);
             }
             _editedCount = null;
+            BumpDraftLocked();
             // 还原之后原件 == 改后：「看原件」收回去（否则按钮卡在按不动的选中态）。
             originalOff = Volatile.Read(ref _showOriginal);
             if (originalOff) Volatile.Write(ref _showOriginal, false);

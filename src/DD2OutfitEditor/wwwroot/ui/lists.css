@@ -129,12 +129,18 @@
     .lp-gender.f { color: var(--gender-f-fg); }
     .lp-gender.m { color: var(--gender-m-fg); }
 
-    /* 已改 / MOD：纯字，不要框不要底 */
+    /* 已修改 / 编辑中 / MOD：纯字，不要框不要底（金色 = 已保存落盘，文字绿 = 草稿未保存） */
     .lp-edited, .lp-lock {
         font-size: var(--fs-body);
         line-height: 1;
         white-space: nowrap;
         color: var(--warn);
+    }
+    .lp-draft {
+        font-size: var(--fs-body);
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--ok);
     }
 
     .lp-row.locked .lp-name { color: var(--fg-off); }

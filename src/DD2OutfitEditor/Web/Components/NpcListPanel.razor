@@ -49,6 +49,10 @@
                     <span class="lp-name @(row.HasName ? "" : "noitem")"
                           data-tip="@row.DisplayName">@RowLabel(row)</span>
                     <div class="lp-badges">
+                        @if (Preset.HasDraft(npc.Id))
+                        {
+                            <span class="lp-draft">@L.T("list.draftBadge")</span>
+                        }
                         @if (Preset.IsEdited(npc.Id))
                         {
                             <span class="lp-edited">@L.T("list.editedBadge")</span>

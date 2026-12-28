@@ -303,28 +303,37 @@ public sealed class NpcPresetState : IDisposable
     {
         get
         {
-            lock (_gate)
-            {
-                if (_selectedId == 0) return false;
-                if (_drafts.TryGetValue(_selectedId, out var bySet))
-                    foreach (var (idx, draft) in bySet)
-                    {
-                        var baseline = Baseline(_selectedId, idx, withApplied: true);
-                        foreach (var c in MannequinState.NpcPresetCategories)
-                            if (!string.Equals(draft.GetValueOrDefault(c), baseline.GetValueOrDefault(c), StringComparison.Ordinal))
-                                return true;
-                    }
-                if (_hairDrafts.TryGetValue(_selectedId, out var byApp))
-                    foreach (var (app, value) in byApp)
-                        if (!string.Equals(value, HairBaselineLocked(_selectedId, app, withApplied: true), StringComparison.Ordinal))
-                            return true;
-                if (_bodyDrafts.TryGetValue(_selectedId, out var bodyByApp))
-                    foreach (var (app, draft) in bodyByApp)
-                        if (!BodyEqual(draft, BodyBaselineLocked(_selectedId, app, withApplied: true)))
-                            return true;
-                return false;
-            }
+            lock (_gate) return _selectedId != 0 && HasDraftLocked(_selectedId);
         }
+    }
+
+    /// <summary>该 NPC 有没有未保存的草稿改动（槽位 / 头发 / 体型任一 ≠ 上次应用后）——左栏 NPC 行上的绿色「编辑中」徽标。</summary>
+    public bool HasDraft(uint npcId)
+    {
+        lock (_gate) return HasDraftLocked(npcId);
+    }
+
+    /// <summary>某 NPC 的草稿有没有偏离已应用那份。调用方须持锁。</summary>
+    private bool HasDraftLocked(uint id)
+    {
+        if (id == 0) return false;
+        if (_drafts.TryGetValue(id, out var bySet))
+            foreach (var (idx, draft) in bySet)
+            {
+                var baseline = Baseline(id, idx, withApplied: true);
+                foreach (var c in MannequinState.NpcPresetCategories)
+                    if (!string.Equals(draft.GetValueOrDefault(c), baseline.GetValueOrDefault(c), StringComparison.Ordinal))
+                        return true;
+            }
+        if (_hairDrafts.TryGetValue(id, out var byApp))
+            foreach (var (app, value) in byApp)
+                if (!string.Equals(value, HairBaselineLocked(id, app, withApplied: true), StringComparison.Ordinal))
+                    return true;
+        if (_bodyDrafts.TryGetValue(id, out var bodyByApp))
+            foreach (var (app, draft) in bodyByApp)
+                if (!BodyEqual(draft, BodyBaselineLocked(id, app, withApplied: true)))
+                    return true;
+        return false;
     }
 
     /// <summary>当前 NPC 有已应用改动（任一已应用的套或头发）。</summary>

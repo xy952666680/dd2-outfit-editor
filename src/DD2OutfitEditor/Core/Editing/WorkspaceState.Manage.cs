@@ -66,6 +66,7 @@ public sealed partial class WorkspaceState
             if (count == 0) return 0;
 
             _editedCount = null;
+            BumpDraftLocked();
             // 还原之后原件 == 改后：「看原件」收回去（否则按钮卡在按不动的选中态）
             if (ShowOriginal && _selected != null &&
                 StyleDiff.Diff(_selected, OriginalOfLocked(_selected), NameOf, IsLocked(_selected)) == null)

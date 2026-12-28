@@ -191,7 +191,14 @@
                             <span class="lp-num">[@row.Number.ToString("D3")]</span>
                             <span class="lp-name @(row.HasItem ? "" : "noitem")" data-tip="@row.DisplayTip">@row.DisplayName</span>
                             <div class="lp-badges">
-                                <span class="lp-edited">@L.T("list.editedBadge")</span>
+                                @if (Workspace.IsDraft(row))
+                                {
+                                    <span class="lp-draft">@L.T("list.draftBadge")</span>
+                                }
+                                @if (Workspace.IsSavedEdit(row))
+                                {
+                                    <span class="lp-edited">@L.T("list.editedBadge")</span>
+                                }
                                 @if (locked)
                                 {
                                     <span class="lp-lock" data-tip="@L.T("list.lockTip")">MOD</span>
@@ -237,6 +244,10 @@
                              @onclick="e => ClickNpc(row, i, e)">
                             <span class="lp-name @(row.HasName ? "" : "noitem")" data-tip="@row.DisplayName">@RowLabel(row)</span>
                             <div class="lp-badges">
+                                @if (Preset.HasDraft(npc.Id))
+                                {
+                                    <span class="lp-draft">@L.T("list.draftBadge")</span>
+                                }
                                 <span class="lp-edited">@L.T("list.editedBadge")</span>
                             </div>
                             <span class="lp-gender @(row.Appearance.Gender == "Female" ? "f" : row.Appearance.Gender == "Male" ? "m" : "")">@NpcGenderText(row)</span>

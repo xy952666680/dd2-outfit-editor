@@ -51,7 +51,11 @@
                     <span class="lp-name @(row.HasItem ? "" : "noitem")" data-tip="@row.DisplayTip"
                           >@row.DisplayName</span>
                     <div class="lp-badges">
-                        @if (Workspace.IsEdited(row))
+                        @if (Workspace.IsDraft(row))
+                        {
+                            <span class="lp-draft">@L.T("list.draftBadge")</span>
+                        }
+                        @if (Workspace.IsSavedEdit(row))
                         {
                             <span class="lp-edited">@L.T("list.editedBadge")</span>
                         }
@@ -82,9 +86,13 @@
                                      @onclick="() => OpenMeshEdit(comp)">
                                     <span class="lp-num">[@comp.Code]</span>
                                     <span class="lp-name" data-tip="@comp.Mesh">@comp.Mesh</span>
-                                    @* 网格自己改过（网格修改落盘的替换件 / 尚未应用的草稿）→ 同装备行「已改」徽标 *@
+                                    @* 网格草稿未应用 → 「编辑中」；已落盘替换件 → 「已修改」（同装备行两枚徽标口径） *@
                                     <div class="lp-badges">
-                                        @if (MeshEdited(comp.Mesh))
+                                        @if (FileEdit.IsDirty(comp.Mesh))
+                                        {
+                                            <span class="lp-draft">@L.T("list.draftBadge")</span>
+                                        }
+                                        @if (Assets.IsReplaced(comp.Mesh))
                                         {
                                             <span class="lp-edited">@L.T("list.editedBadge")</span>
                                         }
@@ -133,6 +141,7 @@
     private bool _scrollRestored;
     private bool _revealActive;
     private int _editedCount;
+    private int _draftVersion;
     private int _locksVersion;
     private bool _disposed;
     /// <summary>展开区组件列表（属于当前选中 / 高亮的那一行；选中即展开，没有折叠态）。</summary>
@@ -151,10 +160,11 @@
         Favorites.Changed += OnFavoritesChanged;
         Context.Changed += OnModesChanged;
         Assets.Changed += OnModesChanged;
-        FileEdit.Changed += OnModesChanged;
+        FileEdit.Changed += OnFileEditChanged;
         L.Changed += OnLanguageChanged;
         _snapshot = Feed.Current;
         _editedCount = Workspace.EditedCount;
+        _draftVersion = Workspace.DraftVersion;
         _locksVersion = Workspace.LocksVersion;
         SyncSelectedFromWorkspace();
         RefreshComponents();
@@ -172,9 +182,6 @@
         return t.Mesh;
     }
 
-    /// <summary>这张网格自己改过：网格修改落盘的替换件（<see cref="NewAssetState.IsReplaced"/>）或有未应用的草稿。</summary>
-    private bool MeshEdited(string mesh) => Assets.IsReplaced(mesh) || FileEdit.IsDirty(mesh);
-
     private void OnModesChanged()
     {
         if (_disposed) return;
@@ -190,17 +197,31 @@
         {
             if (_disposed) return;
             var count = Workspace.EditedCount;
+            var draftVersion = Workspace.DraftVersion;
             var selectedChanged = SyncSelectedFromWorkspace();
             var locksChanged = Workspace.LocksVersion != _locksVersion;
+            // 「编辑中 / 已修改」徽标变了（草稿增删、保存、取消、撤销）而 EditedCount 没变时也要重画
+            var draftChanged = draftVersion != _draftVersion;
             // 选中的行改了槽位（替换网格 / 批量替换）：组件列表从工作副本重取，变了就刷新
             var componentsChanged = RefreshComponentsIfChanged();
-            if (count == _editedCount && !selectedChanged && !locksChanged && !componentsChanged) return;
+            if (count == _editedCount && !draftChanged && !selectedChanged && !locksChanged && !componentsChanged) return;
 
             // 「只看已改」开着时，改动集合变了列表就要跟着重筛
             if (count != _editedCount && View.EditedOnly) RebuildFilter();
             _editedCount = count;
+            _draftVersion = draftVersion;
             _locksVersion = Workspace.LocksVersion;
             StateHasChanged();
+        });
+    }
+
+    /// <summary>网格草稿变了（网格修改页改一步 / 应用 / 撤销）：展开区网格行的「编辑中」徽标要重画。</summary>
+    private void OnFileEditChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (!_disposed) StateHasChanged();
         });
     }
 
@@ -516,7 +537,7 @@
         Favorites.Changed -= OnFavoritesChanged;
         Context.Changed -= OnModesChanged;
         Assets.Changed -= OnModesChanged;
-        FileEdit.Changed -= OnModesChanged;
+        FileEdit.Changed -= OnFileEditChanged;
         L.Changed -= OnLanguageChanged;
     }
 }

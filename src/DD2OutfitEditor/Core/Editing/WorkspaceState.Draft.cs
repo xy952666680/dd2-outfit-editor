@@ -20,6 +20,19 @@ public sealed partial class WorkspaceState
     /// <summary>已落盘那一份（key = 样式|性别）。</summary>
     private Dictionary<string, StyleRow> _applied = new(StringComparer.Ordinal);
 
+    private int _draftVersion;
+
+    /// <summary>草稿 / 已落盘判定每变一次就 +1（左栏列表据此在 <see cref="EditedCount"/> 不变时也刷新徽标）。</summary>
+    public int DraftVersion
+    {
+        get
+        {
+            lock (_gate) return _draftVersion;
+        }
+    }
+
+    private void BumpDraftLocked() => _draftVersion++;
+
     /// <summary>每件装备自己的草稿步历史（key = 样式|性别）。</summary>
     private readonly Dictionary<string, List<DraftStep>> _draftUndo = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<DraftStep>> _draftRedo = new(StringComparer.Ordinal);
@@ -105,12 +118,27 @@ public sealed partial class WorkspaceState
         stack.Add(step);
         _draftRedo.Remove(owner);
         _editedCount = null;
+        BumpDraftLocked();
     }
 
     private bool DraftDirtyLocked(string key)
     {
         if (!_working.TryGetValue(key, out var w) || !_applied.TryGetValue(key, out var a)) return false;
         return !StateEquals(SnapshotOf(w), SnapshotOf(a));
+    }
+
+    /// <summary>这件有没有还没「保存」的草稿改动（左栏行上的绿色「编辑中」徽标：<c>_working</c> ≠ <c>_applied</c>；与 <see cref="IsEdited"/> 的粗略口径不同）。</summary>
+    public bool IsDraft(StyleRow row)
+    {
+        if (row == null) return false;
+        lock (_gate) return DraftDirtyLocked(KeyOf(row));
+    }
+
+    /// <summary>这件有没有已落盘的修改（左栏行上的金色「已修改」徽标：<c>_applied</c> ≠ 原件）。</summary>
+    public bool IsSavedEdit(StyleRow row)
+    {
+        if (row == null) return false;
+        lock (_gate) return AppliedEditedLocked(KeyOf(row));
     }
 
     private bool AppliedEditedLocked(string key)
@@ -205,6 +233,7 @@ public sealed partial class WorkspaceState
             _editedCount = null;
             if (ShowOriginal && StyleDiff.Diff(_selected, OriginalOfLocked(_selected), NameOf, IsLocked(_selected)) == null)
                 Volatile.Write(ref _showOriginal, false);
+            BumpDraftLocked();
             changed = true;
         }
         if (changed) Changed?.Invoke();
@@ -231,6 +260,7 @@ public sealed partial class WorkspaceState
             }
             if (!changed) return false;
             _editedCount = null;
+            BumpDraftLocked();
         }
 
         SaveNow();
@@ -259,6 +289,7 @@ public sealed partial class WorkspaceState
             }
             if (!changed) return false;
             _editedCount = null;
+            BumpDraftLocked();
             if (ShowOriginal && StyleDiff.Diff(_selected, OriginalOfLocked(_selected), NameOf, IsLocked(_selected)) == null)
                 Volatile.Write(ref _showOriginal, false);
         }
@@ -279,6 +310,7 @@ public sealed partial class WorkspaceState
             _draftRedo.Remove(key);
         }
         _editedCount = null;
+        BumpDraftLocked();
     }
 
     /// <summary>把 working 里这一部位同步进已落盘那份（网格手术补位这类即时落盘用；slots=null 取 working 同 key 的那份）。</summary>
@@ -290,6 +322,7 @@ public sealed partial class WorkspaceState
             if (!_working.TryGetValue(key, out var row) || !row.Parts.TryGetValue(part, out slots)) return;
         }
         applied.Parts[part] = PartSlots.FromArray(slots.ToArray());
+        BumpDraftLocked();
     }
 
     private void ResetDraftStateLocked()

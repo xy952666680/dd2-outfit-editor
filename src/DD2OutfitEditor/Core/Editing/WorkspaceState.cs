@@ -196,6 +196,7 @@ public sealed partial class WorkspaceState : IDisposable
             _working = rebuilt;
             _applied = applied;
             ResetDraftStateLocked();
+            BumpDraftLocked();
             _selected = selectedKey != null && rebuilt.TryGetValue(selectedKey, out var selected)
                 ? selected
                 : null;
@@ -241,6 +242,7 @@ public sealed partial class WorkspaceState : IDisposable
             _applied = new Dictionary<string, StyleRow>(StringComparer.Ordinal);
             foreach (var (key, row) in _working) _applied[key] = CloneRow(row);
             ResetDraftStateLocked();
+            BumpDraftLocked();
 
             if (_host.Styles == null)
             {
