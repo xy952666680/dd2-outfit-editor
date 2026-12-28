@@ -292,7 +292,8 @@
                     <div class="mq-fhead">
                         <span class="mqlab">@L.T("mq.hair")</span>
                     </div>
-                    <UiSelect Value="@(CurrentHair ?? "")" Options="@HairOptions()" ValueChanged="@OnHairChanged" />
+                    <UiSelect Value="@(CurrentHair ?? "")" Options="@HairOptions()" ValueChanged="@OnHairChanged"
+                              Placeholder="@L.T("mq.hair")" />
                 </div>
             }
         </div>
@@ -315,6 +316,7 @@
                 <span class="mqlab">@StyleTerms.Category(category)</span>
                 <div class="mq-frow">
                     <UiSelect Value="@current" Options="@SlotOptions(category)"
+                              Placeholder="@SlotPlaceholder(category)"
                               ValueChanged="value => OnSlotChanged(category, value)" />
                     @* 立即把这一格当「当前装备」来编辑；批量页没有单件上下文，锁住 *@
                     <button type="button" class="ui-btn mq-edit ui-tog @(editing ? "on" : "")"
@@ -466,7 +468,7 @@
 
     private IReadOnlyList<SelectOption> SlotOptions(string category)
     {
-        var list = new List<SelectOption> { new("", L.T("mq.none")) };
+        var list = new List<SelectOption> { new("", "") };
         IReadOnlyList<StyleRow> rows = PanelMode.IsNpcEdit && Preset.SelectedId != 0
             ? Preset.Candidates(category)
             : Mannequin.SlotStyles(category);
@@ -475,9 +477,12 @@
         return list;
     }
 
+    /// <summary>装备槽下拉的灰字占位：游戏内槽位名（Head Armor / Body Armor / Leg Armor / Cloaks / 面饰 / 内衣 / 背包）。</summary>
+    private string SlotPlaceholder(string category) => L.T("mq.slot" + category);
+
     private IReadOnlyList<SelectOption> HairOptions()
     {
-        var list = new List<SelectOption> { new("", L.T("mq.none")) };
+        var list = new List<SelectOption> { new("", "") };
         foreach (var hair in Mannequin.HairOptions)
             list.Add(new SelectOption(hair, hair));
         return list;

@@ -375,7 +375,7 @@
     "none": "-",
     "loading": "正在装配…",
     "stats": "{n} 件 · {v} 顶点",
-    "hair": "头发",
+    "hair": "发型",
     "tabGear": "装备",
     "tabBody": "体型",
     "tabAction": "动作",
@@ -399,7 +399,14 @@
     "editTip": "把这一格切成当前装备来编辑",
     "genderAny": "性别",
     "speciesAny": "种族",
-    "costume": "套装"
+    "costume": "套装",
+    "slotHelm": "头部护甲",
+    "slotTops": "身体护甲",
+    "slotPants": "腿部护甲",
+    "slotMantle": "披风",
+    "slotFacewear": "面饰",
+    "slotUnderwear": "内衣",
+    "slotBackpack": "背包"
   },
   "cache": {
     "rebuild": "重建数据库",
@@ -669,7 +676,7 @@
     "cloneNpcTip": "选来源 NPC（把这个 NPC 的那一套换到当前 NPC 当前这套）",
     "cloneBodyNpcTip": "选来源 NPC（把这个角色的体型换到当前 NPC）",
     "cloneSetTip": "选来源 NPC 的第几套",
-    "pickNpc": "选择 NPC…",
+    "pickNpc": "选择 NPC",
     "fav": "收藏",
     "favOn": "已收藏",
     "favTip": "收藏这个 NPC（收藏后列表内置顶、名称变金色）",

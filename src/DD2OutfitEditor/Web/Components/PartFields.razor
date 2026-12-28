@@ -184,6 +184,7 @@
                 <UiSelect @key="@("pfmesh:" + OptionsFingerprint(meshOptions))"
                           Value="@mainMesh"
                           Options="@MeshOptionsOf(meshOptions, mainMesh)"
+                          Placeholder="@L.T("field.mesh")"
                           ValueChanged="v => OnMeshPicked(0, v)" />
             </div>
         </div>
@@ -193,6 +194,7 @@
             <div class="pf-ctl">
             <UiSelect Value="@mainMaterial"
                       Options="@MaterialOptionsOf(mainMaterials, mainMaterial)"
+                      Placeholder="@L.T("field.material")"
                       ValueChanged="v => OnSlotPicked(1, v)" />
             </div>
         </div>
@@ -204,6 +206,7 @@
                 <UiSelect @key="@("pfsubmesh:" + OptionsFingerprint(subMeshOptions))"
                           Value="@subMesh"
                           Options="@MeshOptionsOf(subMeshOptions, subMesh)"
+                          Placeholder="@L.T("field.subMesh")"
                           ValueChanged="v => OnMeshPicked(2, v)" />
             </div>
         </div>
@@ -213,6 +216,7 @@
             <div class="pf-ctl">
             <UiSelect Value="@subMaterial"
                       Options="@MaterialOptionsOf(subMaterials, subMaterial)"
+                      Placeholder="@L.T("field.subMaterial")"
                       ValueChanged="v => OnSlotPicked(3, v)" />
             </div>
         </div>
@@ -471,7 +475,7 @@
     /// <summary>网格下拉的候选：「不穿」+ 全部候选（收藏置顶、名称画金色）+ 「（当前）」兜底（当前值不在候选里时显式列出来）。</summary>
     private IReadOnlyList<SelectOption> MeshOptionsOf(IReadOnlyList<string> options, string? current)
     {
-        var list = new List<SelectOption> { new("", L.T("field.none")) };
+        var list = new List<SelectOption> { new("", "") };
         foreach (var name in Favorites.PinMeshes(options))
             list.Add(new SelectOption(name, name, Favorite: Favorites.IsFavoriteMesh(name)));
         if (!string.IsNullOrEmpty(current) && !options.Contains(current))
@@ -483,7 +487,7 @@
     /// <summary>材质下拉的候选：「不穿」+ 候选（覆盖不全时带 (命中/总数)）+ 「（当前）」兜底。</summary>
     private IReadOnlyList<SelectOption> MaterialOptionsOf(IReadOnlyList<MaterialCandidate> candidates, string? current)
     {
-        var list = new List<SelectOption> { new("", L.T("field.none")) };
+        var list = new List<SelectOption> { new("", "") };
         foreach (var candidate in candidates)
         {
             var label = candidate.Mdf2 + (candidate.Hit < candidate.Total ? $"  ({candidate.Hit}/{candidate.Total})" : "");

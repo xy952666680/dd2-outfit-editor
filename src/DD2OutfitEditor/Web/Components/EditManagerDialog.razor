@@ -131,7 +131,7 @@
                     <span class="em-colcount">@L.T("editMgr.count", _meshView.Count)</span>
                 </div>
                 <div class="lp-fixed">
-                    <UiFilterBar Class="lp-filters"
+                    <UiFilterBar Class="lp-filters" BlankAll
                                  ShowCategory ShowPart ShowGender Equal="true"
                                  Scope="@MeshScope"
                                  FieldChanged="OnMeshFilter" />
@@ -173,7 +173,7 @@
                     <span class="em-colcount">@L.T("editMgr.count", _styleView.Count)</span>
                 </div>
                 <div class="lp-fixed">
-                    <UiFilterBar Class="lp-filters"
+                    <UiFilterBar Class="lp-filters" BlankAll
                                  ShowCategory ShowGender Equal="false"
                                  Scope="@StyleScope"
                                  FieldChanged="OnStyleFilter" />
@@ -228,8 +228,10 @@
                 </div>
                 <div class="lp-fixed">
                     <div class="np-filters">
-                        <UiSelect Value="@(_npcGender ?? "")" ValueChanged="OnNpcGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
-                        <UiSelect Value="@(_npcSpecies ?? "")" ValueChanged="OnNpcSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
+                        <UiSelect Value="@(_npcGender ?? "")" ValueChanged="OnNpcGender" Options="GenderOptions()"
+                                  Placeholder="@L.T("mq.genderAny")" Tip="@L.T("mq.genderAny")" />
+                        <UiSelect Value="@(_npcSpecies ?? "")" ValueChanged="OnNpcSpecies" Options="SpeciesOptions()"
+                                  Placeholder="@L.T("mq.speciesAny")" Tip="@L.T("mq.speciesAny")" />
                     </div>
                     <div class="em-srow">
                         <input class="ui-input em-search" type="search" placeholder="@L.T("npc.search")"
@@ -599,14 +601,14 @@
 
     private IReadOnlyList<SelectOption> GenderOptions() =>
     [
-        new("", L.T("mq.genderAny")),
+        new("", ""),
         new("Male", L.T("npc.gender.Male")),
         new("Female", L.T("npc.gender.Female")),
     ];
 
     private IReadOnlyList<SelectOption> SpeciesOptions() =>
     [
-        new("", L.T("mq.speciesAny")),
+        new("", ""),
         new("Human", L.T("npc.species.Human")),
         new("Beastman", L.T("npc.species.Beastman")),
     ];

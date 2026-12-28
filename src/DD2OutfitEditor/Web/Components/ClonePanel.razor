@@ -53,6 +53,7 @@
         <div class="np-row">
             <UiSelect Class="np-pick" Value="@(_sourceNpcId == 0 ? "" : _sourceNpcId.ToString())"
                       ValueChanged="OnSourceNpcChanged" Options="SourceNpcOptions()"
+                      Placeholder="@L.T("npcPreset.pickNpc")"
                       Tip="@L.T("npcPreset.cloneNpcTip")" />
         </div>
         <div class="np-crow">
@@ -79,6 +80,7 @@
         <div class="np-row">
             <UiSelect Class="np-pick" Value="@(_bodySourceNpcId == 0 ? "" : _bodySourceNpcId.ToString())"
                       ValueChanged="OnBodySourceNpcChanged" Options="BodySourceNpcOptions()"
+                      Placeholder="@L.T("npcPreset.pickNpc")"
                       Tip="@L.T("npcPreset.cloneBodyNpcTip")" />
         </div>
         <div class="np-crow">
@@ -216,7 +218,7 @@
         var entries = Favorites.PinNpcs(NpcFilter.ApplyNpcs(Host.Npcs.Entries, query, L.CurrentLanguage));
         var list = new List<SelectOption>(entries.Count + 1)
         {
-            new("", L.T("npcPreset.pickNpc")),
+            new("", ""),
         };
         var hasCurrent = selectedId == 0;
         foreach (var entry in entries)

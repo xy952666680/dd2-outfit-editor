@@ -315,7 +315,7 @@
     "none": "-",
     "loading": "読み込み中…",
     "stats": "{n} 点 · {v} 頂点",
-    "hair": "髪",
+    "hair": "ヘアスタイル",
     "tabGear": "装備",
     "tabBody": "体型",
     "tabAction": "動作",
@@ -337,7 +337,14 @@
     "animTime": "時間",
     "genderAny": "性別",
     "speciesAny": "種族",
-    "costume": "衣装"
+    "costume": "衣装",
+    "slotHelm": "頭部防具",
+    "slotTops": "胴部防具",
+    "slotPants": "脚部防具",
+    "slotMantle": "マント",
+    "slotFacewear": "フェイスウェア",
+    "slotUnderwear": "下着",
+    "slotBackpack": "バックパック"
   },
   "cache": {
     "rebuild": "DB 再構築",
@@ -606,7 +613,7 @@
     "cloneNpcTip": "元の NPC を選択（その NPC のセットを現在の NPC のセットへ）",
     "cloneBodyNpcTip": "元の NPC を選択（そのキャラの体型を現在の NPC へ）",
     "cloneSetTip": "元 NPC のセット番号",
-    "pickNpc": "NPC を選択…",
+    "pickNpc": "NPC を選択",
     "fav": "お気に入り",
     "favOn": "お気に入り登録済み",
     "favTip": "この NPC をお気に入りに追加（リスト先頭に固定・名前が金色に）",
