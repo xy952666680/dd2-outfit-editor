@@ -14,7 +14,6 @@ public sealed partial class WorkspaceState
             _selected.Extra ??= new Dictionary<string, string>();
             _selected.Extra[key] = value ?? "";
             _editedCount = null;
-            MirrorAllLocked();
             RecordDraftStepLocked(draftBefore);
         }
 
@@ -124,7 +123,6 @@ public sealed partial class WorkspaceState
             var draftBefore = CaptureDraftBeforeLocked();
             _selected.Extra[key] = next;
             _editedCount = null;
-            MirrorAllLocked();
             RecordDraftStepLocked(draftBefore);
         }
 

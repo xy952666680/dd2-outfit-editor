@@ -8,7 +8,7 @@ public sealed class Settings
     public const int CurrentVersion = 1;
 
     /// <summary>已删除的旧字段名：读盘时若还存在就重写一遍把残留清掉。</summary>
-    private static readonly string[] LegacyKeys = ["ColWidths", "BodyPose", "SaveInterval", "SaveOnClose", "CloseAsk", "CloseSave"];
+    private static readonly string[] LegacyKeys = ["ColWidths", "CrossGender", "BodyPose", "SaveInterval", "SaveOnClose", "CloseAsk", "CloseSave"];
 
     [JsonPropertyName("version")]
     public int Version { get; set; } = CurrentVersion;
@@ -22,9 +22,6 @@ public sealed class Settings
 
     /// <summary>是否加载 mod（pak_mods/*.pak + natives 散文件）。默认关，只看原版 + DLC。</summary>
     public bool LoadMods { get; set; }
-
-    /// <summary>跨性别修改：改一侧时同名另一性别一起改。默认开。</summary>
-    public bool CrossGender { get; set; } = true;
 
     /// <summary>跨装备锁定：网格/子网格上方的「装备 / 部位」筛选锁住（只看当前件）。默认开。</summary>
     public bool CrossEquipLock { get; set; } = true;

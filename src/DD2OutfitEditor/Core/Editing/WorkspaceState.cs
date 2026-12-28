@@ -4,7 +4,7 @@ namespace DD2OutfitEditor.Core;
 
 /// <summary>
 /// Blazor 四栏共享的工作区状态。Snapshot 始终只读，所有编辑都落在 working 深拷贝上，
-/// 这样差异、复位和跨性别同步都不会污染 /api/data 的原始数据。
+/// 这样差异、复位都不会污染 /api/data 的原始数据。
 /// </summary>
 public sealed partial class WorkspaceState : IDisposable
 {
@@ -16,13 +16,11 @@ public sealed partial class WorkspaceState : IDisposable
     private Dictionary<string, string> _ids = new(StringComparer.Ordinal);
     private Dictionary<string, StyleRow> _originals = new(StringComparer.Ordinal);
     private Dictionary<string, StyleRow> _working = new(StringComparer.Ordinal);
-    private Dictionary<string, string> _twins = new(StringComparer.Ordinal);   // "s|F" → "s|M"
 
     private StyleRow? _selected;
     private string? _selectedKey;
     private string _part = "";
     private string _extraPart = "";
-    private bool _crossGender = true;
 
     private bool _showSubMesh = true;
     private bool _showOriginal;
@@ -36,7 +34,6 @@ public sealed partial class WorkspaceState : IDisposable
     {
         _host = host;
         _edits = edits;
-        _crossGender = host.Settings.CrossGender;
         Active = this;
         _host.StylesChanged += OnStylesChanged;
         Reload(notify: false);
@@ -65,12 +62,6 @@ public sealed partial class WorkspaceState : IDisposable
         {
             lock (_gate) return _extraPart;
         }
-    }
-
-    public bool CrossGender
-    {
-        get => Volatile.Read(ref _crossGender);
-        set => Volatile.Write(ref _crossGender, value);
     }
 
     public string MaskMode
@@ -169,20 +160,6 @@ public sealed partial class WorkspaceState : IDisposable
         }
     }
 
-    /// <summary>把当前选中样式的改动同步到同名另一性别；开启跨性别修改时立即对齐（草稿层面，不落盘）。</summary>
-    public void SyncCrossGender()
-    {
-        lock (_gate)
-        {
-            var before = CaptureDraftBeforeLocked();
-            MirrorAllLocked();
-            RecordDraftStepLocked(before);
-            _editedCount = null;
-        }
-
-        Changed?.Invoke();
-    }
-
     public Dictionary<string, object?>? CurrentDiff
     {
         get
@@ -225,7 +202,6 @@ public sealed partial class WorkspaceState : IDisposable
 
             _working = rebuilt;
             _applied = applied;
-            _twins = BuildTwins(_working.Values);
             ResetDraftStateLocked();
             _selected = selectedKey != null && rebuilt.TryGetValue(selectedKey, out var selected)
                 ? selected
@@ -262,7 +238,6 @@ public sealed partial class WorkspaceState : IDisposable
             Volatile.Write(ref _ids, ids);
             _originals = originals;
             _working = working;
-            _twins = BuildTwins(_working.Values);
 
             var payload = _edits.Load();
             if (payload != null) _edits.Apply(payload, _working);
@@ -313,75 +288,6 @@ public sealed partial class WorkspaceState : IDisposable
     private StyleRow? OriginalOfLocked(StyleRow row) =>
         _originals.TryGetValue(KeyOf(row), out var original) ? original : null;
 
-    /// <summary>
-    /// 与旧 mirrorAllEdited 一致：只搬源样式相对原始值已经改变的槽/字段，
-    /// 目标已有相同值就跳过，目标被 MOD 锁定则完全不动。
-    /// </summary>
-    private void MirrorAllLocked()
-    {
-        // 只把「当前选中的这条」的改动搬到另一性别。
-        // 旧实现是遍历所有样式双向搬：把一条改回原值后，另一性别还留着的旧改动会立刻搬回来，
-        // 表现成「改回原值/点默认没反应」。单向（选中行 → 同款另一性别）既保住同步语义，又不会互相打架。
-        if (!CrossGender || _selected == null) return;
-
-        var source = _selected;
-        {
-            if (IsLocked(source)) return;
-            if (!_originals.TryGetValue(KeyOf(source), out var original)) return;
-
-            // 另一性别按预建索引直接取，避免每条样式都全表扫一遍（1813² 会让一次按键拖到 20ms）
-            if (!_twins.TryGetValue(KeyOf(source), out var twinKey)) return;
-            if (!_working.TryGetValue(twinKey, out var target)) return;
-            if (IsLocked(target)) return;
-
-            _originals.TryGetValue(twinKey, out var targetOriginal);
-
-            foreach (var (part, sourceSlots) in source.Parts)
-            {
-                if (!target.Parts.TryGetValue(part, out var targetSlots)) continue;
-                original.Parts.TryGetValue(part, out var sourceOriginal);
-                PartSlots? targetOriginalSlots = null;
-                targetOriginal?.Parts.TryGetValue(part, out targetOriginalSlots);
-
-                for (var i = 0; i < PartSlots.Count; i++)
-                {
-                    var value = sourceSlots[i] ?? "";
-                    var targetValue = targetSlots[i] ?? "";
-                    if (string.Equals(targetValue, value, StringComparison.Ordinal)) continue;
-
-                    // 两边都还停在各自原值上时不要搬：男女款的网格/材质原值本来就不同。
-                    // 只要有一侧动过（包括「改回原值」），就以选中行为准同步过去。
-                    var sourceChanged = !string.Equals(value, sourceOriginal?[i] ?? "", StringComparison.Ordinal);
-                    var targetChanged = !string.Equals(targetValue, targetOriginalSlots?[i] ?? "", StringComparison.Ordinal);
-                    if (!sourceChanged && !targetChanged) continue;
-
-                    targetSlots[i] = value;
-                }
-            }
-
-            target.Extra ??= new Dictionary<string, string>();
-            foreach (var (key, value) in source.Extra)
-            {
-                var current = value ?? "";
-                var targetValue = target.Extra.TryGetValue(key, out var existing) ? existing ?? "" : "";
-                if (string.Equals(targetValue, current, StringComparison.Ordinal)) continue;
-
-                var sourceOriginalValue = original.Extra != null && original.Extra.TryGetValue(key, out var oldValue)
-                    ? oldValue ?? ""
-                    : "";
-                var targetOriginalValue = targetOriginal?.Extra != null &&
-                                          targetOriginal.Extra.TryGetValue(key, out var oldTargetValue)
-                    ? oldTargetValue ?? ""
-                    : "";
-                var sourceChanged = !string.Equals(current, sourceOriginalValue, StringComparison.Ordinal);
-                var targetChanged = !string.Equals(targetValue, targetOriginalValue, StringComparison.Ordinal);
-                if (!sourceChanged && !targetChanged) continue;
-
-                target.Extra[key] = current;
-            }
-        }
-    }
-
     private static string KeyOf(StyleRow row) => row.Style + "|" + row.Gender;
 
     /// <summary>
@@ -394,28 +300,6 @@ public sealed partial class WorkspaceState : IDisposable
         {
             return _working.TryGetValue(style + "|" + gender, out var row) ? row : null;
         }
-    }
-
-    /// <summary>同名男女两份样式的配对索引；只有恰好一男一女时才互相指向。</summary>
-    private static Dictionary<string, string> BuildTwins(IEnumerable<StyleRow> rows)
-    {
-        var groups = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var row in rows)
-        {
-            if (!groups.TryGetValue(row.Style, out var keys))
-                groups[row.Style] = keys = new List<string>(2);
-            keys.Add(KeyOf(row));
-        }
-
-        var twins = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var keys in groups.Values)
-        {
-            if (keys.Count != 2) continue;
-            if (keys[0].EndsWith("|F", StringComparison.Ordinal) == keys[1].EndsWith("|F", StringComparison.Ordinal)) continue;
-            twins[keys[0]] = keys[1];
-            twins[keys[1]] = keys[0];
-        }
-        return twins;
     }
 
     private static StyleRow CloneRow(StyleRow row) => new()

@@ -58,7 +58,7 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>导出弹窗：打开时把已落盘的改动条目取一份快照（弹窗里再按跨性别开关分组）。</summary>
+    /// <summary>导出弹窗：打开时把已落盘的改动条目取一份快照。</summary>
     private void OpenExportDialog()
     {
         _exportEntries = Workspace.ExportEntries();

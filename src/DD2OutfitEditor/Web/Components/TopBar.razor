@@ -251,14 +251,6 @@
         }
     }
 
-    private void OnCrossGenderToggle()
-    {
-        var on = !Workspace.CrossGender;
-        Workspace.CrossGender = on;
-        Host.UpdateSettings(s => s.CrossGender = on);
-        if (on) Workspace.SyncCrossGender();
-    }
-
     /// <summary>最近一次落盘失败（edits.json 或 npc-edits.json 任一份）；null = 最新改动已在磁盘上。</summary>
     private string? SaveErrorText => Workspace.SaveError ?? NpcPreset.SaveError;
 

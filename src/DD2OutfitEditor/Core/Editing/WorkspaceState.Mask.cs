@@ -139,14 +139,11 @@ public sealed partial class WorkspaceState
             if (mask == had) return false;
 
             slots[slot] = MaskStored(mask);
-            MirrorAllLocked();
-            // 网格手术补位走自己的即时落盘：把这一部位同步进已落盘那份（选中行 + 跨性别镜像）
+            // 网格手术补位走自己的即时落盘：把这一部位同步进已落盘那份（只这一行）
             if (_selected != null)
             {
                 var key = _selectedKey ?? KeyOf(_selected);
                 SyncAppliedPartLocked(key, part, slots);
-                if (CrossGender && _twins.TryGetValue(key, out var twinKey) && _applied.ContainsKey(twinKey))
-                    SyncAppliedPartLocked(twinKey, part, null);
             }
             _editedCount = null;
             changed = true;
@@ -172,12 +169,8 @@ public sealed partial class WorkspaceState
 
             var draftBefore = CaptureDraftBeforeLocked();
             changed |= ResetMaskLocked(_selected);
-            // 与「恢复默认」同口径：跨性别开着时另一性别的掩码也回原值，
-            // 否则 mirror 会把对面还没重置的掩码又搬回来，表现成「点默认没反应」。
-            if (CrossGender) changed |= ResetTwinMaskLocked(_selected);
             if (!changed) return;
 
-            MirrorAllLocked();
             RecordDraftStepLocked(draftBefore);
             _editedCount = null;
         }
@@ -197,13 +190,6 @@ public sealed partial class WorkspaceState
 
         slots[slot] = originalSlots[slot] ?? "";
         return true;
-    }
-
-    private bool ResetTwinMaskLocked(StyleRow row)
-    {
-        if (!_twins.TryGetValue(KeyOf(row), out var twinKey)) return false;
-        if (!_working.TryGetValue(twinKey, out var twin) || IsLocked(twin)) return false;
-        return ResetMaskLocked(twin);
     }
 
     /// <summary>隐藏整件的反操作：把 0~3 槽恢复成原始值（不是重置掩码）。</summary>

@@ -28,7 +28,7 @@ public sealed partial class WorkspaceState
 
     /// <summary>
     /// 按行恢复默认（修改管理多选用）：把这些行的 working 与已落盘那份都还原回原件、草稿步历史清掉、
-    /// 立即落盘；跨性别开着时同款另一性别按 <see cref="DraftCommitKeysLocked"/> 一起恢复（与编辑器里「恢复默认」同口径）。
+    /// 立即整份落盘；只处理传入的这些行（没有跨性别同步）。
     /// 返回真正发生还原的 (样式, 性别) 行数（0 = 什么都没变，不写盘）。
     /// </summary>
     public int ResetRows(IEnumerable<StyleRow> rows)

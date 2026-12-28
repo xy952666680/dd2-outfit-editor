@@ -197,7 +197,7 @@ PartSlots { MeshId, SkinId, SubMeshId, SubSkinId, PartsEnable, SubPartsEnable,
 
 #### `WorkspaceState`
 
-编辑态核心：`Select(row)`、`SelectPart`、`SetSlot(part, slot, value)`、`ApplyBatch(changes)`、`SetExtra*` 全家（`ExtraRaw` / `ExtraGroups` / `ExtraMaskValue` / `ExtraBitChecked` / `SetExtraBitHidden` / `SetExtraMaskBits` / `SetExtraMask` / `SetExtraEnum` / `ResetExtra`）、掩码编辑（`MaskRaw` / `SetMask` / `ToggleMaskBit` / `SetMaskBits` / `ResetMask`）、`HideWholePart` / `UnhidePart`、`SyncCrossGender`、`ResetSelected`、`ResetAll`、`OriginalOf`、`DiffOf`、`CurrentExport` / `CurrentDiff` / `ExportEntries` / `EditedCount`、`SetMaskMode`、`NameOf/IdOf`、`TryParseMask`、锁（`IsLocked` / `RefreshLocks` / `ReloadLocks` / `LocksVersion`）、落盘（`SaveEdits` / `FlushEdits` / `DiscardPendingEdits`）、落盘状态（`SaveError` / `SaveStateChanged`）
+编辑态核心：`Select(row)`、`SelectPart`、`SetSlot(part, slot, value)`、`ApplyBatch(changes)`、`SetExtra*` 全家（`ExtraRaw` / `ExtraGroups` / `ExtraMaskValue` / `ExtraBitChecked` / `SetExtraBitHidden` / `SetExtraMaskBits` / `SetExtraMask` / `SetExtraEnum` / `ResetExtra`）、掩码编辑（`MaskRaw` / `SetMask` / `ToggleMaskBit` / `SetMaskBits` / `ResetMask`）、`HideWholePart` / `UnhidePart`、`ResetSelected`、`ResetAll`、`OriginalOf`、`DiffOf`、`CurrentExport` / `CurrentDiff` / `ExportEntries` / `EditedCount`、`SetMaskMode`、`NameOf/IdOf`、`TryParseMask`、锁（`IsLocked` / `RefreshLocks` / `ReloadLocks` / `LocksVersion`）、落盘（`SaveEdits` / `FlushEdits` / `DiscardPendingEdits`）、落盘状态（`SaveError` / `SaveStateChanged`）
 
 
 #### `MeshGroupSurgery`
@@ -217,7 +217,6 @@ EditStore.Load() ──(重开)──▶ 工作副本 Apply
         │
 UI 改值 → WorkspaceState.SetSlot / SetExtra*
         │        └─ 只改工作副本那一行，原件不动
-        ├─ SyncCrossGender（Settings.CrossEquipLock = true 时同步另一性别同名样式）
         ├─ StyleDiff.Diff → DiffOf(row)
         └─ Changed 事件 → UI 重绘（列表 / 字段面板 / 3D 推一次）
         ▼
@@ -236,6 +235,7 @@ record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
 
 - **不许改 `AppHost.Snapshot`**；读原件只经 `OriginalOf(row)`。
 - **所有写都走 `WorkspaceState`**（它负责 `Changed` 与 Diff 失效）；绕过它直接写行，UI 与导出都会不同步。
+- **没有跨性别同步**：样式按 `样式|性别` 各自独立编辑（`CrossGender` 设置项、`_twins` 配对、`MirrorAllLocked` / `SyncCrossGender`、草稿/保存/复原带 twin 全链路已删）；男女款原值本来就不同（733 对同名 F/M 里只有 32 对完全一致）。
 - 判定逻辑（筛选 / 比对）只在这层，UI 不许复制。
 - **批量三筛一次落地**：`BatchSession.ApplyFilter(filter)` 一次收三个值，先校验「部位属于所选分类」
   再统一 `NormalizeSelection`。分成 `SetCategory` / `SetPart` / `SetGender` 三次调，后一次会用旧快照
@@ -768,7 +768,7 @@ grid-template-columns: 300fr 300fr 300fr 600fr      /* 1500 基准 = 300/300/300
 **修改管理（左栏顶栏第三行 `LeftActionBar` 的「修改管理」→ `EditManagerDialog`，`.em-mask` 浮层 `z-index: 950`，尺寸 `min(var(--w-mgr), …)` × `min(var(--h-mgr), …)` = 900×900，`tokens.css` 的 `--w-mgr` / `--h-mgr`）**：顶 = 标题行；中 = 三栏等宽（网格 / 样式 / NPC），每栏上部固定（`.lp-fixed`：筛选 + 搜索）、下部滚动列表（`.lp-list`）；底 = 右对齐三颗 `.ui-btn`：`恢复默认`（选中项 > 0 才可点）/ `全部恢复`（全部已改 > 0 才可点）/ `关闭`。
 - 数据（都只列「已修改的项目」）：网格栏 = `NewAssetState.ReplacedNames()`（网格修改落盘的替换件，目录在的）；样式栏 = `Workspace.EditedRows()`（与左栏「已改」徽标同口径，含草稿）；NPC 栏 = `NpcPresetState.EditedIds` 展开成 `NpcFilter.Rows` 外观行（按 `EditedOnly` 筛）。筛选/搜索：网格栏 `UiFilterBar`（分类/部位/性别）+ 名称搜索、`MeshListing.Filter`；样式栏 `UiFilterBar`（分类/性别）+ 样式/物品名搜索、`StyleFilter.MatchRow`；NPC 栏性别/种族 `UiSelect` + 真名搜索、`NpcFilter.Apply`。行样式分别复用 `MeshListPanel`（`.ml-row`）/ `ListPanel`（`[编号] 名称 | 已改/MOD | 性别 | 星`）/ `NpcListPanel`（`.np-rowitem`）的 `.lp-row` 结构（列表样式只此一份，在 `ui/lists.css`）。
 - 选择（同网格分组页 `FileEditPanel.ClickRow`）：点行 = 切换选中（Ctrl 式多选，不用按 Ctrl）；Shift+点 = 锚点到这行的范围（替换选区）；锚点 = 最近一次普通点击的行；三栏各自记选区，筛选后选区保留，只剔掉已不存在的项。
-- 操作：`恢复默认` = 只处理三栏选中项（网格 `NewAssetState.RevertReplace`、样式 `WorkspaceState.ResetRows(rows)`（`WorkspaceState.Manage.cs`；跨性别开着时同款另一性别一起还原，与编辑器「恢复默认」同口径）、NPC `NpcPresetState.RestoreNpc(id)`（立即落盘 `npc-edits.json`））；`全部恢复` = 三栏全清（`Workspace.ResetAll` + `NpcPresetState.RestoreAll` + `NewAssetState.RevertAllReplaces`，与左栏「恢复默认 (N)」只清样式**不是**同一件事）。**两个按钮都先弹操作确认框**（`.em-cmask` 盖在弹窗上，无标题栏，只有两行正文 + 底部按钮）：`将删除以下 {n} 项的修改信息吗？` / `网格 {m} / 样式 {s} / NPC {p}`，底部危险色按钮写 `恢复默认` 或 `全部恢复` + `取消`；同一个 `editMgr.ask` / `editMgr.byCol` key，只有按钮字和计数不同。确认后弹窗保持打开、列表刷新为空。
+- 操作：`恢复默认` = 只处理三栏选中项（网格 `NewAssetState.RevertReplace`、样式 `WorkspaceState.ResetRows(rows)`（`WorkspaceState.Manage.cs`；只还原传入的那些行，与编辑器「复原」同口径）、NPC `NpcPresetState.RestoreNpc(id)`（立即落盘 `npc-edits.json`））；`全部恢复` = 三栏全清（`Workspace.ResetAll` + `NpcPresetState.RestoreAll` + `NewAssetState.RevertAllReplaces`，与左栏「恢复默认 (N)」只清样式**不是**同一件事）。**两个按钮都先弹操作确认框**（`.em-cmask` 盖在弹窗上，无标题栏，只有两行正文 + 底部按钮）：`将删除以下 {n} 项的修改信息吗？` / `网格 {m} / 样式 {s} / NPC {p}`，底部危险色按钮写 `恢复默认` 或 `全部恢复` + `取消`；同一个 `editMgr.ask` / `editMgr.byCol` key，只有按钮字和计数不同。确认后弹窗保持打开、列表刷新为空。
 - 订阅 `Workspace.Changed` / `NpcPresetState.Changed` / `NewAssetState.Changed` / `Host.Npcs.Loaded` / `Host.StylesChanged` / `Favorites.Changed` / `L.Changed`（`Dispose` 成对退订）。
 
 落盘失败、`edits.json` 版本不认这类「数据面出问题」，统一在顶栏 `tb-hint` 一行说（顶栏保存键已删），不在 3D 区或弹窗里重复。
@@ -892,7 +892,7 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 - **换性别 = 换版本，不是清空**：`BatchSession` 订阅 `Mannequin.Changed`，性别真的变了才 `RemapSelection`——
   找对应件与编辑页**同一个入口**：`WorkspaceState.RowOf(样式名, 目标性别)`（`MannequinState.FindStyle` 也走它），
   查不到就不出现；命中最多网格就是新的源组件，所以对面多出来的样式照常列出；
-  勾选按键搬过去（`BatchItem.Key` = `样式|性别|部位`）。`_twins` 只用于「改一侧同步另一侧」，不拿来做映射。
+  勾选按键搬过去（`BatchItem.Key` = `样式|性别|部位`）。
   性别没变时**必须直接返回**：`BuildItemsFromSource` 会重建 `BatchItem`，`On` 跟着清空——假人每次高亮/预览都会发 `Changed`，
   重算一次就把用户刚勾的框擦掉。
   实测：`pants_001_lg_f · 9`，勾 3 条 → 切「男」变 `pants_001_lg_m · 9`，9 行全「男」、**还是同 3 条勾着**
@@ -1138,7 +1138,7 @@ id = `HashName(名字)`，而名字和编号都会被复用 —— 「注销 900
 
 - **不存引用关系**：唯一真相是工作副本的槽位值。`WorkspaceState.Referrers(id)` 现算，
   只算**会进包**的（原值本来就是它的不算 —— 用户改回去了，删掉资产也不影响那一格）。
-  另存一份引用表就是第二份会漂的数据，而且写者不止一个（`SetSlot` / `ApplyBatch` / `SyncCrossGender` / 载入）。
+  另存一份引用表就是第二份会漂的数据，而且写者不止一个（`SetSlot` / `ApplyBatch` / 载入）。
 - **不存 missing**：目录在不在是磁盘事实。`NewAssetState.Assets` 每次取列表按 `Directory.Exists` 纠正；
   `Refresh()` 在导入/打包前重建「候选 + 索引」，缺失的**不进** `ImportedMeshes`（否则下拉里能选到一个取不到网格的幽灵）。
 - **不存退役行**：注销就是删行 —— 前提是引用已清零，所以复用安全。

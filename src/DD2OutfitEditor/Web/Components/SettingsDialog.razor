@@ -51,10 +51,6 @@
     {
         <section class="st-sec">
             <h4>@L.T("settings.edit")</h4>
-            <UiFieldRow Label="@L.T("action.crossGender")">
-                <button type="button" class="ui-btn ui-tog @(Workspace.CrossGender ? "on" : "")"
-                        @onclick="ToggleCrossGender">@L.T(Workspace.CrossGender ? "common.on" : "common.off")</button>
-            </UiFieldRow>
             <UiFieldRow Label="@L.T("action.crossEquipLock")">
                 <button type="button" class="ui-btn ui-tog @(Host.Settings.CrossEquipLock ? "on" : "")"
                         @onclick="ToggleCrossEquipLock">@L.T(Host.Settings.CrossEquipLock ? "common.on" : "common.off")</button>
@@ -182,13 +178,6 @@
         }
         catch (JSException) { }
         catch (InvalidOperationException) { }
-    }
-
-    private void ToggleCrossGender()
-    {
-        Workspace.CrossGender = !Workspace.CrossGender;
-        Host.UpdateSettings(s => s.CrossGender = Workspace.CrossGender);
-        if (Workspace.CrossGender) Workspace.SyncCrossGender();
     }
 
     private void ToggleCrossEquipLock()

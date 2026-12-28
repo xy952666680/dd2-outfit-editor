@@ -17,7 +17,6 @@ public sealed partial class WorkspaceState
             var draftBefore = CaptureDraftBeforeLocked();
             slots[slot] = value ?? "";
             ApplySlotSideEffects(slots, slot, slots[slot]);
-            MirrorAllLocked();
             RecordDraftStepLocked(draftBefore);
             _editedCount = null;
         }
@@ -48,7 +47,7 @@ public sealed partial class WorkspaceState
     }
 
     /// <summary>
-    /// 批量落点：只改命中的 (样式, 性别) 行，不跑跨性别镜像；锁定的行一律跳过。
+    /// 批量落点：只改命中的 (样式, 性别) 行；锁定的行一律跳过。
     /// 具体要写的值和槽已由 BatchReplace.Plan 算好，这里只负责落盘和通知。
     /// </summary>
     public int ApplyBatch(IReadOnlyList<BatchSlotChange> changes)
@@ -102,7 +101,6 @@ public sealed partial class WorkspaceState
 
             var draftBefore = CaptureDraftBeforeLocked();
             if (!mutate(slots)) return false;
-            MirrorAllLocked();
             RecordDraftStepLocked(draftBefore);
             _editedCount = null;
         }
@@ -112,8 +110,7 @@ public sealed partial class WorkspaceState
     }
 
     /// <summary>
-    /// 恢复默认 = 删除这件在 edits.json 的落盘数据：working 与已落盘那份都回到原件（跨性别开着时另一性别一起），
-    /// 草稿步历史清空，并立即写盘。
+    /// 复原 = 删除这件在 edits.json 的落盘数据：working 与已落盘那份都回到原件，草稿步历史清空，并立即整份写盘。
     /// </summary>
     public void ResetSelected()
     {

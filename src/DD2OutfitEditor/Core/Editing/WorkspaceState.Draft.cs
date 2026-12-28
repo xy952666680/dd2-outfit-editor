@@ -6,7 +6,7 @@ namespace DD2OutfitEditor.Core;
 /// <item>`_applied` = 已落盘（edits.json）的那一份（Reload 后 = 原件 + edits.json；批量/网格手术也直接落这里）；</item>
 /// <item>`_working` = 编辑器正在改的草稿（内存，关程序丢弃，不写 edits.json）；</item>
 /// <item>每次改槽位 / 掩码 / 材质 / 其他字段 = 一步，记在「当前选中这件」自己的 undo/redo 栈里；</item>
-/// <item>应用 = 把当前这件（+ 跨性别镜像的另一性别）的草稿写进 `_applied` 并立即落盘 edits.json；</item>
+/// <item>保存 = 把当前这件自己的草稿写进 `_applied` 并立即落盘 edits.json；</item>
 /// <item>取消 = 草稿回到 `_applied`；恢复默认 = 把这件在 `_applied`（edits.json）里的数据删掉、回到原件并立即落盘。</item>
 /// </list>
 /// 批量页（`ApplyBatch`）与网格手术补位（`SetPartMaskBits`）仍是自己的即时落盘逻辑，直接同步 `_applied`。
@@ -61,18 +61,12 @@ public sealed partial class WorkspaceState
         return true;
     }
 
-    /// <summary>这次改动会影响哪些行：选中行 + 跨性别镜像的另一性别（同 MirrorAllLocked 的判定）。</summary>
+    /// <summary>这次改动会影响哪些行：只有当前选中这一行（没有跨性别同步）。</summary>
     private List<string> DraftKeysLocked()
     {
-        var keys = new List<string>(2);
+        var keys = new List<string>(1);
         if (_selected == null || IsLocked(_selected)) return keys;
-        var key = _selectedKey ?? KeyOf(_selected);
-        keys.Add(key);
-        if (CrossGender && _twins.TryGetValue(key, out var twinKey) &&
-            _working.TryGetValue(twinKey, out var twin) && !IsLocked(twin))
-        {
-            keys.Add(twinKey);
-        }
+        keys.Add(_selectedKey ?? KeyOf(_selected));
         return keys;
     }
 
@@ -125,7 +119,7 @@ public sealed partial class WorkspaceState
         return StyleDiff.Diff(applied, original, NameOf, false) != null;
     }
 
-    /// <summary>当前选中的这件（含跨性别镜像侧）有没有还没「应用」的草稿改动。</summary>
+    /// <summary>当前选中的这件有没有还没「保存」的草稿改动。</summary>
     public bool HasDraft
     {
         get
@@ -149,8 +143,7 @@ public sealed partial class WorkspaceState
             {
                 if (_selected == null) return false;
                 var key = _selectedKey ?? KeyOf(_selected);
-                if (AppliedEditedLocked(key)) return true;
-                return CrossGender && _twins.TryGetValue(key, out var twinKey) && AppliedEditedLocked(twinKey);
+                return AppliedEditedLocked(key);
             }
         }
     }
@@ -218,7 +211,7 @@ public sealed partial class WorkspaceState
         return changed;
     }
 
-    /// <summary>应用：当前这件（+ 跨性别镜像）的草稿写进已落盘那份并立即落盘 edits.json，步历史清空（同网格修改 Apply）。</summary>
+    /// <summary>保存：当前这件自己的草稿写进已落盘那份并立即整份落盘 edits.json，步历史清空（同网格修改 Apply）。</summary>
     public bool CommitDraft()
     {
         var changed = false;
@@ -273,12 +266,7 @@ public sealed partial class WorkspaceState
         return true;
     }
 
-    private List<string> DraftCommitKeysLocked(string key)
-    {
-        var keys = new List<string>(2) { key };
-        if (CrossGender && _twins.TryGetValue(key, out var twinKey)) keys.Add(twinKey);
-        return keys;
-    }
+    private List<string> DraftCommitKeysLocked(string key) => [key];
 
     /// <summary>把刚改完的 working 快照同步进已落盘那份（批量 / 网格手术这类有自己的即时落盘逻辑的入口用），并清掉那几件的步历史。</summary>
     private void SyncAppliedLocked(IEnumerable<string> keys)
