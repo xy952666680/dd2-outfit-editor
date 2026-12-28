@@ -263,6 +263,7 @@
     display: flex;
     align-items: center;
     gap: var(--sp-3);
+    margin-top: auto;             /* 顶/底固定：正文为空也不让底栏浮到顶栏下面 */
     padding: var(--sp-3);
     border-top: 1px solid var(--line);
     background: var(--bg-1);

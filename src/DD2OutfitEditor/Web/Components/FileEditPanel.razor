@@ -55,6 +55,11 @@
             <div class="fe-msg">@_message</div>
         }
     }
+    else
+    {
+        @* 没绑网格：空正文区占住 1fr，顶栏贴顶、底栏贴底 *@
+        <div class="fe-body"></div>
+    }
 
     <footer class="fe-bar">
         <span class="fe-bar-text">@L.T("fileEdit.steps", steps)</span>

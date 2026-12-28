@@ -178,6 +178,11 @@
             }
         </div>
     }
+    else
+    {
+        @* 没选装备：空正文区占住 1fr，顶栏贴顶、底栏贴底，分界线不会顶到一起 *@
+        <div class="ebody"></div>
+    }
     @* 底栏与网格修改页同款：步数统计 + 撤销 / 重做（常驻；每件装备各自一套草稿步历史）。 *@
     <footer class="fe-bar">
         <span class="fe-bar-text">@L.T("fileEdit.steps", Workspace.DraftStepCount)</span>
