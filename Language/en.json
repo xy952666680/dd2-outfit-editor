@@ -141,7 +141,6 @@
     "applyTip": "Write this item's draft to edits.json and save immediately",
     "cancelTip": "Discard this item's unsaved draft changes",
     "restoreTip": "Delete this item's saved edits from edits.json and restore the original",
-    "empty": "← pick a style on the left",
     "noName": "(unnamed)",
     "locked": "Locked",
     "lockedTip": "The mod's JSON overrides exported JSON in-game, so this item can't be edited here.",
@@ -536,7 +535,6 @@
     "pickTarget": "Pick a target component"
   },
   "fileEdit": {
-    "pickMesh": "Expand a style row on the left and click a mesh",
     "favTip": "Favorite this mesh (pins it in lists, name turns gold)",
     "favOnTip": "Remove favorite",
     "hint": "Eyes only change the 3D preview (no file change); drag to regroup / merge, Apply writes to disk",

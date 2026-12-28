@@ -12,15 +12,6 @@
     color: var(--fg);
 }
 
-.fe-empty {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--fg-mute);
-    user-select: none;
-}
-
 /* 顶栏：与编辑页 .efixed 同一套（上 18、左右 12、下 12；标题 / 副标题 / 第三行 之间 18） */
 .fe-head {
     flex: none;

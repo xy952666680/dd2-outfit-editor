@@ -13,14 +13,6 @@
         background: var(--bg-panel);
         color: var(--fg);
     }
-    .e-empty {
-        flex: 1;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--fg-mute);
-        user-select: none;
-    }
     /* 头部：上 18、左右 12、下 12 到分割线；标题 / 小字 / 四按钮之间 18 */
     .efixed {
         flex: none;
@@ -124,37 +116,39 @@
     }
 </style>
 
-@* 中栏底栏常驻（ActionBar）：没选装备时也显示（只有「当前装备」那一行的按钮按状态禁用），
-   以前没选中时只画 .e-empty、整条底栏不渲染 —— 用户口径：「中栏底栏 常驻 不要必须选一个装备才显示」。 *@
+@* 中栏骨架常驻：没选装备时顶栏（三行 + 分界线）和底栏照画、按钮全禁用、正文区空着不画任何提示字；
+   选中后才填标题行 / 副标题 / 部位页签 / 字段。 *@
 <section class="editor">
-    @if (Workspace.Selected is not { } row)
-    {
-        <div class="e-empty">@L.T("editor.empty")</div>
+    @{
+        var row = Workspace.Selected;
     }
-    else
-    {
-        <div class="efixed">
-            <div class="e-title">
+    <div class="efixed">
+        <div class="e-title">
+            @if (row is not null)
+            {
                 <span class="e-no">[@row.Number.ToString("D3")]</span>
                 <span class="e-item @(Favorites.IsFavorite(row) ? "fav" : "")" data-tip="@row.Style">@ItemTitle(row)</span>
                 <button type="button" class="ui-star @(Favorites.IsFavorite(row) ? "on" : "")"
                         data-tip="@(Favorites.IsFavorite(row) ? L.T("editor.favOnTip") : L.T("editor.favTip"))"
                         @onclick="() => ToggleFavorite(row)"></button>
-            </div>
-            <div class="e-sub">@row.Style · @GenderText(row.Gender)</div>
-            <div class="e-actions">
-                <button type="button" class="ui-btn" data-kind="primary" disabled="@(!Workspace.HasDraft)"
-                        data-tip="@L.T("editor.applyTip")" @onclick="ApplyDraft">@L.T("editor.apply")</button>
-                <button type="button" class="ui-btn" disabled="@(!Workspace.HasDraft)"
-                        data-tip="@L.T("editor.cancelTip")" @onclick="CancelDraft">@L.T("editor.cancel")</button>
-                <button type="button" class="ui-btn" disabled="@(!Workspace.HasAppliedEdit)"
-                        data-tip="@L.T("editor.restoreTip")" @onclick="RestoreDefault">@L.T("editor.restore")</button>
-                <button type="button" class="ui-btn ui-tog @(Workspace.ShowOriginal ? "on" : "")"
-                        disabled="@(!HasCurrentDiff)" data-tip="@L.T("action.originalTip")"
-                        @onclick="ToggleOriginal">@L.T("editor.compare")</button>
-            </div>
+            }
         </div>
+        <div class="e-sub">@(row is null ? "" : $"{row.Style} · {GenderText(row.Gender)}")</div>
+        <div class="e-actions">
+            <button type="button" class="ui-btn" data-kind="primary" disabled="@(!Workspace.HasDraft)"
+                    data-tip="@L.T("editor.applyTip")" @onclick="ApplyDraft">@L.T("editor.apply")</button>
+            <button type="button" class="ui-btn" disabled="@(!Workspace.HasDraft)"
+                    data-tip="@L.T("editor.cancelTip")" @onclick="CancelDraft">@L.T("editor.cancel")</button>
+            <button type="button" class="ui-btn" disabled="@(!Workspace.HasAppliedEdit)"
+                    data-tip="@L.T("editor.restoreTip")" @onclick="RestoreDefault">@L.T("editor.restore")</button>
+            <button type="button" class="ui-btn ui-tog @(Workspace.ShowOriginal ? "on" : "")"
+                    disabled="@(!HasCurrentDiff)" data-tip="@L.T("action.originalTip")"
+                    @onclick="ToggleOriginal">@L.T("editor.compare")</button>
+        </div>
+    </div>
 
+    @if (row is not null)
+    {
         <div class="e-parts ui-seg">
             @foreach (var part in row.Parts.Keys)
             {

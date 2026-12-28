@@ -11,39 +11,41 @@
    由左栏展开区点网格行 / 部位块「编辑」写入 EditorContext.MeshTarget；顶栏第一行网格名、第二行部位代码 + 性别。
    左栏仍是 ListPanel；眼睛逐项改预览显隐（不写文件）；拖拽先落草稿，点顶栏「应用」才手术写盘。 *@
 <section class="fe">
-    @if (Context.MeshTarget is not { } target)
-    {
-        <div class="fe-empty">@L.T("fileEdit.pickMesh")</div>
+    @{
+        var target = Context.MeshTarget;
+        var mesh = target?.Mesh ?? "";
+        var dirty = target is not null && FileEdit.IsDirty(mesh);
+        var steps = target is null ? 0 : FileEdit.StepCount([mesh]);
+        var canUndo = target is not null && FileEdit.CanUndo([mesh]);
+        var canRedo = target is not null && FileEdit.CanRedo([mesh]);
+        var meta = target is null ? "" : MetaLine(target);
     }
-    else
-    {
-        var mesh = target.Mesh;
-        var dirty = FileEdit.IsDirty(mesh);
-        string[] meshNames = [mesh];
-        var steps = FileEdit.StepCount(meshNames);
-        var canUndo = FileEdit.CanUndo(meshNames);
-        var canRedo = FileEdit.CanRedo(meshNames);
 
-        <header class="fe-head">
-            <div class="fe-title">
+    <header class="fe-head">
+        <div class="fe-title">
+            @if (target is not null)
+            {
                 <span class="fe-item @(Favorites.IsFavoriteMesh(mesh) ? "fav" : "")" data-tip="@mesh">@mesh</span>
                 <button type="button" class="ui-star @(Favorites.IsFavoriteMesh(mesh) ? "on" : "")"
                         data-tip="@(Favorites.IsFavoriteMesh(mesh) ? L.T("fileEdit.favOnTip") : L.T("fileEdit.favTip"))"
                         @onclick="() => Favorites.ToggleMesh(mesh)"></button>
+            }
+        </div>
+        <div class="fe-meta">@(meta.Length == 0 ? "\u00A0" : meta)</div>
+        <div class="fe-actions">
+            <button type="button" class="ui-btn" data-kind="primary" disabled="@(!dirty)"
+                    @onclick="ApplyCurrent">@L.T("fileEdit.apply")</button>
+            <button type="button" class="ui-btn" disabled="@(steps == 0 && !dirty)"
+                    @onclick="DiscardCurrent">@L.T("fileEdit.discard")</button>
+            <div class="fe-actions-right">
+                <button type="button" class="ui-btn" disabled="@(target is null)" @onclick="ExpandAll">@L.T("fileEdit.expandAll")</button>
+                <button type="button" class="ui-btn" disabled="@(target is null)" @onclick="CollapseAll">@L.T("fileEdit.collapseAll")</button>
             </div>
-            <div class="fe-meta">@MetaLine(target)</div>
-            <div class="fe-actions">
-                <button type="button" class="ui-btn" data-kind="primary" disabled="@(!dirty)"
-                        @onclick="() => ApplyMesh(target)">@L.T("fileEdit.apply")</button>
-                <button type="button" class="ui-btn" disabled="@(steps == 0 && !dirty)"
-                        @onclick="() => DiscardMesh(mesh)">@L.T("fileEdit.discard")</button>
-                <div class="fe-actions-right">
-                    <button type="button" class="ui-btn" @onclick="ExpandAll">@L.T("fileEdit.expandAll")</button>
-                    <button type="button" class="ui-btn" @onclick="CollapseAll">@L.T("fileEdit.collapseAll")</button>
-                </div>
-            </div>
-        </header>
+        </div>
+    </header>
 
+    @if (target is not null)
+    {
         <div class="fe-body">
             @RenderMesh(target.Part, mesh, target.Sub == true)
         </div>
@@ -52,13 +54,13 @@
         {
             <div class="fe-msg">@_message</div>
         }
-
-        <footer class="fe-bar">
-            <span class="fe-bar-text">@L.T("fileEdit.steps", steps)</span>
-            <button type="button" class="ui-btn" disabled="@(!canUndo)" @onclick="() => UndoStep(meshNames)">@L.T("fileEdit.undo")</button>
-            <button type="button" class="ui-btn" disabled="@(!canRedo)" @onclick="() => RedoStep(meshNames)">@L.T("fileEdit.redo")</button>
-        </footer>
     }
+
+    <footer class="fe-bar">
+        <span class="fe-bar-text">@L.T("fileEdit.steps", steps)</span>
+        <button type="button" class="ui-btn" disabled="@(!canUndo)" @onclick="UndoCurrent">@L.T("fileEdit.undo")</button>
+        <button type="button" class="ui-btn" disabled="@(!canRedo)" @onclick="RedoCurrent">@L.T("fileEdit.redo")</button>
+    </footer>
 
     @if (_dlgOpen)
     {
@@ -351,6 +353,26 @@
     }
 
     // ── 顶栏 应用 / 撤销（这一张绑定的网格） ──
+
+    private void ApplyCurrent()
+    {
+        if (Context.MeshTarget is { } t) ApplyMesh(t);
+    }
+
+    private void DiscardCurrent()
+    {
+        if (Context.MeshTarget is { } t) DiscardMesh(t.Mesh);
+    }
+
+    private void UndoCurrent()
+    {
+        if (Context.MeshTarget is { } t) UndoStep([t.Mesh]);
+    }
+
+    private void RedoCurrent()
+    {
+        if (Context.MeshTarget is { } t) RedoStep([t.Mesh]);
+    }
 
     private void ApplyMesh(MeshEditTarget target)
     {
