@@ -124,7 +124,7 @@ public sealed class SceneAssembler
             if (!string.IsNullOrWhiteSpace(hair))
                 AddMesh(parts, hair, hair, "hair", null, null, false, [hair], null, true);
 
-            ApplyHides(parts, worn);
+            ApplyHides(parts, worn, UnderwearRule.HiddenMask(slots, OverriddenCategories(_overrideParts)));
         }
 
         return new MannequinPayload(gender, hair, request.Visible, PartTable(_overrideParts, request.Visible), request.FocusPart, ToPayload(parts));
@@ -159,6 +159,26 @@ public sealed class SceneAssembler
                 isVisible, part.Alts, part.Gids.Length > 0 ? new Dictionary<int, bool>(visible) : null, part.Source));
         }
         return meshes;
+    }
+
+    /// <summary>
+    /// 覆盖清单里真正带件（主件或子件有网格）的分类：和放件那段同口径，两件都空 = 这一部位没有件、不算穿着。
+    /// 内衣显隐规则用它把「正在预览的上衣 / 裤子」也算成穿着。
+    /// </summary>
+    private static IEnumerable<string> OverriddenCategories(IReadOnlyDictionary<string, OverridePart>? overrides)
+    {
+        if (overrides == null) yield break;
+        foreach (var (key, over) in overrides)
+        {
+            var hasMain = !string.IsNullOrEmpty(over.Mesh);
+            var hasSub = !string.IsNullOrEmpty(over.Sub) &&
+                         !string.Equals(over.Sub, over.Mesh, StringComparison.Ordinal);
+            if (!hasMain && !hasSub) continue;
+
+            var (keyCategory, part) = OverrideKeys.Split(key);
+            var category = string.IsNullOrEmpty(keyCategory) ? CategoryOfPart(part) : keyCategory;
+            if (!string.IsNullOrEmpty(category)) yield return category;
+        }
     }
 
     /// <summary>部位 → 一级分类（覆盖部位不在槽位里时，用它把 tag 补对，隐藏规则才认得）。</summary>
@@ -241,10 +261,13 @@ public sealed class SceneAssembler
         });
     }
 
-    private void ApplyHides(List<BuildMesh> parts, List<StyleRow> worn)
+    private void ApplyHides(List<BuildMesh> parts, List<StyleRow> worn, ulong underwearMask = 0)
     {
         var rules = new List<(string Tag, string? Part, ulong Mask)>();
         var hideHair = false;
+
+        // 内衣按部位显隐（见 UnderwearRule）：有上衣藏上半、有裤子藏下半，两件都有则整件不画
+        if (underwearMask != 0) rules.Add(("Underwear", null, underwearMask));
 
         foreach (var style in worn)
         {

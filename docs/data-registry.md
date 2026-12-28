@@ -25,7 +25,7 @@
 | face_joint_data | 3942 | 脸部表逐字段：species、关节、edit、字段名、x/y/z/w |
 | joint_names | 233 | 骨架 60 个关节名（getJointByName 能用的那套） |
 | mesh_gid_cases | 9 | gid 拆组实例读数（pants_9000 / tops_9004 / tops_516 / LOD 差异） |
-| observations | 75 | 实测结论，每条附可复现的 SQL |
+| observations | 77 | 实测结论，每条附可复现的 SQL |
 | probes | 28 | 探针脚本、输出文件名、运行时间、state 的 ok、脚本首行注释 |
 | scale_groups | 59 | BodyScaleFormula 39 组的成员（含单关节组） |
 | scale_keys | 39 | BodyScaleKey 39 个：key_hash ↔ 名字（General/UpperBody/…） |
@@ -34,7 +34,7 @@
 | sliders | 36 | 当前滑块目录 + 骨数 + scaleGroups 数量 |
 | ui_scene_readings | 5 | UI 场景读数（组数/三角面/顶点数，随 UI 现状，重写 UI 时清空重建） |
 
-## 实测结论（75 条，每条附可复算的 SQL）
+## 实测结论（77 条，每条附可复算的 SQL）
 
 | 主题 | 结论 | 来源 |
 |---|---|---|
@@ -113,6 +113,8 @@
 | UI滑块刻度-身高(1497737450) | 探针记录时身高 FusionValue._Value=160、_Ratio=-0.5：游戏 UI 身高下限 160（Range 160~215），而 HeightMin 常量 140、_Ratio 按 140/180/215 分段。 | 游戏目录 reframework/data/dd2_ui_slider_map.json（探针 res/probe/manual/dd2_ui_slider_map.lua，2026-12-26 手动 F8 记录） |
 | UI滑块刻度-女胸围 vs 落骨实测(修正) | 用户早先「全滑块拖最大最小」的 F4 录制（body_trace_measured）：女胸围整段拖动的骨缩放变化 Δs_y≈0.347（Pec_BOffset），源表端点 upper 2.0 / lower 0.292 的 Δ=1.708——比例 0.209；同表各滑块实测Δ/表Δ 各不相同（中位 ~0.73，胸围最小 0.21）。⇒ 源表端点在游戏里按每条滑块的 gain 折算才是实际效果；EditValueClamp 表（数值 120/170/165/110 超内部硬顶 ±100）不参与换算，也不进生成物。预览改为按 gain 换算，见「UI↔量程 gain（滑条按量程·UI等比换算）」。 | docs/data-registry.sqlite body_trace_measured（源 dd2_body_trace_F.json 已删）+ body-sliders.json clamp |
 | UI↔量程 gain（滑条按量程·UI等比换算） | 用户手拖每条滑块最大最小的录制（body_trace_measured）算出「UI ±100 实际走完量程的几成」= 实测Δs/表Δs（按骨/轴中位数）：女胸围 0.209、男胸围 0.268、小臂粗细 0.33、手臂长度 0.40、肩颈肌肉量 0.38(F)/0.45(M)、头部整体尺寸 0.39-0.42、腰厚 0.59/0.70、身体厚度 0.62/0.72、肩宽 0.63/0.62、脖子粗细 0.72、腰宽 0.73/0.82、臀 0.56/0.95、大腿 0.74、小腿 0.48、上臂 0.77、胸厚 0.77/0.70、腰宽(腰部宽度) 0.76、上半身肌肉量 0.77/0.76、下半身肌肉量 0.82、下半身幅度 0.71、肩部尺寸 0.74、头部宽/长/厚 0.74；腰高 1.0、胸聚拢 1.0；身高固定 1（FusionValue 探针已坐实 UI=内部；录制里身高骨测量不均匀）。没录到的（脖子长度/胸部位置/上半身幅度/手臂粗细/腿部整体粗细/脸部位置）默认 1。生成器写进 body-sliders.json：gain{F,M}、range{F,M}=内部量程(source_range)按 gain/ui2f 折回 UI 向外取整（女胸围 ±479、男 ±374、手臂长度 ±250、腰宽 ±137/±123、身高 140..215、胸聚拢 −100..100）；min/max/neutral 回到游戏 UI 范围（绿段：身高 160..215、胸聚拢 0..100、其余 ±100）。预览 internalOf = 钳 range → ui2f → ×gain → 钳 source_range；ratio 仍按 source_range 分段（女胸围 UI 100 → 内部 20.9 → ratio 0.209；UI 479 → 内部 100 → ratio 1）。 | docs/data-registry.sqlite body_trace_measured + src/DD2OutfitEditor/wwwroot/data/body-sliders.json(gain/range) |
+| NPC 内衣与套装 | EditDataTable_Npc.user.3 1655 套 CostumeData：_UnderwearStyle 非 0 共 1649 套；其中同时 _TopsStyle 或 _PantsStyle 非 0 的 1636 套（上衣+裤子+内衣 1602、上衣+内衣 13、裤子+内衣 21）；上衣/裤子有而内衣 = 0 的 6 套；只有内衣 13 套。 | EditDataTable_Npc.user.3 (scratch npcstats) |
+| 内衣网格分组 | app.UnderwearPartFlags { NONE=0, Pants=1, Top=2, ALL=3 }；underwear_000_f.mesh gid 0 = shorts（下半身 y 0.82~1.08）、gid 1 = body_cloth（上半身 y 1.18~1.59），underwear_500_f 同划分（wl_*/wd_*），男款 underwear_000_m 只有 gid 0；FurMaskMapCatalog 分 Underwear_Upper / Underwear_Lower 两套贴图。 | underwear_000_f.mesh + Enums_Internal.hpp |
 
 ## 探针执行记录
 

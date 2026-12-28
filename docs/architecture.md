@@ -336,6 +336,7 @@ C# 侧（决定「要什么」）：
 | `SceneAssembler` | `Core/Scene/SceneAssembler.cs`；`Assemble(Request)` → `MannequinPayload`；持有 `Categories` / `PartsByCategory`；纯函数 |
 | `SceneAssembler.Request` | `(Gender, Slots, Hair, OnlyStyle, OnlyCategory, OverrideMdf, OverrideMask, OverrideParts, Visible, FocusPart)`；`OverrideMdf` / `OverrideMask` = 整份预览用的材质表与掩码，`OverrideParts` = **按部位的覆盖清单**（`OverridePart(Mesh, Mdf, Mask, Sub, SubMdf)`），`Visible` = 假人本体（头身发 + 6 槽件）是否显示，`FocusPart` = 编辑页当前网格；全部由 `Web/MannequinState.BuildPayload` 填 |
 | `SceneAssembler.BuildMesh`（内部） | 单件参数：`Name/Mdf/Tag/Style/Part/Sub/Alts/EnableMask/AlwaysVisible/Gids` + `HideHair/HideMasks/HidesWholeWhenNoGid/IsHair` |
+| `UnderwearRule` | `Core/Scene/UnderwearRule.cs`；内衣按部位显隐：有上衣藏上半（gid 1）、有裤子藏下半（gid 0），槽位与覆盖部位都算穿着（见 §5 契约） |
 | `MannequinPayload` / `MannequinMeshPayload` / `MannequinPart` | 跨进程 DTO（`Core/Scene/ScenePayload.cs`，见下） |
 | `Fixtures` | 测试夹具 A/B/C（`/api/debug/fixture`），端点**只在 `--headless` 注册**，无人干预下稳定断言 |
 | `BatchPreview` | `Core/Preview/BatchPreview.cs`；`Build(request, labels, showSubMesh, nameOf)` → `PreviewSpec?`——批量页「当前装备」策略（原 `BatchSession.CurrentEquipment` 的私有实现），与 `EditorPreview` 并排；请求记录 `BatchPreviewRequest` 只带数据，不认识 Blazor |
@@ -413,6 +414,11 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
   （`SceneAssembler` 的 `hasMain` / `hasSub` 两个判断）——按主件早退会把「主件没网格、子件有」的件一起吞掉
   （用户报「主件没有网格，子件也显示不出来」）。两件都空才是「接管但没有件」，槽件已按覆盖键跳过。
   批量页同一条规则（`Core/Preview/BatchPreview`：`!mesh && !subMesh` 才 `continue`，主件空时材质留空、子件用自己的）。
+- **内衣按部位显隐**（`Core/Scene/UnderwearRule.cs`）：内衣网格分两组（gid 0 = 下半身 shorts、gid 1 = 上半身 bra；男款只有 gid 0），
+  游戏按 `app.UnderwearPartFlags`（Pants = 1、Top = 2）处理——**没穿上衣才显示上半、没穿裤子才显示下半**。
+  `SceneAssembler.Assemble` 用 `UnderwearRule.HiddenMask(slots, OverriddenCategories(OverrideParts))` 算位图，经 `ApplyHides`
+  作为 `Underwear` 的 `HideMasks`：有上衣藏 gid 1、有裤子藏 gid 0，两件都有则两 gid 全藏（整件不画）；槽位有值或覆盖部位
+  有带网格的件都算穿着，模拟 / NPC编辑 / 批量 / 编辑页预览同一套。数据见 `docs/data-registry.md` observations「NPC 内衣与套装」。
 - **装配一条路、画法一个开关**：`island:show` 永远 `showMannequin(payload)`；
   **假人本体 = 头身发 + 6 槽装备**，`visible=false` 时它们全隐藏，「当前装备」（`current`）继续可见。
   取景 `frameAll(force)` 只框**可见**网格（读数见 `ui_scene_readings`）。**关 / 开假人本体是会回中的**
@@ -1249,7 +1255,7 @@ src/DD2OutfitEditor/
 │  ├─ Editing/      WorkspaceState（9 个 partial：核心 / Lookup / Editing / Mask / Extra / Locks / Persistence / Export / Manage）· EditStore · NpcEditStore · StyleDiff · ExtraFields · StyleFilter · FilterScope · BatchReplace · ListNav · SelectNav · NpcPresetEdit
 │  ├─ Preview/      PreviewSpec（一份数据：网格 + 每件掩码 + 焦点；`PreviewPair.Sub` = 子件与主件同名不叠，两页共用）· EditorPreview（编辑页策略）· BatchPreview（批量页策略）
 │  │                OverrideKeys（覆盖键 `分类|部位`，SceneAssembler 与 PartTable 共用这一份）
-│  ├─ Scene/        SceneAssembler · ScenePayload · Fixtures · Body/Mot 目录 · RestPose
+│  ├─ Scene/        SceneAssembler · ScenePayload · UnderwearRule · Fixtures · Body/Mot 目录 · RestPose
 │  ├─ Export/       ExportService · Packer · LogExporter
 │  │                PfbBuilder（零件壳）· IShellBuilder / RszShellBuilder（壳生成插座）· NewAssetService（网格管理四件套）· FmmBundle（FMM 包形状：条目全部平铺在 zip 根，分组靠 `NameAsBundle=<MOD名>`，无根条目）· NpcPresetPack（NPC 预设包：b1.NpcPresets 整表覆盖）
 │  │                AssetRegistry（导入资产登记表：id ↔ 内容特征 sha256，见 §9.1）
@@ -1268,7 +1274,7 @@ src/DD2OutfitEditor/
 │  ├─ three.min.js                （r160 本地，不走 CDN）
 │  └─ data/        body-sliders.json
 
-src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；813 条断言：Program.cs 核心 + 12 个领域 partial — Assets/BodySliders/Editing/Export/Favorites/Masks/MeshGroups/NpcPresets/Preview/Replace/Runtime/Storage）
+src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；826 条断言：Program.cs 核心 + 12 个领域 partial — Assets/BodySliders/Editing/Export/Favorites/Masks/MeshGroups/NpcPresets/Preview/Replace/Runtime/Storage）
 tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + ui-audit（可选）一条命令
 tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
 tools/body-eval-selftest.mjs   体型求值器自检（node 零依赖：默认=rest / 身高 215 / 腰高 ±100 / gain·range 换算 / 步长 / 旋转；check.sh 第 3 步里跑）

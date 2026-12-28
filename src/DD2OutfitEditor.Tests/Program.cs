@@ -67,6 +67,7 @@ internal static partial class Program
         BatchComponents();
         BatchComponentKinds();
         NpcCostumeSlots();
+        UnderwearVisibility();
         StartupGate();
         ProbeSwitchStrings();
         MeshGroupSurgeryPure();

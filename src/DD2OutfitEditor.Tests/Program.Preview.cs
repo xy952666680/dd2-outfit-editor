@@ -449,4 +449,30 @@ internal static partial class Program
         Eq("npcCodeName.chineseCode", false, NpcTable.IsCodeName("ch车01"));
         Eq("npcCodeName.tooShort", false, NpcTable.IsCodeName("ch1"));
     }
+
+    // ---- 内衣按部位显隐：有上衣藏上半（gid 1）、有裤子藏下半（gid 0），两件都有则整件不画 ----
+    private static void UnderwearVisibility()
+    {
+        Eq("underwear.none", 0UL, UnderwearRule.HiddenMask(hasTops: false, hasPants: false));
+        Eq("underwear.tops", 1UL << UnderwearRule.UpperGid, UnderwearRule.HiddenMask(true, false));
+        Eq("underwear.pants", 1UL << UnderwearRule.LowerGid, UnderwearRule.HiddenMask(false, true));
+        Eq("underwear.both",
+            (1UL << UnderwearRule.UpperGid) | (1UL << UnderwearRule.LowerGid),
+            UnderwearRule.HiddenMask(true, true));
+        // 位号与游戏枚举 app.UnderwearPartFlags 对齐：Pants = 1（bit0）、Top = 2（bit1）
+        Eq("underwear.flags.lower", 1UL, 1UL << UnderwearRule.LowerGid);
+        Eq("underwear.flags.upper", 2UL, 1UL << UnderwearRule.UpperGid);
+
+        static Dictionary<string, string?> Slots(string? tops, string? pants, string? under = "Underwear_000")
+            => new(StringComparer.Ordinal) { ["Tops"] = tops, ["Pants"] = pants, ["Underwear"] = under };
+
+        Eq("underwear.slots.empty", 0UL, UnderwearRule.HiddenMask(Slots(null, null)));
+        Eq("underwear.slots.tops", 2UL, UnderwearRule.HiddenMask(Slots("Tops_001", null)));
+        Eq("underwear.slots.pants", 1UL, UnderwearRule.HiddenMask(Slots(" ", "Pants_001")));
+        Eq("underwear.slots.both", 3UL, UnderwearRule.HiddenMask(Slots("Tops_001", "Pants_001")));
+        // 覆盖部位（当前装备 / 组件预览）也算穿着
+        Eq("underwear.override.tops", 2UL, UnderwearRule.HiddenMask(Slots(null, null), ["Tops"]));
+        Eq("underwear.override.pants", 1UL, UnderwearRule.HiddenMask(Slots(null, null), ["Pants"]));
+        Eq("underwear.override.otherCategoryOnly", 0UL, UnderwearRule.HiddenMask(Slots(null, null), ["Helm", "Mantle"]));
+    }
 }
