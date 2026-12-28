@@ -140,6 +140,13 @@
         _ = InvokeAsync(() =>
         {
             if (_disposed) return;
+            // 来源的状态源在 Preset（换 / 取消 NPC 会把来源清掉）：这边不留旧选择，跟 Preset 对齐
+            if (_sourceNpcId != Preset.CloneNpcId || _sourceCostume != Preset.CloneCostumeIndex)
+            {
+                _sourceNpcId = Preset.CloneNpcId;
+                _sourceCostume = Preset.CloneCostumeIndex;
+            }
+            if (_bodySourceNpcId != Preset.CloneBodyNpcId) _bodySourceNpcId = Preset.CloneBodyNpcId;
             SyncSourcesWithGender();
             StateHasChanged();
         });

@@ -249,10 +249,10 @@
     @* 克隆页签只在 NPC编辑 模式可用（克隆改的是 NPC 草稿）；模拟时锁住、停在克隆页签也落回装备页 *@
     @if (!PanelMode.IsNpcEdit && _tab == "clone") { _tab = "gear"; }
     <div class="mq-tabs ui-seg ui-seg--fill">
-        <button type="button" class="ui-tog @(_tab == "gear" ? "on" : "")" @onclick='() => _tab = "gear"'>@L.T("mq.tabGear")</button>
-        <button type="button" class="ui-tog @(_tab == "body" ? "on" : "")" @onclick='() => _tab = "body"'>@L.T("mq.tabBody")</button>
+        <button type="button" class="ui-tog @(_tab == "gear" ? "on" : "")" @onclick='() => SwitchTab("gear")'>@L.T("mq.tabGear")</button>
+        <button type="button" class="ui-tog @(_tab == "body" ? "on" : "")" @onclick='() => SwitchTab("body")'>@L.T("mq.tabBody")</button>
         <button type="button" class="ui-tog @(_tab == "clone" ? "on" : "")" disabled="@(!PanelMode.IsNpcEdit)"
-                data-tip="@(PanelMode.IsNpcEdit ? "" : L.T("mq.npcEditOnly"))" @onclick='() => _tab = "clone"'>@L.T("mq.tabClone")</button>
+                data-tip="@(PanelMode.IsNpcEdit ? "" : L.T("mq.npcEditOnly"))" @onclick='() => SwitchTab("clone")'>@L.T("mq.tabClone")</button>
     </div>
 
     @if (_tab == "body")
@@ -397,6 +397,7 @@
         if (_disposed) return;
         _ = InvokeAsync(() =>
         {
+            FollowNpcEquip();   // 换槽 / 切套 / 撤销之后：中栏编辑页那件要跟着假人槽（见方法说明）
             var loaded = ApplySelectedNpcBody();   // 载入新 NPC 身形（Body.SyncNpcSelection 会发 Changed）
             var compare = PanelMode.IsNpcEdit && Preset.CompareOriginal;
             if (PanelMode.IsNpcEdit && (loaded || compare != _lastCompare))
@@ -595,6 +596,40 @@
 
     /// <summary>假人本体开关（「隐藏」按钮）：3D 侧只认 payload.visible，这里改状态即可（Changed → 重新 push）。</summary>
     private void ToggleVisible() => Context.ToggleMannequin();
+
+    /// <summary>
+    /// 切页签：**离开克隆页**（装备 / 体型）→ 丢弃克隆预览（套装来源 + 体型来源一起清）——
+    /// 克隆「选中即预览」只在克隆页内有效；不丢的话假人会一直穿着来源 NPC 的外观，而面板/编辑页还是当前 NPC 的，
+    /// 「编辑」改什么都看不到（用户报：选过来源后 3D 一直是别人的套装）。切出 NPC编辑 / 换 NPC / 取消选择同样清（见 NpcPresetState）。
+    /// </summary>
+    private void SwitchTab(string tab)
+    {
+        if (_tab == "clone" && tab != "clone") Preset.ClearClonePreview();
+        _tab = tab;
+    }
+
+    /// <summary>
+    /// NPC编辑 + 装备修改页开着：换槽 / 切套 / 撤销之后让中栏继续对得上假人槽——编辑页那件必须就是当前 NPC
+    /// 当前套该分类槽里的那件（3D 按 NPC 套装槽画，不同一件就改什么都看不见）。
+    /// 同件直接返回；槽换了别的件 → 中栏换开那件（`Select` + `OpenNpcEquip`）；槽清空 / 解析不到 → 关掉编辑页。
+    /// </summary>
+    private void FollowNpcEquip()
+    {
+        if (_disposed || !PanelMode.IsNpcEdit || !Context.IsNpcEquipOpen || Context.NpcEquipTarget is not { } target) return;
+        var gender = Mannequin.Gender;
+        if (gender is not ("M" or "F")) return;
+        var slot = Preset.Slots.TryGetValue(target.Category, out var name) ? name : null;
+        if (string.Equals(slot, target.Style, StringComparison.Ordinal)) return;
+        if (string.IsNullOrEmpty(slot) || Workspace.RowOf(slot!, gender) is not { } row ||
+            !string.Equals(row.Category, target.Category, StringComparison.Ordinal))
+        {
+            Workspace.Select(null);
+            Context.CloseNpcEquip();
+            return;
+        }
+        Workspace.Select(row);
+        Context.OpenNpcEquip(row);
+    }
 
     /// <summary>动作页回传时间文本（底栏显示）。</summary>
     private void OnAnimTime(string text) => _animTime = text;

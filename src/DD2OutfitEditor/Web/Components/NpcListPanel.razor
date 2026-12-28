@@ -132,10 +132,8 @@
     private IReadOnlyList<NpcCostumeView> _openCostumes = [];
     /// <summary>中栏正在改的 NPC 装备行 key（`style|gender`；没开 = null）。</summary>
     private string? _npcEquipKey;
-    /// <summary>样式表（按性别哈希）缓存：展开区解析槽位用；样式表换一代就重建。</summary>
-    private object? _hashSource;
-    private readonly Dictionary<uint, StyleRow> _byHashM = [];
-    private readonly Dictionary<uint, StyleRow> _byHashF = [];
+    /// <summary>上次见到的草稿版本（`NpcPresetState.DraftRevision`）：槽值变了但「编辑中」集合没变时也要重算展开区。</summary>
+    private int _draftRev;
 
     protected override void OnInitialized()
     {
@@ -340,7 +338,11 @@
         var setsChanged = !SetEquals(_editedIds, edited) || !SetEquals(_draftIds, draft);
         var selChanged = selId != _selId || selApp != _selApp;
         var costumeChanged = selCostume != _selCostume;
-        if (!setsChanged && !selChanged && !costumeChanged) return;   // 例如草稿内容变了但「编辑中」集合没变 → 列表不用动
+        var rev = Preset.DraftRevision;
+        var draftChanged = rev != _draftRev;
+        _draftRev = rev;
+        if (!setsChanged && !selChanged && !costumeChanged && !draftChanged) return;   // 例如草稿内容变了但「编辑中」集合没变 → 列表不用动
+        if (draftChanged) RefreshOpen();   // 草稿槽值变了：展开区（读草稿）跟着换
 
         if (setsChanged)
         {
@@ -384,7 +386,6 @@
     private void OnStylesChanged()
     {
         if (_disposed) return;
-        _hashSource = null;
         RefreshOpen();
         _ = InvokeAsync(RequestRender);
     }
@@ -446,20 +447,22 @@
         _openCostumes = target == null ? [] : BuildOpenCostumes(target.Npc);
     }
 
+    /// <summary>展开区：选中 NPC 的每一套 → 该套**草稿**槽位解析出的装备（固定分类顺序；空套也保留「套N」标题）。
+    /// 读草稿（`Preset.DraftSlotsOf`，草稿→已应用→原表）——跟角色面板下拉同源，不列原表旧件。</summary>
     private IReadOnlyList<NpcCostumeView> BuildOpenCostumes(NpcEntry npc)
     {
-        EnsureHashMaps();
         var gender = MannequinState.GenderCode(npc.Gender);
-        var byHash = gender == "M" ? _byHashM : gender == "F" ? _byHashF : null;
         var categories = StyleTerms.SortCategories(NpcTable.SlotFields.Select(f => f.Category));
         var result = new List<NpcCostumeView>(npc.Costumes.Count);
         foreach (var costume in npc.Costumes)
         {
+            var draft = Preset.DraftSlotsOf(npc.Id, costume.Index - 1);
             var equip = new List<NpcEquipView>(categories.Count);
             foreach (var category in categories)
             {
-                if (!costume.Styles.TryGetValue(category, out var hash) || hash == 0) continue;
-                if (byHash == null || !byHash.TryGetValue(hash, out var styleRow)) continue;
+                if (gender == null || !draft.TryGetValue(category, out var name) || string.IsNullOrWhiteSpace(name)) continue;
+                if (Workspace.RowOf(name!, gender) is not { } styleRow) continue;
+                if (!string.Equals(styleRow.Category, category, StringComparison.Ordinal)) continue;
                 equip.Add(new NpcEquipView(costume.Index, category, styleRow, Favorites.IsFavorite(styleRow), Context.IsNpcEquip(styleRow)));
             }
             result.Add(new NpcCostumeView(costume.Index, equip));
@@ -467,31 +470,15 @@
         return result;
     }
 
-    /// <summary>样式表 → 按性别哈希解析表（唯一一份；样式表换一代才重建）。</summary>
-    private void EnsureHashMaps()
-    {
-        var rows = Host.Styles?.styles;
-        if (ReferenceEquals(_hashSource, rows)) return;
-        _hashSource = rows;
-        _byHashM.Clear();
-        _byHashF.Clear();
-        if (rows == null) return;
-        foreach (var row in rows)
-        {
-            if (row.Gender == "M") _byHashM[StylesBuilder.HashName(row.Style)] = row;
-            else if (row.Gender == "F") _byHashF[StylesBuilder.HashName(row.Style)] = row;
-        }
-    }
-
     /// <summary>
-    /// 点展开区装备名 = 中栏换装备修改页（`EditorPanel`）并选中这行 + 假人穿上，左栏留在 NPC 列表。
-    /// 直接给 `Workspace.Select` 快照行（内部自取工作副本 / 克隆，不靠 `RowOf` 查表；没有静默 return）。
-    /// 再点 NPC 行（`Pick`）关闭编辑态并把中栏置空。
+    /// 点展开区装备名 = 中栏换装备修改页（`EditorPanel`）并选中这行，左栏留在 NPC 列表。
+    /// NPC 编辑里编辑页那件必须就是假人槽那件：先把这件写进当前 NPC 当前套的草稿（`Preset.SetSlot` → 同步假人槽），
+    /// 再 Select + OpenNpcEquip。再点 NPC 行（`Pick`）关闭编辑态并把中栏置空。
     /// </summary>
     private void OpenStyle(StyleRow row)
     {
+        if (Preset.SelectedId != 0) Preset.SetSlot(row.Category, row.Style);
         Workspace.Select(row);
-        Mannequin.Wear(row);
         Context.OpenNpcEquip(row);
     }
 

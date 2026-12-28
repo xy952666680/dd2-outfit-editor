@@ -86,6 +86,12 @@ public sealed class NpcPresetState : IDisposable
     // 「对照」按下状态：假人显示当前 NPC 的原表外观（原始七槽 + 原始发型）；只影响 3D
     private bool _compareOriginal;
 
+    // 草稿版本号：每次 SyncMannequin（任何草稿 / 选择 / 套 / 来源变化都会走）自增；只读方（NPC 列表展开区）靠它知道要重算
+    private int _draftRev;
+
+    /// <summary>草稿版本（<see cref="SyncMannequin"/> 每跑一次 +1）：草稿槽值变了但 DraftIds 集合没变的场合靠它触发重算。</summary>
+    public int DraftRevision { get { lock (_gate) return _draftRev; } }
+
     public uint SelectedId { get { lock (_gate) return _selectedId; } }
 
     /// <summary>当前选中的 NPC（没选 / 表里找不到回 null）。</summary>
@@ -151,6 +157,43 @@ public sealed class NpcPresetState : IDisposable
     public string? Hair
     {
         get { lock (_gate) return _selectedId == 0 ? null : HairLocked(_selectedId, _appearanceIndex); }
+    }
+
+    /// <summary>
+    /// 某 (NPC, 套) 的草稿槽（草稿 → 已应用 → 原表；**不建草稿条目**）。只读场合（NPC 列表展开区）用：
+    /// 展开区列的就是当前草稿穿的，跟角色面板下拉同源，不再读原表旧件。
+    /// </summary>
+    public IReadOnlyDictionary<string, string?> DraftSlotsOf(uint npcId, int costumeIndex)
+    {
+        if (npcId == 0) return new Dictionary<string, string?>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            if (_drafts.TryGetValue(npcId, out var bySet) && bySet.TryGetValue(costumeIndex, out var draft))
+                return new Dictionary<string, string?>(draft, StringComparer.Ordinal);
+            return Baseline(npcId, costumeIndex, withApplied: true);
+        }
+    }
+
+    /// <summary>
+    /// 丢弃克隆预览（套装来源 + 体型来源一起清；两个都没选时什么都不做）。
+    /// 克隆页签「选中即预览」只在克隆页内有效：离开克隆页 / 切出 NPC编辑 / 换或取消 NPC 都调这个，
+    /// 假人立刻还原成当前 NPC 的草稿外观。
+    /// </summary>
+    public void ClearClonePreview()
+    {
+        bool hadNpc, hadBody;
+        lock (_gate)
+        {
+            hadNpc = _cloneNpcId != 0;
+            hadBody = _cloneBodyNpcId != 0;
+            _cloneNpcId = 0;
+            _cloneCostume = 0;
+            _cloneBodyNpcId = 0;
+        }
+        if (!hadNpc && !hadBody) return;
+        if (hadBody) _body.RequestPreviewRefresh();
+        SyncMannequin();
+        Changed?.Invoke();
     }
 
     /// <summary>克隆区选的来源 NPC（0 = 没选）。</summary>
@@ -276,7 +319,13 @@ public sealed class NpcPresetState : IDisposable
             _selectedId = npcId;
             _appearanceIndex = nextApp;
             _compareOriginal = false;   // 换 NPC / 换外观：对照弹起
-            if (!sameNpc) _costumeIndex = 0;
+            if (!sameNpc)
+            {
+                _costumeIndex = 0;
+                _cloneNpcId = 0;        // 换 / 取消 NPC：克隆预览的来源作废（预览只属于原来那个 NPC 的编辑现场）
+                _cloneCostume = 0;
+                _cloneBodyNpcId = 0;
+            }
             if (exists && !sameNpc) DraftLocked(npcId, 0);
         }
         SyncMannequin();
@@ -1050,6 +1099,7 @@ public sealed class NpcPresetState : IDisposable
             slots = compare
                 ? Baseline(_selectedId, _costumeIndex, withApplied: false)
                 : new Dictionary<string, string?>(DraftLocked(_selectedId, _costumeIndex), StringComparer.Ordinal);
+            _draftRev++;
         }
         if (srcId != 0)
         {
@@ -1089,10 +1139,14 @@ public sealed class NpcPresetState : IDisposable
         Changed?.Invoke();
     }
 
-    /// <summary>切模式：进 NPC编辑 把假人（NPC预览那份）同步成当前 NPC 草稿；切回模拟不动（假人改看模拟那份）。</summary>
+    /// <summary>切模式：进 NPC编辑 把假人（NPC预览那份）同步成当前 NPC 草稿；离开 NPC编辑 丢弃克隆预览（预览只在 NPC编辑 的克隆页内有效）。</summary>
     private void OnPanelModeChanged()
     {
-        if (!_modes.IsNpcEdit) return;
+        if (!_modes.IsNpcEdit)
+        {
+            ClearClonePreview();
+            return;
+        }
         SyncMannequin();
         Changed?.Invoke();
     }
