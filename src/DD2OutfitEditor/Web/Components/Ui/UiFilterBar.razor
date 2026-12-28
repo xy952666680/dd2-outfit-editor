@@ -77,8 +77,9 @@
     [Parameter] public bool Equal { get; set; }
 
     /// <summary>
-    /// 左栏三张列表口径：首项空值且不填文字（不再「全部」），框里显示字段名的灰色占位字
-    /// （装备槽 / 网格槽 / 性别，见 UiSelect 的 Placeholder）。批量面板 / 修改管理保持「全部」。
+    /// 空值占位口径：首项空值且不填文字（不再「全部」），框里显示字段名的灰色占位字
+    /// （装备槽 / 网格槽 / 性别，见 UiSelect 的 Placeholder）。左栏三张列表 + 批量面板都开；
+    /// 修改管理保持「全部」。
     /// </summary>
     [Parameter] public bool BlankAll { get; set; }
 

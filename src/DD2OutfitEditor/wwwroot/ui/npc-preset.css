@@ -22,10 +22,12 @@
     text-align: center;
 }
 
-/* 左栏 NPC 行：没有编号列（名称 | 徽标 | 性别 | 收藏星 四列） */
+/* 左栏 NPC 行：没有编号列（名称 | 空白 1fr | 编辑标签 | 种族 | 性别 | 收藏星 六列；间距 12 由 .lp-row gap 给） */
 .lp-row.np-rowitem {
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto auto auto auto;
 }
+.lp-row.np-rowitem .np-blank { min-width: 0; }
+.lp-row.np-rowitem .lp-badges { justify-self: start; }
 
 /* NPC 展开区（选中即展开，无折叠）：按套列装备
    套1 / ├ Tops 物品名 / └ Pants 物品名 …；树线复用 file-edit.css 的 .fe-g 连接线格。 */
@@ -50,7 +52,7 @@
 .np-eq {
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-3);
     height: var(--h-md);
     padding: 0 var(--sp-2);
     border-radius: var(--r-2);

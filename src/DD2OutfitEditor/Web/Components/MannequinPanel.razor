@@ -63,6 +63,25 @@
         letter-spacing: .2px;
         line-height: 1;
     }
+    /* 第一行右侧的 NPC 状态标记（只在 NPC编辑 / NPC 列表时显示）：金框金底金字（同 MOD 徽标） */
+    .mq-npc-badge {
+        flex: none;
+        height: var(--h-md);
+        padding: 0 var(--sp-2);
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--r-2);
+        box-shadow: inset 0 0 0 1px var(--warn);
+        background: var(--warn-bg);
+        color: var(--warn);
+        font-size: var(--fs-body);
+        line-height: 1;
+        white-space: nowrap;
+        cursor: default;
+        user-select: none;
+    }
     /* 第 2 / 3 行：独立按钮左对齐、间距 12（不是连体 seg） */
     .mq-rowbtns { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
     .mq-pane {
@@ -167,15 +186,17 @@
 <div class="mq-panel">
     <div class="mq-top">
         <div class="mq-head">
-            <span class="mq-title">@L.T("mq.title")</span>
+            <span class="mq-title">@TitleText</span>
+            @if (PanelMode.IsNpcEdit)
+            {
+                <span class="mq-npc-badge" data-tip="@L.T("mq.npcEditTip")">NPC</span>
+            }
         </div>
 
-        @* 第 2 行：隐藏（亮 = 假人显示中）/ NPC修改（纯状态显示、不可点击，亮 = 当前 NPC编辑）/ 动作（独立动作页） *@
+        @* 第 2 行：隐藏（亮 = 假人显示中）/ 动作（独立动作页）；NPC 状态标记挪到第 1 行右侧 *@
         <div class="mq-rowbtns">
             <button type="button" class="ui-btn ui-tog @(Mannequin.Visible ? "on" : "")"
                     data-tip="@L.T("mq.visible")" @onclick="ToggleVisible">@L.T("mq.hide")</button>
-            <span class="ui-btn ui-tog @(PanelMode.IsNpcEdit ? "on" : "")"
-                  data-tip="@L.T("mq.npcEditTip")">@L.T("mq.npcEdit")</span>
             <button type="button" class="ui-btn ui-tog @(PanelMode.IsAction ? "on" : "")"
                     data-tip="@L.T("mq.actionTip")" @onclick='() => Context.SetPanelMode(CharacterPanelMode.Action)'>@L.T("mq.tabAction")</button>
         </div>
@@ -326,6 +347,9 @@
     /* 上次看到的「对照」状态：Preset.Changed 时比对，切对照要让网关把原表身形推给岛 */
     private bool _lastCompare;
     private string BodyGender => Mannequin.Gender is "M" or "F" ? Mannequin.Gender! : "F";
+    /// <summary>第 1 行标题：NPC编辑 且选中了 NPC 时显示该外观的 ID（有真名用真名，没真名 chxxxxxx·pN），否则「角色面板」。</summary>
+    private string TitleText =>
+        PanelMode.IsNpcEdit && Preset.SelectedDisplayName is { Length: > 0 } name ? name : L.T("mq.title");
 
     protected override void OnInitialized()
     {

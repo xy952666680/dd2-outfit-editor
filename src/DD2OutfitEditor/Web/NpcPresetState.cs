@@ -102,6 +102,22 @@ public sealed class NpcPresetState : IDisposable
     /// <summary>当前选中的外观下标（0 起；界面 `·p{N}` = N − 1；没选时 0）。</summary>
     public int SelectedAppearance { get { lock (_gate) return _appearanceIndex; } }
 
+    /// <summary>当前选中 NPC 外观的显示名（同 <see cref="NpcRow.DisplayName"/>：有真名用真名，没真名 `{代号}·p{N}`）；没选回 null。</summary>
+    public string? SelectedDisplayName
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_selectedId == 0) return null;
+                var npc = _host.Npcs.Entries.FirstOrDefault(e => e.Id == _selectedId);
+                if (npc == null || npc.AllAppearances.Count == 0) return null;
+                var ai = Math.Clamp(_appearanceIndex, 0, npc.AllAppearances.Count - 1);
+                return new NpcRow(npc, npc.AllAppearances[ai]).DisplayName;
+            }
+        }
+    }
+
     /// <summary>当前草稿（七个分类的样式名；null = 不穿）。没选 NPC 时是空表。</summary>
     public IReadOnlyDictionary<string, string?> Slots
     {

@@ -118,8 +118,8 @@
     /* 收藏行：名称金色（--warn）；无名称行保持斜体、只换颜色；优先级高于 .locked / .noitem */
     .lp-row.fav .lp-name { color: var(--warn); }
 
-    /* 已改 ↔ MOD ↔ 性别 之间都是 24 */
-    .lp-badges { display: flex; align-items: center; gap: var(--sp-5); justify-self: end; min-width: 0; }
+    /* 行内元素间距统一 12（含「编辑中」「已修改」同时出现时；元素到行盒仍是 6） */
+    .lp-badges { display: flex; align-items: center; gap: var(--sp-3); justify-self: end; min-width: 0; }
 
     /* 男女：不要框，只留字色（宽度仍占一列，右对齐） */
     .lp-gender {
@@ -131,6 +131,14 @@
     }
     .lp-gender.f { color: var(--gender-f-fg); }
     .lp-gender.m { color: var(--gender-m-fg); }
+    /* NPC 种族列（在性别左边；灰字，同筛选下拉的物种名） */
+    .lp-species {
+        justify-self: end;
+        font-size: var(--fs-body);
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--fg-dim);
+    }
 
     /* 已修改 / 编辑中 / MOD：纯字，不要框不要底（金色 = 已保存落盘，文字绿 = 草稿未保存） */
     .lp-edited, .lp-lock {

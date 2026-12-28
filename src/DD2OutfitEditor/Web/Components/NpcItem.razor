@@ -10,6 +10,7 @@
          @onclick="() => OnPick.InvokeAsync(Row)">
         <span class="lp-name @(Row.HasName ? "" : "noitem")"
               data-tip="@Row.DisplayName">@RowLabel(Row)</span>
+        <span class="np-blank"></span>
         <div class="lp-badges">
             @if (Draft)
             {
@@ -20,6 +21,7 @@
                 <span class="lp-edited">@L.T("list.editedBadge")</span>
             }
         </div>
+        <span class="lp-species">@SpeciesText(Row)</span>
         <span class="lp-gender @(Row.Appearance.Gender == "Female" ? "f" : Row.Appearance.Gender == "Male" ? "m" : "")">@GenderText(Row)</span>
         <button type="button" class="lp-star @(Fav ? "on" : "")"
                 data-tip="@(Fav ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
@@ -92,4 +94,7 @@
 
     private string GenderText(NpcRow row) =>
         string.IsNullOrEmpty(row.Appearance.Gender) ? "" : L.T("npc.gender." + row.Appearance.Gender);
+
+    private string SpeciesText(NpcRow row) =>
+        row.Appearance.Species is "Human" or "Beastman" ? L.T("npc.species." + row.Appearance.Species) : "";
 }
