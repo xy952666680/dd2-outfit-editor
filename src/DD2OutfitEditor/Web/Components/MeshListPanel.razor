@@ -15,7 +15,7 @@
    行 = 网格名 | 已改徽标 | 部位（部位代码大写）| 性别（男/女）| 收藏星；**没有展开态**。
    点一行 = 网格修改页绑定这张网格（没有主 / 子件与样式语境 → MeshEditTarget.Sub / Style 为 null）。
    数据 = Host.Meshes.Names（已加载网格目录，含导入的新网格）；筛选 / 搜索 / 已改的规则在 Core/MeshListing。 *@
-<section class="lp">
+<section class="lp @(Visible ? "" : "off")">
     <header class="lp-head">
         <div class="lp-titlerow">
             <div class="lp-title">@L.T("list.meshTitle")</div>
@@ -89,8 +89,18 @@
     private CancellationTokenSource? _searchDebounceCts;
     private ElementReference _listRef;
     private DotNetObjectReference<MeshListPanel>? _selfRef;
-    private bool _scrollRestored;
     private bool _disposed;
+
+    /// <summary>三张列表常驻（Home 一起挂着，只切显隐）：当前是不是显示的那张。隐藏时不重渲染（ShouldRender）。</summary>
+    [Parameter] public bool Visible { get; set; } = true;
+    private bool _wasVisible;
+    private bool _needAttach;
+    /// <summary>自己的根 class（.lp / .lp.off）要跟着 Visible 变：显隐切换这一帧必须渲染一次。</summary>
+    private bool _visibilityRender;
+    /// <summary>本面板自己要求的重渲染（RequestRender 置位）。</summary>
+    private bool _selfRender;
+    /// <summary>父组件（Home）驱动的一次重渲染：参数没变时跳过掉。</summary>
+    private bool _parentRender;
 
     private FilterScope Scope =>
         FilterScope.ForBatchSource(View.Category, View.Part, View.Gender, _categories, _parts);
@@ -109,6 +119,8 @@
 
     protected override void OnInitialized()
     {
+        _wasVisible = Visible;
+        _needAttach = Visible;
         Host.StylesChanged += OnChanged;
         Assets.Changed += OnChanged;
         FileEdit.Changed += OnChanged;
@@ -138,6 +150,61 @@
         _editedCount = names.Count(MeshEdited);
     }
 
+    protected override void OnParametersSet()
+    {
+        if (Visible != _wasVisible)
+        {
+            _visibilityRender = true;   // 显隐切换：根的 class 要改一次
+            // 从隐藏切回显示：隐藏期间数据可能变过（StateHasChanged 被 ShouldRender 挡掉），重筛一次并接管滚动监听
+            if (Visible)
+            {
+                Rebuild();
+                _needAttach = true;
+            }
+        }
+        else
+        {
+            _parentRender = true;
+        }
+        _wasVisible = Visible;
+    }
+
+    /// <summary>本面板自己要求的一次重渲染（事件回调 / 数据变化）；和父组件驱动的渲染分开记，别被吞掉。</summary>
+    private void RequestRender()
+    {
+        _selfRender = true;
+        StateHasChanged();
+    }
+
+    protected override bool ShouldRender()
+    {
+        if (_visibilityRender)
+        {
+            _visibilityRender = false;
+            _selfRender = false;
+            _parentRender = false;
+            return true;      // 显隐切换这一帧必须画（根的 .off class 要变）
+        }
+        if (!Visible)
+        {
+            _selfRender = false;
+            _parentRender = false;
+            return false;
+        }
+        if (_selfRender)
+        {
+            _selfRender = false;
+            _parentRender = false;
+            return true;
+        }
+        if (_parentRender)
+        {
+            _parentRender = false;
+            return false;
+        }
+        return true;          // 框架（事件回调结束后的自动渲染）只走这里
+    }
+
     private void OnFavoritesChanged()
     {
         if (_disposed) return;
@@ -145,7 +212,7 @@
         {
             if (_disposed) return;
             Rebuild();
-            StateHasChanged();
+            RequestRender();
         });
     }
 
@@ -156,7 +223,7 @@
         {
             if (_disposed) return;
             Rebuild();
-            StateHasChanged();
+            RequestRender();
         });
     }
 
@@ -238,7 +305,7 @@
             _searchDebounceCts = null;
             cts.Dispose();
             Rebuild();
-            StateHasChanged();
+            RequestRender();
         });
     }
 
@@ -262,17 +329,19 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (_disposed) return;
+        _parentRender = false;
         try
         {
-            if (!_scrollRestored && _filtered.Count > 0)
+            if (!Visible) return;
+            if (_needAttach)
             {
-                _scrollRestored = true;
-                await JS.InvokeVoidAsync("__dd2List.restore", View.ScrollTop);
-            }
-            if (firstRender)
-            {
+                // 三张列表常驻：每次切回显示时重新接管滚动监听（__dd2List 只有一个监听槽），并把记着的滚动位置放回去；
+                // 本页没有键盘 ↑/↓，但上一张列表（样式 / NPC）挂着的 "list" 委托要摘掉，否则按键还在叫它
+                _needAttach = false;
                 _selfRef ??= DotNetObjectReference.Create(this);
                 await JS.InvokeVoidAsync("__dd2List.attach", _listRef, _selfRef);
+                await JS.InvokeVoidAsync("__dd2Keys.detach", "list");
+                if (_filtered.Count > 0) await JS.InvokeVoidAsync("__dd2List.restore", View.ScrollTop);
             }
         }
         catch (JSException) { }

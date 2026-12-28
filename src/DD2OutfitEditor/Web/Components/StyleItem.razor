@@ -1,0 +1,101 @@
+@using DD2OutfitEditor.Core
+@inject Localizer L
+
+@*
+    样式列表的一行（装备行 + 选中时展开的网格行）：只画父列表给的事实，事件回调全回父列表。
+    ShouldRender 只比自己的可见输入：父列表因其它行变化重渲染时，这一行不重画（1819 行的列表点一下只动 1~2 行）。
+*@
+<div class="lp-acc @(Open ? "open" : "")">
+    <div class="lp-row @(RowSel ? "sel" : "") @(Locked ? "locked" : "") @(Fav ? "fav" : "")"
+         @onclick="() => OnSelect.InvokeAsync(Row)">
+        <span class="lp-num">[@Row.Number.ToString("D3")]</span>
+        <span class="lp-name @(Row.HasItem ? "" : "noitem")" data-tip="@Row.DisplayTip">@Row.DisplayName</span>
+        <div class="lp-badges">
+            @if (Draft)
+            {
+                <span class="lp-draft">@L.T("list.draftBadge")</span>
+            }
+            @if (Edited)
+            {
+                <span class="lp-edited">@L.T("list.editedBadge")</span>
+            }
+            @if (Locked)
+            {
+                <span class="lp-lock" data-tip="@L.T("list.lockTip")">MOD</span>
+            }
+        </div>
+        <span class="lp-gender @(Row.Gender == "F" ? "f" : "m")">@GenderText(Row.Gender)</span>
+        <button type="button" class="lp-star @(Fav ? "on" : "")"
+                data-tip="@(Fav ? L.T("editor.favOnTip") : L.T("editor.favTip"))"
+                @onclick="() => OnToggleFavorite.InvokeAsync(Row)" @onclick:stopPropagation="true"></button>
+    </div>
+    @if (Open)
+    {
+        <div class="lp-detail">
+            @if (Components.Count == 0)
+            {
+                <div class="lp-dempty">@L.T("mask.noGroups")</div>
+            }
+            else
+            {
+                @for (var i = 0; i < Components.Count; i++)
+                {
+                    var comp = Components[i];
+                    <div class="lp-drow @(comp.Fav ? "fav" : "") @(ActiveMesh == comp.Row.Mesh ? "sel" : "")" @key="i"
+                         @onclick="() => OnOpenMesh.InvokeAsync(comp.Row)">
+                        <span class="lp-num">[@comp.Row.Code]</span>
+                        <span class="lp-name" data-tip="@comp.Row.Mesh">@comp.Row.Mesh</span>
+                        <div class="lp-badges">
+                            @if (comp.Dirty)
+                            {
+                                <span class="lp-draft">@L.T("list.draftBadge")</span>
+                            }
+                            @if (comp.Replaced)
+                            {
+                                <span class="lp-edited">@L.T("list.editedBadge")</span>
+                            }
+                        </div>
+                        <span class="lp-gender lp-drole">@L.T(comp.Row.IsSub ? "list.subTag" : "list.mainTag")</span>
+                        <button type="button" class="lp-star @(comp.Fav ? "on" : "")"
+                                data-tip="@(comp.Fav ? L.T("list.compFavOnTip") : L.T("list.compFavTip"))"
+                                @onclick="() => OnToggleMeshFavorite.InvokeAsync(comp.Row.Mesh)" @onclick:stopPropagation="true"></button>
+                    </div>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public StyleRow Row { get; set; } = null!;
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public bool RowSel { get; set; }
+    [Parameter] public bool Locked { get; set; }
+    [Parameter] public bool Fav { get; set; }
+    [Parameter] public bool Draft { get; set; }
+    [Parameter] public bool Edited { get; set; }
+    [Parameter] public string? ActiveMesh { get; set; }
+    [Parameter] public IReadOnlyList<StyleCompView> Components { get; set; } = [];
+    [Parameter] public string Lang { get; set; } = "";
+    [Parameter] public EventCallback<StyleRow> OnSelect { get; set; }
+    [Parameter] public EventCallback<StyleComponentRow> OnOpenMesh { get; set; }
+    [Parameter] public EventCallback<StyleRow> OnToggleFavorite { get; set; }
+    [Parameter] public EventCallback<string> OnToggleMeshFavorite { get; set; }
+
+    private readonly record struct Snap(
+        StyleRow Row, bool Open, bool RowSel, bool Locked, bool Fav, bool Draft, bool Edited,
+        string? ActiveMesh, IReadOnlyList<StyleCompView> Components, string Lang);
+
+    private Snap? _last;
+
+    protected override bool ShouldRender()
+    {
+        var next = new Snap(Row, Open, RowSel, Locked, Fav, Draft, Edited, ActiveMesh, Components, Lang);
+        if (_last.HasValue && _last.Value.Equals(next)) return false;
+        _last = next;
+        return true;
+    }
+
+    private string GenderText(string gender) =>
+        L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
+}

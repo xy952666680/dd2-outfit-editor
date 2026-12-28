@@ -13,8 +13,10 @@
    筛选区换成 3×2 满铺格子（第一行 性别 / 种族 / 排序，第二行 搜索跨两格 + 编辑筛选；ui/filter-grid.css 的 .lp-fgrid），
    底部统计按「套」计（共 N 套 · 当前 M 套 · 已改 K 套；已改数为 0 时不显示，与样式列表同规则）。
    选中即展开（没有折叠态、没有箭头）：选中行 + 展开区同一个大金框（.lp-acc.open），
-   展开区按套列出该 NPC 每套的装备（套1 / 套2 …，行首树状连接线；点装备名进装备编辑页）。 *@
-<section class="lp">
+   展开区按套列出该 NPC 每套的装备（套1 / 套2 …，行首树状连接线；点装备名进装备编辑页）。
+   行渲染走 <NpcItem>（ShouldRender 只比自己的输入）；排序结果按源列表 + 语言缓存在 Core/NpcFilter；
+   三张列表常驻（Home 一起挂着，只切显隐），隐藏时本面板不重渲染。 *@
+<section class="lp @(Visible ? "" : "off")">
     <header class="lp-head">
         <div class="lp-titlerow">
             <div class="lp-title">@L.T("npcPreset.listTitle")</div>
@@ -36,70 +38,42 @@
         <UiEditFilter Value="_editFilter" ValueChanged="OnEditFilter" />
     </div>
 
-    <div class="lp-list" @ref="_listRef">
-        @foreach (var row in _rows)
+    <div class="lp-list npl-vlist" @ref="_listRef">
+        @* 行常驻 DOM（按原表顺序，@key 永远稳定）：筛选只切 display、排序只改 flex order，不搬 DOM 节点 *@
+        @foreach (var row in _allRows)
         {
-            var npc = row.Npc;
-            var open = Preset.SelectedId == npc.Id && Preset.SelectedAppearance == row.Appearance.Index;
-            <div class="lp-acc @(open ? "open" : "")" @key="@(npc.Id + "|" + row.Appearance.Index)">
-                <div class="lp-row np-rowitem @(open ? "sel" : "") @(Favorites.IsFavoriteNpc(npc) ? "fav" : "")"
-                     @onclick="() => Pick(row)">
-                    <span class="lp-name @(row.HasName ? "" : "noitem")"
-                          data-tip="@row.DisplayName">@RowLabel(row)</span>
-                    <div class="lp-badges">
-                        @if (Preset.HasDraft(npc.Id))
-                        {
-                            <span class="lp-draft">@L.T("list.draftBadge")</span>
-                        }
-                        @if (Preset.IsEdited(npc.Id))
-                        {
-                            <span class="lp-edited">@L.T("list.editedBadge")</span>
-                        }
-                    </div>
-                    <span class="lp-gender @(row.Appearance.Gender == "Female" ? "f" : row.Appearance.Gender == "Male" ? "m" : "")">@GenderText(row)</span>
-                    <button type="button" class="lp-star @(Favorites.IsFavoriteNpc(npc) ? "on" : "")"
-                            data-tip="@(Favorites.IsFavoriteNpc(npc) ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
-                            @onclick="() => Favorites.ToggleNpc(npc)" @onclick:stopPropagation="true"></button>
-                </div>
-                @if (open)
-                {
-                    <div class="lp-detail">
-                        @foreach (var costume in CostumesOf(npc))
-                        {
-                            <div class="np-cost" @key="@(npc.Id + "|" + costume.Index)">
-                                <div class="np-cost-head @(Preset.CostumeIndex == costume.Index - 1 ? "sel" : "")"
-                                     @onclick="() => PickCostume(costume.Index - 1)">@("套" + costume.Index)</div>
-                                @for (var i = 0; i < costume.Equip.Count; i++)
-                                {
-                                    var eq = costume.Equip[i];
-                                    var last = i == costume.Equip.Count - 1;
-                                    <div class="np-eq @(Context.IsNpcEquip(eq.Row) ? "sel" : "")" @key="@(npc.Id + "|" + costume.Index + "|" + eq.Category)"
-                                         @onclick="() => OpenStyle(eq.Row)">
-                                        <span class="fe-g @(last ? "e" : "ec")"></span>
-                                        <span class="np-eq-cat">@StyleTerms.Category(eq.Category)</span>
-                                        <span class="np-eq-name @(Favorites.IsFavorite(eq.Row) ? "fav" : "")" data-tip="@eq.Row.DisplayTip">@eq.Row.DisplayName</span>
-                                    </div>
-                                }
-                            </div>
-                        }
-                    </div>
-                }
-            </div>
+            var order = _orders.TryGetValue(row, out var o) ? o : -1;
+            var open = _selId == row.Npc.Id && _selApp == row.Appearance.Index;
+            <NpcItem @key="@(row.Npc.Id + "|" + row.Appearance.Index)"
+                     Row="row"
+                     Order="@(order < 0 ? 0 : order)"
+                     Hidden="@(order < 0)"
+                     Open="open"
+                     Fav="@Favorites.IsFavoriteNpc(row.Npc)"
+                     Draft="@_draftIds.Contains(row.Id)"
+                     Edited="@_editedIds.Contains(row.Id)"
+                     Lang="@L.CurrentLanguage"
+                     Costumes="@(open ? _openCostumes : null)"
+                     SelectedCostumeIndex="@_selCostume"
+                     OnPick="Pick"
+                     OnPickCostume="PickCostume"
+                     OnOpenStyle="OpenStyle"
+                     OnToggleFavorite="ToggleFavorite" />
         }
-        @if (_rows.Count == 0 && Total > 0)
+        @if (_rows.Count == 0 && _total > 0)
         {
             <div class="np-nomatch">@L.T("npc.noMatch")</div>
         }
     </div>
 
     <div class="lp-count">
-        @if (Total == 0)
+        @if (_total == 0)
         {
             <span>@L.T("npcPreset.notReady")</span>
         }
         else
         {
-            <span>@L.T("npcPreset.listSummary", Total, ShownSets)</span>
+            <span>@L.T("npcPreset.listSummary", _total, _shownSets)</span>
             @* 与样式列表同规则：已改数为 0 时整段不显示（ListPanel 的 lp-edited-count 也是 >0 才渲染） *@
             @if (Preset.EditedCount > 0)
             {
@@ -121,54 +95,145 @@
     private NpcSort _sort;
     /// <summary>编辑筛选（第二行第三格的下拉）：不筛选 / 已修改（已落盘）/ 编辑中（未保存草稿）。</summary>
     private EditFilter _editFilter;
+
+    /// <summary>三张列表常驻（Home 一起挂着，只切显隐）：当前是不是显示的那张。隐藏时不重渲染（ShouldRender）。</summary>
+    [Parameter] public bool Visible { get; set; } = true;
+    private bool _wasVisible;
+    private bool _needAttach;
+    /// <summary>自己的根 class（.lp / .lp.off）要跟着 Visible 变：显隐切换这一帧必须渲染一次。</summary>
+    private bool _visibilityRender;
+    /// <summary>本面板自己要求的重渲染（RequestRender 置位）。</summary>
+    private bool _selfRender;
+    /// <summary>父组件（Home）驱动的一次重渲染：参数没变时跳过掉，别让别处状态变化顺带把列表重画一遍。</summary>
+    private bool _parentRender;
+
+    /// <summary>全部外观行（NPC 表载入后建一次；排序缓存挂在它上面，靠引用复用）。</summary>
+    private List<NpcRow> _allRows = [];
     private List<NpcRow> _rows = [];
+    /// <summary>当前可见行的视觉顺序（行 → flex order；不在筛选结果里的 = -1，display:none）。</summary>
+    private Dictionary<NpcRow, int> _orders = new(ReferenceEqualityComparer.Instance);
+    private int _total;
+    private int _shownSets;
 
-    private sealed record NpcEquip(string Category, StyleRow Row);
-
-    /// <summary>左下角统计按「套」计（不是按 NPC）：共多少套 / 当前筛选后多少套 / 已改多少套。</summary>
-    private int Total => Host.Npcs.Entries.Sum(e => e.Costumes.Count);
-
-    /// <summary>筛选后的套数：同一个 NPC 的多份外观行（p1 / p2）共享同一批套，按 NPC 去重后加总（不重复计数）。</summary>
-    private int ShownSets
-    {
-        get
-        {
-            var seen = new HashSet<uint>();
-            var n = 0;
-            foreach (var row in _rows)
-                if (seen.Add(row.Id)) n += row.Npc.Costumes.Count;
-            return n;
-        }
-    }
+    /// <summary>当前行的两枚徽标口径集合（Rebuild / Preset.Changed 时更新；行组件不自己加锁问）。</summary>
+    private IReadOnlySet<uint> _editedIds = new HashSet<uint>();
+    private IReadOnlySet<uint> _draftIds = new HashSet<uint>();
+    /// <summary>Preset 里影响本列表的选中态快照（变化才刷新展开区 / 重画）。</summary>
+    private uint _selId;
+    private int _selApp;
+    private int _selCostume;
+    /// <summary>展开区（选中 NPC 的套 / 装备行）的显示事实。</summary>
+    private IReadOnlyList<NpcCostumeView> _openCostumes = [];
+    /// <summary>中栏正在改的 NPC 装备行 key（`style|gender`；没开 = null）。</summary>
+    private string? _npcEquipKey;
+    /// <summary>样式表（按性别哈希）缓存：展开区解析槽位用；样式表换一代就重建。</summary>
+    private object? _hashSource;
+    private readonly Dictionary<uint, StyleRow> _byHashM = [];
+    private readonly Dictionary<uint, StyleRow> _byHashF = [];
 
     protected override void OnInitialized()
     {
-        Preset.Changed += OnChanged;
-        Host.Npcs.Loaded += OnChanged;
-        Host.StylesChanged += OnChanged;
-        Favorites.Changed += OnChanged;
-        Context.Changed += OnChanged;
-        L.Changed += OnChanged;
+        _wasVisible = Visible;
+        _needAttach = Visible;
+        Preset.Changed += OnPresetChanged;
+        Host.Npcs.Loaded += OnNpcsChanged;
+        Host.StylesChanged += OnStylesChanged;
+        Favorites.Changed += OnFavoritesChanged;
+        Context.Changed += OnContextChanged;
+        L.Changed += OnLanguageChanged;
+        _total = Host.Npcs.Entries.Sum(e => e.Costumes.Count);
+        _allRows = NpcFilter.Rows(Host.Npcs.Entries).ToList();
+        _selId = Preset.SelectedId;
+        _selApp = Preset.SelectedAppearance;
+        _selCostume = Preset.CostumeIndex;
+        _npcEquipKey = EquipKey();
+        Rebuild();
+        RefreshOpen();
     }
 
-    protected override void OnParametersSet() => Rebuild();
+    protected override void OnParametersSet()
+    {
+        if (Visible != _wasVisible)
+        {
+            _visibilityRender = true;   // 显隐切换：根的 class 要改一次
+            // 从隐藏切回显示：隐藏期间 Preset / 收藏 / 数据可能变过（StateHasChanged 被 ShouldRender 挡掉），按当前状态刷一次
+            if (Visible)
+            {
+                _selId = Preset.SelectedId;
+                _selApp = Preset.SelectedAppearance;
+                _selCostume = Preset.CostumeIndex;
+                _npcEquipKey = EquipKey();
+                Rebuild();
+                RefreshOpen();
+                _needAttach = true;
+            }
+        }
+        else
+        {
+            _parentRender = true;
+        }
+        _wasVisible = Visible;
+    }
+
+    /// <summary>本面板自己要求的一次重渲染（事件回调 / 数据变化）；和父组件驱动的渲染分开记，别被吞掉。</summary>
+    private void RequestRender()
+    {
+        _selfRender = true;
+        StateHasChanged();
+    }
+
+    protected override bool ShouldRender()
+    {
+        if (_visibilityRender)
+        {
+            _visibilityRender = false;
+            _selfRender = false;
+            _parentRender = false;
+            return true;      // 显隐切换这一帧必须画（根的 .off class 要变）
+        }
+        if (!Visible)
+        {
+            _selfRender = false;
+            _parentRender = false;
+            return false;
+        }
+        if (_selfRender)
+        {
+            _selfRender = false;
+            _parentRender = false;
+            return true;
+        }
+        if (_parentRender)
+        {
+            _parentRender = false;
+            return false;
+        }
+        return true;          // 框架（事件回调结束后的自动渲染）只走这里
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (_disposed) return;
+        _parentRender = false;
         try
         {
-            if (firstRender)
+            if (!Visible)
             {
+                _revealActive = false;
+                return;
+            }
+            if (_needAttach)
+            {
+                // 三张列表常驻：每次切回显示时接管键盘 ↑/↓（委托只有一份，最后 attach 的在听）；
+                // 本页不记滚动位置，不挂 __dd2List（那个监听槽要有 SaveListScroll 才接得上）
+                _needAttach = false;
                 _selfRef ??= DotNetObjectReference.Create(this);
-                // 键盘 ↑/↓：与样式列表共用同一个委托（`__dd2Keys`，owner = "list"）；
-                // 两个列表面板互斥挂载，同一时刻只有一个在听
                 await JS.InvokeVoidAsync("__dd2Keys.attach", "list", _selfRef);
             }
             if (_revealActive)
             {
                 _revealActive = false;
-                await JS.InvokeVoidAsync("__dd2List.revealSel", ".lp-acc.open > .lp-row.sel");
+                await JS.InvokeVoidAsync("__dd2List.revealSel", ".lp:not(.off) .lp-acc.open > .lp-row.sel");
             }
         }
         catch (JSException) { }
@@ -195,27 +260,116 @@
 
         _revealActive = true;
         Pick(rows[next]);
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(RequestRender);
     }
 
-    private void Rebuild() =>
-        _rows = Favorites.PinRows(NpcFilter.Apply(NpcFilter.Rows(Host.Npcs.Entries),
+    /// <summary>按当前筛选 / 搜索 / 排序 / 编辑筛选重算可见行（数据源 = 长期持有的 _allRows）。</summary>
+    private void Rebuild()
+    {
+        _editedIds = Preset.EditedIds;
+        _draftIds = Preset.DraftIds;
+        _rows = Favorites.PinRows(NpcFilter.Apply(_allRows,
             new NpcQuery(_gender, _species, _search, _sort, _editFilter), L.CurrentLanguage,
-            Preset.EditedIds, Preset.DraftIds));
+            _editedIds, _draftIds));
+        _shownSets = CountSets(_rows);
+        var orders = new Dictionary<NpcRow, int>(_allRows.Count, ReferenceEqualityComparer.Instance);
+        foreach (var row in _allRows) orders[row] = -1;
+        for (var i = 0; i < _rows.Count; i++) orders[_rows[i]] = i;
+        _orders = orders;
+    }
 
-    private void OnChanged()
+    private static int CountSets(IReadOnlyList<NpcRow> rows)
+    {
+        var seen = new HashSet<uint>();
+        var n = 0;
+        foreach (var row in rows)
+            if (seen.Add(row.Id)) n += row.Npc.Costumes.Count;
+        return n;
+    }
+
+    // ── 事件：都先比签名，没变就不重建 / 不重画（Preset.Changed 发得很密：点选、切套、改草稿、拖体型滑块） ──
+
+    private void OnPresetChanged()
+    {
+        if (_disposed) return;
+        var edited = Preset.EditedIds;
+        var draft = Preset.DraftIds;
+        var selId = Preset.SelectedId;
+        var selApp = Preset.SelectedAppearance;
+        var selCostume = Preset.CostumeIndex;
+        var setsChanged = !SetEquals(_editedIds, edited) || !SetEquals(_draftIds, draft);
+        var selChanged = selId != _selId || selApp != _selApp;
+        var costumeChanged = selCostume != _selCostume;
+        if (!setsChanged && !selChanged && !costumeChanged) return;   // 例如草稿内容变了但「编辑中」集合没变 → 列表不用动
+
+        if (setsChanged)
+        {
+            _editedIds = edited;
+            _draftIds = draft;
+            if (_editFilter != EditFilter.None) Rebuild();   // 编辑筛选开着：命中行变了，重筛
+        }
+        if (selChanged || costumeChanged)
+        {
+            _selId = selId;
+            _selApp = selApp;
+            _selCostume = selCostume;
+            RefreshOpen();
+        }
+        _ = InvokeAsync(RequestRender);
+    }
+
+    private void OnContextChanged()
+    {
+        if (_disposed) return;
+        // 只关心「中栏正在改的 NPC 装备行」变了（展开区装备行高亮）；切列表由 Home 的 Visible 参数驱动
+        var key = EquipKey();
+        if (string.Equals(key, _npcEquipKey, StringComparison.Ordinal)) return;
+        _npcEquipKey = key;
+        RefreshOpen();
+        _ = InvokeAsync(RequestRender);
+    }
+
+    private void OnNpcsChanged()
+    {
+        if (_disposed) return;
+        _total = Host.Npcs.Entries.Sum(e => e.Costumes.Count);
+        _allRows = NpcFilter.Rows(Host.Npcs.Entries).ToList();
+        Rebuild();
+        RefreshOpen();
+        _ = InvokeAsync(RequestRender);
+    }
+
+    private void OnStylesChanged()
+    {
+        if (_disposed) return;
+        _hashSource = null;
+        RefreshOpen();
+        _ = InvokeAsync(RequestRender);
+    }
+
+    private void OnFavoritesChanged()
     {
         if (_disposed) return;
         Rebuild();
-        _ = InvokeAsync(StateHasChanged);
+        RefreshOpen();
+        _ = InvokeAsync(RequestRender);
     }
 
-    /// <summary>行文案：名字（有真名按名字、没真名 `{代号}·p{N}`）+ 多套时的套数（同一 NPC 的 p1 / p2 都标）。</summary>
-    private string RowLabel(NpcRow row) =>
-        row.Npc.Costumes.Count > 1 ? $"{row.DisplayName} ({row.Npc.Costumes.Count})" : row.DisplayName;
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        Rebuild();
+        _ = InvokeAsync(RequestRender);
+    }
 
-    private string GenderText(NpcRow row) =>
-        string.IsNullOrEmpty(row.Appearance.Gender) ? "" : L.T("npc.gender." + row.Appearance.Gender);
+    private static bool SetEquals(IReadOnlySet<uint> a, IReadOnlySet<uint> b) =>
+        a.Count == b.Count && a.SetEquals(b);
+
+    private string? EquipKey()
+    {
+        if (!Context.IsNpcEquipOpen || Context.NpcEquipTarget is not { } t) return null;
+        return t.Style + "|" + t.Gender;
+    }
 
     /// <summary>
     /// 点「套N」行 = 选这一套（与中栏 套装▾ 同一个状态 `Preset.SelectCostume`，0 起）→ 假人同步、3D 预览这一套；
@@ -230,38 +384,61 @@
         Context.CloseNpcEquip();    // 点 NPC 行 = 中栏置空（若中栏正在改某件装备则关掉编辑态）
     }
 
-    /// <summary>
-    /// 展开区：这个 NPC 的每一套 → 该套可列出的装备（固定分类顺序 Tops Pants Helm Facewear Mantle Underwear Backpack；
-    /// 背包 / 内衣也列）。样式按该 NPC 的性别（Male/Female → M/F）从样式表按名字哈希解析，解析不到的槽跳过。
-    /// 空套也保留「套N」标题。
-    /// </summary>
-    private List<(int Index, List<NpcEquip> Equip)> CostumesOf(NpcEntry npc)
+    /// <summary>展开区：选中 NPC 的每一套 → 该套可列出的装备（固定分类顺序；空套也保留「套N」标题）。</summary>
+    private void RefreshOpen()
     {
-        var result = new List<(int, List<NpcEquip>)>();
-        var rows = Host.Styles?.styles;
-        var gender = MannequinState.GenderCode(npc.Gender);
-        var byHash = new Dictionary<uint, StyleRow>();
-        if (rows != null && gender != null)
+        if (_selId == 0)
         {
-            foreach (var row in rows)
+            _openCostumes = [];
+            return;
+        }
+        NpcRow? target = null;
+        foreach (var row in _allRows)
+        {
+            if (row.Npc.Id == _selId && row.Appearance.Index == _selApp)
             {
-                if (string.Equals(row.Gender, gender, StringComparison.Ordinal))
-                    byHash[StylesBuilder.HashName(row.Style)] = row;
+                target = row;
+                break;
             }
         }
+        _openCostumes = target == null ? [] : BuildOpenCostumes(target.Npc);
+    }
+
+    private IReadOnlyList<NpcCostumeView> BuildOpenCostumes(NpcEntry npc)
+    {
+        EnsureHashMaps();
+        var gender = MannequinState.GenderCode(npc.Gender);
+        var byHash = gender == "M" ? _byHashM : gender == "F" ? _byHashF : null;
         var categories = StyleTerms.SortCategories(NpcTable.SlotFields.Select(f => f.Category));
+        var result = new List<NpcCostumeView>(npc.Costumes.Count);
         foreach (var costume in npc.Costumes)
         {
-            var equip = new List<NpcEquip>();
+            var equip = new List<NpcEquipView>(categories.Count);
             foreach (var category in categories)
             {
                 if (!costume.Styles.TryGetValue(category, out var hash) || hash == 0) continue;
-                if (!byHash.TryGetValue(hash, out var row)) continue;
-                equip.Add(new NpcEquip(category, row));
+                if (byHash == null || !byHash.TryGetValue(hash, out var styleRow)) continue;
+                equip.Add(new NpcEquipView(costume.Index, category, styleRow, Favorites.IsFavorite(styleRow), Context.IsNpcEquip(styleRow)));
             }
-            result.Add((costume.Index, equip));
+            result.Add(new NpcCostumeView(costume.Index, equip));
         }
         return result;
+    }
+
+    /// <summary>样式表 → 按性别哈希解析表（唯一一份；样式表换一代才重建）。</summary>
+    private void EnsureHashMaps()
+    {
+        var rows = Host.Styles?.styles;
+        if (ReferenceEquals(_hashSource, rows)) return;
+        _hashSource = rows;
+        _byHashM.Clear();
+        _byHashF.Clear();
+        if (rows == null) return;
+        foreach (var row in rows)
+        {
+            if (row.Gender == "M") _byHashM[StylesBuilder.HashName(row.Style)] = row;
+            else if (row.Gender == "F") _byHashF[StylesBuilder.HashName(row.Style)] = row;
+        }
     }
 
     /// <summary>
@@ -275,6 +452,8 @@
         Mannequin.Wear(row);
         Context.OpenNpcEquip(row);
     }
+
+    private void ToggleFavorite(NpcEntry npc) => Favorites.ToggleNpc(npc);
 
     private void OnGender(string? value)
     {
@@ -330,11 +509,11 @@
         _disposed = true;
         try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "list"); } catch (JSDisconnectedException) { } catch (JSException) { }
         _selfRef?.Dispose();
-        Preset.Changed -= OnChanged;
-        Host.Npcs.Loaded -= OnChanged;
-        Host.StylesChanged -= OnChanged;
-        Favorites.Changed -= OnChanged;
-        Context.Changed -= OnChanged;
-        L.Changed -= OnChanged;
+        Preset.Changed -= OnPresetChanged;
+        Host.Npcs.Loaded -= OnNpcsChanged;
+        Host.StylesChanged -= OnStylesChanged;
+        Favorites.Changed -= OnFavoritesChanged;
+        Context.Changed -= OnContextChanged;
+        L.Changed -= OnLanguageChanged;
     }
 }

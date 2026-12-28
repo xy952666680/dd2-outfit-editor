@@ -58,17 +58,12 @@
         {
             <BatchPanel IsSource="true" />
         }
-        else if (Context.LeftList == LeftListKind.Npc)
-        {
-            <NpcListPanel />
-        }
-        else if (Context.LeftList == LeftListKind.Mesh)
-        {
-            <MeshListPanel />
-        }
         else
         {
-            <ListPanel />
+            @* 三张列表常驻（只切显隐）：切列表不再销毁重建 / 整表重渲染；隐藏的靠 ShouldRender 不重画，滚动位置和 DOM 都留着 *@
+            <NpcListPanel Visible="@(Context.LeftList == LeftListKind.Npc)" />
+            <MeshListPanel Visible="@(Context.LeftList == LeftListKind.Mesh)" />
+            <ListPanel Visible="@(Context.LeftList == LeftListKind.Style)" />
         }
         <div class="sp" data-col-split="0"></div>
     </div>

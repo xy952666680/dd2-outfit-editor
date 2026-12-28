@@ -8,6 +8,8 @@
         background: var(--bg-panel);
         color: var(--fg);
     }
+    /* 三张列表常驻（Home 一起挂着，只切显隐）：不是当前那张就 display:none */
+    .lp.off { display: none; }
     .lp-head {
         flex: none;
         display: flex; flex-direction: column;

@@ -1,0 +1,91 @@
+@using DD2OutfitEditor.Core
+@inject Localizer L
+
+@*
+    NPC 列表的一行（NPC 外观行 + 选中时展开的套 / 装备）：只画父列表给的事实，事件回调全回父列表。
+    ShouldRender 只比自己的可见输入：父列表重渲染时，1576 行里没变的不重画。
+*@
+<div class="lp-acc @(Hidden ? "hide" : "") @(Open ? "open" : "")" style="order: @Order">
+    <div class="lp-row np-rowitem @(Open ? "sel" : "") @(Fav ? "fav" : "")"
+         @onclick="() => OnPick.InvokeAsync(Row)">
+        <span class="lp-name @(Row.HasName ? "" : "noitem")"
+              data-tip="@Row.DisplayName">@RowLabel(Row)</span>
+        <div class="lp-badges">
+            @if (Draft)
+            {
+                <span class="lp-draft">@L.T("list.draftBadge")</span>
+            }
+            @if (Edited)
+            {
+                <span class="lp-edited">@L.T("list.editedBadge")</span>
+            }
+        </div>
+        <span class="lp-gender @(Row.Appearance.Gender == "Female" ? "f" : Row.Appearance.Gender == "Male" ? "m" : "")">@GenderText(Row)</span>
+        <button type="button" class="lp-star @(Fav ? "on" : "")"
+                data-tip="@(Fav ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
+                @onclick="() => OnToggleFavorite.InvokeAsync(Row.Npc)" @onclick:stopPropagation="true"></button>
+    </div>
+    @if (Open && Costumes != null)
+    {
+        <div class="lp-detail">
+            @foreach (var costume in Costumes)
+            {
+                <div class="np-cost" @key="costume.Index">
+                    <div class="np-cost-head @(SelectedCostumeIndex == costume.Index - 1 ? "sel" : "")"
+                         @onclick="() => OnPickCostume.InvokeAsync(costume.Index - 1)">@("套" + costume.Index)</div>
+                    @for (var i = 0; i < costume.Equip.Count; i++)
+                    {
+                        var eq = costume.Equip[i];
+                        var last = i == costume.Equip.Count - 1;
+                        <div class="np-eq @(eq.Sel ? "sel" : "")" @key="eq.Category"
+                             @onclick="() => OnOpenStyle.InvokeAsync(eq.Row)">
+                            <span class="fe-g @(last ? "e" : "ec")"></span>
+                            <span class="np-eq-cat">@StyleTerms.Category(eq.Category)</span>
+                            <span class="np-eq-name @(eq.Fav ? "fav" : "")" data-tip="@eq.Row.DisplayTip">@eq.Row.DisplayName</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public NpcRow Row { get; set; } = null!;
+    /// <summary>视觉顺序（flex order）：行常驻 DOM 按原表顺序不动，排序只改这个值（不搬 DOM 节点 → 不卡）。</summary>
+    [Parameter] public int Order { get; set; }
+    /// <summary>当前筛选 / 搜索没命中（display:none；DOM 里仍在）。</summary>
+    [Parameter] public bool Hidden { get; set; }
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public bool Fav { get; set; }
+    [Parameter] public bool Draft { get; set; }
+    [Parameter] public bool Edited { get; set; }
+    [Parameter] public string Lang { get; set; } = "";
+    [Parameter] public IReadOnlyList<NpcCostumeView>? Costumes { get; set; }
+    [Parameter] public int SelectedCostumeIndex { get; set; }
+    [Parameter] public EventCallback<NpcRow> OnPick { get; set; }
+    [Parameter] public EventCallback<int> OnPickCostume { get; set; }
+    [Parameter] public EventCallback<StyleRow> OnOpenStyle { get; set; }
+    [Parameter] public EventCallback<NpcEntry> OnToggleFavorite { get; set; }
+
+    private readonly record struct Snap(
+        NpcRow Row, int Order, bool Hidden, bool Open, bool Fav, bool Draft, bool Edited, string Lang,
+        IReadOnlyList<NpcCostumeView>? Costumes, int SelectedCostumeIndex);
+
+    private Snap? _last;
+
+    protected override bool ShouldRender()
+    {
+        var next = new Snap(Row, Order, Hidden, Open, Fav, Draft, Edited, Lang, Costumes, SelectedCostumeIndex);
+        if (_last.HasValue && _last.Value.Equals(next)) return false;
+        _last = next;
+        return true;
+    }
+
+    /// <summary>行文案：名字（有真名按名字、没真名 `{代号}·p{N}`）+ 多套时的套数（同一 NPC 的 p1 / p2 都标）。</summary>
+    private static string RowLabel(NpcRow row) =>
+        row.Npc.Costumes.Count > 1 ? $"{row.DisplayName} ({row.Npc.Costumes.Count})" : row.DisplayName;
+
+    private string GenderText(NpcRow row) =>
+        string.IsNullOrEmpty(row.Appearance.Gender) ? "" : L.T("npc.gender." + row.Appearance.Gender);
+}

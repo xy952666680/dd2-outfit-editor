@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace DD2OutfitEditor.Core;
 
@@ -41,15 +43,26 @@ public static class NpcFilter
         return list;
     }
 
+    /// <summary>
+    /// 按语言缓存「整份源列表按真名排好序」的结果：同一个源对象（<see cref="Rows"/> 建的那份、列表面板长期持有）
+    /// 同一语言只排一次；筛选再在这份已排序的表上过一遍，顺序与「先筛后排」完全一致（稳定排序取子序列）。
+    /// 缓存挂在源对象上（弱引用），源换一代（NPC 表重读）自动作废。
+    /// </summary>
+    private static readonly ConditionalWeakTable<object, ConcurrentDictionary<string, IReadOnlyList<NpcRow>>> SortedByNameCache = new();
+
     /// <summary>行级「筛选 → 搜索 → 排序」。输入 = <see cref="Rows"/> 展开的列表（或已筛过的子集）。</summary>
     public static IReadOnlyList<NpcRow> Apply(IEnumerable<NpcRow> source, NpcQuery query, string? language = null,
         IReadOnlySet<uint>? editedIds = null, IReadOnlySet<uint>? draftIds = null)
     {
         var term = query.Search?.Trim() ?? "";
 
+        // 首字母排序 = 当前语言下的真名序（每行自己的名字）；没名字的排最后（OrderBy 稳定，彼此保持原始顺序）。
+        // 排整份源列表并缓存，再在它上面筛选（不重复做 ICU 拼音比较）。
+        var ordered = query.Sort == NpcSort.Name ? SortedByName(source, language) : source;
+
         // 1) 性别 / 种族筛选（这份外观自己的）+ 编辑筛选（按 NPC）+ 2) 搜索（只认这份外观的真名）
         var list = new List<NpcRow>();
-        foreach (var row in source)
+        foreach (var row in ordered)
         {
             var appearance = row.Appearance;
             if (query.Gender != null && !string.Equals(appearance.Gender, query.Gender, StringComparison.Ordinal)) continue;
@@ -59,15 +72,20 @@ public static class NpcFilter
             list.Add(row);
         }
 
-        // 3) 排序：首字母 = 当前语言下的真名序（每行自己的名字）；没名字的排最后（OrderBy 稳定，彼此保持原始顺序）
-        if (query.Sort == NpcSort.Name)
+        return list;
+    }
+
+    /// <summary>整份源列表按真名排序（同一源 + 语言复用上一次结果）。</summary>
+    public static IReadOnlyList<NpcRow> SortedByName(IEnumerable<NpcRow> source, string? language)
+    {
+        var list = source as IReadOnlyList<NpcRow> ?? source.ToList();
+        var byLang = SortedByNameCache.GetOrCreateValue((object)list);
+        return byLang.GetOrAdd(language ?? "", _ =>
         {
             var collation = StringComparer.Create(CultureOf(language), ignoreCase: true);
-            list = [.. list.OrderBy(row => row.HasName ? 0 : 1)
+            return [.. list.OrderBy(row => row.HasName ? 0 : 1)
                 .ThenBy(row => row.HasName ? row.Appearance.Name : "", collation)];
-        }
-
-        return list;
+        });
     }
 
     /// <summary>

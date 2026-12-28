@@ -13,6 +13,14 @@
 
 /* 左栏 NPC 列表的筛选区已并入三张列表共用的 3×2 满铺格子（ui/filter-grid.css 的 .lp-fgrid）。 */
 
+/* 左栏 NPC 列表的排序 / 筛选不上 DOM 重排：行按原表顺序常驻（flex 子项），
+   排序只改行的 flex order（NpcItem 的内联 style），筛掉的行 display:none。 */
+.lp-list.npl-vlist {
+    display: flex;
+    flex-direction: column;
+}
+.lp-list.npl-vlist > .lp-acc.hide { display: none; }
+
 /* 左栏列表：没有匹配时的提示 */
 .np-nomatch {
     padding: var(--sp-3);

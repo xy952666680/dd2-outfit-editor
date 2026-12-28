@@ -853,7 +853,7 @@ thumb 用 `background-clip: padding-box` + `border-left: 6 transparent` 裁出�
 document 上挂**一个** keydown 委托，只认 ↑/↓，且**焦点在 `input` / `textarea` / 可编辑元素上时一律装死**；
 焦点在自绘下拉（`.ui-select`，触发框或弹层）里、或弹层开着（`.ui-select.open`）时也不接管——↑/↓ 归下拉自己走候选（关着按 ↑↓ 直接切值、开着按 ↑↓ 换高亮、Enter 选中、Esc 关）；
 弹窗开着（`.ex-mask` / `.ui-mask` / `.cask` / `[role=dialog]`）同样不接管。
-委托用 `owner` 记「现在谁在听」：编辑页样式列表与 NPC 列表都 `attach("list", …)`（两者互斥挂载，同一时刻只有一个在听）、批量两栏 `attach("batch", …)`，
+委托用 `owner` 记「现在谁在听」：编辑页样式列表与 NPC 列表都 `attach("list", …)`（三张列表常驻、只切显隐，每次切回显示的那张在 `OnAfterRender` 里重新 attach 接管；网格列表接管时 `__dd2Keys.detach("list")` 把上一张的摘掉）、批量两栏 `attach("batch", …)`，
 `detach(name)` 只清自己那一份（进出批量时两个组件的卸载顺序不定，按名字退订才不会把新主人踢掉）。
 JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁」只有一处实现在算**：
 编辑页 = `Core/Editing/ListNav.cs` 的 `Step`（范围 = 当前筛选后的列表、到头停住不循环、没选中时 ↓ 落第一条 /
@@ -868,8 +868,16 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 漏了就是「不能上下选，会直接滑到装备列表里」。
 **上下键只移动「现在看哪一行」，一个字都不改勾选状态**——勾选只由复选框决定（批量）。
 落点仍走点行那条路：编辑页 `Select`（`Workspace.Select` + `Mannequin.Wear`）、NPC 列表 `Pick`（`Preset.Select` + `Workspace.Select(null)` + `EditorContext.CloseNpcEquip()`：下一个 NPC 选中、默认套1 高亮/预览、中栏置空）、批量 `HighlightItem`。
-选中之后 `__dd2List.reveal` / `revealSel` 把那一行滚进可视区（`ListPanel` 挂载时若 `Modes.Mode == Mme && _selected != null` 就置 `_revealActive`，从网格修改页等切回来也把选中行拉回屏中）：编辑页列表不虚拟化（展开区会让行变高，普通 `@foreach @key=row`），
+选中之后 `__dd2List.reveal` / `revealSel` 把那一行滚进可视区（`ListPanel` 挂载时若 `Modes.Mode == Mme && _selected != null` 就置 `_revealActive`，从网格修改页等切回来也把选中行拉回屏中）：`__dd2List` 的 `restore` / `reveal` / `revealSel` 都只在当前显示那张列表里找（`.lp:not(.off) .lp-list` / `.lp:not(.off) ` 前缀；三张列表常驻，隐藏的列表也可能留着 `.sel`）。编辑页列表不虚拟化（展开区会让行变高，普通 `@foreach @key=row`），
 行一直在 DOM 里、直接 `scrollIntoView`（函数里按 `ItemSize`(31) 估 `scrollTop` 的分支只在行被卸载时用）；NPC 列表也去掉了 Virtualize（选中即展开、行高不定，普通 `@foreach`；`NpcListPanel.StepRow` 同一套：`ListNav.Step` 走 `_rows`、落点 `Pick`、选中行 `revealSel(".lp-acc.open > .lp-row.sel")` 拉回屏中）；批量两栏也是直接按选择器 `scrollIntoView`。
+
+#### 左栏三张列表（常驻 / 行组件 / 排序不搬 DOM）
+
+- **三张列表常驻**：`Home.razor` 不再按 `Context.LeftList` 有条件地挂一个，而是 `NpcListPanel` / `MeshListPanel` / `ListPanel` 三个一起挂着，只传 `Visible`（`section.lp` 加 `off` → `.lp.off { display: none }`）。隐藏的面板不重渲染：面板 `ShouldRender` 只在三种情况下放行 —— 显隐切换那一帧（`_visibilityRender`，根的 `.lp/.off` class 要改）、自己 `RequestRender()` 过一次（`_selfRender`）、框架事件回调结束后的自动渲染；`Home` 因别处状态重渲染带出来的那次参数设置（`_parentRender`）直接跳过。切回显示时 `OnParametersSet` 按当前状态补一次 `Rebuild` / `RefreshComponents` / `RebuildFilter` 并置 `_needAttach`：`OnAfterRender` 里 `__dd2List.attach` + `__dd2Keys.attach` 接管，`__dd2List.restore` 把 `ListState` / `MeshListState` 的 `ScrollTop` 放回去（`display:none` 回来 `scrollTop` 会归零）；`MeshListPanel` 接管时 `__dd2Keys.detach("list")`，`NpcListPanel` 不挂 `__dd2List`（它没有 `SaveListScroll`，只接 `__dd2Keys`）。批量页仍把左栏换 `BatchPanel`（面板随批量进出重新挂载）。
+- **行组件化**：`StyleItem.razor`（样式列表一行 + 展开区）/ `NpcItem.razor`（NPC 行 + 展开区）只吃父列表算好的事实（`StyleCompView` / `NpcEquipView` / `NpcCostumeView`，定义在 `Web/StyleComponents.cs`、`Web/NpcListViews.cs`），`ShouldRender` 比自己的参数快照；父列表或别的行重渲染时没变的行不重画。徽标判定由父列表一次算好（NPC 行用 `_editedIds` / `_draftIds` 集合成员，不再每行加锁；网格行的 `FileEdit.IsDirty` / `Assets.IsReplaced` 在 `ListPanel.RefreshComponentViews` 里算）。
+- **NPC 列表排序 / 筛选不搬 DOM**：`_allRows`（`NpcFilter.Rows` 建的那份，长期持有）按原表顺序常驻 DOM（`@key` 稳定），`_rows` 只决定可见集合与视觉顺序；`NpcListPanel` 把「行 → flex order」写进 `_orders` 传给 `NpcItem`（`style="order:N"`，`.lp-list.npl-vlist` 是 flex 列），筛掉的行加 `.hide`（`display:none`）—— 切排序 / 输入搜索只改属性，不移动 DOM 节点（Blazor 1576 项 keyed diff 搬节点在 WebView2 上要 7~10 秒）。
+- **`NpcFilter.Apply` 排序缓存**：`SortedByName` 把「整份源列表按真名排好序」挂在源对象上（`ConditionalWeakTable<object, ConcurrentDictionary<语言, 排好序的列表>>`），再在已排序表上筛选（稳定排序取子序列，与先筛后排同序）；同一个 `_allRows` 同一语言只排一次，NPC 表重读换新对象自动作废。
+- **`NpcListPanel` 事件收窄**：去掉 `OnParametersSet → Rebuild`；`Preset.Changed` 先比签名（`EditedIds` / `DraftIds` 集合是否变、选中 NPC / 外观、套号），都没变不重建也不重画（拖体型滑块等只改草稿内容）；`Context.Changed` 只认中栏 NPC 装备行（`EquipKey()`：`style|gender`）变化；`Host.Npcs.Loaded` 重建 `_allRows` / `_total`；样式表按性别的哈希解析表 `_byHashM` / `_byHashF` 缓存（样式表换一代才重建）。
 
 **批量展开区是这个行的一部分**（`ui/batch.css`）：`.bp-acc` 是行容器（`.lp-row` + `.bp-detail` 都装在里面），
 **焦点 = 描边**（`.bp-acc.hl` / `.bp-list .lp-row.hl`，1px `var(--accent)`（当前 `#305c32`），跟组件框 `.bp-pick.hl` 一套；

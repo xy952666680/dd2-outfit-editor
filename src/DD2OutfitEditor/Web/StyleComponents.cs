@@ -5,6 +5,9 @@ namespace DD2OutfitEditor.Web;
 /// <summary>左栏样式行展开区的一行：部位代码（序号列，如 AM）+ 网格名（装备名列，如 tops_003_am_f）+ 主/子（主件 = false，子件 = true，显示在性别列）。</summary>
 public sealed record StyleComponentRow(string Code, string Mesh, bool IsSub);
 
+/// <summary>展开区网格行要显示的全部事实（父列表一次算好，<c>StyleItem</c> 只照着画）：组件 + 收藏 + 两枚徽标（草稿 / 已落盘替换件）。</summary>
+public sealed record StyleCompView(StyleComponentRow Row, bool Fav, bool Dirty, bool Replaced);
+
 /// <summary>
 /// 样式列表展开区要列的「组件」= 这件装备各部位的**网格**（主件在前、同部位子件在后，显示不区分）：
 /// 一行 = 部位代码（part.ToUpper）+ 网格名（槽位哈希 id 经 WorkspaceState.NameOf 翻回名字）。

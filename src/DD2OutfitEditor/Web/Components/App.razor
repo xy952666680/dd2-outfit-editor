@@ -414,7 +414,7 @@
                         el = null; dotNet = null; clearTimeout(timer);
                     },
                     restore: function (top) {
-                        var box = document.querySelector('.lp-list');
+                        var box = document.querySelector('.lp:not(.off) .lp-list');
                         if (!box || !top) return;
                         box.scrollTop = top;
                         box.dispatchEvent(new Event('scroll'));
@@ -422,7 +422,7 @@
                     // 键盘选中之后把那一行弄进可视区：有 DOM 就让浏览器滚（与 3D 拾取那路同一种做法）；
                     // 行被 Virtualize 卸载了就按行高算一次 scrollTop。
                     reveal: function (index, size) {
-                        var box = document.querySelector('.lp-list');
+                        var box = document.querySelector('.lp:not(.off) .lp-list');
                         if (!box || index < 0) return;
                         var row = box.querySelector('.lp-row.sel');
                         if (row) { row.scrollIntoView({ block: 'nearest' }); return; }
@@ -433,7 +433,8 @@
                     },
                     // 批量两栏不虚拟化（行都在 DOM 里），直接按选择器找当前行滚过去。
                     revealSel: function (selector) {
-                        var node = selector ? document.querySelector(selector) : null;
+                        // 三张列表常驻：只在当前显示的那张里找（隐藏的列表可能也留着 .sel）
+                        var node = selector ? document.querySelector('.lp:not(.off) ' + selector) : null;
                         if (node) node.scrollIntoView({ block: 'nearest' });
                     }
                 };
