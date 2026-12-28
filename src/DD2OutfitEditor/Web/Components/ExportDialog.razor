@@ -80,8 +80,7 @@
         /* 固定 10 行高：不足十条也留空，弹窗高度不跟着条目数变（用户口径：「最多显示十条 不足十条的空着」） */
         height: var(--h-dlg-list);
         padding: var(--sp-2) 0;
-        margin-right: var(--sp-2);   /* 滚动条右边缘（或没有滚动条时的行右边缘）到弹窗边界 6 */
-        overflow-y: auto;            /* 不超出就不出现滚动条 */
+        overflow-y: auto;            /* 不超出就不出现滚动条；滚动条是浮层不占宽 */
         overflow-x: hidden;
         color-scheme: dark;
     }
@@ -96,7 +95,7 @@
         align-items: center;
         gap: var(--sp-3);
         height: var(--h-md);
-        margin: 0 0 var(--sp-2) var(--sp-3);   /* 右 0：行边到滚动条 6 由全局槽给 */
+        margin: 0 var(--sp-3) var(--sp-2) var(--sp-3);   /* 行盒左右恒 12 */
         padding: 0 var(--sp-2);
         border-radius: var(--r-2);
         line-height: 1;

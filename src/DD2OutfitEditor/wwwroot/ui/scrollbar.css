@@ -1,0 +1,21 @@
+/* 统一浮层滚动条：原生滚动条全站隐藏（width/height 0，不占布局宽度），
+   浮层 thumb 由 App.razor 的 __dd2Scroll 定位在 .ovsb-layer 里（position: fixed）。
+   尺寸走 tokens.css：--w-sb（滑块宽/厚 12）、--w-sb-gap（离容器边界 6）、--w-sb-hot（热区 6）、
+   --w-sb-hot-off（热区内缩 3，让开列宽拖拽热区 0~3）；最短 --h-sb-min（44）。 */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { width: 0; height: 0; }
+
+.ovsb-layer { position: fixed; inset: 0; pointer-events: none; z-index: 1600; }
+.ovsb-thumb {
+    position: absolute;
+    box-sizing: border-box;
+    border-radius: var(--r-2);
+    background: var(--sb-thumb);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .12s linear;
+}
+.ovsb-thumb.show { opacity: 1; pointer-events: auto; }
+.ovsb-thumb:hover, .ovsb-thumb.dragging { background: var(--sb-thumb-hi); }
+.ovsb-thumb.v { width: var(--w-sb); }
+.ovsb-thumb.h { height: var(--w-sb); }

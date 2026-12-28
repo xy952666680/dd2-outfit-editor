@@ -7,6 +7,7 @@
     <base href="/" />
     <link rel="stylesheet" href="ui/tokens.css" />
     <link rel="stylesheet" href="ui/controls.css" />
+    <link rel="stylesheet" href="ui/scrollbar.css" />
     <link rel="stylesheet" href="ui/parts.css" />
     <link rel="stylesheet" href="ui/batch.css" />
     <link rel="stylesheet" href="ui/lists.css" />
@@ -506,6 +507,259 @@
                         report();
                     }
                 };
+            })();
+
+            // 统一浮层滚动条：原生滚动条全站隐藏（ui/scrollbar.css），这里给所有可滚动容器画浮层 thumb。
+            // 几何（读 tokens.css）：thumb 离容器右/下边界 6、宽(厚) 12；唤出热区 3~9（让开列宽拖拽热区 0~3）。
+            // 显示：容器滚动时 / 鼠标进入热区或 thumb 时淡入；停手 0.9s 淡出；可拖 thumb；不占布局宽。
+            window.__dd2Scroll = (function () {
+                var IDLE = 900;
+                var M = null;
+                var layer = null;
+                var states = new Map();
+                var hover = { st: null, axis: '' };
+                var drag = null;
+                var raf = 0;
+                var hoverRaf = 0;
+                var lastPointer = null;
+
+                function metrics() {
+                    if (M) return M;
+                    var cs = getComputedStyle(document.documentElement);
+                    function n(name, fb) { var v = parseFloat(cs.getPropertyValue(name)); return isFinite(v) ? v : fb; }
+                    M = {
+                        w: n('--w-sb', 12), gap: n('--w-sb-gap', 6), hot: n('--w-sb-hot', 6),
+                        shift: n('--w-sb-hot-off', 3), min: n('--h-sb-min', 44)
+                    };
+                    return M;
+                }
+                function ensureLayer() {
+                    if (!layer) {
+                        layer = document.createElement('div');
+                        layer.className = 'ovsb-layer';
+                        document.body.appendChild(layer);
+                    }
+                    return layer;
+                }
+                function isScrollAxis(el, axis) {
+                    var cs = getComputedStyle(el);
+                    var ov = axis === 'v' ? cs.overflowY : cs.overflowX;
+                    if (!/(auto|scroll)/.test(ov)) return false;
+                    return axis === 'v'
+                        ? el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0
+                        : el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0;
+                }
+                function box(el) {
+                    var r = el.getBoundingClientRect();
+                    var l = r.left + (el.clientLeft || 0), t = r.top + (el.clientTop || 0);
+                    return { left: l, top: t, right: l + el.clientWidth, bottom: t + el.clientHeight, width: el.clientWidth, height: el.clientHeight };
+                }
+                function stateOf(el) {
+                    var st = states.get(el);
+                    if (!st) {
+                        st = { el: el, v: null, h: null, vShown: false, hShown: false, vHover: false, hHover: false, dragAxis: '', timer: 0 };
+                        states.set(el, st);
+                    }
+                    return st;
+                }
+                function makeThumb(st, axis) {
+                    if (st[axis]) return st[axis];
+                    var t = document.createElement('div');
+                    t.className = 'ovsb-thumb ' + axis;
+                    t.__ovsb = { st: st, axis: axis };
+                    t.addEventListener('pointerdown', function (e) { startDrag(st, axis, e); });
+                    ensureLayer().appendChild(t);
+                    st[axis] = t;
+                    return t;
+                }
+                function place(st, axis) {
+                    var t = st[axis];
+                    if (!t) return;
+                    var m = metrics(), el = st.el, b = box(el);
+                    if (axis === 'v') {
+                        var max = el.scrollHeight - el.clientHeight;
+                        var track = b.height;
+                        var len = Math.min(track, Math.max(m.min, track * track / Math.max(1, el.scrollHeight)));
+                        len = Math.max(1, Math.round(len));
+                        var ratio = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0;
+                        t.style.left = Math.round(b.right - m.gap - m.w) + 'px';
+                        t.style.top = Math.round(b.top + ratio * (track - len)) + 'px';
+                        t.style.width = Math.round(m.w) + 'px';
+                        t.style.height = len + 'px';
+                    } else {
+                        var maxX = el.scrollWidth - el.clientWidth;
+                        var trackW = b.width;
+                        var lenW = Math.min(trackW, Math.max(m.min, trackW * trackW / Math.max(1, el.scrollWidth)));
+                        lenW = Math.max(1, Math.round(lenW));
+                        var ratioX = maxX > 0 ? Math.min(1, Math.max(0, el.scrollLeft / maxX)) : 0;
+                        t.style.left = Math.round(b.left + ratioX * (trackW - lenW)) + 'px';
+                        t.style.top = Math.round(b.bottom - m.gap - m.w) + 'px';
+                        t.style.width = lenW + 'px';
+                        t.style.height = Math.round(m.w) + 'px';
+                    }
+                }
+                function hideAxis(st, axis) {
+                    var t = st[axis];
+                    if (t) t.classList.remove('show');
+                    if (axis === 'v') st.vShown = false; else st.hShown = false;
+                }
+                function showAxis(st, axis) {
+                    if (!st.el.isConnected || !isScrollAxis(st.el, axis)) { hideAxis(st, axis); return false; }
+                    var t = makeThumb(st, axis);
+                    place(st, axis);
+                    t.classList.add('show');
+                    if (axis === 'v') st.vShown = true; else st.hShown = true;
+                    return true;
+                }
+                function cleanup(st) {
+                    if (st.timer) { clearTimeout(st.timer); st.timer = 0; }
+                    if (st.v) { st.v.remove(); st.v = null; }
+                    if (st.h) { st.h.remove(); st.h = null; }
+                    states.delete(st.el);
+                    if (hover.st === st) hover = { st: null, axis: '' };
+                }
+                function pet(st) {
+                    if (st.timer) clearTimeout(st.timer);
+                    st.timer = setTimeout(function () {
+                        st.timer = 0;
+                        if (!st.el.isConnected) { cleanup(st); return; }
+                        // 悬停中的容器可能被隐藏了（切列表 / 关弹窗）：悬停标记跟着校验，别让旧 thumb 留着
+                        if (st.vHover && !isScrollAxis(st, 'v')) st.vHover = false;
+                        if (st.hHover && !isScrollAxis(st, 'h')) st.hHover = false;
+                        if (st.dragAxis === 'v' || st.vHover) { pet(st); return; }
+                        hideAxis(st, 'v');
+                        if (st.dragAxis === 'h' || st.hHover) { pet(st); return; }
+                        hideAxis(st, 'h');
+                        if (!st.vShown && !st.hShown && hover.st !== st) cleanup(st);
+                    }, IDLE);
+                }
+                function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+                function tick() {
+                    raf = 0;
+                    var any = false;
+                    states.forEach(function (st, el) {
+                        if (!el.isConnected) { cleanup(st); return; }
+                        if (st.vShown) { if (isScrollAxis(st, 'v')) { place(st, 'v'); any = true; } else { hideAxis(st, 'v'); if (st.vHover) st.vHover = false; } }
+                        if (st.hShown) { if (isScrollAxis(st, 'h')) { place(st, 'h'); any = true; } else { hideAxis(st, 'h'); if (st.hHover) st.hHover = false; } }
+                    });
+                    if (any) kick();
+                }
+                function setHover(st, axis) {
+                    if (hover.st === st && hover.axis === axis) { if (st) pet(st); return; }
+                    var prev = hover.st;
+                    if (prev && prev !== st) {
+                        prev.vHover = false; prev.hHover = false;
+                        pet(prev);
+                    }
+                    hover = { st: st || null, axis: axis || '' };
+                    if (!st) return;
+                    st.vHover = axis === 'v';
+                    st.hHover = axis === 'h';
+                    if (showAxis(st, axis)) { pet(st); kick(); }
+                    else { st.vHover = false; st.hHover = false; hover = { st: null, axis: '' }; }
+                }
+                function onScroll(e) {
+                    var el = e.target;
+                    if (!el || el.nodeType !== 1 || el === document || el === document.documentElement) return;
+                    var v = isScrollAxis(el, 'v'), h = isScrollAxis(el, 'h');
+                    if (!v && !h) return;
+                    var st = stateOf(el);
+                    var shown = false;
+                    if (v) shown = showAxis(st, 'v') || shown;
+                    if (h) shown = showAxis(st, 'h') || shown;
+                    if (shown) { pet(st); kick(); }
+                }
+                function handleHover(p) {
+                    if (!p || drag) return;
+                    var x = p.x, y = p.y, m = metrics();
+                    var stack = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [document.elementFromPoint(x, y)];
+                    // 1) 指针在已显示的 thumb 上：保持显示（可拖）
+                    for (var i = 0; i < stack.length; i++) {
+                        var node = stack[i];
+                        if (!node || !node.classList) continue;
+                        if (node.classList.contains('ovsb-thumb') && node.classList.contains('show')) {
+                            var owner = node.__ovsb;
+                            if (owner) { setHover(owner.st, owner.axis); return; }
+                        }
+                    }
+                    // 2) 热区：离容器右/下边界 3~9 的 6px 带（最内层命中的滚动容器）
+                    var foundSt = null, foundAxis = '';
+                    for (var j = 0; j < stack.length && !foundSt; j++) {
+                        var el = stack[j];
+                        if (!el || el.nodeType !== 1) continue;
+                        for (var a = el; a && a !== document.documentElement && a !== document.body; a = a.parentElement) {
+                            if (a.classList && a.classList.contains('ovsb-layer')) break;
+                            var st = states.get(a);
+                            if (!st) {
+                                var cs = getComputedStyle(a);
+                                if (!/(auto|scroll)/.test(cs.overflowY) && !/(auto|scroll)/.test(cs.overflowX)) continue;
+                                if (!(a.scrollHeight > a.clientHeight + 1 || a.scrollWidth > a.clientWidth + 1)) continue;
+                                st = stateOf(a);
+                            }
+                            var b = box(a);
+                            if (b.width <= 0 || b.height <= 0) continue;
+                            var inHotV = x >= b.right - m.shift - m.hot && x <= b.right - m.shift && y >= b.top && y <= b.bottom;
+                            if (inHotV && isScrollAxis(a, 'v')) { foundSt = st; foundAxis = 'v'; break; }
+                            var inHotH = y >= b.bottom - m.shift - m.hot && y <= b.bottom - m.shift && x >= b.left && x <= b.right;
+                            if (inHotH && isScrollAxis(a, 'h')) { foundSt = st; foundAxis = 'h'; break; }
+                        }
+                    }
+                    setHover(foundSt, foundAxis);
+                }
+                function onDragMove(e) {
+                    if (!drag) return;
+                    if (e.pointerId !== undefined && drag.ptr !== undefined && e.pointerId !== drag.ptr) return;
+                    var st = drag.st, el = st.el;
+                    if (drag.axis === 'v') el.scrollTop = drag.top + ((e.clientY - drag.y0) / drag.trackV) * drag.maxV;
+                    else el.scrollLeft = drag.left + ((e.clientX - drag.x0) / drag.trackH) * drag.maxH;
+                    pet(st);
+                    kick();
+                }
+                function onDragEnd() {
+                    if (!drag) return;
+                    var st = drag.st;
+                    st.dragAxis = '';
+                    if (st[drag.axis]) st[drag.axis].classList.remove('dragging');
+                    window.removeEventListener('pointermove', onDragMove, true);
+                    window.removeEventListener('pointerup', onDragEnd, true);
+                    window.removeEventListener('pointercancel', onDragEnd, true);
+                    drag = null;
+                    pet(st);
+                }
+                function startDrag(st, axis, e) {
+                    if (!st || !isScrollAxis(st.el, axis)) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    var el = st.el, m = metrics(), b = box(el), t = st[axis];
+                    drag = {
+                        st: st, axis: axis, ptr: e.pointerId, x0: e.clientX, y0: e.clientY,
+                        top: el.scrollTop, left: el.scrollLeft,
+                        maxV: Math.max(1, el.scrollHeight - el.clientHeight),
+                        maxH: Math.max(1, el.scrollWidth - el.clientWidth),
+                        trackV: Math.max(1, b.height - (t ? t.offsetHeight : m.min)),
+                        trackH: Math.max(1, b.width - (t ? t.offsetWidth : m.min))
+                    };
+                    st.dragAxis = axis;
+                    if (t) { t.classList.add('dragging'); try { t.setPointerCapture(e.pointerId); } catch (err) { } }
+                    window.addEventListener('pointermove', onDragMove, true);
+                    window.addEventListener('pointerup', onDragEnd, true);
+                    window.addEventListener('pointercancel', onDragEnd, true);
+                    setHover(st, axis);
+                    kick();
+                }
+                function onPointerMove(e) {
+                    if (e.pointerType === 'touch') return;
+                    lastPointer = { x: e.clientX, y: e.clientY };
+                    if (hoverRaf) return;
+                    hoverRaf = requestAnimationFrame(function () { hoverRaf = 0; handleHover(lastPointer); });
+                }
+                function onPointerLeave() { lastPointer = null; setHover(null, ''); }
+                document.addEventListener('scroll', onScroll, true);
+                document.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
+                document.documentElement.addEventListener('pointerleave', onPointerLeave, true);
+                window.addEventListener('resize', function () { kick(); });
+                window.addEventListener('blur', onDragEnd);
+                return { refresh: function () { kick(); }, metrics: metrics };
             })();
 
             window.__dd2Post = function (obj) {

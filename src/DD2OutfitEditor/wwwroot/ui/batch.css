@@ -132,7 +132,7 @@
         flex: 1 1 auto;
         min-height: 0;
         overflow-y: auto;
-        margin: 0 var(--sp-2) 0 0;  /* 滚动条距栏右边 6（跟编辑页 .lp-list 同一条规则） */
+        margin: 0;                  /* 滚动条是浮层，不再让 6；行盒左右恒 12（.lp-row / .bp-acc） */
         padding: var(--sp-3) 0 var(--sp-2);  /* 顶上 12（分界线到第一行的高亮框） */
         border: 0;
         background: transparent;
@@ -147,7 +147,7 @@
        几何（红线=栏分界 / 绿线=高亮框 / 品红线=组件行 / 黄线=材质框）：
        栏边 →12→ 高亮框 →6→ 组件行 →6→ 勾选框（=24）；元素之间 12，右内边 6。
        竖向：列表顶 12、行 24、行间 6（与编辑页左栏同一条）、行→材质框 6、材质框 24、材质框→组行 6、组行 24、组间 6。 */
-    .bp-acc { position: relative; border: 0; border-radius: var(--r-2); margin-left: var(--sp-3); margin-bottom: var(--sp-2); }
+    .bp-acc { position: relative; border: 0; border-radius: var(--r-2); margin: 0 var(--sp-3) var(--sp-2) var(--sp-3); }
     /* 焦点框画在覆盖层上：outline 属于容器自己的绘制阶段，装备行的底色铺到容器顶边时会把上框线盖掉
        （实测：顶上只剩两个圆角各 13px 的蓝像素）。用 ::after 的 1px 边框整圈压在最上层，行底色再怎么也盖不住。 */
     .bp-acc.hl::after {
@@ -201,11 +201,10 @@
     .bp-groups {
         max-height: calc(5 * 30px - 6px);
         overflow-y: auto;
-        margin-right: var(--sp-2);
+        margin-right: 0;
     }
-    /* 不出滚动条时（≤5 组）：容器不让 6、改由行自己留右边 6（滚动时那一份由滚动槽透明段给） */
-    .bp-groups:not(:has(> .pf-gitem:nth-child(6))) { margin-right: 0; }
-    .bp-groups:not(:has(> .pf-gitem:nth-child(6))) > .pf-gitem { margin-right: var(--sp-2); }
+    /* 组行右边恒 6（浮层滚动条不占位） */
+    .bp-groups > .pf-gitem { margin-right: var(--sp-2); }
     /* 组列表滚动条：走全局 12（原来这里自绘一套，thumb 色还比全局亮，已删） */
     /* 分组行 = 编号 / 名称 / 掩码（与中栏字段面板同一行型 .pf-gitem，只是这里元素间 12）：
        横链 栏边|12|框边|6|框边|6|编号|12|名称|空白|掩码|6|框边|6|框边|6|滚动条12|12|栏边 */

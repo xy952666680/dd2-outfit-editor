@@ -41,8 +41,7 @@
         display: flex;
         flex-direction: column;
         gap: var(--sp-3);
-        margin-right: var(--sp-2);
-        padding: var(--sp-3) 0 var(--sp-3) var(--sp-3);
+        padding: var(--sp-3);
     }
     /* 行：左边|12|标签|空白|按钮|6|滚动槽|12|右边 */
     .na-row {

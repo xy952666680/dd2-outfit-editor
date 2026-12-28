@@ -63,8 +63,7 @@
     .lp-list {
         flex: 1; min-height: 0;
         overflow-y: auto;
-        margin-right: var(--sp-2);          /* 滚动条离栏边 6 */
-        padding: var(--sp-2) 0;             /* 上下 6：加上块内 6，文字距分界线各 12 */
+        padding: var(--sp-2) 0;             /* 上下 6：加上块内 6，文字距分界线各 12；滚动条是浮层，不再占右边距 */
     }
 
     .lp, .lp * { user-select: none; -webkit-user-select: none; }
@@ -78,7 +77,7 @@
         grid-template-columns: var(--w-col-num) minmax(0, 1fr) auto auto auto;   /* 编号 40 固定 → 展开区组件名才能和装备名对齐；末列 = 收藏星 */
         align-items: center;
         gap: var(--sp-3);
-        margin: 0 0 var(--sp-2) var(--sp-3);   /* 右 0：「内容到滚动条 6」由全局槽左侧透明段给（无滚动条时内容贴到 12） */
+        margin: 0 var(--sp-3) var(--sp-2) var(--sp-3);   /* 行盒左右恒 12（浮层滚动条不占位、不再改动行宽） */
         padding: 0 var(--sp-2);
         border-radius: var(--r-2);
         cursor: default;
@@ -202,7 +201,7 @@
    组件区自己不再另画框；当前行收起时（.lp-acc > .lp-row.sel）的框也是金框。
    框内 = 装备行在上、网格行在下（一行一个网格：部位代码 + 网格名，高 24、行间 0；
    悬停整行 --bg-hover、不加描边；列位与装备行完全一致：部位代码落序号列、网格名落装备名列、星落收藏列）。 */
-.lp-acc { margin: 0 0 var(--sp-2) var(--sp-3); }
+.lp-acc { margin: 0 var(--sp-3) var(--sp-2) var(--sp-3); }
 .lp-acc > .lp-row { margin: 0; }
 .lp-acc.open { position: relative; background: var(--bg-raise); }
 .lp-acc.open::after {

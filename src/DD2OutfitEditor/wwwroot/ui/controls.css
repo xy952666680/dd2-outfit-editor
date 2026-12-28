@@ -438,33 +438,10 @@
     text-align: center;
 }
 
-/* ── 滚动条：全项目只有这一套（原来三种状态：默认浅灰 / 藏掉 / ListPanel 自己写一套）。
-   槽 18 = 左侧 6 透明 + 条 12：内容贴到槽边时离条正好 6；没有滚动条时整条槽不占位，内容直接贴到容器边。
-   各滚动区只要 `margin-right: 6` 到边界、行不再自带右边距，就能同时满足
-   「有滚动条 内容→6→条12→6→边界」和「没有滚动条 内容→6→边界」两条链（见 architecture.md §7）。 ── */
-:root {
-    /* 这两条都别写（实测 Chromium）：
-       · scrollbar-width: thin —— 写在滚动容器自身上会把条宽压成 10，盖掉下面 ::-webkit-scrollbar 的宽度；
-       · scrollbar-color —— 哪怕写在 :root 上也会让 ::-webkit-scrollbar 整组失效，退回系统 15。
-       要藏滚动条用 scrollbar-width: none（.ui-scroll / .e-scroll 那几处）。 */
-}
-::-webkit-scrollbar { width: calc(var(--sp-3) + var(--sp-2)); height: var(--sp-3); }
-::-webkit-scrollbar-track { background: transparent; border: 0; }
-::-webkit-scrollbar-thumb {
-    background: var(--sb-thumb);
-    /* 透明 6 边在左（内容侧）；椭圆圆角：左侧横向半径 6+5=11、纵向 5，露出来的四角才和 5px 圆角一致 */
-    border: 0;
-    border-left: var(--sp-2) solid transparent;
-    background-clip: padding-box;
-    border-radius: calc(var(--r-2) + var(--sp-2)) var(--r-2) var(--r-2) calc(var(--r-2) + var(--sp-2)) / var(--r-2) var(--r-2) var(--r-2) var(--r-2);
-    min-height: 44px;          /* 很短的内容也给个能抓的块 */
-}
-::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hi); background-clip: padding-box; }
-::-webkit-scrollbar-corner { background: transparent; }
-
-/* 藏掉滚动条的滚动区（列表/日志这类不需要可视滚动条的地方） */
-.ui-scroll { overflow: auto; scrollbar-width: none; }
-.ui-scroll::-webkit-scrollbar { width: 0; height: 0; }
+/* ── 滚动条：全站统一浮层（样式/定位在 ui/scrollbar.css + App.razor __dd2Scroll；原生条全局 width/height 0，不占布局宽）。
+   行盒左右恒 12；浮层 thumb 离滚动容器边界 6、宽 12（--w-sb-gap / --w-sb）；热区 3~9（--w-sb-hot-off / --w-sb-hot，让开列宽拖拽）。
+   旧的 18px 原生滚动槽 / margin-right 6 口径已作废（见 architecture.md §7）。 ── */
+.ui-scroll { overflow: auto; }
 
 /* 「标签 + 控件」一行（原各面板的 st-row / bp-row / mqrow 都是这个） */
 .ui-field {
@@ -552,8 +529,7 @@
 .ui-modal[data-size="sm"] { width: min(var(--w-dlg-sm), calc(100vw - 40px)); }
 .ui-modal[data-size="sm"] .ui-modal-head { height: auto; padding: var(--sp-3); }
 .ui-modal[data-size="sm"] .ui-modal-body {
-    margin-right: var(--sp-2);
-    padding: var(--sp-4) 0 var(--sp-3) var(--sp-3);
+    padding: var(--sp-4) var(--sp-3) var(--sp-3);
 }
 .ui-x {
     margin-left: auto;

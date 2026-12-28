@@ -71,15 +71,14 @@
     align-self: flex-start;
 }
 
-/* 滚动区走全局规则：滚动条离栏边 6 = margin-right 6（不是 padding-right —— 滚动条贴的就是内边距外沿），
-   全局滚动条槽 18（左 6 透明 + 条 12，controls.css 那一条），行左右边距 12 由 .fe-mesh 的 margin-left 给 */
+/* 滚动区走全局规则：滚动条是浮层（ui/scrollbar.css + __dd2Scroll），不占布局宽；
+   行盒左右恒 12 由 .fe-mesh 的 margin 给（左 12 + 右 12） */
 .fe-body {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
     padding: var(--sp-3) 0;
-    margin-right: var(--sp-2);
     display: flex;
     flex-direction: column;
     gap: var(--sp-4);
@@ -90,11 +89,11 @@
     flex-direction: column;
     gap: var(--sp-1);
     min-width: 0;
-    margin-left: var(--sp-3);
+    margin: 0 var(--sp-3);
 }
 
-/* 行盒走全局规则：左右边距 12 由 .fe-body padding 给，盒内与内容边距 6 = 行 padding 0 6
-   （眼睛落行盒左 + 6；「组管理」按钮落行盒右 − 6，不再压在行盒右边上） */
+/* 行盒：左右边距 12 由 .fe-mesh margin 给，盒内与内容边距 6 = 行 padding 0 6
+   （眼睛落行盒左 + 6；「组管理」按钮落行盒右 − 6 = 离栏边 18，正好贴浮层滚动条左边） */
 .fe-mesh-head,
 .fe-group-head,
 .fe-sub-head,
@@ -109,7 +108,6 @@
 
 .fe-mesh-head {
     min-height: var(--h-md);
-    padding-right: 0;      /* 「组管理」按钮 24 高（= 行盒高）、顶行盒右边 */
 }
 
 .fe-group-head {
