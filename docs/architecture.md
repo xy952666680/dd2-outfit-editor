@@ -521,9 +521,8 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
     3D 拾取（`scene.js:pickHit`）按同一作用域过滤，命中后点亮网格并 `scrollIntoView` 对应行（只有 3D 那一路 scroll）；
   - **NPC编辑**（无样式/网格编辑活动）：只由 3D 悬停触发，`highlightNpcItem(style, on)` 点亮命中那一件装备的全部网格（`userData.style.s`），
     不涉及任何列表行；优先级最低；**高亮入口不接三张左栏列表**（悬停列表行不点亮 3D）。
-  - **幽灵件（半透明白膜）**：`preview-island.applyBodyVisibility` 在 `bodyVisible === false && payload.focus` 时，
-    非焦点部位的 `current` 网格不隐藏，改调 `mesh.js:setGhost(mesh, true)`（共享 `MeshBasicMaterial`：白、无贴图、`opacity 0.15`、
-    `transparent`、`depthWrite:false`、`DoubleSide`、`renderOrder 1`、`raycast = () => {}` 不可拾取）；开假人 / 换焦点 / 非样式编辑时 `setGhost(mesh, false)` 还原原材质。
+  - **幽灵件（单色平涂剪影）**：`preview-island.applyBodyVisibility` 在 `bodyVisible === false && payload.focus` 时，
+    非焦点部位的 `current` 网格不隐藏，改调 `mesh.js:setGhost(mesh, true)`（共享 `MeshBasicMaterial`：`color 0x262626`（= 原单层白膜 0.15 白叠黑观感）、无贴图、`transparent:false`、`depthTest:false` / `depthWrite:false`、`side:FrontSide`、`renderOrder -1`、`raycast = () => {}` 不可拾取；先画膜、当前部位正常材质后画盖上去，重叠 / 毛发壳 / 反面都是同一个颜色，不叠亮）；开假人 / 换焦点 / 非样式编辑时 `setGhost(mesh, false)` 还原原材质。
     网格修改页的 spec 只有一条 `current`，所以不会出幽灵件。
   **`scrollIntoView` 只许 3D 那一路传 `true`**：指着模型时列表要滚到那一行；行悬停时行就在鼠标底下，
   再滚就把中栏自己拽走（用户报「鼠标滑到分组列表 列表会乱滚」——实测行悬停 `scrollTop` 0 → 324，

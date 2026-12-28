@@ -1226,17 +1226,20 @@ export async function fetchMeshData(name) {
   return d;
 }
 
-/* 幽灵件（关假人 + 样式编辑里的非当前部位）：半透明白膜 —— 共享材质、不贴图、不写深度、不可拾取。
+/* 幽灵件（关假人 + 样式编辑里的非当前部位）：单色平涂剪影 —— 共享材质、不贴图、不透明混合。
+   颜色 = 原先「单层白膜」在白底前的观感（0.15 白叠黑 ≈ #262626）：不透明 + FrontSide + 不写不测深度，
+   重叠多少层 / 毛发壳 / 正反面都是同一个颜色，不再叠亮；renderOrder -1 先画，当前部位正常材质后画盖在上面。
    材质替换只在这里做（applyMaterials 之外唯一的「改材质」出口，仍在本文件内）。 */
+const GHOST_COLOR = 0x262626;
 let ghostMaterial = null;
 function ghostMat() {
   if (ghostMaterial) return ghostMaterial;
   ghostMaterial = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.15,
+    color: GHOST_COLOR,
+    transparent: false,
+    depthTest: false,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
   });
   return ghostMaterial;
 }
@@ -1251,7 +1254,7 @@ export function setGhost(mesh, on) {
     mesh.userData.__ghost = true;
     mesh.material = ghostMat();
     mesh.raycast = () => { };
-    mesh.renderOrder = 1;
+    mesh.renderOrder = -1;
   } else if (mesh.userData.__ghost) {
     mesh.material = mesh.userData.__ghostOrigMat;
     if (mesh.userData.__ghostOrigRaycast) mesh.raycast = mesh.userData.__ghostOrigRaycast;
