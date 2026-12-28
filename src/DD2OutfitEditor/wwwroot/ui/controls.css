@@ -142,6 +142,7 @@
 }
 /* 收藏：候选行与框里选中的那个字都画金色（--warn）；置顶顺序由调用方经 FavoritesStore.Pin 排好 */
 .ui-select-label.fav { color: var(--warn); }
+.ui-select-label.ph { color: var(--fg-off); }   /* 空值项（不填内容）→ 框里显示灰色占位字 */
 .ui-select-row.fav .ui-select-rowlabel { color: var(--warn); }
 .ui-select-empty {
     display: flex;

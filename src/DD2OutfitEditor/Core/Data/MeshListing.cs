@@ -52,11 +52,12 @@ public static class MeshListing
     }
 
     /// <summary>
-    /// 按 分类 / 部位 / 性别（空 = 全部）+ 搜索词（网格名包含，不分大小写）+ 只看已改 过滤；
-    /// 保持传入顺序（置顶由调用方按收藏再排）。
+    /// 按 分类 / 部位 / 性别（空 = 全部）+ 搜索词（网格名包含，不分大小写）+ 编辑筛选
+    /// （「已修改」= <paramref name="isEdited"/> 已落盘替换件；「编辑中」= <paramref name="isDraft"/> 未应用草稿；
+    /// 判定走 <see cref="EditFilterRules.Match"/>）过滤；保持传入顺序（置顶由调用方按收藏再排）。
     /// </summary>
     public static List<string> Filter(IEnumerable<string> names, string category, string part, string gender,
-        string search, bool editedOnly, Func<string, bool> isEdited)
+        string search, EditFilter editFilter, Func<string, bool> isEdited, Func<string, bool> isDraft)
     {
         var query = search.Trim();
         var result = new List<string>();
@@ -66,7 +67,7 @@ public static class MeshListing
             if (category.Length > 0 && !string.Equals(info.Category, category, StringComparison.Ordinal)) continue;
             if (part.Length > 0 && !string.Equals(info.Part, part, StringComparison.Ordinal)) continue;
             if (gender.Length > 0 && !string.Equals(info.Gender, gender, StringComparison.Ordinal)) continue;
-            if (editedOnly && !isEdited(name)) continue;
+            if (!EditFilterRules.Match(editFilter, isEdited(name), isDraft(name))) continue;
             if (query.Length > 0 && !name.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
             result.Add(name);
         }

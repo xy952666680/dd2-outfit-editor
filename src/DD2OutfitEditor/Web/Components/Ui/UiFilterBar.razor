@@ -24,6 +24,8 @@
                   Options="@CategoryOptions(value.Category, categoryKnown)"
                   ValueChanged="@(v => Emit(FilterField.Category, v))"
                   Disabled="@Scope.IsLocked(FilterField.Category)"
+                  Placeholder="@(BlankAll ? L.T("filter.slot") : null)"
+                  Class="@(CategoryWide ? "lp-fgrid-wide" : null)"
                   Tip="@LockTitle(FilterField.Category)" />
     }
     @if (ShowPart && Scope.ShowPart)
@@ -33,6 +35,7 @@
                   Options="@PartOptions(value.Part, partKnown)"
                   ValueChanged="@(v => Emit(FilterField.Part, v))"
                   Disabled="@Scope.IsLocked(FilterField.Part)"
+                  Placeholder="@(BlankAll ? L.T("filter.meshSlot") : null)"
                   Tip="@LockTitle(FilterField.Part)" />
     }
     @if (ShowGender)
@@ -42,6 +45,7 @@
                   Options="@GenderOptions()"
                   ValueChanged="@(v => Emit(FilterField.Gender, v))"
                   Disabled="@Scope.IsLocked(FilterField.Gender)"
+                  Placeholder="@(BlankAll ? L.T("mq.genderAny") : null)"
                   Tip="@LockTitle(FilterField.Gender)" />
     }
 </div>
@@ -72,6 +76,15 @@
     /// <summary>true = 每格等分满铺；false = 分类占满、其余固定宽（网格列表）。</summary>
     [Parameter] public bool Equal { get; set; }
 
+    /// <summary>
+    /// 左栏三张列表口径：首项空值且不填文字（不再「全部」），框里显示字段名的灰色占位字
+    /// （装备槽 / 网格槽 / 性别，见 UiSelect 的 Placeholder）。批量面板 / 修改管理保持「全部」。
+    /// </summary>
+    [Parameter] public bool BlankAll { get; set; }
+
+    /// <summary>装备槽下拉占两格（样式列表只有两个下拉：装备槽 2 格 + 性别 1 格，铺满三列）。</summary>
+    [Parameter] public bool CategoryWide { get; set; }
+
     [Parameter] public string? Class { get; set; }
 
     private Task Emit(FilterField field, string? value) =>
@@ -79,7 +92,7 @@
 
     private IReadOnlyList<SelectOption> CategoryOptions(string current, bool known)
     {
-        var list = new List<SelectOption> { new("", L.T("cat.all")) };
+        var list = new List<SelectOption> { new("", BlankAll ? "" : L.T("cat.all")) };
         foreach (var category in Scope.Categories)
             list.Add(new SelectOption(category, CategoryText(category)));
         if (!known) list.Add(new SelectOption(current, CategoryText(current)));
@@ -89,7 +102,7 @@
     private IReadOnlyList<SelectOption> PartOptions(string current, bool known)
     {
         var list = new List<SelectOption>();
-        if (Scope.ShowAllParts) list.Add(new SelectOption("", L.T("batch.allParts")));
+        if (Scope.ShowAllParts) list.Add(new SelectOption("", BlankAll ? "" : L.T("batch.allParts")));
         foreach (var part in Scope.Parts)
             list.Add(new SelectOption(part, PartText(part)));
         if (!known) list.Add(new SelectOption(current, PartText(current)));
@@ -98,7 +111,7 @@
 
     private IReadOnlyList<SelectOption> GenderOptions() =>
     [
-        new("", L.T("gender.all")),
+        new("", BlankAll ? "" : L.T("gender.all")),
         new("F", L.T("gender.F")),
         new("M", L.T("gender.M")),
     ];

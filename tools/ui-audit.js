@@ -12,6 +12,7 @@
 //   .ui-seg > button      高 24 / 左右 6 / 上下 0 / 字号 12（圆角归外框，不查）
 //   .ui-seg--fill > button  min-height 24 / 左右 6 / 上下 3 / 字号 12（字放不下在段内折行）
 //   .gatebox button       高 32(--h-gate-btn) / 左右 6 / 上下 0 / 字号 12 / 圆角 6（闸门卡自己的规格）
+//   .lp-fgrid 格子里的 button  高 24 / 左右 6 / 上下 0 / 字号 12 / 圆角 0（左栏筛选满铺格子：直角、不留缝）
 //   其它 button（不是 .ui-seg / .gatebox 的，如 .ui-btn / .tb-btn / .mq-npc-pick）按 .ui-btn 规格量（类名统一归 UiLint 管）
 // 跳过：不可见的（浮层关着、宽或高 0）；例外类 wbtn / arrow / ui-x；无文字图标键
 (function () {
@@ -31,6 +32,7 @@
         var kind, issues = [];
         var seg = b.closest('.ui-seg');
         if (b.closest('.gatebox')) kind = 'gate';
+        else if (b.closest('.lp-fgrid')) kind = 'grid';
         else if (seg && seg.classList.contains('ui-seg--fill')) kind = 'seg-fill';
         else if (seg) kind = 'seg';
         else kind = 'btn';
@@ -38,6 +40,13 @@
         if (kind === 'gate') {
             if (!near(r.height, 32)) issues.push('h=' + Math.round(r.height));
             if (!near(num(g.borderRadius), 6)) issues.push('r=' + g.borderRadius);
+            if (!near(num(g.paddingTop), 0)) issues.push('padT=' + g.paddingTop);
+            if (!near(num(g.paddingLeft), 6)) issues.push('padL=' + g.paddingLeft);
+            if (!near(num(g.fontSize), 12)) issues.push('fs=' + g.fontSize);
+        } else if (kind === 'grid') {
+            // 左栏满铺筛选格子里的控件（用户口径：直角、不留缝；线由栅格画，控件自己无描边）
+            if (!near(r.height, 24)) issues.push('h=' + Math.round(r.height));
+            if (!near(num(g.borderRadius), 0)) issues.push('r=' + g.borderRadius);
             if (!near(num(g.paddingTop), 0)) issues.push('padT=' + g.paddingTop);
             if (!near(num(g.paddingLeft), 6)) issues.push('padL=' + g.paddingLeft);
             if (!near(num(g.fontSize), 12)) issues.push('fs=' + g.fontSize);

@@ -15,7 +15,7 @@
             aria-haspopup="listbox"
             aria-expanded="@(_open ? "true" : "false")"
             @onclick="ToggleAsync">
-        <span class="ui-select-label @(SelectedIsFavorite ? "fav" : "")">@LabelOf(Value)</span>
+        <span class="ui-select-label @(SelectedIsFavorite ? "fav" : "") @(IsPlaceholder(Value) ? "ph" : "")">@LabelOf(Value)</span>
         @* 看不见的「最宽一项」：框宽按最宽候选撑住，换选项时框不会跟着字变宽变窄 *@
         <span class="ui-select-size" aria-hidden="true">@_widest</span>
     </button>
@@ -60,6 +60,10 @@
     [Parameter, EditorRequired] public IReadOnlyList<SelectOption> Options { get; set; } = Array.Empty<SelectOption>();
 
     [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>占位提示（灰色字）：当前值对应候选的文案为空（空值项 = 不填内容）时，框里显示它。</summary>
+    [Parameter] public string? Placeholder { get; set; }
+
     [Parameter] public string? Tip { get; set; }
     [Parameter] public string? Class { get; set; }
 
@@ -90,13 +94,13 @@
     protected override void OnParametersSet()
     {
         RebuildVisible();
-        var best = "";
+        var widest = Placeholder ?? "";
         if (Options != null)
         {
             foreach (var option in Options)
-                if (option.Label.Length > best.Length) best = option.Label;
+                if (option.Label.Length > widest.Length) widest = option.Label;
         }
-        _widest = best;
+        _widest = widest;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -185,8 +189,19 @@
         var key = value ?? "";
         var options = Options ?? Array.Empty<SelectOption>();
         foreach (var option in options)
-            if (string.Equals(option.Value, key, StringComparison.Ordinal)) return option.Label;
+            if (string.Equals(option.Value, key, StringComparison.Ordinal))
+                return option.Label.Length > 0 ? option.Label : Placeholder ?? "";
         return "";
+    }
+
+    /// <summary>框里现在显示的是不是灰色占位字（选中了空文案项 + 配了 Placeholder）。</summary>
+    private bool IsPlaceholder(string? value)
+    {
+        if (string.IsNullOrEmpty(Placeholder)) return false;
+        var key = value ?? "";
+        foreach (var option in Options ?? Array.Empty<SelectOption>())
+            if (string.Equals(option.Value, key, StringComparison.Ordinal)) return option.Label.Length == 0;
+        return false;
     }
 
     private int InitialHi()

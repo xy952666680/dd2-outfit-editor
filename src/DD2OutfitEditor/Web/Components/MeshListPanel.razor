@@ -10,8 +10,8 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
-@* 左栏「网格列表」：骨架同 ListPanel（顶栏 = 标题 + 第二行三颗列表按钮 + 第三行 导出/恢复默认/修改管理 + 填充筛选条 + 搜索行；
-   正文 .lp-list 行；底部计数）。
+@* 左栏「网格列表」：骨架同 ListPanel（顶栏 = 标题 + 第二行三颗列表按钮 + 第三行 导出/网格管理/修改管理 + 3×2 满铺筛选格子
+   （第一行 装备槽 / 网格槽 / 性别，第二行 搜索跨两格 + 编辑筛选）；正文 .lp-list 行；底部计数）。
    行 = 网格名 | 已改徽标 | 部位（部位代码大写）| 性别（男/女）| 收藏星；**没有展开态**。
    点一行 = 网格修改页绑定这张网格（没有主 / 子件与样式语境 → MeshEditTarget.Sub / Style 为 null）。
    数据 = Host.Meshes.Names（已加载网格目录，含导入的新网格）；筛选 / 搜索 / 已改的规则在 Core/MeshListing。 *@
@@ -24,18 +24,14 @@
         <LeftActionBar />
     </header>
 
-    <div class="lp-fixed">
-        <UiFilterBar Class="lp-filters"
-                     ShowCategory ShowPart ShowGender Equal="true"
+    <div class="lp-fgrid">
+        <UiFilterBar ShowCategory ShowPart ShowGender Equal="true" BlankAll
                      Scope="@Scope"
                      FieldChanged="OnFilterField" />
-        <div class="lp-srow">
-            <input class="ui-input lp-search" type="search" placeholder="@L.T("meshList.search")"
-                   value="@View.Search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
-                   @onchange="OnSearchCommitted" @onblur="OnSearchBlur" />
-            <button type="button" class="mq-npc-sort lp-editedonly @(View.EditedOnly ? "on" : "")"
-                    data-tip="@L.T("list.editedOnlyTip")" @onclick="ToggleEditedOnly">@L.T("list.editedOnly")</button>
-        </div>
+        <input class="ui-input lp-search" type="search" placeholder="@L.T("meshList.search")"
+               value="@View.Search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
+               @onchange="OnSearchCommitted" @onblur="OnSearchBlur" />
+        <UiEditFilter Value="View.EditFilter" ValueChanged="OnEditFilter" />
     </div>
 
     <div class="lp-list" @ref="_listRef">
@@ -99,8 +95,14 @@
     private FilterScope Scope =>
         FilterScope.ForBatchSource(View.Category, View.Part, View.Gender, _categories, _parts);
 
-    /// <summary>这张网格有没有任何改动（已落盘替换件或有未应用草稿）：列表「只看已改」筛选与底栏计数用（徽标分两枚：编辑中 / 已修改）。</summary>
-    private bool MeshEdited(string mesh) => Assets.IsReplaced(mesh) || FileEdit.IsDirty(mesh);
+    /// <summary>这张网格已落盘（已修改徽标）：编辑筛选「已修改」用。</summary>
+    private bool MeshSaved(string mesh) => Assets.IsReplaced(mesh);
+
+    /// <summary>这张网格有未应用草稿（编辑中徽标）：编辑筛选「编辑中」用。</summary>
+    private bool MeshDraft(string mesh) => FileEdit.IsDirty(mesh);
+
+    /// <summary>这张网格有没有任何改动（已落盘替换件或有未应用草稿）：底栏「已改 K 个」计数用（徽标分两枚：编辑中 / 已修改）。</summary>
+    private bool MeshEdited(string mesh) => MeshSaved(mesh) || MeshDraft(mesh);
 
     private string GenderText(string gender) =>
         gender.Length == 0 ? "" : L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
@@ -132,7 +134,7 @@
         _parts.AddRange(MeshListing.Parts(names, View.Category));
         if (View.Part.Length > 0 && !_parts.Contains(View.Part)) View.Part = "";
         _filtered = Favorites.PinMeshes(MeshListing.Filter(names, View.Category, View.Part, View.Gender,
-            View.Search, View.EditedOnly, MeshEdited));
+            View.Search, View.EditFilter, MeshSaved, MeshDraft));
         _editedCount = names.Count(MeshEdited);
     }
 
@@ -178,9 +180,10 @@
         Rebuild();
     }
 
-    private void ToggleEditedOnly()
+    /// <summary>编辑筛选（不筛选 / 已修改 / 编辑中）：值存 <see cref="MeshListState"/>，跨组件重建仍在。</summary>
+    private void OnEditFilter(EditFilter filter)
     {
-        View.EditedOnly = !View.EditedOnly;
+        View.EditFilter = filter;
         Rebuild();
     }
 

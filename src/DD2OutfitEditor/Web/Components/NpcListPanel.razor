@@ -10,7 +10,8 @@
 @implements IDisposable
 
 @* 「NPC 套装」页左栏：NPC 列表。骨架与样式列表（ListPanel）完全同一套，只是数据源换成 NPC、
-   筛选行换成 性别 / 种族 / 排序（三段均分、间距 12），底部统计按「套」计（共 N 套 · 当前 M 套 · 已改 K 套；已改数为 0 时不显示，与样式列表同规则）。
+   筛选区换成 3×2 满铺格子（第一行 性别 / 种族 / 排序，第二行 搜索跨两格 + 编辑筛选；ui/filter-grid.css 的 .lp-fgrid），
+   底部统计按「套」计（共 N 套 · 当前 M 套 · 已改 K 套；已改数为 0 时不显示，与样式列表同规则）。
    选中即展开（没有折叠态、没有箭头）：选中行 + 展开区同一个大金框（.lp-acc.open），
    展开区按套列出该 NPC 每套的装备（套1 / 套2 …，行首树状连接线；点装备名进装备编辑页）。 *@
 <section class="lp">
@@ -22,20 +23,17 @@
         <LeftActionBar />
     </header>
 
-    <div class="lp-fixed">
-        <div class="np-filters">
-            <UiSelect Value="@(_gender ?? "")" ValueChanged="OnGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
-            <UiSelect Value="@(_species ?? "")" ValueChanged="OnSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
-            <button type="button" class="mq-npc-sort @(_sort == NpcSort.Name ? "on" : "")"
-                    data-tip="@L.T("npc.sortTip")" @onclick="ToggleSort">@SortLabel</button>
-        </div>
-        <div class="lp-srow np-srow">
-            <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
-                   data-tip="@L.T("npc.searchTip")"
-                   value="@_search" @oninput="OnSearchInput" spellcheck="false" />
-            <button type="button" class="mq-npc-sort lp-editedonly @(_editedOnly ? "on" : "")"
-                    data-tip="@L.T("list.editedOnlyTip")" @onclick="ToggleEditedOnly">@L.T("list.editedOnly")</button>
-        </div>
+    <div class="lp-fgrid">
+        <UiSelect Value="@(_gender ?? "")" ValueChanged="OnGender" Options="GenderOptions()"
+                  Placeholder="@L.T("mq.genderAny")" Tip="@L.T("mq.genderAny")" />
+        <UiSelect Value="@(_species ?? "")" ValueChanged="OnSpecies" Options="SpeciesOptions()"
+                  Placeholder="@L.T("mq.speciesAny")" Tip="@L.T("mq.speciesAny")" />
+        <button type="button" class="mq-npc-sort @(_sort == NpcSort.Name ? "on" : "")"
+                data-tip="@L.T("npc.sortTip")" @onclick="ToggleSort">@SortLabel</button>
+        <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
+               data-tip="@L.T("npc.searchTip")"
+               value="@_search" @oninput="OnSearchInput" spellcheck="false" />
+        <UiEditFilter Value="_editFilter" ValueChanged="OnEditFilter" />
     </div>
 
     <div class="lp-list" @ref="_listRef">
@@ -121,8 +119,8 @@
     private string? _species;
     private string _search = "";
     private NpcSort _sort;
-    /// <summary>只看已改（左栏「已改」开关）：选中时列表只留已改的 NPC。</summary>
-    private bool _editedOnly;
+    /// <summary>编辑筛选（第二行第三格的下拉）：不筛选 / 已修改（已落盘）/ 编辑中（未保存草稿）。</summary>
+    private EditFilter _editFilter;
     private List<NpcRow> _rows = [];
 
     private sealed record NpcEquip(string Category, StyleRow Row);
@@ -202,7 +200,8 @@
 
     private void Rebuild() =>
         _rows = Favorites.PinRows(NpcFilter.Apply(NpcFilter.Rows(Host.Npcs.Entries),
-            new NpcQuery(_gender, _species, _search, _sort, _editedOnly), L.CurrentLanguage, Preset.EditedIds));
+            new NpcQuery(_gender, _species, _search, _sort, _editFilter), L.CurrentLanguage,
+            Preset.EditedIds, Preset.DraftIds));
 
     private void OnChanged()
     {
@@ -289,9 +288,9 @@
         Rebuild();
     }
 
-    private void ToggleEditedOnly()
+    private void OnEditFilter(EditFilter filter)
     {
-        _editedOnly = !_editedOnly;
+        _editFilter = filter;
         Rebuild();
     }
 
@@ -310,16 +309,18 @@
         Rebuild();
     }
 
+    /// <summary>性别候选：空值项不填内容（框里显示灰色占位字「性别」，见 UiSelect 的 Placeholder）。</summary>
     private IReadOnlyList<SelectOption> GenderOptions() =>
     [
-        new("", L.T("mq.genderAny")),
+        new("", ""),
         new("Male", L.T("npc.gender.Male")),
         new("Female", L.T("npc.gender.Female")),
     ];
 
+    /// <summary>种族候选：空值项不填内容（框里显示灰色占位字「种族」）。</summary>
     private IReadOnlyList<SelectOption> SpeciesOptions() =>
     [
-        new("", L.T("mq.speciesAny")),
+        new("", ""),
         new("Human", L.T("npc.species.Human")),
         new("Beastman", L.T("npc.species.Beastman")),
     ];

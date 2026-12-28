@@ -9,8 +9,8 @@ public enum NpcSort
     Name,
 }
 
-/// <summary>NPC 列表这一格的状态：性别 / 种族筛选（`null` = 不筛）、搜索串、排序方式、是否只看已改。</summary>
-public readonly record struct NpcQuery(string? Gender, string? Species, string Search, NpcSort Sort, bool EditedOnly = false)
+/// <summary>NPC 列表这一格的状态：性别 / 种族筛选（`null` = 不筛）、搜索串、排序方式、编辑筛选（`EditFilter`：不筛选 / 已修改 / 编辑中）。</summary>
+public readonly record struct NpcQuery(string? Gender, string? Species, string Search, NpcSort Sort, EditFilter Edit = EditFilter.None)
 {
     public static NpcQuery All => new(null, null, "", NpcSort.Default);
 }
@@ -25,7 +25,8 @@ public readonly record struct NpcQuery(string? Gender, string? Species, string S
 /// 2. **首字母排序排真名**，用**当前界面语言**的排序规则（zh-CN 出拼音序、en 出字母序）；每行按自己的名字排，
 ///    没名字的整批排在最后，彼此保持**原始顺序**（`OrderBy` 稳定）。默认 = 原始顺序（同一 NPC 的 p1、p2 相邻）。
 /// 3. 性别 / 种族筛选看**这一份外观自己的** `Gender` / `Species`；筛选只影响候选，**不改已选中的那个 NPC**；
-///    「只看已改」按 NPC 判（`editedIds` 由调用方给 = `NpcPresetState.EditedIds`，同一 NPC 的每行都算已改）。
+///    编辑筛选按 NPC 判（`editedIds` = `NpcPresetState.EditedIds` 已修改、`draftIds` = `NpcPresetState.DraftIds` 编辑中，
+///    由调用方给，同一 NPC 的每行都算）；判定走 `EditFilterRules.Match`。
 /// 读不到性别 / 种族的行（`null`）在按该字段筛选时**不命中**——未知不等于匹配。
 /// </summary>
 public static class NpcFilter
@@ -42,18 +43,18 @@ public static class NpcFilter
 
     /// <summary>行级「筛选 → 搜索 → 排序」。输入 = <see cref="Rows"/> 展开的列表（或已筛过的子集）。</summary>
     public static IReadOnlyList<NpcRow> Apply(IEnumerable<NpcRow> source, NpcQuery query, string? language = null,
-        IReadOnlySet<uint>? editedIds = null)
+        IReadOnlySet<uint>? editedIds = null, IReadOnlySet<uint>? draftIds = null)
     {
         var term = query.Search?.Trim() ?? "";
 
-        // 1) 性别 / 种族筛选（这份外观自己的）+ 只看已改（按 NPC）+ 2) 搜索（只认这份外观的真名）
+        // 1) 性别 / 种族筛选（这份外观自己的）+ 编辑筛选（按 NPC）+ 2) 搜索（只认这份外观的真名）
         var list = new List<NpcRow>();
         foreach (var row in source)
         {
             var appearance = row.Appearance;
             if (query.Gender != null && !string.Equals(appearance.Gender, query.Gender, StringComparison.Ordinal)) continue;
             if (query.Species != null && !string.Equals(appearance.Species, query.Species, StringComparison.Ordinal)) continue;
-            if (query.EditedOnly && (editedIds == null || !editedIds.Contains(row.Id))) continue;
+            if (!EditFilterRules.Match(query.Edit, editedIds?.Contains(row.Id) == true, draftIds?.Contains(row.Id) == true)) continue;
             if (term.Length > 0 && (!row.HasName || appearance.Name!.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0)) continue;
             list.Add(row);
         }

@@ -424,15 +424,21 @@ internal static partial class Program
         // 「只看已改」：已改集合由调用方给（NpcPresetState.EditedIds），与性别/种族/搜索叠加；同一 NPC 的每行都算已改
         var editedIds = new HashSet<uint> { 1, 2 };
         Eq("npcFilter.editedOnly", 2,
-            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true), null, editedIds).Count);
+            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery(null, null, "", NpcSort.Default, EditFilter.Edited), null, editedIds).Count);
         Eq("npcFilter.editedOnly.plusGender", 1,
-            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery("Female", null, "", NpcSort.Default, EditedOnly: true), null, editedIds).Count);
+            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery("Female", null, "", NpcSort.Default, EditFilter.Edited), null, editedIds).Count);
         Eq("npcFilter.editedOnly.offIgnoresSet", 5,
             NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery(null, null, "", NpcSort.Default), null, editedIds).Count);
         Eq("npcFilter.editedOnly.noSet", 0,
-            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true)).Count);
+            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery(null, null, "", NpcSort.Default, EditFilter.Edited)).Count);
         Eq("npcFilter.editedOnly.allRowsOfNpc", 2,
-            NpcFilter.Apply(rowPool, new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true), null, new HashSet<uint> { 819194497 }).Count);
+            NpcFilter.Apply(rowPool, new NpcQuery(null, null, "", NpcSort.Default, EditFilter.Edited), null, new HashSet<uint> { 819194497 }).Count);
+        // 编辑筛选「编辑中」吃 draftIds（Preset.DraftIds 口径），与「已修改」互不串
+        Eq("npcFilter.editing", 1,
+            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery(null, null, "", NpcSort.Default, EditFilter.Editing), null, editedIds,
+                new HashSet<uint> { 3 }).Count);
+        Eq("npcFilter.editing.ignoresEdited", 0,
+            NpcFilter.Apply(NpcFilter.Rows(pool), new NpcQuery(null, null, "", NpcSort.Default, EditFilter.Editing), null, editedIds).Count);
 
         // 探针名字按外观下标存：同一 NPC 两个外观各有自己的名字
         var probeMap = NpcTable.ParseProbeNames(
@@ -442,7 +448,11 @@ internal static partial class Program
         Eq("npcProbeNames.p2", "匹斯提亚", probeMap[819194497u].GetValueOrDefault(1));
         Eq("npcProbeNames.defaultIndex", "阿五", probeMap[5u].GetValueOrDefault(0));   // 没写 appearance 当 0；ch3 编号不算名字
         Check("npcProbeNames.badJsonEmpty", NpcTable.ParseProbeNames("not json").Count == 0);
-        Check("styleFilter.editedOnly", StyleFilter.MatchEdited(true, true) && !StyleFilter.MatchEdited(true, false) && StyleFilter.MatchEdited(false, false));
+        Check("styleFilter.editFilter", StyleFilter.MatchEditFilter(EditFilter.Edited, true, false) &&
+            !StyleFilter.MatchEditFilter(EditFilter.Edited, false, true) &&
+            StyleFilter.MatchEditFilter(EditFilter.Editing, false, true) &&
+            !StyleFilter.MatchEditFilter(EditFilter.Editing, true, false) &&
+            StyleFilter.MatchEditFilter(EditFilter.None, false, false));
 
         // 名字内容就是编号（ch300936）的不算真名
         Eq("npcCodeName.ch", true, NpcTable.IsCodeName("ch300936"));

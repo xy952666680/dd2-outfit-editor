@@ -22,9 +22,11 @@ public static class StyleFilter
         (filter.Category.Length == 0 || string.Equals(row.Category, filter.Category, StringComparison.Ordinal)) &&
         (filter.Gender.Length == 0 || string.Equals(row.Gender, filter.Gender, StringComparison.Ordinal));
 
-    /// <summary>「只看已改」：editedOnly 为真时要求这一行是已改项（<paramref name="isEdited"/> 由调用方给 Workspace.IsEdited）。
-    /// 判定只有这一份；列表只喂值。</summary>
-    public static bool MatchEdited(bool editedOnly, bool isEdited) => !editedOnly || isEdited;
+    /// <summary>「编辑筛选」（已修改 / 编辑中）：改为 <see cref="EditFilterRules.Match"/> 判定 —
+    /// 「已修改」吃 <paramref name="isEdited"/>（已落盘），「编辑中」吃 <paramref name="isDraft"/>（未保存草稿）；
+    /// 判定只有 Core 一份，列表只喂值。</summary>
+    public static bool MatchEditFilter(EditFilter filter, bool isEdited, bool isDraft) =>
+        EditFilterRules.Match(filter, isEdited, isDraft);
 
     /// <summary>引用级：部位 + 性别 + 分类（批量扫描用；分类取自该引用所属行）。</summary>
     public static bool MatchRef(BatchRef reference, string? category, StyleFilterState filter) =>

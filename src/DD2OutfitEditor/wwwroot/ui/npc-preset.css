@@ -1,4 +1,5 @@
-/* 「NPC 套装」页左栏筛选行（性别 / 种族 两个下拉 + 排序两态按钮 `.mq-npc-sort`，三段均分，间距 12）+ 角色面板克隆页签（.np-row / .np-cfilters / .np-pick / .np-label / .np-clone-title）。
+/* 「NPC 套装」页左栏筛选行（性别 / 种族 两个下拉 + 排序两态按钮 `.mq-npc-sort`，三段均分，间距 12 —— 现仅修改管理弹窗 NPC 栏在用；
+   左栏 NPC 列表已并入三张列表共用的 3×2 满铺格子 .lp-fgrid）+ 角色面板克隆页签（.np-row / .np-cfilters / .np-pick / .np-label / .np-clone-title）。
    颜色 / 间距 / 字号只用 tokens.css 的变量；控件外观在 controls.css（UiSelect / ui-btn）。 */
 
 /* 左栏筛选行：三段均分、间距 12；第三格是 `.mq-npc-sort` 按钮（占满格宽，同 UiSelect 的宽口径） */
@@ -10,9 +11,7 @@
 
 .np-filters > .mq-npc-sort { width: 100%; }
 
-/* 搜索行跟筛选行同一套三列栅格：搜索框占前两列、已改占第三列 → 已改跟排序按钮等宽且右边缘上下对齐 */
-.np-srow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.np-srow > .lp-search { grid-column: 1 / 3; }
+/* 左栏 NPC 列表的筛选区已并入三张列表共用的 3×2 满铺格子（ui/filter-grid.css 的 .lp-fgrid）。 */
 
 /* 左栏列表：没有匹配时的提示 */
 .np-nomatch {

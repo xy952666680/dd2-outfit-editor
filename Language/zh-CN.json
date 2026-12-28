@@ -120,8 +120,6 @@
     "edited": "已改 {n}",
     "editedBadge": "已修改",
     "draftBadge": "编辑中",
-    "editedOnly": "已改",
-    "editedOnlyTip": "只看已改过的项（再点一次看全部）",
     "lockTip": "这件装备已被 MOD 修改，编辑器里只读（游戏内 MOD 的 JSON 会盖住导出结果）",
     "title": "样式列表",
     "search": "搜索样式名 / 物品名",
@@ -242,6 +240,10 @@
   "filter": {
     "self": "本类",
     "all": "全部",
+    "slot": "装备槽",
+    "meshSlot": "网格槽",
+    "edit": "编辑筛选",
+    "editTip": "按修改状态筛选（已修改 = 已保存落盘；编辑中 = 有未保存草稿）",
     "topsAm": "上装·手臂",
     "topsBd": "上装·身体",
     "topsBt": "上装·腰带",
@@ -631,8 +633,8 @@
       "Female": "女"
     },
     "species": {
-      "Human": "人形",
-      "Beastman": "兽人"
+      "Human": "人族",
+      "Beastman": "兽族"
     },
     "search": "搜索名字…",
     "searchTip": "只搜真实名字，编号不参与搜索",

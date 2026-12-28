@@ -313,6 +313,25 @@ public sealed class NpcPresetState : IDisposable
         lock (_gate) return HasDraftLocked(npcId);
     }
 
+    /// <summary>
+    /// 有未保存草稿的 NPC（左栏 NPC 列表「编辑中」徽标同一口径 = <see cref="HasDraft"/>）：
+    /// 槽位 / 头发 / 体型任一草稿偏离已应用那份。左栏「编辑筛选 · 编辑中」吃它。
+    /// </summary>
+    public IReadOnlySet<uint> DraftIds
+    {
+        get
+        {
+            lock (_gate)
+            {
+                var ids = new HashSet<uint>();
+                foreach (var id in _drafts.Keys) if (HasDraftLocked(id)) ids.Add(id);
+                foreach (var id in _hairDrafts.Keys) if (HasDraftLocked(id)) ids.Add(id);
+                foreach (var id in _bodyDrafts.Keys) if (HasDraftLocked(id)) ids.Add(id);
+                return ids;
+            }
+        }
+    }
+
     /// <summary>某 NPC 的草稿有没有偏离已应用那份。调用方须持锁。</summary>
     private bool HasDraftLocked(uint id)
     {

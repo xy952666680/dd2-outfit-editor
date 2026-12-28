@@ -1,0 +1,31 @@
+@inject Localizer L
+
+@*
+    「编辑筛选」下拉（左栏三张列表的第二行第三格）：不筛选（空值，项不填内容，框里显示灰色占位字「编辑筛选」）
+    / 已修改 / 编辑中。两项文案复用两枚徽标（list.editedBadge / list.draftBadge）；
+    谁算「已修改 / 编辑中」由各列表喂给 Core/EditFilterRules。
+*@
+<UiSelect Value="@TextOf(Value)"
+          Options="@Options"
+          ValueChanged="OnPick"
+          Placeholder="@L.T("filter.edit")"
+          Tip="@L.T("filter.editTip")" />
+
+@code {
+    /// <summary>当前筛选态（None = 不筛选）。</summary>
+    [Parameter] public EditFilter Value { get; set; }
+
+    [Parameter] public EventCallback<EditFilter> ValueChanged { get; set; }
+
+    private IReadOnlyList<SelectOption> Options =>
+    [
+        new("", ""),
+        new(nameof(EditFilter.Edited), L.T("list.editedBadge")),
+        new(nameof(EditFilter.Editing), L.T("list.draftBadge")),
+    ];
+
+    private static string TextOf(EditFilter value) => value == EditFilter.None ? "" : value.ToString();
+
+    private Task OnPick(string? text) =>
+        ValueChanged.InvokeAsync(Enum.TryParse<EditFilter>(text, out var mode) ? mode : EditFilter.None);
+}

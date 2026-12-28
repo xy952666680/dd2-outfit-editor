@@ -394,7 +394,7 @@
         _meshParts.AddRange(MeshListing.Parts(names, _meshCategory));
         if (_meshPart.Length > 0 && !_meshParts.Contains(_meshPart)) _meshPart = "";
         _meshView = Favorites.PinMeshes(MeshListing.Filter(names, _meshCategory, _meshPart, _meshGender,
-            _meshSearch, editedOnly: false, static _ => true));
+            _meshSearch, EditFilter.None, static _ => true, static _ => true));
     }
 
     private void RebuildStyles()
@@ -422,7 +422,7 @@
     {
         var edited = Preset.EditedIds;
         _npcAllRows = NpcFilter.Apply(NpcFilter.Rows(Host.Npcs.Entries),
-            new NpcQuery(null, null, "", NpcSort.Default, EditedOnly: true), L.CurrentLanguage, edited).ToList();
+            new NpcQuery(null, null, "", NpcSort.Default, Edit: EditFilter.Edited), L.CurrentLanguage, edited).ToList();
         _npcAllIds = _npcAllRows.Select(r => r.Id).Distinct().ToList();
         _npcView = Favorites.PinRows(NpcFilter.Apply(_npcAllRows,
             new NpcQuery(_npcGender, _npcSpecies, _npcSearch, NpcSort.Default), L.CurrentLanguage, edited));
