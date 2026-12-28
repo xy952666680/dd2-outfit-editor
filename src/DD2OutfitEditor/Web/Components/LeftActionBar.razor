@@ -7,9 +7,8 @@
 @implements IDisposable
 
 @* 左栏顶栏第三行：导出 / 网格管理 / 修改管理 三颗独立按钮（三段均分、间距 12）。
-   导出弹窗、网格管理弹窗与修改管理弹窗都挂在这里（原在 TopBar 的「网格管理」按钮与 NewAssetDialog 已挪到这里）；
-   提示文字写 StatusHint（顶栏 `.tb-hint` 显示）。
-   全局还原只剩修改管理弹窗的「全部恢复」（清三栏：网格 + 样式 + NPC），原先这颗只清样式的「恢复默认 (N)」已删。 *@
+   导出弹窗、网格管理弹窗（NewAssetDialog）与修改管理弹窗都挂在这里；提示文字写 StatusHint（顶栏 `.tb-hint` 显示）。
+   全局还原 = 修改管理弹窗的「全部恢复」（清三栏：网格 + 样式 + NPC）。 *@
 
 <div class="lp-btnrow">
     <button type="button" class="ui-btn" disabled="@((Workspace.EditedCount <= 0 && NpcPreset.EditedCount <= 0) || _exporting)"

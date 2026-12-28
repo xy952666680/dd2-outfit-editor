@@ -61,7 +61,7 @@ public sealed partial class WorkspaceState
         return true;
     }
 
-    /// <summary>这次改动会影响哪些行：只有当前选中这一行（没有跨性别同步）。</summary>
+    /// <summary>这次改动会影响哪些行：只有当前选中这一行。</summary>
     private List<string> DraftKeysLocked()
     {
         var keys = new List<string>(1);
