@@ -203,7 +203,8 @@
             var desired = BuildDesired();
             try { await JS.InvokeVoidAsync("__dd2Island.setHighlightScope", HighlightScope(desired)); }
             catch (JSException) { }
-            Mannequin.SetPreviewParts(desired?.Parts, desired?.Focus);
+            var npcSuit = NpcSuitOverrides(desired);
+            Mannequin.SetPreviewParts(npcSuit ? null : desired?.Parts, npcSuit ? null : desired?.Focus);
             var payload = Mannequin.BuildPayload();
             // 「文件修改」页里的眼睛只改预览：把这几个 gid 的 visibleByGid 换掉（不碰掩码、不写文件）
             if (Context.IsMeshEditor) payload = FileEdit.ApplyPreview(payload);
@@ -476,6 +477,14 @@
         var part = ResolvePart(styleRow, snap.Part);
         return EditorPreview.Build(styleRow, original, showOriginal, part, Workspace.NameOf);
     }
+
+    /// <summary>
+    /// NPC 编辑 + 假人显示中（NPC 列表开的装备修改页，`Context.IsNpcEquipOpen`）：3D 以 NPC 套装槽为准，
+    /// 不套「当前装备覆盖」——覆盖按 `分类|部位` 把正在编辑那一类的槽件整条顶掉，槽位下拉（下披风 / 换上衣）改了 3D 不动。
+    /// 假人隐藏时仍走覆盖（单件预览）。
+    /// </summary>
+    private bool NpcSuitOverrides(PreviewSpec? desired) =>
+        desired != null && Context.IsNpcEquipOpen && Context.MannequinVisible;
 
     /// <summary>高亮作用域：只由最高优先级的活动编辑层决定（网格编辑 / 样式编辑 / NPC编辑 / 无）。</summary>
     private object HighlightScope(PreviewSpec? desired)

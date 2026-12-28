@@ -265,6 +265,10 @@ record ExportEntry(StyleRow Row, Dictionary<string, object?> Diff);
   全部走 spec → `SetPreviewParts`，没有第二个入口。
   **装配只有一条路**：永远走角色骨树（`island:showMannequin`），不存在「浮空画」分支——那是坐标错的根源。
   `payload.visible` 只决定「头身发 + 6 槽件」显示与否；`current` 件按 `Focus` 走（开假人 = 整件/单网格全显示，关假人 = 只显示焦点部位，其余 `current` 部位做幽灵白膜，见 §5「3D 高亮与幽灵件」）。
+  **NPC 编辑 + 假人显示不套覆盖**：NPC 列表开着装备修改页（`Context.IsNpcEquipOpen`）且假人显示中 → `SetPreviewParts(null, null)`
+  （`ViewerPanel.NpcSuitOverrides`），3D 只按 NPC 套装槽装配 —— 覆盖按 `分类|部位` 把正在编辑那一类的槽件整条顶掉，
+  槽位下拉（下披风 / 换上衣）改了 3D 不动；中栏改那件仍即时可见（NPC 槽解析走工作副本）。假人隐藏时仍走覆盖（单件预览）；
+  模拟 / 样式列表 / 批量照旧覆盖。错误示范：NPC 编辑里也把 `EditorPreview` 当覆盖塞给假人 → 编辑披风时把披风下了 3D 还有披风、换同分类装备不跟预览。
   实测读数见 `data-registry` 的 `ui_scene_readings` 表（编辑页假人关 `pants_001_lg_f`；开假人 57 网格；批量无 focus 两件 26 组）。
   `__dd2Island.previewMode()` 给读数（`component` / `equipment`），这条规格靠它断言。
   两栏装各行不同：**原装备行 = 这件装备原样**；**目标装备行 = 这件装备、该部位已换成目标组件**
