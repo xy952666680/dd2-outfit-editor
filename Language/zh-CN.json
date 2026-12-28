@@ -17,6 +17,8 @@
     "search": "搜索样式 / 编号 / 名称",
     "loadMods": "加载MOD",
     "loadModsTip": "打开后同时读取 pak_mods 和 natives 散文件（预览你装的 mod）；关闭时只看原版 + DLC",
+    "loadModsShort": "加载",
+    "unloadMods": "卸载",
     "exportOne": "导出这件",
     "clearOne": "清除这件",
     "clearOneAsk": "清除 {name} 的全部改动？",

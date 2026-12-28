@@ -16,6 +16,8 @@
     "search": "スタイル / 番号 / 名称で検索",
     "loadMods": "MOD を読み込む",
     "loadModsTip": "pak_mods と natives のファイルも読む（導入済み MOD をプレビュー）。オフ＝本体＋DLC のみ",
+    "loadModsShort": "読み込み",
+    "unloadMods": "解除",
     "exportOne": "この件を書き出す",
     "clearOne": "この件をクリア",
     "clearOneAsk": "{name} の変更をすべて破棄しますか？",

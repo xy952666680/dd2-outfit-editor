@@ -55,14 +55,26 @@
     }
     .mq-title {
         width: auto;
+        min-width: 0;
         padding-left: var(--sp-2);       /* 标题文字落 18 = 12(块) + 6(块内) */
+        overflow: hidden;
         white-space: nowrap;
+        text-overflow: ellipsis;
         color: var(--fg);
-        font-size: var(--fs-md);         /* 角色面板 18 号，其余 12 */
-        font-weight: 700;                /* 标题字同「样式列表」.lp-title：700 / .2px / line-height 1 */
+        font-size: var(--fs-md);         /* 角色面板 18 号，其余 12（同网格名 .fe-item / 样式名 .e-item） */
+        font-weight: 700;                /* 700 / .2px / line-height 1 */
         letter-spacing: .2px;
         line-height: 1;
     }
+    .mq-title.fav { color: var(--warn); }
+    /* 第一行右侧一组：收藏星（在左） + NPC 标（在右），间距 12 */
+    .mq-head-right {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+    }
+    .mq-head-right .ui-star { margin: 0; }
     /* 第一行右侧的 NPC 状态标记（只在 NPC编辑 / NPC 列表时显示）：金框金底金字（同 MOD 徽标） */
     .mq-npc-badge {
         flex: none;
@@ -186,10 +198,18 @@
 <div class="mq-panel">
     <div class="mq-top">
         <div class="mq-head">
-            <span class="mq-title">@TitleText</span>
+            <span class="mq-title @(NpcFav ? "fav" : "")">@TitleText</span>
             @if (PanelMode.IsNpcEdit)
             {
-                <span class="mq-npc-badge" data-tip="@L.T("mq.npcEditTip")">NPC</span>
+                <span class="mq-head-right">
+                    @if (NpcHead is { } npc)
+                    {
+                        <button type="button" class="ui-star @(NpcFav ? "on" : "")"
+                                data-tip="@(NpcFav ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
+                                @onclick="() => ToggleNpcFavorite(npc)"></button>
+                    }
+                    <span class="mq-npc-badge" data-tip="@L.T("mq.npcEditTip")">NPC</span>
+                </span>
             }
         </div>
 
@@ -350,6 +370,10 @@
     /// <summary>第 1 行标题：NPC编辑 且选中了 NPC 时显示该外观的 ID（有真名用真名，没真名 chxxxxxx·pN），否则「角色面板」。</summary>
     private string TitleText =>
         PanelMode.IsNpcEdit && Preset.SelectedDisplayName is { Length: > 0 } name ? name : L.T("mq.title");
+    /// <summary>NPC编辑 下当前选中的 NPC（用于标题收藏星；没选 = null）。</summary>
+    private NpcEntry? NpcHead => PanelMode.IsNpcEdit ? Preset.Selected : null;
+    private bool NpcFav => NpcHead is { } npc && Favorites.IsFavoriteNpc(npc);
+    private void ToggleNpcFavorite(NpcEntry npc) => Favorites.ToggleNpc(npc);
 
     protected override void OnInitialized()
     {

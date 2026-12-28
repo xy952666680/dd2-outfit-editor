@@ -17,6 +17,8 @@
     "search": "Search style / no. / name",
     "loadMods": "Load mods",
     "loadModsTip": "Also read pak_mods and loose natives files (preview your mods). Off = base game + DLC only",
+    "loadModsShort": "Load",
+    "unloadMods": "Unload",
     "exportOne": "Export item",
     "clearOne": "Clear item",
     "clearOneAsk": "Discard all changes of {name}?",

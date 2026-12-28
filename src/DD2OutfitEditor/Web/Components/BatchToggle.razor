@@ -4,19 +4,10 @@
 @implements IDisposable
 
 <style>
-    /* 样式列表标题行右侧的批量替换开关（只有样式列表显示）。
-       关闭：绿框（--line）+ 灰字（--fg-dim）；开启：金框/金字/金底（同顶栏 MOD 徽标 .mme-badge）。 */
-    .ui-btn.batch-toggle {
-        flex: none;
-        background: var(--bg-1);
-        box-shadow: inset 0 0 0 1px var(--line);
-        color: var(--fg-dim);
-    }
-    .ui-btn.batch-toggle:hover:not(:disabled):not(.on) {
-        background: var(--bg-hover);
-        box-shadow: inset 0 0 0 1px var(--line-hi);
-        color: var(--fg-dim);
-    }
+    /* 样式列表标题行右侧的批量替换开关（只有样式列表显示 + 批量源面板保留退出入口）：
+       进入 / 退出同一个状态：金框 + 金底 + 金字（--warn / --warn-bg），悬停也保持金色。 */
+    .ui-btn.batch-toggle,
+    .ui-btn.batch-toggle:hover:not(:disabled),
     .ui-btn.batch-toggle.on,
     .ui-btn.batch-toggle.on:hover:not(:disabled) {
         background: var(--warn-bg);

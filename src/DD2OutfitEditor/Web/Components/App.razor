@@ -282,7 +282,7 @@
 
             // 事件委托：Blazor 重渲染会替换节点，按元素绑的监听会丢，所以统一挂到 document
             // 整条标题栏都能拖：空白处命中的是 .tb / header，不再只认 .drag
-            var DRAG_SKIP = 'button,select,input,label,a,.ui-btn,.wbtn,.tb-btn,.mme-badge';
+            var DRAG_SKIP = 'button,select,input,label,a,.ui-btn,.wbtn,.tb-btn,.mme-seg';
             // 弹窗都挂在标题栏里（TopBar 顶层），所以「点在弹窗里」绝不能被当成拖窗口：
             // 一拖就等于 mousedown 被窗口吃掉，div 行（不在 DRAG_SKIP 里）点不动，按钮却能点。
             var DRAG_SKIP_ANY = '.na-mask,.ex-mask,.tb-modal-mask,.ui-mask,.bpm-mask,.e-lockmask,.pf-maskv,.xf-maskv,[role=dialog],.ui-modal';

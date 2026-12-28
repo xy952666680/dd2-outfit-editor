@@ -17,21 +17,28 @@
         min-width: 0;
         flex: 1 1 auto;
     }
-    .mme-badge {
-        display: inline-flex;
-        align-items: center;
-        height: var(--h-md);
-        box-sizing: border-box;
-        padding: 0 var(--sp-2);
-        border: 0;
-        box-shadow: inset 0 0 0 1px var(--warn);   /* 描边用亮金（原来 --warn-line 太暗，看着像没描边） */
-        border-radius: 4px;
+    /* 顶栏 MOD 分段（左：MOD N 件；右：加载 / 卸载）——整组同色：
+       未加载 = 绿框绿底绿字（--accent / --accent-bg / --accent-fg），加载后 = 金框金底金字（--warn / --warn-bg / --warn）。 */
+    .mme-seg {
+        box-shadow: inset 0 0 0 1px var(--accent);
+        background: var(--accent-bg);
+        color: var(--accent-fg);
+    }
+    .mme-seg > button,
+    .mme-seg > button:hover:not(:disabled):not(.on) {
+        background: transparent;
+        box-shadow: none;
+        color: var(--accent-fg);
+    }
+    .mme-seg > button + button { box-shadow: inset 1px 0 0 var(--accent); }
+    .mme-seg.on {
+        box-shadow: inset 0 0 0 1px var(--warn);
         background: var(--warn-bg);
         color: var(--warn);
-        font-size: var(--fs-body);
-        white-space: nowrap;
-        cursor: pointer;
     }
+    .mme-seg.on > button,
+    .mme-seg.on > button:hover:not(:disabled):not(.on) { color: var(--warn); }
+    .mme-seg.on > button + button { box-shadow: inset 1px 0 0 var(--warn); }
     .tb-btn {
         height: var(--h-md);
         padding: 0 var(--sp-2);
@@ -101,14 +108,11 @@
 }
 
 <div class="tb">
-    <button type="button" class="ui-btn ui-tog @(Host.Settings.LoadMods ? "on" : "")" disabled="@_busy"
-            data-tip="@L.T("action.loadModsTip")" @onclick="OnLoadModsToggleAsync">@L.T("action.loadMods")</button>
-    @if (Host.Settings.LoadMods && modCount > 0)
-    {
-        var detail = ModIndex.Breakdown(Host.Settings.GameDir);
-        <span class="mme-badge" data-tip="@L.T("status.mmeBadgeTip", detail.Tex, detail.Struct)"
-              @onclick="OpenMmeDirAsync">@L.T("status.mmeBadge", modCount)</span>
-    }
+    <div class="ui-seg mme-seg @(Host.Settings.LoadMods ? "on" : "")">
+        <button type="button" data-tip="@BadgeTip" @onclick="OpenMmeDirAsync">@L.T("status.mmeBadge", modCount)</button>
+        <button type="button" disabled="@_busy" data-tip="@L.T("action.loadModsTip")"
+                @onclick="OnLoadModsToggleAsync">@L.T(Host.Settings.LoadMods ? "action.unloadMods" : "action.loadModsShort")</button>
+    </div>
     <button type="button" class="tb-btn" disabled="@_busy" data-tip="@L.T("settings.title")"
             @onclick="() => _settingsOpen = true">@L.T("settings.short")</button>
     @if (Hint.Key.Length > 0)
@@ -163,6 +167,15 @@
 
     /// <summary>提示文字（<see cref="StatusHint"/> 的唯一渲染点；顶栏自己与左栏操作条都写那一份）。</summary>
     private string HintText => Hint.Key.Length == 0 ? "" : L.T(Hint.Key, Hint.Args);
+    private string BadgeTip
+    {
+        get
+        {
+            if (!Host.Settings.LoadMods) return "";
+            var detail = ModIndex.Breakdown(Host.Settings.GameDir);
+            return L.T("status.mmeBadgeTip", detail.Tex, detail.Struct);
+        }
+    }
 
     private void SetHint(string key, params object?[] args) => Hint.Set(key, args);
 
