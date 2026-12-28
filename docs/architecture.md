@@ -821,7 +821,7 @@ grid-template-columns: 300fr 300fr 300fr 600fr      /* 1500 基准 = 300/300/300
 **悬停提示只有一套**：元素写 `data-tip="…"`（`App.razor` 的全局气泡脚本挂一个 `.ui-float-tip` 节点在 `body`：悬停 0.5s 或键盘聚焦即弹、宽按内容上限 `--w-tip`（260）、高自动、默认贴元素下方左对齐、底部放不下翻到上方、左右夹回视口、空文案不弹、自动补 `aria-label`）；**不许再写原生 `title=`**（Chromium 对 disabled 表单控件不弹 title，样式也不可控）；`UiSelect` 的提示参数叫 `Tip`，`UiFieldRow` 的 `Hint` 走同一个气泡。
 
 **下拉（`UiSelect`）是自绘的，没有原生 `<select>`**：根节点 `.ui-select` 包着触发按钮 `.ui-select-btn` + 悬浮弹层 `.ui-select-pop`
-（面板里的 `.xxx > .ui-select` 宽度/flex 规则仍挂在根上，所以布局规则不用改）。候选只走 `Options`（`SelectOption(Value, Label, Disabled)`），
+（面板里的 `.xxx > .ui-select` 宽度/flex 规则仍挂在根上，所以布局规则不用改）。`data-tip` 只挂在触发按钮 `.ui-select-btn` 上（不挂根：弹层是根里的兄弟子树，挂根会让弹层里悬停/聚焦时 `closest('[data-tip]')` 命中根、把气泡弹出来），`App.razor` 气泡的 `hostOf` 另加一条 `.ui-select-pop` 内一律不弹的守卫。候选只走 `Options`（`SelectOption(Value, Label, Disabled)`），
 `bare-option` 守着不许再写 `<option>` 子节点。外观/尺寸在 `wwwroot/ui/controls.css`（`.ui-select*`），位置与开关只在 `App.razor` 的 `__dd2Drop`：
 固定定位贴触发框下方 **6**（下方放不下翻上方 6）、**与触发框等宽**、左边对齐（靠边向内收）；页面滚动/窗口变化重算位置；
 在这个下拉根节点之外 pointerdown → 回调组件 `CloseFromJs`（弹层里点搜索框不算外面）。

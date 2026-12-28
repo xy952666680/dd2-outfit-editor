@@ -122,7 +122,10 @@
             }
             function hostOf(e) {
                 var t = e && e.target;
-                return t && t.closest ? t.closest('[data-tip]') : null;
+                if (!t || !t.closest) return null;
+                // 弹层（下拉候选 .ui-select-pop）里的悬停 / 聚焦不算宿主的：宿主是触发按钮，弹层是它的兄弟子树
+                if (t.closest('.ui-select-pop')) return null;
+                return t.closest('[data-tip]');
             }
             function show(h) {
                 var text = h && h.getAttribute('data-tip');

@@ -7,10 +7,10 @@
 @inject Localizer L
 
 <div class="ui-select @Class @(_open ? "open" : "")"
-     data-tip="@Tip"
      @ref="_rootRef"
      @onkeydown="OnKeyDown">
     <button type="button" class="ui-select-btn" @ref="_btnRef"
+            data-tip="@Tip"
             disabled="@Disabled"
             aria-haspopup="listbox"
             aria-expanded="@(_open ? "true" : "false")"
