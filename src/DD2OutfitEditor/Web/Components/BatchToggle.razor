@@ -4,23 +4,33 @@
 @implements IDisposable
 
 <style>
-    /* 批量入口（用户拍板）：**常态与激活态**都是金字 + 金描边、不加底色（激活态只是文案变「退出批量」）；
-       悬停也保持金色。选择器带 .tb-btn 且 :hover 权重够高，别被 TopBar 的 .tb-btn / .tb-btn:hover 盖成绿。 */
-    .tb-btn.batch-toggle,
-    .tb-btn.batch-toggle:hover:not(:disabled),
-    .tb-btn.batch-toggle.on,
-    .tb-btn.batch-toggle.on:hover:not(:disabled) {
-        box-shadow: inset 0 0 0 1px var(--warn-line);
+    /* 样式列表标题行右侧的批量替换开关（只有样式列表显示）。
+       关闭：绿框（--line）+ 灰字（--fg-dim）；开启：金框/金字/金底（同顶栏 MOD 徽标 .mme-badge）。 */
+    .ui-btn.batch-toggle {
+        flex: none;
+        background: var(--bg-1);
+        box-shadow: inset 0 0 0 1px var(--line);
+        color: var(--fg-dim);
+    }
+    .ui-btn.batch-toggle:hover:not(:disabled):not(.on) {
+        background: var(--bg-hover);
+        box-shadow: inset 0 0 0 1px var(--line-hi);
+        color: var(--fg-dim);
+    }
+    .ui-btn.batch-toggle.on,
+    .ui-btn.batch-toggle.on:hover:not(:disabled) {
+        background: var(--warn-bg);
+        box-shadow: inset 0 0 0 1px var(--warn);
         color: var(--warn);
     }
 </style>
 
 <button type="button"
-        class="tb-btn batch-toggle @(Batch.Active ? "on" : "")"
+        class="ui-btn batch-toggle @(Batch.Active ? "on" : "")"
         data-tip="@Title"
         disabled="@(!Batch.Active && !Batch.CanEnter)"
         @onclick="Toggle">
-    @(Batch.Active ? L.T("batch.exit") : L.T("batch.btn2"))
+    @L.T("batch.btn2")
 </button>
 
 @code {

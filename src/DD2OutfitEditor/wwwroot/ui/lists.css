@@ -14,13 +14,13 @@
         flex: none;
         display: flex; flex-direction: column;
         gap: var(--sp-3);
-        /* 上 18、下 12（到筛选格顶线），左右 12 = 控件框起点；标题/筛选/搜索之间 12；
+        /* 左中右统一节奏：顶 12 | 行1 24 | 12 | 行2 24 | 12 | 行3 24 | 12 | 分界线；
            下分界线由 .lp-fgrid 的 1px padding 画（这里不再 border-bottom，否则顶边叠成 2px） */
-        padding: var(--sp-4) var(--sp-3) var(--sp-3);
+        padding: var(--sp-3);
         background: var(--bg-panel-head);
     }
     /* 标题行：只有标题（行高锁标题字 18，line-height 1）。 */
-    .lp-titlerow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-width: 0; height: var(--fs-md); }
+    .lp-titlerow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-width: 0; height: var(--h-md); }
     /* 顶栏第二行（网格列表 / 样式列表 / NPC 列表）与第三行（导出 / 恢复默认 / 修改管理）：
        三颗独立 .ui-btn 均分整行、间距 12。 */
     .lp-btnrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); min-width: 0; }
@@ -154,19 +154,23 @@
    控件列 24，复选框/箭头 14 居中；其余（行高 24、gap 12、边距、hover/sel、圆角 5）全部沿用 .lp-row。 */
 /* 控件列 = 14（复选框/箭头本体），贴列首 → 起在「12 行边距 + 6 行内 padding」= 18；
    控件到编号 12 由栅格 gap 给，编号起在 18+14+12 = 44。 */
-.lp-row.has-ctl { grid-template-columns: 14px auto minmax(0, 1fr) auto auto; }
+.lp-row.has-ctl { grid-template-columns: var(--h-md) auto minmax(0, 1fr) auto auto; }
 .lp-ctl {
     width: 14px;
     height: 14px;
     margin: 0;
-    justify-self: start;
+    justify-self: center;
     accent-color: var(--warn);
     cursor: pointer;
 }
-/* 批量行勾选标记：与新增网格同一枚 ☑/☐ 字形（controls.css .ui-tick），14 宽贴列首 */
-.lp-tick { width: 14px; justify-self: start; text-align: center; }
+/* 批量行勾选标记：与新增网格同一枚 ☑/☐ 字形（controls.css .ui-tick），按钮盒 24 居中 */
+.lp-tick { width: var(--h-md); justify-self: start; text-align: center; line-height: var(--h-md); }
 .lp-ctl.arrow {
-    width: 14px;
+    width: var(--h-md);
+    height: var(--h-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     text-align: center;
     padding: 0;
     border: 0;
@@ -181,8 +185,8 @@
 
 /* 收藏星（性别列之后）：金色；空心 = 未收藏，实心 = 已收藏。点它只切换收藏，不选中行 */
 .lp-star {
-    width: var(--h-sm);
-    height: var(--h-sm);
+    width: var(--h-md);
+    height: var(--h-md);
     padding: 0;
     border: 0;
     background-color: var(--warn);

@@ -16,6 +16,11 @@
     /* 上栏：标题 18px，上边距 18、左边距 18 */
     .bp-title {
         flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sp-3);
+        min-height: var(--h-md);
         margin: var(--sp-4) var(--sp-3) 0 var(--sp-4);
         font-size: var(--fs-md);
         font-weight: 700;

@@ -123,7 +123,7 @@
 
 .fe-sub-head,
 .fe-comp {
-    min-height: var(--h-sm);
+    min-height: var(--h-md);
     cursor: grab;
 }
 
@@ -147,8 +147,8 @@
 /* 眼睛：两颗图标（eye-off 默认 / .on = eye-on），用 mask 上色（currentColor 等价：改 background-color） */
 .fe-eye {
     flex: none;
-    width: var(--h-sm);
-    height: var(--h-sm);
+    width: var(--h-md);
+    height: var(--h-md);
     padding: 0;
     border: 0;
     background-color: var(--fg-off);
@@ -291,8 +291,8 @@
 /* 折叠箭头：▾ 展开 / 转 -90° 收起（arrow-down.svg 走 mask，颜色跟 token） */
 .fe-chev {
     flex: none;
-    width: 16px;
-    height: 16px;
+    width: var(--h-md);
+    height: var(--h-md);
     padding: 0;
     border: 0;
     background-color: var(--fg-dim);
@@ -313,8 +313,8 @@
 /* 叶子行给折叠箭头让位，文字和其它行对齐 */
 .fe-chev-sp {
     flex: none;
-    width: 16px;
-    height: 16px;
+    width: var(--h-md);
+    height: var(--h-md);
 }
 
 /* 展开线：每层一格 12px。

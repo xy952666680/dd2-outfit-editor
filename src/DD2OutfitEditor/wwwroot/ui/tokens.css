@@ -115,7 +115,6 @@
     --h-bar: 49px;             /* 底栏外高 = 左栏 .lp-count（18+12+18+1）/ .fe-bar 带 24 高按钮时（12+24+12+1）；内容不满 24 高的底栏也按它撑齐 */
 
     /* 面板级尺寸：从各面板 <style> 收上来的实测值（不是刻度档位；改版式要重量再改） */
-    --h-badge: 22px;          /* 顶栏 MOD 徽标高（TopBar .mme-badge） */
     --h-range: 22px;          /* 滑块高（PosePanel .po-range / 体型滑条 .mq-body .ui-range） */
     --h-track: 4px;           /* 体型滑块轨道厚（controls.css .ui-range--band） */
     --h-thumb: 12px;          /* 体型滑块圆点（controls.css .ui-range--band） */

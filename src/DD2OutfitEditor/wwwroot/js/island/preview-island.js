@@ -488,6 +488,7 @@ async function showMannequin(payload, bodyValues = null, bodyVersion = null) {
     if (bodyValues && (bodyVersion == null || bodyVersion >= bodyRevision)) {
       body.setValues(bodyValues);
       if (bodyVersion != null) bodyRevision = Math.max(bodyRevision, bodyVersion);
+      body.syncDom();                       // 推送把体型还原后，面板滑块/数值框也写回当前值
     }
 
     const items = payload?.meshes || [];

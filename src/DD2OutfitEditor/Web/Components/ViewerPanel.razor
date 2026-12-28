@@ -81,7 +81,7 @@
             TimeSpan.FromMilliseconds(PushDebounceMs));
         Workspace.Changed += OnWorkspaceChanged;
         Mannequin.Changed += OnWorkspaceChanged;
-        Body.Changed += OnWorkspaceChanged;
+        Body.Changed += OnBodyChanged;
         Host.StylesChanged += OnWorkspaceChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
         Batch.Changed += OnBatchChanged;
         Context.Changed += OnWorkspaceChanged;
@@ -93,6 +93,16 @@
     private void OnWorkspaceChanged()
     {
         if (_disposed) return;
+        _gateway?.Schedule();
+    }
+
+    /// <summary>体型切换型变化（取消/恢复/重置/对照/载入 NPC；拖动滑块 Set 不发）：强制推一次——
+    /// 拖动是直连 JS 的，没更新过 _builtKey；取消把值还原成上次推的那份时 key 会相同，
+    /// 不把 _builtKey 清掉就会被判「unchanged」跳过，3D 停在拖过的体型。</summary>
+    private void OnBodyChanged()
+    {
+        if (_disposed) return;
+        _builtKey = null;
         _gateway?.Schedule();
     }
 
@@ -510,7 +520,7 @@
         _gateway?.Dispose();
         Workspace.Changed -= OnWorkspaceChanged;
         Mannequin.Changed -= OnWorkspaceChanged;
-        Body.Changed -= OnWorkspaceChanged;
+        Body.Changed -= OnBodyChanged;
         Host.StylesChanged -= OnWorkspaceChanged;
         Batch.Changed -= OnBatchChanged;
         Context.Changed -= OnWorkspaceChanged;

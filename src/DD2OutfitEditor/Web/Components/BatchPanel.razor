@@ -13,7 +13,10 @@
 @if (Batch.Active && IsSource)
 {
     <section class="bp">
-        <div class="bp-title">@L.T("batch.srcBadge")</div>
+        <div class="bp-title">
+            <span>@L.T("batch.srcBadge")</span>
+            <BatchToggle />
+        </div>
 
         <UiFilterBar Class="bp-row"
                      ShowCategory ShowPart ShowGender Equal

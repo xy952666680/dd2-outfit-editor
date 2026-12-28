@@ -34,24 +34,24 @@
         flex-direction: column;
         overflow: hidden;
     }
-    /* 顶部三行：上 18、左右 12、下 12 到分界线；行间 12（同左栏 .lp-head） */
+    /* 顶部三行：顶 12、左右 12、下 12 到分界线；行高 24、行间 12（同左栏 .lp-head / 中栏 .efixed） */
     .mq-top {
         flex: none;
         display: flex;
         flex-direction: column;
         gap: var(--sp-3);
-        padding: var(--sp-4) var(--sp-3) var(--sp-3);
+        padding: var(--sp-3);
         border-bottom: 1px solid var(--line);
         background: var(--bg-panel-head);
     }
-    /* 第 1 行：标题行锁 18 高 */
+    /* 第 1 行：标题行盒 24（左中右统一：顶12|24|12|24|12|24|12） */
     .mq-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: var(--sp-3);
         min-width: 0;
-        height: var(--fs-md);
+        height: var(--h-md);
     }
     .mq-title {
         width: auto;

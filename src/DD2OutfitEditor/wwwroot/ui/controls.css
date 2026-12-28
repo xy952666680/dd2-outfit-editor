@@ -22,7 +22,6 @@
 .ui-input:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line-hi); }
 .ui-input:focus { box-shadow: inset 0 0 0 1px var(--accent); }
 .ui-input:disabled { color: var(--fg-off); background-color: var(--bg-0); cursor: default; }
-.ui-input[data-size="sm"] { height: var(--h-sm); font-size: var(--fs-sm); }
 
 /* 下拉（自绘，UiSelect）：根节点包着「触发按钮 + 悬浮弹层」，面板里的 .xxx > .ui-select 宽度/flex 规则仍挂在根上。
    弹层由 App.razor 的 __dd2Drop 固定定位：贴触发框下方 6（放不下翻上方 6）、与触发框等宽。 */
@@ -322,7 +321,6 @@
 /* 取消键（所有弹窗统一）：红框红字，不填底色；悬停也保持红框（别被通用 :hover 盖成绿框） */
 .ui-btn[data-kind="cancel"] { background: var(--bg-raise); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
 .ui-btn[data-kind="cancel"]:hover:not(:disabled) { background: var(--bg-hover); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
-.ui-btn[data-size="sm"] { height: var(--h-sm); padding: 0 6px; font-size: var(--fs-sm); }
 
 /* 收藏星（编辑页标题行：网格修改 / 装备编辑 / NPC 套装的名称右边）：
    金色 --warn + star mask，空心 = 未收藏 / 实心 = 已收藏；大小 18（--sp-4），贴右（margin-left:auto），
@@ -331,8 +329,8 @@
     flex: none;
     margin-left: auto;
     margin-right: var(--sp-2);
-    width: var(--sp-4);
-    height: var(--sp-4);
+    width: var(--h-md);
+    height: var(--h-md);
     padding: 0;
     border: 0;
     background-color: var(--warn);

@@ -104,7 +104,7 @@
 |---|---|
 | 「字到字 18」 | 行 `margin-bottom 6` + 行内 `padding 0 6` + 行内 `padding 0 6`，且 `line-height: 1`（字盒正好 12） |
 | 「列边到内容 12」 | 列边距 12 → 内容 0；或 列边 12 → 行盒内 6 → 内层 6 |
-| 「控件到编号 44」 | 行边距 12 + 行内 6 + 控件列 14 + 栅格 `gap 12` = 44 |
+| 「控件到编号 54」 | 行边距 12 + 行内 6 + 控件列 24 + 栅格 `gap 12` = 54（按钮 24×24，符号本体仍 14 居中） |
 | 「标题落 18」 | 块 `padding-left 12` + 标题 `padding-left 6` |
 | 「块间距 24」 | 栅格 `gap 12` + 元素 `margin-left 12` |
 
@@ -118,7 +118,7 @@
 | 行 | 高 | 横排 | 竖向 | 唯一实体 |
 |---|---|---|---|---|
 | 列表行 `.lp-row`（编辑页左栏 + 批量两列共用） | 24 | 栅格 `var(--w-col-num) 1fr auto auto auto`（编号 40 固定 ｜ 名称 ｜ 徽标 ｜ 性别 ｜ 收藏星）、`gap 12`；`margin: 0 6 6 12`；`padding: 0 6`；圆角 5 | 行间 **6**，末行 0 | `ui/lists.css` |
-| 批量行变体 `.lp-row.has-ctl` | 24 | 前插一列 **14**（复选框/箭头本体），起点 18，编号落 **44**（模板被它覆盖成 `14px auto 1fr auto auto`） | 同上，只多这一列 | 同上 |
+| 批量行变体 `.lp-row.has-ctl` | 24 | 前插一列 **24**（复选框/箭头按钮盒 24，符号本体 14 居中），起点 18，编号落 **54**（模板被它覆盖成 `24px auto 1fr auto auto`） | 同上，只多这一列 | 同上 |
 | 展开组件行 `.lp-drow`（样式列表展开区；`.lp-acc.open` = 装备行 + 网格行 同一个大框） | 24 | 与 `.lp-row` 同一栅格 / `gap 12` / `padding: 0 6`：`[AM]`/`[BD]`… 落编号列、网格名（`tops_003_am_f`…）落名称列、主/子（灰字，`.lp-drole`）落性别列、星落收藏列、徽标列放网格自己的「已改」（`.lp-edited`，同装备行）；大框 = `--bg-raise` 底 + `.lp-acc.open::after` 覆盖层 `inset --warn` 1px 金框（当前行 / 焦点框，同批量焦点框）+ 圆角（照 `.bp-cands` 候选框，不占布局）；组件区自己无框，框内装备行不叠 `.sel` 描边；收起时当前行 `.lp-acc > .lp-row.sel` 也是金框 | **行间 0**（无行距），悬停整行 `--bg-hover`、**不加描边**；整行可点（`cursor: pointer`，点 = 网格修改页绑定这张网格）；框内高亮行跟着当前项走：`.lp-row.sel`（装备行）或 `.lp-drow.sel`（网格行），同一个 `--accent-bg` 底色 | `ui/lists.css` |
 | 部位件行 `.pf-gitem`（字段面板 + 批量部件组共用） | 24 | `gap 6`、`padding: 0 6`；悬停 = 通用描边 `box-shadow: inset 0 0 0 1px var(--accent)`（不占位） | `margin-bottom 6`，末行 0 | `ui/parts.css` |
 | 批量展开区 `.bp-acc` | 随内容 | 左右各让 12（右由 `.bp-list` 的 `margin-right` 给）；内层行/组让 6 | 行→材质 6、材质→组 6、组间 6；组列表最多 5 行（`calc(5*30px-6px)` = 144） | `ui/batch.css` |
@@ -207,9 +207,9 @@
 可选中按钮（页签 / 分段 / 开关，标 `ui-tog`，规则在 `ui/controls.css`）：**未选中灰字 `--fg-dim`，选中绿字 `--accent-fg`**
 （选中仍是 `.on` 那套 `--accent-bg` 底 + `--accent` 描边）。`.ui-btn` 同理只给可选中那几颗标 `ui-tog`
 （设置开关 / 加载MOD / 角色行「编辑」）；纯动作按钮（全开 / 全关 / 默认 / 导出 / 还原 / 复位）不标，保持 `--fg`。
-例外：导出弹窗的男/女分段保持性别色；批量入口 `.tb-btn.batch-toggle`（常态「批量组件替换」与激活态「退出批量」都是）= 金字 `--warn` + 金描边、不加底色；
+例外：导出弹窗的男/女分段保持性别色；样式列表标题行右侧的批量开关 `.ui-btn.batch-toggle`（只有样式列表显示，文案固定「批量替换」开关不改名）：关闭 = 绿框 `--line` + 灰字 `--fg-dim`，开启 `.on` = 金框 `--warn` + 金字 `--warn` + 金底 `--warn-bg`（同顶栏 MOD 徽标）；
 NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行 `.mq-npc-row.on` 不变；
-编辑页标题行收藏星 `.ui-star`（`controls.css`）：装备编辑 / 网格修改 / NPC 套装标题行名称右边，18×18（`--sp-4`），金色 `--warn` + mask 图标（`star-off.svg` 空心 = 未收藏 / `star-on.svg` 实心 = 已收藏），贴右（`margin-left:auto` + 右 6 → 距面板边 18），点它切收藏（`Favorites.Toggle` / `ToggleMesh` / `ToggleNpc`），收藏后名称金色；
+编辑页标题行收藏星 `.ui-star`（`controls.css`）：装备编辑 / 网格修改 / NPC 套装标题行名称右边，**按钮盒 24×24（`--h-md`）**，mask 图标 18（`--sp-4`）居中，金色 `--warn` + mask 图标（`star-off.svg` 空心 = 未收藏 / `star-on.svg` 实心 = 已收藏），贴右（`margin-left:auto` + 右 6 → 距面板边 18），点它切收藏（`Favorites.Toggle` / `ToggleMesh` / `ToggleNpc`），收藏后名称金色；
 样式列表行收藏星 `.lp-star`（`ui/lists.css`）：性别列之后一列，金色 `--warn` + mask 图标（`star-off.svg` 空心 = 未收藏 / `star-on.svg` 实心 = 已收藏），点它只切收藏不选中行；样式行展开区里每个网格行末尾也有同一颗星（`mesh:<网格名>` 键）：收藏后网格名金色（`.lp-drow.fav .lp-name`），编辑页网格 / 子网格下拉候选置顶 + 金色（`Favorites.PinMeshes` + `SelectOption.Favorite`）；
 收藏行名称金 `--warn`（编辑页/网格修改页/NPC 套装标题/左栏/NPC 候选中 `.fav`；无名称行保持斜体）；
 `UiSelect` 收藏项：候选行 `.ui-select-row.fav` 与框里当前值 `.ui-select-label.fav` 金色 `--warn`（置顶由调用方 `FavoritesStore.Pin` 排好）；
@@ -241,7 +241,7 @@ NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行
 `bare-*` 只查 Razor 标记区：`<style>` 里的 CSS 选择器（`input[type="range"]`）与 `<script>` 里 JS 拼的 HTML 不算违规。
 
 **面板级尺寸 token**（`tokens.css` 的「面板级尺寸」段，实测值不是档位）：
-`--h-badge` 22（顶栏 MOD 徽标）· `--h-range` 22（滑块）· `--w-split` 7（四栏分界热区）· `--w-grip` 6（窗口缩放热区）·
+`--h-range` 22（滑块）· `--w-split` 7（四栏分界热区）· `--w-grip` 6（窗口缩放热区）·
 `--w-titlebtn` 48（窗口键 48×48）· `--w-drag-min` 80（标题栏拖动热区最小宽）· `--w-cask` 380（关闭询问卡片）·
 `--w-tb-hint` 220 · `--w-tb-modal` 430 · `--w-gate` 520（闸门卡）· `--h-gate-btn` 32 · `--w-gate-btn-min` 100 ·
 `--w-vp-gap` 40（弹窗离视口边）· `--w-vp-gap-gate` 32（闸门离视口边）· `--w-val` 48（角色面板数值框，可填数字）·
