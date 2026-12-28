@@ -5,7 +5,7 @@
     NPC 列表的一行（NPC 外观行 + 选中时展开的套 / 装备）：只画父列表给的事实，事件回调全回父列表。
     ShouldRender 只比自己的可见输入：父列表重渲染时，1576 行里没变的不重画。
 *@
-<div class="lp-acc @(Hidden ? "hide" : "") @(Open ? "open" : "")" style="order: @Order">
+<div class="lp-acc @(Open ? "open" : "")">
     <div class="lp-row np-rowitem @(Open ? "sel" : "") @(Fav ? "fav" : "")"
          @onclick="() => OnPick.InvokeAsync(Row)">
         <span class="lp-name @(Row.HasName ? "" : "noitem")"
@@ -52,10 +52,6 @@
 
 @code {
     [Parameter, EditorRequired] public NpcRow Row { get; set; } = null!;
-    /// <summary>视觉顺序（flex order）：行常驻 DOM 按原表顺序不动，排序只改这个值（不搬 DOM 节点 → 不卡）。</summary>
-    [Parameter] public int Order { get; set; }
-    /// <summary>当前筛选 / 搜索没命中（display:none；DOM 里仍在）。</summary>
-    [Parameter] public bool Hidden { get; set; }
     [Parameter] public bool Open { get; set; }
     [Parameter] public bool Fav { get; set; }
     [Parameter] public bool Draft { get; set; }
@@ -69,7 +65,7 @@
     [Parameter] public EventCallback<NpcEntry> OnToggleFavorite { get; set; }
 
     private readonly record struct Snap(
-        NpcRow Row, int Order, bool Hidden, bool Open, bool Fav, bool Draft, bool Edited, string Lang,
+        NpcRow Row, bool Open, bool Fav, bool Draft, bool Edited, string Lang,
         IReadOnlyList<NpcCostumeView>? Costumes, int SelectedCostumeIndex);
 
     /// <summary>
@@ -80,7 +76,7 @@
     private Snap? _rendered;
 
     private Snap CurrentSnap() =>
-        new(Row, Order, Hidden, Open, Fav, Draft, Edited, Lang, Costumes, SelectedCostumeIndex);
+        new(Row, Open, Fav, Draft, Edited, Lang, Costumes, SelectedCostumeIndex);
 
     protected override bool ShouldRender()
     {

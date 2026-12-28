@@ -440,6 +440,74 @@
                 };
             })();
 
+            // 统一虚拟列表（三张左栏列表共用）：只上报滚动位置/视口高 + 量当前渲染行的实际尺寸；
+            // 「渲染哪一段」由 C# Core/VirtualWindow 算（这里不做窗口判定）。
+            window.__dd2VList = (function () {
+                var el = null, dotNet = null, timer = null;
+
+                function report() {
+                    if (!el || !dotNet) return;
+                    try { dotNet.invokeMethodAsync('OnVScroll', el.scrollTop, el.clientHeight); } catch (e) { }
+                }
+
+                function onScroll() {
+                    if (timer) return;
+                    timer = setTimeout(function () { timer = null; report(); }, 16);
+                }
+
+                function onResize() { report(); }
+
+                return {
+                    attach: function (node, ref, top) {
+                        if (!node) return;
+                        if (el === node && dotNet === ref) { report(); return; }
+                        this.detach();
+                        el = node; dotNet = ref;
+                        if (top > 0) el.scrollTop = top;
+                        el.addEventListener('scroll', onScroll, { passive: true });
+                        window.addEventListener('resize', onResize);
+                        report();
+                    },
+                    detach: function () {
+                        if (el) { try { el.removeEventListener('scroll', onScroll); } catch (e) { } }
+                        window.removeEventListener('resize', onResize);
+                        el = null; dotNet = null;
+                        if (timer) { clearTimeout(timer); timer = null; }
+                    },
+                    // pitch = 闭合行块高（行高 + margin-bottom）；open = 展开行块高；padTop/padBottom = 容器上下内边距
+                    measure: function (rowSel, openSel) {
+                        if (!el) return { pitch: 0, open: 0, padTop: -1, padBottom: -1 };
+                        var cs = getComputedStyle(el);
+                        var padTop = parseFloat(cs.paddingTop) || 0;
+                        var padBottom = parseFloat(cs.paddingBottom) || 0;
+                        var pitch = 0, open = 0;
+                        var rows = el.querySelectorAll(rowSel);
+                        var row = null;
+                        for (var i = 0; i < rows.length; i++) {
+                            if (!rows[i].classList.contains('open')) { row = rows[i]; break; }
+                        }
+                        if (!row && rows.length) row = rows[0];
+                        if (row) {
+                            var rs = getComputedStyle(row);
+                            pitch = row.getBoundingClientRect().height + (parseFloat(rs.marginBottom) || 0);
+                        }
+                        if (openSel) {
+                            var o = el.querySelector(openSel);
+                            if (o) {
+                                var os = getComputedStyle(o);
+                                open = o.getBoundingClientRect().height + (parseFloat(os.marginBottom) || 0);
+                            }
+                        }
+                        return { pitch: pitch, open: open, padTop: padTop, padBottom: padBottom };
+                    },
+                    scrollTo: function (top) {
+                        if (!el) return;
+                        el.scrollTop = Math.max(0, top);
+                        report();
+                    }
+                };
+            })();
+
             window.__dd2Post = function (obj) {
                 if (!wv) return;
                 wv.postMessage(typeof obj === 'string' ? obj : JSON.stringify(obj));

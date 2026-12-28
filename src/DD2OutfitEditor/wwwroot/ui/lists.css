@@ -91,6 +91,12 @@
     .lp-row:last-child,
     .lp-list > .lp-row:nth-last-child(2) { margin-bottom: 0; }
     .lp-list > .lp-acc:last-child { margin-bottom: 0; }
+    /* 统一虚拟列表（三张左栏列表共用）：行块高度恒为 行高 + margin，末行也不被上面两条清零
+       （底部还跟着 spacer div，清零会让行距模型和实际 DOM 差 6px）；spacer 本身不参与 flex 伸缩。 */
+    .lp-list.vlist > .lp-row:last-child,
+    .lp-list.vlist > .lp-row:nth-last-child(2),
+    .lp-list.vlist > .lp-acc:last-child { margin-bottom: var(--sp-2); }
+    .lp-list.vlist > .vlist-sp { flex: none; }
 
     /* 网格列表行（没有编号列）：网格名 | 徽标 | 部位 | 性别 | 收藏星 五列。 */
     .lp-row.ml-row { grid-template-columns: minmax(0, 1fr) auto auto auto auto; }

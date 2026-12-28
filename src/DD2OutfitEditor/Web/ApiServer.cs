@@ -51,6 +51,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<StyleFeed>();
         builder.Services.AddSingleton<ListState>();
         builder.Services.AddSingleton<MeshListState>();
+        builder.Services.AddSingleton<NpcListState>();
         builder.Services.AddSingleton<FavoritesStore>();
         builder.Services.AddSingleton<EditStore>();
         builder.Services.AddSingleton<WorkspaceState>();

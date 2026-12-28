@@ -1,5 +1,5 @@
 @using DD2OutfitEditor.Core
-@using Microsoft.AspNetCore.Components.Web.Virtualization
+@using System.Globalization
 @inject AppHost Host
 @inject MeshListState View
 @inject NewAssetState Assets
@@ -34,14 +34,16 @@
         <UiEditFilter Value="View.EditFilter" ValueChanged="OnEditFilter" />
     </div>
 
-    <div class="lp-list" @ref="_listRef">
-        @* 网格目录上万条（实测 12186）：用 Virtualize 只画视口里那几行（行高 24 + 行间 12 = 36） *@
-        <Virtualize Items="_filtered" Context="mesh" ItemSize="36" OverscanCount="20">
-            @{
-                var info = MeshCatalog.SplitName(mesh);
-                var open = Context.IsMeshEditor && Context.MeshTarget is { } t &&
-                           string.Equals(t.Mesh, mesh, StringComparison.Ordinal);
-            }
+    <div class="lp-list vlist" @ref="_listRef">
+        @* 统一虚拟列表（Core/VirtualWindow + __dd2VList）：只画可视区那几十行，上下垫 spacer；没有展开行 *@
+        @{ var range = _vlist.Range; }
+        <div class="vlist-sp" style="height:@Px(range.TopSpacer)"></div>
+        @for (var i = range.Start; i < range.End; i++)
+        {
+            var mesh = _filtered[i];
+            var info = MeshCatalog.SplitName(mesh);
+            var open = Context.IsMeshEditor && Context.MeshTarget is { } t &&
+                       string.Equals(t.Mesh, mesh, StringComparison.Ordinal);
             <div class="lp-row ml-row @(open ? "sel" : "") @(Favorites.IsFavoriteMesh(mesh) ? "fav" : "")" @key="mesh"
                  @onclick="() => OpenMesh(mesh, info)">
                 <span class="lp-name" data-tip="@mesh">@mesh</span>
@@ -61,7 +63,8 @@
                         data-tip="@(Favorites.IsFavoriteMesh(mesh) ? L.T("list.compFavOnTip") : L.T("list.compFavTip"))"
                         @onclick="() => ToggleFavorite(mesh)" @onclick:stopPropagation="true"></button>
             </div>
-        </Virtualize>
+        }
+        <div class="vlist-sp" style="height:@Px(range.BottomSpacer)"></div>
     </div>
 
     <div class="lp-count">
@@ -84,6 +87,8 @@
     private readonly List<string> _categories = [];
     private readonly List<string> _parts = [];
     private List<string> _filtered = [];
+    /// <summary>统一虚拟列表窗口（行距/内边距由 JS 量当前 DOM；这里只存窗口状态）。</summary>
+    private readonly VirtualListState _vlist = new();
     private int _total;
     private int _editedCount;
     private CancellationTokenSource? _searchDebounceCts;
@@ -121,6 +126,7 @@
     {
         _wasVisible = Visible;
         _needAttach = Visible;
+        _vlist.ScrollTop = View.ScrollTop;
         Host.StylesChanged += OnChanged;
         Assets.Changed += OnChanged;
         FileEdit.Changed += OnChanged;
@@ -148,6 +154,8 @@
         _filtered = Favorites.PinMeshes(MeshListing.Filter(names, View.Category, View.Part, View.Gender,
             View.Search, View.EditFilter, MeshSaved, MeshDraft));
         _editedCount = names.Count(MeshEdited);
+        _vlist.Count = _filtered.Count;
+        _vlist.ClampScroll();
     }
 
     protected override void OnParametersSet()
@@ -158,6 +166,7 @@
             // 从隐藏切回显示：隐藏期间数据可能变过（StateHasChanged 被 ShouldRender 挡掉），重筛一次并接管滚动监听
             if (Visible)
             {
+                _vlist.ScrollTop = View.ScrollTop;
                 Rebuild();
                 _needAttach = true;
             }
@@ -335,30 +344,40 @@
             if (!Visible) return;
             if (_needAttach)
             {
-                // 三张列表常驻：每次切回显示时重新接管滚动监听（__dd2List 只有一个监听槽），并把记着的滚动位置放回去；
+                // 三张列表常驻：每次切回显示时重新接管虚拟列表的滚动监听（__dd2VList 只有一个监听槽），attach 时带回记着的滚动位置；
                 // 本页没有键盘 ↑/↓，但上一张列表（样式 / NPC）挂着的 "list" 委托要摘掉，否则按键还在叫它
                 _needAttach = false;
                 _selfRef ??= DotNetObjectReference.Create(this);
-                await JS.InvokeVoidAsync("__dd2List.attach", _listRef, _selfRef);
+                await JS.InvokeVoidAsync("__dd2VList.attach", _listRef, _selfRef, _vlist.ScrollTop);
                 await JS.InvokeVoidAsync("__dd2Keys.detach", "list");
-                if (_filtered.Count > 0) await JS.InvokeVoidAsync("__dd2List.restore", View.ScrollTop);
             }
+            // 量当前渲染出来的行距 / 内边距（CSS 是唯一来源），变了才重画一次
+            var m = await JS.InvokeAsync<VirtualMeasure>("__dd2VList.measure", ".lp-row.ml-row", null);
+            if (_vlist.ApplyMetrics(m.Pitch, m.Open, m.PadTop, m.PadBottom)) RequestRender();
         }
         catch (JSException) { }
     }
 
-    /// <summary>JS 滚动监听回写（节流在 JS 侧）：状态归 MeshListState，组件只管转交。</summary>
+    /// <summary>虚拟列表滚动回写：状态进 MeshListState + 窗口；可视区间变了才重画。</summary>
     [JSInvokable]
-    public Task SaveListScroll(double top)
+    public Task OnVScroll(double top, double height)
     {
-        View.ScrollTop = top;
-        return Task.CompletedTask;
+        if (_disposed) return Task.CompletedTask;
+        return InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            View.ScrollTop = Math.Max(0, top);
+            if (_vlist.ApplyScroll(top, height)) RequestRender();
+        });
     }
+
+    private static string Px(double value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "px";
 
     public void Dispose()
     {
         _disposed = true;
         CancelSearchDebounce();
+        try { _ = JS.InvokeVoidAsync("__dd2VList.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
         _selfRef?.Dispose();
         Host.StylesChanged -= OnChanged;
         Assets.Changed -= OnChanged;

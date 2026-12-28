@@ -1,10 +1,12 @@
 @using DD2OutfitEditor.Core
+@using System.Globalization
 @inject AppHost Host
 @inject NpcPresetState Preset
 @inject WorkspaceState Workspace
 @inject MannequinState Mannequin
 @inject EditorContext Context
 @inject FavoritesStore Favorites
+@inject NpcListState View
 @inject Localizer L
 @inject IJSRuntime JS
 @implements IDisposable
@@ -15,6 +17,7 @@
    选中即展开（没有折叠态、没有箭头）：选中行 + 展开区同一个大金框（.lp-acc.open），
    展开区按套列出该 NPC 每套的装备（套1 / 套2 …，行首树状连接线；点装备名进装备编辑页）。
    行渲染走 <NpcItem>（ShouldRender 只比自己的输入）；排序结果按源列表 + 语言缓存在 Core/NpcFilter；
+   统一虚拟列表（Core/VirtualWindow + __dd2VList）：只渲染可视切片，排序/筛选只换切片不搬 DOM；
    三张列表常驻（Home 一起挂着，只切显隐），隐藏时本面板不重渲染。 *@
 <section class="lp @(Visible ? "" : "off")">
     <header class="lp-head">
@@ -38,16 +41,16 @@
         <UiEditFilter Value="_editFilter" ValueChanged="OnEditFilter" />
     </div>
 
-    <div class="lp-list npl-vlist" @ref="_listRef">
-        @* 行常驻 DOM（按原表顺序，@key 永远稳定）：筛选只切 display、排序只改 flex order，不搬 DOM 节点 *@
-        @foreach (var row in _allRows)
+    <div class="lp-list vlist" @ref="_listRef">
+        @* 统一虚拟列表（Core/VirtualWindow + __dd2VList）：只画可视切片；展开行高度由 JS 量 DOM 实际值 *@
+        @{ var range = _vlist.Range; }
+        <div class="vlist-sp" style="height:@Px(range.TopSpacer)"></div>
+        @for (var i = range.Start; i < range.End; i++)
         {
-            var order = _orders.TryGetValue(row, out var o) ? o : -1;
+            var row = _rows[i];
             var open = _selId == row.Npc.Id && _selApp == row.Appearance.Index;
             <NpcItem @key="@(row.Npc.Id + "|" + row.Appearance.Index)"
                      Row="row"
-                     Order="@(order < 0 ? 0 : order)"
-                     Hidden="@(order < 0)"
                      Open="open"
                      Fav="@Favorites.IsFavoriteNpc(row.Npc)"
                      Draft="@_draftIds.Contains(row.Id)"
@@ -64,6 +67,7 @@
         {
             <div class="np-nomatch">@L.T("npc.noMatch")</div>
         }
+        <div class="vlist-sp" style="height:@Px(range.BottomSpacer)"></div>
     </div>
 
     <div class="lp-count">
@@ -110,8 +114,8 @@
     /// <summary>全部外观行（NPC 表载入后建一次；排序缓存挂在它上面，靠引用复用）。</summary>
     private List<NpcRow> _allRows = [];
     private List<NpcRow> _rows = [];
-    /// <summary>当前可见行的视觉顺序（行 → flex order；不在筛选结果里的 = -1，display:none）。</summary>
-    private Dictionary<NpcRow, int> _orders = new(ReferenceEqualityComparer.Instance);
+    /// <summary>统一虚拟列表窗口（行距/展开行高/内边距由 JS 量当前 DOM；窗口计算在 Core/VirtualWindow）。</summary>
+    private readonly VirtualListState _vlist = new();
     private int _total;
     private int _shownSets;
 
@@ -135,6 +139,7 @@
     {
         _wasVisible = Visible;
         _needAttach = Visible;
+        _vlist.ScrollTop = View.ScrollTop;
         Preset.Changed += OnPresetChanged;
         Host.Npcs.Loaded += OnNpcsChanged;
         Host.StylesChanged += OnStylesChanged;
@@ -159,6 +164,7 @@
             // 从隐藏切回显示：隐藏期间 Preset / 收藏 / 数据可能变过（StateHasChanged 被 ShouldRender 挡掉），按当前状态刷一次
             if (Visible)
             {
+                _vlist.ScrollTop = View.ScrollTop;
                 _selId = Preset.SelectedId;
                 _selApp = Preset.SelectedAppearance;
                 _selCostume = Preset.CostumeIndex;
@@ -224,20 +230,49 @@
             }
             if (_needAttach)
             {
-                // 三张列表常驻：每次切回显示时接管键盘 ↑/↓（委托只有一份，最后 attach 的在听）；
-                // 本页不记滚动位置，不挂 __dd2List（那个监听槽要有 SaveListScroll 才接得上）
+                // 三张列表常驻：每次切回显示时接管虚拟列表滚动监听 + 键盘 ↑/↓（委托只有一份，最后 attach 的在听）；
+                // attach 时把 NpcListState 里记着的滚动位置带过去
                 _needAttach = false;
                 _selfRef ??= DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("__dd2VList.attach", _listRef, _selfRef, _vlist.ScrollTop);
                 await JS.InvokeVoidAsync("__dd2Keys.attach", "list", _selfRef);
             }
+            // 量当前渲染出来的行距 / 展开行高 / 内边距（CSS 是唯一来源），变了才重画一次
+            var m = await JS.InvokeAsync<VirtualMeasure>("__dd2VList.measure", ".lp-acc", ".lp-acc.open");
+            if (_vlist.ApplyMetrics(m.Pitch, m.Open, m.PadTop, m.PadBottom)) RequestRender();
             if (_revealActive)
             {
+                // 键盘 ↑/↓ / 切换回来：选中行不在渲染切片里就先按窗口偏移滚过去，在本帧里就 revealSel 拉到可视区
                 _revealActive = false;
-                await JS.InvokeVoidAsync("__dd2List.revealSel", ".lp:not(.off) .lp-acc.open > .lp-row.sel");
+                var range = _vlist.Range;
+                var open = _vlist.OpenIndex;
+                if (open >= 0 && (open < range.Start || open >= range.End))
+                {
+                    await JS.InvokeVoidAsync("__dd2VList.scrollTo", _vlist.ScrollFor(open));
+                }
+                else if (open >= 0)
+                {
+                    await JS.InvokeVoidAsync("__dd2List.revealSel", ".lp:not(.off) .lp-acc.open > .lp-row.sel");
+                }
             }
         }
         catch (JSException) { }
     }
+
+    /// <summary>虚拟列表滚动回写：状态进 NpcListState + 窗口；可视区间变了才重画。</summary>
+    [JSInvokable]
+    public Task OnVScroll(double top, double height)
+    {
+        if (_disposed) return Task.CompletedTask;
+        return InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            View.ScrollTop = Math.Max(0, top);
+            if (_vlist.ApplyScroll(top, height)) RequestRender();
+        });
+    }
+
+    private static string Px(double value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "px";
 
     /// <summary>
     /// 键盘 ↑/↓：与样式列表同一个逻辑 —— 在**当前筛选后的 NPC 列表**里往上 / 往下走一格
@@ -272,11 +307,14 @@
             new NpcQuery(_gender, _species, _search, _sort, _editFilter), L.CurrentLanguage,
             _editedIds, _draftIds));
         _shownSets = CountSets(_rows);
-        var orders = new Dictionary<NpcRow, int>(_allRows.Count, ReferenceEqualityComparer.Instance);
-        foreach (var row in _allRows) orders[row] = -1;
-        for (var i = 0; i < _rows.Count; i++) orders[_rows[i]] = i;
-        _orders = orders;
+        _vlist.Count = _rows.Count;
+        _vlist.SetOpen(OpenIndexOf());
+        _vlist.ClampScroll();
     }
+
+    /// <summary>选中 NPC 的展开行在当前可见列表里的下标（被筛选掉 = -1）。</summary>
+    private int OpenIndexOf() =>
+        _selId == 0 ? -1 : _rows.FindIndex(row => row.Npc.Id == _selId && row.Appearance.Index == _selApp);
 
     private static int CountSets(IReadOnlyList<NpcRow> rows)
     {
@@ -314,6 +352,8 @@
             _selApp = selApp;
             _selCostume = selCostume;
             RefreshOpen();
+            _vlist.SetOpen(OpenIndexOf());
+            _vlist.ClampScroll();
         }
         _ = InvokeAsync(RequestRender);
     }
@@ -507,6 +547,7 @@
     public void Dispose()
     {
         _disposed = true;
+        try { _ = JS.InvokeVoidAsync("__dd2VList.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
         try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "list"); } catch (JSDisconnectedException) { } catch (JSException) { }
         _selfRef?.Dispose();
         Preset.Changed -= OnPresetChanged;

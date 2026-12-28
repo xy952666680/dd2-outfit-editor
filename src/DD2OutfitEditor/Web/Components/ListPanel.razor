@@ -1,4 +1,5 @@
 @using DD2OutfitEditor.Core
+@using System.Globalization
 @inject StyleFeed Feed
 @inject WorkspaceState Workspace
 @inject MannequinState Mannequin
@@ -33,9 +34,13 @@
         <UiEditFilter Value="View.EditFilter" ValueChanged="OnEditFilter" />
     </div>
 
-    <div class="lp-list" @ref="_listRef">
-        @foreach (var row in _filtered)
+    <div class="lp-list vlist" @ref="_listRef">
+        @* 统一虚拟列表（Core/VirtualWindow + __dd2VList）：只画可视区那几十行；选中行展开，展开行高度由 JS 量 DOM 实际值 *@
+        @{ var range = _vlist.Range; }
+        <div class="vlist-sp" style="height:@Px(range.TopSpacer)"></div>
+        @for (var i = range.Start; i < range.End; i++)
         {
+            var row = _filtered[i];
             var open = ReferenceEquals(_selected, row);
             // 展开区里高亮哪一行：网格修改页绑定着这个样式的某个网格 → 高亮那个网格行；否则默认高亮装备行
             var activeMesh = open ? ActiveMeshOf(row) : null;
@@ -55,6 +60,7 @@
                        OnToggleFavorite="ToggleFavorite"
                        OnToggleMeshFavorite="ToggleMeshFavorite" />
         }
+        <div class="vlist-sp" style="height:@Px(range.BottomSpacer)"></div>
     </div>
 
     <div class="lp-count">
@@ -78,6 +84,8 @@
     private StyleSnapshot _snapshot = StyleSnapshot.Empty;
     private List<StyleRow> _filtered = [];
     private StyleRow? _selected;
+    /// <summary>统一虚拟列表窗口（行距/展开行高/内边距由 JS 量当前 DOM；窗口计算在 Core/VirtualWindow）。</summary>
+    private readonly VirtualListState _vlist = new();
     /// <summary>键盘 ↑/↓ 之后要滚进可视区的行下标（渲染完再滚；-1 = 没有）。</summary>
     private int _revealIndex = -1;
     private CancellationTokenSource? _searchDebounceCts;
@@ -115,6 +123,7 @@
     {
         _wasVisible = Visible;
         _needAttach = Visible;
+        _vlist.ScrollTop = View.ScrollTop;
         Feed.Changed += OnFeedChanged;
         Workspace.Changed += OnWorkspaceChanged;
         Favorites.Changed += OnFavoritesChanged;
@@ -141,6 +150,7 @@
             // 从隐藏切回显示：隐藏期间改动集合 / 选中可能变过（StateHasChanged 被 ShouldRender 挡掉），按当前状态刷一次
             if (Visible)
             {
+                _vlist.ScrollTop = View.ScrollTop;
                 SyncSelectedFromWorkspace();
                 RefreshComponents();
                 RebuildFilter();
@@ -223,7 +233,8 @@
             // 选中的行改了槽位（替换网格 / 批量替换）：组件列表从工作副本重取，变了就刷新
             var componentsChanged = RefreshComponentsIfChanged();
             if (componentsChanged) RefreshComponentViews();
-            if (count == _editedCount && !draftChanged && !selectedChanged && !locksChanged && !componentsChanged) return;
+            var virtualChanged = SyncVirtualList();
+            if (count == _editedCount && !draftChanged && !selectedChanged && !locksChanged && !componentsChanged && !virtualChanged) return;
 
             // 编辑筛选开着时，改动集合 / 草稿变了列表就要跟着重筛
             if ((count != _editedCount || draftChanged) && View.EditFilter != EditFilter.None) RebuildFilter();
@@ -325,7 +336,22 @@
 
         // 筛选/搜索之后再置顶：收藏行排最前，其余保持原顺序（规则只有 FavoritesStore.Pin 一份）
         _filtered = Favorites.Pin(rows);
+        SyncVirtualList();
     }
+
+    /// <summary>把列表行数 / 展开行下标同步进虚拟窗口（展开行变了按行距先占位，JS 量到实际高度再修正）。</summary>
+    private bool SyncVirtualList()
+    {
+        var open = OpenIndexOf();
+        var changed = _vlist.Count != _filtered.Count || _vlist.OpenIndex != open;
+        _vlist.Count = _filtered.Count;
+        _vlist.SetOpen(open);
+        _vlist.ClampScroll();
+        return changed;
+    }
+
+    private int OpenIndexOf() =>
+        _selected == null ? -1 : _filtered.FindIndex(row => ReferenceEquals(row, _selected));
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -341,40 +367,64 @@
             }
             if (_needAttach)
             {
-                // 三张列表常驻：每次切回显示时接管滚动监听 + 键盘 ↑/↓（委托只有一份，最后 attach 的在听）；
-                // 隐藏（display:none）回来 scrollTop 会归零 → 把 ListState 里记着的滚动位置放回去
+                // 三张列表常驻：每次切回显示时接管虚拟列表滚动监听 + 键盘 ↑/↓（委托只有一份，最后 attach 的在听）；
+                // attach 时把 ListState 里记着的滚动位置带过去（display:none 回来 scrollTop 会归零）
                 _needAttach = false;
                 _selfRef ??= DotNetObjectReference.Create(this);
-                await JS.InvokeVoidAsync("__dd2List.attach", _listRef, _selfRef);
+                await JS.InvokeVoidAsync("__dd2VList.attach", _listRef, _selfRef, _vlist.ScrollTop);
                 await JS.InvokeVoidAsync("__dd2Keys.attach", "list", _selfRef);
-                if (_filtered.Count > 0) await JS.InvokeVoidAsync("__dd2List.restore", View.ScrollTop);
             }
+            // 量当前渲染出来的行距 / 展开行高 / 内边距（CSS 是唯一来源），变了才重画一次
+            var m = await JS.InvokeAsync<VirtualMeasure>("__dd2VList.measure", ".lp-acc", ".lp-acc.open");
+            if (_vlist.ApplyMetrics(m.Pitch, m.Open, m.PadTop, m.PadBottom)) RequestRender();
             if (_revealIndex >= 0)
             {
-                // 键盘选中之后把那一行滚进可视区：Virtualize 下滚出屏的行会被卸载，
-                // 只改状态不动滚动条，选中的行可能根本不在 DOM 里。
+                // 键盘选中 / 翻页落点：可能还不在渲染切片里 → 用窗口算出来的偏移滚过去（JS 回写后下一帧切片跟上）
                 var index = _revealIndex;
                 _revealIndex = -1;
-                await JS.InvokeVoidAsync("__dd2List.reveal", index, 31);   // 31 = Virtualize 的 ItemSize
+                var range = _vlist.Range;
+                if (index < range.Start || index >= range.End)
+                {
+                    await JS.InvokeVoidAsync("__dd2VList.scrollTo", _vlist.ScrollFor(index));
+                }
+                else
+                {
+                    await JS.InvokeVoidAsync("__dd2List.revealSel", ".lp:not(.off) .lp-acc.open > .lp-row.sel, .lp:not(.off) .lp-acc.open .lp-drow.sel");
+                }
             }
             if (_revealActive)
             {
-                // 高亮行（装备行 .lp-row.sel 或网格行 .lp-drow.sel）拉回屏中
+                // 高亮行（装备行 .lp-row.sel 或网格行 .lp-drow.sel）拉回屏中；不在切片里就先滚到展开行
                 _revealActive = false;
-                await JS.InvokeVoidAsync("__dd2List.revealSel",
-                    ".lp-acc.open > .lp-row.sel, .lp-acc.open .lp-drow.sel");
+                var range = _vlist.Range;
+                var open = _vlist.OpenIndex;
+                if (open >= 0 && (open < range.Start || open >= range.End))
+                {
+                    await JS.InvokeVoidAsync("__dd2VList.scrollTo", _vlist.ScrollFor(open));
+                }
+                else if (open >= 0)
+                {
+                    await JS.InvokeVoidAsync("__dd2List.revealSel", ".lp:not(.off) .lp-acc.open > .lp-row.sel, .lp:not(.off) .lp-acc.open .lp-drow.sel");
+                }
             }
         }
         catch (JSException) { }
     }
 
-    /// <summary>JS 滚动监听回写（节流在 JS 侧）：状态归 ListState，组件只管转交。</summary>
+    /// <summary>虚拟列表滚动回写：状态进 ListState + 窗口；可视区间变了才重画。</summary>
     [JSInvokable]
-    public Task SaveListScroll(double top)
+    public Task OnVScroll(double top, double height)
     {
-        View.ScrollTop = top;
-        return Task.CompletedTask;
+        if (_disposed) return Task.CompletedTask;
+        return InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            View.ScrollTop = Math.Max(0, top);
+            if (_vlist.ApplyScroll(top, height)) RequestRender();
+        });
     }
+
+    private static string Px(double value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "px";
 
     /// <summary>筛选条回抛的单字段意图；锁住的字段不认（防止 UI 绕过锁改值）。</summary>
     private void OnFilterField((FilterField Field, string Value) change)
@@ -564,6 +614,7 @@
         _revealIndex = next;
         SelectCore(rows[next]);
         RefreshComponents();
+        SyncVirtualList();
         _ = InvokeAsync(RequestRender);
     }
 
@@ -574,7 +625,7 @@
     {
         _disposed = true;
         CancelSearchDebounce();
-        try { _ = JS.InvokeVoidAsync("__dd2List.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
+        try { _ = JS.InvokeVoidAsync("__dd2VList.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
         try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "list"); } catch (JSDisconnectedException) { } catch (JSException) { }
         _selfRef?.Dispose();
         Feed.Changed -= OnFeedChanged;
