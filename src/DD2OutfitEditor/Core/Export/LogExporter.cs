@@ -90,7 +90,6 @@ public static class LogExporter
         sb.AppendLine("gameDir     : " + (string.IsNullOrWhiteSpace(gameDir) ? "(none)" : Redact(gameDir)));
         sb.AppendLine("loadMods    : " + settings.LoadMods);
         sb.AppendLine("fullOnly    : " + settings.FullOnly);
-        sb.AppendLine("saveInterval: " + settings.SaveInterval);
         var listHit = new[] { Path.Combine(AppPaths.DataDir, "dd2.list"),
                               Path.Combine(AppPaths.PathListDir, "dd2.list"),
                               Path.Combine(AppPaths.PathListDir, "dd2.list.gz") }

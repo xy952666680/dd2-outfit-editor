@@ -63,23 +63,6 @@
                 <button type="button" class="ui-btn ui-tog @(Workspace.ShowSubMesh ? "on" : "")"
                         @onclick="ToggleShowSubMesh">@L.T(Workspace.ShowSubMesh ? "common.on" : "common.off")</button>
             </UiFieldRow>
-            <UiFieldRow Label="@L.T("settings.bodyPose")">
-                <button type="button" class="ui-btn ui-tog @(Host.Settings.BodyPose ? "on" : "")"
-                        @onclick="ToggleBodyPoseAsync">@L.T(Host.Settings.BodyPose ? "common.on" : "common.off")</button>
-            </UiFieldRow>
-        </section>
-
-        <section class="st-sec">
-            <h4>@L.T("settings.save")</h4>
-            <UiFieldRow Label="@L.T("settings.autosave")">
-                <UiSelect Value="@Host.Settings.SaveInterval.ToString()"
-                          Options="@IntervalOptions()"
-                          ValueChanged="OnIntervalChanged" />
-            </UiFieldRow>
-            <UiFieldRow Label="@L.T("settings.saveOnClose")">
-                <button type="button" class="ui-btn ui-tog @(Host.Settings.SaveOnClose ? "on" : "")"
-                        @onclick="ToggleSaveOnClose">@L.T(Host.Settings.SaveOnClose ? "common.on" : "common.off")</button>
-            </UiFieldRow>
         </section>
 
         <section class="st-sec">
@@ -100,9 +83,6 @@
             </UiFieldRow>
             <UiFieldRow Label="@L.T("cache.rebuild")">
                 <button type="button" class="ui-btn" @onclick="() => OnRebuild.InvokeAsync()">@L.T("settings.rebuildRun")</button>
-            </UiFieldRow>
-            <UiFieldRow Label="@L.T("settings.pathList")">
-                <button type="button" class="ui-btn" @onclick="OpenPathsAsync">@L.T("settings.open")</button>
             </UiFieldRow>
             <UiFieldRow Label="@L.T("settings.exportLogs")">
                 @if (_logStatus.Length > 0)
@@ -174,14 +154,6 @@
     private Task ShowLicenseAsync() => ShowDocAsync("license", "settings.license");
     private Task ShowThirdPartyAsync() => ShowDocAsync("thirdparty", "settings.thirdParty");
 
-    private IReadOnlyList<SelectOption> IntervalOptions() =>
-    [
-        new("0", L.T("settings.autoOff")),
-        new("5", L.T("settings.minutes", 5)),
-        new("15", L.T("settings.minutes", 15)),
-        new("30", L.T("settings.minutes30")),
-    ];
-
     private IReadOnlyList<SelectOption> LanguageOptions()
     {
         var list = new List<SelectOption>();
@@ -226,15 +198,6 @@
     }
 
     private void ToggleShowSubMesh() => Workspace.ShowSubMesh = !Workspace.ShowSubMesh;
-
-    /// <summary>体型 / 姿势功能开关（默认关）：落盘 + 通知面板刷新 + 把开关推给岛（关掉时岛会复位这两项）。</summary>
-    private void ToggleBodyPoseAsync()
-    {
-        Host.UpdateSettings(s => s.BodyPose = !s.BodyPose);
-        Host.NotifySettingsChanged();
-        // 岛的闸门 / 复位 / 恢复由 MannequinPanel 在 SettingsChanged 里统一做（值唯一真值在 C#），
-        // 这里不再直接调 JS —— 两处各调一次会抢顺序。
-    }
 
     private async Task OnLanguageChangedAsync(string? value)
     {
@@ -282,27 +245,6 @@
     {
         Host.UpdateSettings(s => s.FullOnly = !s.FullOnly);
         Host.NotifySettingsChanged();
-    }
-
-    private void ToggleSaveOnClose()
-    {
-        Host.UpdateSettings(s => s.SaveOnClose = !s.SaveOnClose);
-    }
-
-    private async Task OnIntervalChanged(string? value)
-    {
-        var minutes = int.TryParse(value, out var v) ? v : 0;
-        if (minutes is not (0 or 5 or 15 or 30)) minutes = 0;
-        Host.UpdateSettings(s => s.SaveInterval = minutes);
-        Workspace.OnSaveIntervalChanged();
-        try { await JS.InvokeVoidAsync("__dd2Prefs.setInterval", minutes); }
-        catch (JSException) { }
-    }
-
-    private async Task OpenPathsAsync()
-    {
-        try { await JS.InvokeVoidAsync("__dd2Settings.open", "paths"); }
-        catch (JSException) { }
     }
 
     private Task Close() => OnClose.InvokeAsync();

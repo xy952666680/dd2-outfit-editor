@@ -109,10 +109,6 @@
         <span class="mme-badge" data-tip="@L.T("status.mmeBadgeTip", detail.Tex, detail.Struct)"
               @onclick="OpenMmeDirAsync">@L.T("status.mmeBadge", modCount)</span>
     }
-    <button type="button" class="tb-btn @(_saveState == 1 ? "saving" : _saveState == 2 ? "saved" : HasSaveError ? "failed" : "")"
-            disabled="@(_busy || _saveState == 1)"
-            data-tip="@(HasSaveError ? L.T("action.saveFailed", SaveErrorText) : L.T("action.saveNowTip"))"
-            @onclick="SaveNowAsync">@L.T(HasSaveError ? "action.retrySave" : _saveState == 1 ? "action.saving" : _saveState == 2 ? "action.savedOk" : "action.saveNow")</button>
     <button type="button" class="tb-btn" disabled="@_busy" data-tip="@L.T("settings.title")"
             @onclick="() => _settingsOpen = true">@L.T("settings.short")</button>
     @if (Hint.Key.Length > 0)
@@ -189,11 +185,18 @@
             SetHint("action.editsNewer", Workspace.EditsBackupPath ?? "");
     }
 
-    /// <summary>dirty 落盘失败/恢复：按钮变红或复原（可能在后台线程触发）。</summary>
+    /// <summary>落盘失败/恢复（edits.json 或 npc-edits.json）：失败写进顶栏提示文字（唯一渲染点），恢复时收掉。</summary>
     private void OnSaveStateChanged()
     {
         if (_disposed) return;
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            var error = SaveErrorText;
+            if (error != null) SetHint("action.saveFailed", error);
+            else if (Hint.Key == "action.saveFailed") ClearHint();
+            StateHasChanged();
+        });
     }
 
     private void OnStylesChanged()
@@ -256,39 +259,8 @@
         if (on) Workspace.SyncCrossGender();
     }
 
-    private int _saveState;   // 0 空闲 / 1 保存中 / 2 已保存
-
-    /// <summary>最近一次落盘失败（edits.json 或 npc-edits.json 任一份）→ 按钮停在红色重试态。</summary>
-    private bool HasSaveError => Workspace.SaveError != null || NpcPreset.SaveError != null;
-
+    /// <summary>最近一次落盘失败（edits.json 或 npc-edits.json 任一份）；null = 最新改动已在磁盘上。</summary>
     private string? SaveErrorText => Workspace.SaveError ?? NpcPreset.SaveError;
-
-    private async Task SaveNowAsync()
-    {
-        _saveState = 1;
-        StateHasChanged();
-
-        var ok = Workspace.FlushEdits();
-        var npcOk = NpcPreset.RetrySave();
-        try { await JS.InvokeVoidAsync("__dd2Prefs.flush"); }
-        catch (Exception e) { AppPaths.Log("prefs flush failed: " + e.Message); }
-
-        if (!ok || !npcOk)
-        {
-            // 失败就停在 failed 态（按钮变红、title 带原因），不假装「已保存」
-            _saveState = 0;
-            SetHint("action.saveFailed", SaveErrorText ?? L.T("common.unknownError"));
-            StateHasChanged();
-            return;
-        }
-
-        _saveState = 2;
-        SetHint("action.savedAt", DateTime.Now.ToString("HH:mm:ss"));
-        StateHasChanged();
-        await Task.Delay(1600);
-        _saveState = 0;
-        await InvokeAsync(StateHasChanged);
-    }
 
     private void StartRebuildFromSettings()
     {

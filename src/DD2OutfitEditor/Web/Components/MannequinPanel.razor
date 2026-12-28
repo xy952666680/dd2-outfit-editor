@@ -14,9 +14,9 @@
    顶部三行（对齐左栏顶栏的行高节奏：标题行 18 · 控件行 24 · 行间 12 · 上 18 下 12）：
      ① 标题「角色面板」（只有标题，没有性别分段）；
      ② 隐藏 / NPC修改 / 动作 三颗（左对齐、间距 12）：假人显隐 · NPC 修改状态显示（不可点，亮 = 3D 在 NPC编辑 模式）· 独立动作页；
-     ③ 应用 / 取消 / 恢复 / 对照（作用在 NPC 修改上，只在 NPC编辑 模式下可用）。
+     ③ 保存 / 取消 / 复原 / 对照（作用在 NPC 修改上，只在 NPC编辑 模式下可用）。
    正文：动作模式整页换 <AnimationPanel>（第一行动作列表、第二行选择框+停止）；其余模式是页签 装备 / 体型 / 克隆（体型页签跟着
-   Settings.BodyPose；克隆页签 = 替换NPC套装模块 ClonePanel）+ 对应内容。
+   Settings.BodyPose 已删（体型页签常开）；克隆页签 = 替换NPC套装模块 ClonePanel）+ 对应内容。
    底栏（.fe-bar）：模拟 = 按当前页签一颗重置按钮（装备页 → 重置装备，体型页 → 重置体型，都只重置当前性别那套）；
    NPC编辑 = 修改 0 步 + 撤销 / 重做（占位、禁用态——NPC 编辑逻辑接入后再接自己的撤销栈，不统计模拟操作）；动作 = 时间。 *@
 
@@ -205,14 +205,12 @@
     }
     else
     {
-    @* 体型页签跟着设置开关（settings.json 的 BodyPose，默认关）：关着时页签锁定、_tab 落回装备页；
-       3D 那一层由 __dd2Island.setBodyPoseEnabled(false) 一并拒收，两层都在才叫关。 *@
-    @if (!BodyPoseOn && _tab == "body") { _tab = "gear"; }
+    @* 体型页签始终可用（原设置里的「体型 / 姿势」开关已删）。 *@
     @* 克隆页签只在 NPC编辑 模式可用（克隆改的是 NPC 草稿）；模拟时锁住、停在克隆页签也落回装备页 *@
     @if (!PanelMode.IsNpcEdit && _tab == "clone") { _tab = "gear"; }
     <div class="mq-tabs ui-seg ui-seg--fill">
         <button type="button" class="ui-tog @(_tab == "gear" ? "on" : "")" @onclick='() => _tab = "gear"'>@L.T("mq.tabGear")</button>
-        <button type="button" class="ui-tog @(_tab == "body" ? "on" : "")" disabled="@(!BodyPoseOn)" data-tip="@(BodyPoseOn ? "" : L.T("mq.frozen"))" @onclick='() => _tab = "body"'>@L.T("mq.tabBody")</button>
+        <button type="button" class="ui-tog @(_tab == "body" ? "on" : "")" @onclick='() => _tab = "body"'>@L.T("mq.tabBody")</button>
         <button type="button" class="ui-tog @(_tab == "clone" ? "on" : "")" disabled="@(!PanelMode.IsNpcEdit)"
                 data-tip="@(PanelMode.IsNpcEdit ? "" : L.T("mq.npcEditOnly"))" @onclick='() => _tab = "clone"'>@L.T("mq.tabClone")</button>
     </div>
@@ -322,9 +320,6 @@
     private string _tab = "gear";   /* 装备 / 体型 / 克隆 */
     private string _animTime = "";  /* 动作模式底栏显示的时间（AnimationPanel 回传） */
     private string _bodyTab = "body"; /* 身体 / 头部 / 上半身 / 下半身 */
-    private bool _bodyPoseApplied;   /* 首帧把体型开关（Settings.BodyPose）推给岛，只推一次 */
-    private bool _bodyPoseWasOn;     /* 上次看到的 BodyPose：OnSettingsChanged 里判「开→关 / 关→开」 */
-    private bool BodyPoseOn => Host.Settings.BodyPose;
     /* 模拟的体型滑块值：男 / 女两套彻底分开（键 "M" / "F"），只在内存（关闭丢弃，不落盘） */
     private readonly Dictionary<string, Dictionary<string, double>> _bodyValues = new(StringComparer.Ordinal)
     {
@@ -350,7 +345,6 @@
 
     protected override void OnInitialized()
     {
-        _bodyPoseWasOn = BodyPoseOn;
         _lastBodyGender = BodyGender;
         Mannequin.Changed += OnMannequinChanged;
         Preset.Changed += OnPresetChanged;
@@ -361,7 +355,6 @@
         Batch.Changed += OnWorkspaceChanged;      // 进/出批量页：「编辑」按钮的禁用状态要跟着变
         Favorites.Changed += OnMannequinChanged;  // 收藏变了：装备下拉跟着重算
         L.Changed += OnLanguageChanged;
-        Host.SettingsChanged += OnSettingsChanged; // 设置弹窗里切体型开关 → 页签跟着锁/解锁
         ApplySelectedNpcBody();   // 若进来时已选着 NPC（组件重建）：把它的身形滑块载进来
     }
 
@@ -372,7 +365,7 @@
         {
             var loaded = ApplySelectedNpcBody();
             var compare = PanelMode.IsNpcEdit && Preset.CompareOriginal;
-            if (BodyPoseOn && PanelMode.IsNpcEdit && (loaded || compare != _lastCompare))
+            if (PanelMode.IsNpcEdit && (loaded || compare != _lastCompare))
             {
                 _lastCompare = compare;
                 try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", IslandBodySnapshot()); }
@@ -418,16 +411,13 @@
         if (_disposed) return;
         _ = InvokeAsync(async () =>
         {
-            // 换性别 = 换那套体型记录：开着体型功能时把新性别那套值推给岛
+            // 换性别 = 换那套体型记录：把新性别那套值推给岛
             var g = BodyGender;
             if (!string.Equals(g, _lastBodyGender, StringComparison.Ordinal))
             {
                 _lastBodyGender = g;
-                if (BodyPoseOn)
-                {
-                    try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", IslandBodySnapshot()); }
-                    catch (JSException) { /* 岛没就绪：下次开页签会再推 */ }
-                }
+                try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", IslandBodySnapshot()); }
+                catch (JSException) { /* 岛没就绪：下次开页签会再推 */ }
             }
             StateHasChanged();
         });
@@ -444,7 +434,7 @@
             _bodyStepBefore = null;
             _lastCompare = false;
             ApplySelectedNpcBody();   // 清空 _npcBody 并载入该 NPC 原身形
-            if (PanelMode.IsNpcEdit && BodyPoseOn)
+            if (PanelMode.IsNpcEdit)
             {
                 try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
                 catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
@@ -491,54 +481,10 @@
             }
             _bodyStepBefore = null;   // 模式切换把进行中的滑块操作作废
             _lastCompare = PanelMode.IsNpcEdit && Preset.CompareOriginal;
-            if (BodyPoseOn)
-            {
-                try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", IslandBodySnapshot()); }
-                catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
-            }
+            try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", IslandBodySnapshot()); }
+            catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
             if (!_disposed) StateHasChanged();
         });
-    }
-
-    private void OnSettingsChanged()
-    {
-        if (_disposed) return;
-        _ = InvokeAsync(ApplyBodyPoseSettingAsync);
-    }
-
-    /// <summary>
-    /// 设置里 BodyPose 开关变了：闸先推给岛，再按新状态把 C# 里的值（唯一真值）推过去 / 复位。
-    /// 值只住 C# 内存：_bodyValues（本组件，男 / 女两套，关闭丢弃不落盘）——JS 只执行，不写 prefs。
-    /// </summary>
-    private async Task ApplyBodyPoseSettingAsync()
-    {
-        if (_disposed) return;
-        var on = BodyPoseOn;
-        if (on == _bodyPoseWasOn)
-        {
-            StateHasChanged();
-            return;
-        }
-        _bodyPoseWasOn = on;
-        try
-        {
-            await JS.InvokeVoidAsync("__dd2Island.setBodyPoseEnabled", on);
-            if (!on)
-            {
-                // 关 = 复位：C# 内存归中性（JS 只照着复位骨）
-                foreach (var slider in BodySliderCatalog.Sliders) CurrentBody[slider.Key] = slider.Neutral;
-                await JS.InvokeVoidAsync("__dd2Island.resetBody");
-            }
-            else
-            {
-                await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot());
-            }
-        }
-        catch (JSException)
-        {
-            // 岛没就绪（或已切走）：C# 的值已按新状态改好；首帧重试 / 下次开页签会再推
-        }
-        if (!_disposed) StateHasChanged();
     }
 
     /// <summary>当前性别那套体型值的完整快照（缺的键按滑块中性值补）。</summary>
@@ -664,11 +610,8 @@
             foreach (var slider in BodySliderCatalog.Sliders)
                 dst[slider.Key] = body.TryGetValue(slider.Key, out var v) ? v : slider.Neutral;
             _bodyStepBefore = null;
-            if (BodyPoseOn)
-            {
-                try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
-                catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
-            }
+            try { await JS.InvokeAsync<Dictionary<string, double>>("__dd2Island.applyBodyValues", BodySnapshot()); }
+            catch (JSException) { /* 岛没就绪：下次开页签 / 换性别会再推 */ }
             if (!_disposed) StateHasChanged();
         });
     }
@@ -692,18 +635,12 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        if (_bodyPoseApplied) return;
-        _bodyPoseApplied = true;
         for (var attempt = 0; attempt < 20; attempt++)
         {
             try
             {
-                await JS.InvokeAsync<bool>("__dd2Island.setBodyPoseEnabled", BodyPoseOn);
-                if (BodyPoseOn)
-                {
-                    // 值唯一真值在 C#：启动时把内存值推给岛（JS 不读 prefs 的 body）
-                    await JS.InvokeVoidAsync("__dd2Island.applyBodyValues", BodySnapshot());
-                }
+                // 值唯一真值在 C#：启动时把内存值推给岛（JS 不读 prefs 的 body）
+                await JS.InvokeVoidAsync("__dd2Island.applyBodyValues", BodySnapshot());
                 break;
             }
             catch (JSException)
@@ -764,6 +701,5 @@
         Workspace.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnMannequinChanged;
         L.Changed -= OnLanguageChanged;
-        Host.SettingsChanged -= OnSettingsChanged;
     }
 }

@@ -35,42 +35,6 @@
         ::selection { background: var(--sel-bg); }
 
         /* 统一切换按钮（原复选框按钮）：选中 = 高亮 */
-            /* 关窗询问 */
-        .cask {
-            position: fixed; inset: 0; z-index: 1200;
-            display: flex; align-items: center; justify-content: center;
-            background: var(--scrim);
-        }
-        .cask-win {
-            width: var(--w-cask); box-sizing: border-box;
-            padding: var(--sp-3) var(--sp-4);
-            border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: 5px;
-            background: var(--bg-raise); color: var(--fg);
-            font-size: var(--fs-body);
-        }
-        .cask-title { font-weight: 700; margin-bottom: var(--sp-2); }
-        .cask-text { color: var(--fg-soft); line-height: 1.6; }
-        .cask-rm { margin: 0; accent-color: var(--warn); }
-        .cask-remember { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0; color: var(--fg-mute); }
-        .cask-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); }
-        .cask-btn {
-        height: var(--h-md);
-        padding: 0 var(--sp-2);
-        border: 0;
-        border-radius: var(--r-2);
-        box-shadow: inset 0 0 0 1px var(--line);
-        background: var(--bg-1);
-        color: var(--fg);
-        font: inherit;
-        font-size: var(--fs-body);
-        cursor: default;
-        box-sizing: border-box;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        line-height: 1;
-    }
-        .cask-btn:hover { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-fg); }
         .titlebar {
             flex: none;
             display: flex;
@@ -139,9 +103,6 @@
         <Routes />
     </main>
 
-    <script>
-        window.__dd2I18n = @((MarkupString)_i18nJson);
-    </script>
     <script>
         /* 统一悬停气泡：任何带 data-tip 的元素，悬停 0.5s 或键盘聚焦时弹一个全局浮层（.ui-float-tip）。
            规则：宽按内容、上限 var(--w-tip)；高自动；默认挂元素下方左对齐，底部放不下翻到上方，
@@ -340,7 +301,7 @@
                 if (wv) wv.postMessage('max');
             });
 
-            // ---- 3D/视图偏好：JS 只管 light（防抖 800ms 走 /api/prefs，关闭前 keepalive 兜底） ----
+            // ---- 3D/视图偏好：JS 只管 light（800ms 防抖走 /api/prefs，pagehide keepalive 兜底） ----
             // 体型值不在这里：它的唯一真值在 C#（MannequinPanel 的内存，关闭丢弃不落盘），
             // 由 C# 主动推给岛；JS 不再读写 prefs 的 Body（2026-12-20 收口）。
             window.__dd2Prefs = (function () {
@@ -356,25 +317,9 @@
                         }).catch(function () { });
                     } catch (e) { }
                 }
-                var intervalMs = 0;      // 0 = 仅关闭时保存
-                var tick = null;         // 定时保存
-                var dirty = false;
                 function touch() {
-                    dirty = true;
-                    if (intervalMs === 0) return;      // 仅关闭时保存：只标记，不写
                     clearTimeout(timer);
-                    timer = setTimeout(function () { post(false); dirty = false; }, 800);
-                }
-                function setIntervalMinutes(min) {
-                    intervalMs = Math.max(0, min | 0) * 60000;
-                    if (tick) { clearInterval(tick); tick = null; }
-                    if (intervalMs > 0) {
-                        tick = setInterval(function () {
-                            if (!dirty) return;
-                            post(false);
-                            dirty = false;
-                        }, intervalMs);
-                    }
+                    timer = setTimeout(function () { post(false); }, 800);
                 }
                 // 把状态刷到 DOM/岛上；Blazor 晚渲染也没关系，sync() 会在几个时间点重试
                 function sync() {
@@ -390,26 +335,15 @@
                     sync();
                 }
                 fetch('/api/prefs').then(function (r) { return r.json(); }).then(apply).catch(function () { });
-                fetch('/api/appinfo').then(function (r) { return r.json(); })
-                    .then(function (d) { setIntervalMinutes(d && d.saveInterval ? d.saveInterval : 0); })
-                    .catch(function () { });
                 // 渲染/岛就绪时间不确定：几个时间点各补一次
                 [300, 1200, 2500, 5000].forEach(function (ms) { setTimeout(sync, ms); });
-                window.addEventListener('pagehide', function () { if (dirty) post(true); });
+                window.addEventListener('pagehide', function () { post(true); });
                 return {
                     state: state,
-                    apply: apply,
-                    set: function (k, v) { state[k] = v; touch(); },
-                    setInterval: setIntervalMinutes,
-                    flush: function () { post(true); dirty = false; }
+                    set: function (k, v) { state[k] = v; touch(); }
                 };
             })();
 
-            // 关窗询问：「保存改动？」是 / 否 + 以后不再提示。
-            // 用纯 DOM 画，避免 Blazor 重渲染时序问题；答案回给 C# 由它决定是否落盘。
-            // Blazor 的 Virtualize 只在滚动时重新量视口；数据在首帧就到位时
-            // 容器高度还是 0，会被判定「没有可见项」而只渲染两个占位 div。
-            // 这里补一次 scroll 事件把它叫醒（幂等，多叫几次无害）。
             // 「选择文件」按钮 → 点隐藏的 <input type=file>。
             // 必须在这一层同步触发：走 Blazor 的事件回调再回来已经离开用户手势，浏览器会拦掉文件对话框。
             document.addEventListener('click', function (e) {
@@ -436,8 +370,8 @@
                     if (t && t.closest && t.closest('.ui-select')) return;
                     // 自绘下拉的弹层开着：↑/↓ 属于下拉
                     if (document.querySelector('.ui-select.open')) return;
-                    // 弹窗开着（导出 / 设置 / 新增网格 / 关窗确认）时不接管
-                    if (document.querySelector('[role=dialog], .ex-mask, .ui-mask, .cask, .e-lockmask')) return;
+                    // 弹窗开着（导出 / 设置 / 新增网格 / 修改管理）时不接管
+                    if (document.querySelector('[role=dialog], .ex-mask, .ui-mask, .e-lockmask')) return;
                     e.preventDefault();          // 别让列表 / 页面再跟着滚一屏
                     try { dotNet.invokeMethodAsync('StepRow', e.key === 'ArrowUp' ? -1 : 1); } catch (err) { }
                 }
@@ -507,34 +441,6 @@
             window.__dd2Post = function (obj) {
                 if (!wv) return;
                 wv.postMessage(typeof obj === 'string' ? obj : JSON.stringify(obj));
-            };
-
-            window.__dd2CloseAsk = function () {
-                if (document.querySelector('.cask')) return;
-                var st = window.__dd2I18n || {};
-                var mask = document.createElement('div');
-                mask.className = 'cask';
-                mask.innerHTML =
-                    '<div class="cask-win">' +
-                    '  <div class="cask-title">' + (st.closeAskTitle || '保存改动？') + '</div>' +
-                    '  <div class="cask-text">' + (st.closeAskText || '关闭前把未保存的改动写入 edits.json？') + '</div>' +
-                    '  <label class="cask-remember"><input type="checkbox" class="cask-rm"> ' +
-                    (st.closeAskRemember || '以后不再提示') + '</label>' +
-                    '  <div class="cask-actions">' +
-                    '    <button type="button" class="cask-btn" data-ans="yes">' + (st.yes || '是') + '</button>' +
-                    '    <button type="button" class="cask-btn" data-ans="no">' + (st.no || '否') + '</button>' +
-                    '  </div>' +
-                    '</div>';
-                document.body.appendChild(mask);
-
-                function finish(save) {
-                    var rm = mask.querySelector('.cask-rm');
-                    var payload = { type: 'close-answer', save: save, remember: !!(rm && rm.checked) };
-                    mask.remove();
-                    if (wv) wv.postMessage(JSON.stringify(payload));
-                }
-                mask.querySelector('[data-ans="yes"]').addEventListener('click', function () { finish(true); });
-                mask.querySelector('[data-ans="no"]').addEventListener('click', function () { finish(false); });
             };
 
             // 设置弹窗用的门面：只做 fetch，不含任何判定
@@ -788,20 +694,3 @@
 </body>
 </html>
 
-@code {
-    private string _i18nJson = "{}";
-
-    protected override void OnInitialized() => BuildI18n();
-
-    private void BuildI18n()
-    {
-        _i18nJson = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
-        {
-            ["closeAskTitle"] = L.T("close.title"),
-            ["closeAskText"] = L.T("close.text"),
-            ["closeAskRemember"] = L.T("close.remember"),
-            ["yes"] = L.T("common.yes"),
-            ["no"] = L.T("common.no"),
-        });
-    }
-}

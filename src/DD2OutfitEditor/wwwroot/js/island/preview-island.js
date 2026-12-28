@@ -10,12 +10,7 @@ import * as anim from '../viewer/animation.js';
 import { createCharacter } from '../viewer/character.js';
 import { S } from '../core/state.js';
 
-// **体型功能的开关由设置决定**（settings.json 的 BodyPose，默认关；MannequinPanel 的体型页签跟着锁）。
-// 光锁按钮不够：关着时这一层也要拒收推来的值（applyBodyValues / setBodyValue），
-// 骨才不会被改。复位（resetBody）总是允许 —— 关开关时 C# 会先推复位。
-// 值的唯一真值在 C#（MannequinPanel 的内存，关闭丢弃）；JS 只执行，不读不写 prefs 的 body。
-// 开关只有一份：C# 启动时 / 每次切换经 `setBodyPoseEnabled(on)` 推过来（真值在 C# 的 `Settings.BodyPose`）。
-let bodyPoseEnabled = false;
+// 体型值的唯一真值在 C#（MannequinPanel 的内存，关闭丢弃）；JS 只执行，不读不写 prefs 的 body。
 // 拖动期间每个 input 事件都会调 setBodyValue：只标脏，rAF 里一帧最多 apply 一次（否则每格都全量重算骨 + syncDom → 掉帧）
 let bodyApplyQueued = false;
 function queueBodyApply() {
@@ -851,15 +846,6 @@ function inspect() {
   };
 }
 
-/* 体型功能总开关（真值在 C# 的 Settings.BodyPose，设置弹窗切换后推过来）。
-   这里只是一道闸：关着时 setBodyValue / applyBodyValues 拒收；
-   复位、恢复、落盘全部由 C# 决定（值唯一真值在 C#：MannequinPanel._bodyValues）——
-   JS 不再自己 reset()、不再写 prefs 的 body。 */
-function setBodyPoseEnabled(on) {
-  bodyPoseEnabled = !!on;
-  return bodyPoseEnabled;
-}
-
 window.__dd2Island = {
   init,
   show,
@@ -913,19 +899,16 @@ window.__dd2Island = {
   },
   setLight: setKeyLight,
   setBodyValue: function (key, value) {
-    if (!bodyPoseEnabled) return false;          // 体型功能关着（设置里开）
     body.setValue(key, value);
     queueBodyApply();                            // 拖动态：合并到下一帧，一帧最多 apply 一次
     return true;                                 // prefs 落盘归 C#（JS 不再写 body）
   },
   applyBodyValues: function (values) {
-    if (!bodyPoseEnabled) return body.getValues();  // 关着：推来的值一律不灌进骨
     body.setValues(values || {});
     queueBodyApply();
     return body.getValues();
   },
   resetBody: function () {
-    // 复位总是允许（连关开关时那一下也要走它）：回到中性不会改坏任何东西
     body.reset();
     queueBodyApply();
     return body.getValues();
@@ -979,9 +962,6 @@ window.__dd2Island = {
     return { body: body.inspectSliders(!!onlyActive) };
   },
   setChainEnabled: function (on) { chain.setEnabled(on); return chain.isEnabled(); },
-  /* 体型功能开关（C# Settings.BodyPose 推过来）；返回当前状态 */
-  setBodyPoseEnabled: setBodyPoseEnabled,
-  bodyPoseEnabled: function () { return bodyPoseEnabled; },
   chainEnabled: function () { return chain.isEnabled(); },
   inspectChains: function () { return chain.inspect(); },
   // 链黑匣子：C# 每次 push 后读一次，非空就写进 app.log（随机绑定错位只这一次现场）

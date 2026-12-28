@@ -83,7 +83,7 @@ public sealed partial class WorkspaceState
 
         if (count > 0)
         {
-            SaveEdits();
+            SaveNow();
             Changed?.Invoke();
         }
         return count;
@@ -137,8 +137,7 @@ public sealed partial class WorkspaceState
             if (originalOff) Volatile.Write(ref _showOriginal, false);
         }
 
-        SaveEdits();
-        FlushEdits();
+        SaveNow();
         Changed?.Invoke();
     }
 }

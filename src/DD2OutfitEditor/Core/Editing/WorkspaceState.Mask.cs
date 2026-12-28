@@ -153,7 +153,7 @@ public sealed partial class WorkspaceState
         }
         if (changed)
         {
-            SaveEdits();
+            SaveNow();
             Changed?.Invoke();
         }
         return changed;

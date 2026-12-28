@@ -24,7 +24,6 @@ public sealed partial class ApiServer
             {
                 "mods" => _host.Settings.ModsDir,
                 "mmemods" => MmeDb.DirOf(_host.Settings.GameDir),
-                "paths" => AppPaths.PathListDir,
                 _ => _host.Settings.GameDir,
             };
             if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return Err("dir_not_found");

@@ -74,8 +74,7 @@ public sealed partial class WorkspaceState
             }
         }
 
-        SaveEdits();
-        FlushEdits();
+        SaveNow();
         Changed?.Invoke();
         return count;
     }

@@ -7,6 +7,9 @@ public sealed class Settings
 {
     public const int CurrentVersion = 1;
 
+    /// <summary>已删除的旧字段名：读盘时若还存在就重写一遍把残留清掉。</summary>
+    private static readonly string[] LegacyKeys = ["ColWidths", "BodyPose", "SaveInterval", "SaveOnClose", "CloseAsk", "CloseSave"];
+
     [JsonPropertyName("version")]
     public int Version { get; set; } = CurrentVersion;
 
@@ -31,22 +34,6 @@ public sealed class Settings
 
     /// <summary>点最小化时收进托盘（不占任务栏）。</summary>
     public bool MinimizeToTray { get; set; }
-
-    /// <summary>体型功能（实验性，默认关）：关着时角色面板体型页签锁定、岛侧 setBodyPoseEnabled(false) 拒收调用。</summary>
-    public bool BodyPose { get; set; }
-
-    /// <summary>自动保存间隔（分钟）：0=关、5、15、30。</summary>
-    public int SaveInterval { get; set; }
-
-    /// <summary>关闭窗口时是否保存（未保存的编辑 + 3D 视图状态）。</summary>
-    public bool SaveOnClose { get; set; } = true;
-
-    /// <summary>关闭时是否弹窗询问（「以后不再提示」会把它置 false）。</summary>
-    public bool CloseAsk { get; set; } = true;
-
-    /// <summary>不再询问后沿用的答案：true=保存，false=直接关。</summary>
-    public bool CloseSave { get; set; } = true;
-
 
     /// <summary>FMM 的 Mods 目录（打包输出到这里）；为空则让用户选一次。</summary>
     public string? ModsDir { get; set; }
@@ -92,14 +79,12 @@ public sealed class Settings
                         return new Settings();
                     }
                     s.Version = CurrentVersion;
-                    // 历史值（1 分钟等）归一到 0/5/15/30
-                    if (s.SaveInterval is not (0 or 5 or 15 or 30))
-                        s.SaveInterval = s.SaveInterval <= 0 ? 0 : 5;
-                    if (raw.Contains("\"ColWidths\"", StringComparison.Ordinal))
+                    // 已删字段（UI 布局 / 假人体型 / 自动保存 / 关闭时保存 / 体型姿势开关）：读到就顺手从盘上清掉
+                    var legacy = LegacyKeys.Any(k => raw.Contains("\"" + k + "\"", StringComparison.Ordinal));
+                    if (legacy)
                     {
-                        // 旧版记的分栏宽度：UI 布局不落盘，读到就顺手从盘上清掉
                         s.Save();
-                        AppPaths.Log("settings.json: dropped legacy ColWidths");
+                        AppPaths.Log("settings.json: dropped legacy fields (" + string.Join(", ", LegacyKeys.Where(k => raw.Contains("\"" + k + "\"", StringComparison.Ordinal))) + ")");
                     }
                     return s;
                 }

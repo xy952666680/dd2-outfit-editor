@@ -390,9 +390,6 @@ public sealed class MainWindow : Form
                      $"min={MinimumSize.Width}x{MinimumSize.Height}");
     }
 
-    private bool _closeConfirmed;
-    private TaskCompletionSource<(bool Save, bool Remember)>? _closeAnswer;
-
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
@@ -418,7 +415,7 @@ public sealed class MainWindow : Form
         var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         var menu = new ContextMenuStrip();
         menu.Items.Add("打开", null, (_, _) => RestoreFromTray());
-        menu.Items.Add("退出", null, (_, _) => { _closeConfirmed = true; RestoreFromTray(false); Close(); });
+        menu.Items.Add("退出", null, (_, _) => { RestoreFromTray(false); Close(); });
 
         _tray = new NotifyIcon
         {
@@ -443,81 +440,10 @@ public sealed class MainWindow : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        // 用户主动关窗（✕ / Alt+F4 / 任务栏）才走询问/保存流程；
-        // 系统关机、进程退出这类直接放行，避免卡住关机。
-        var userClosing = e.CloseReason is CloseReason.UserClosing or CloseReason.TaskManagerClosing;
-        if (!_closeConfirmed && userClosing)
-        {
-            e.Cancel = true;
-            _ = BeginCloseAsync();
-            return;
-        }
-
+        // 一切编辑都在「保存 / 复原 / 执行」时已整份落盘，关窗不再有询问或兜底写盘（用户口径：关闭时保存全链路删掉）。
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
         WorkspaceState.Active?.Dispose();
         base.OnFormClosing(e);
-    }
-
-    private async Task BeginCloseAsync()
-    {
-        var st = _host.Settings;
-        var save = st.SaveOnClose;
-
-        if (st.SaveOnClose && st.CloseAsk)
-        {
-            _closeAnswer = new TaskCompletionSource<(bool, bool)>();
-            try { await _web.CoreWebView2.ExecuteScriptAsync("window.__dd2CloseAsk && window.__dd2CloseAsk()"); }
-            catch (Exception ex) { AppPaths.Log("Showing close prompt failed: " + ex.Message); }
-
-            var done = await Task.WhenAny(_closeAnswer.Task, Task.Delay(20000)) == _closeAnswer.Task;
-            if (done)
-            {
-                var (ansSave, remember) = _closeAnswer.Task.Result;
-                save = ansSave;
-                if (remember)
-                {
-                    st.CloseAsk = false;
-                    st.CloseSave = ansSave;
-                    st.Save();
-                }
-            }
-            else
-            {
-                save = st.CloseSave;   // 页面没响应（卡死）→ 按上次答案走
-                AppPaths.Log("Close prompt timed out, using last answer: save=" + save);
-            }
-        }
-        else if (!st.CloseAsk)
-        {
-            save = st.CloseSave;
-        }
-
-        if (!save) WorkspaceState.Active?.DiscardPendingEdits();
-
-        if (save)
-        {
-            var flushed = true;
-            try { flushed = WorkspaceState.Active?.FlushEdits() ?? true; }
-            catch (Exception ex) { AppPaths.Log("Saving edits on close failed: " + ex.Message); flushed = false; }
-
-            if (!flushed)
-            {
-                // 落盘失败就不关窗：关掉等于把未保存的改动丢掉，且用户无从知道。
-                AppPaths.Log("Close blocked: edits not persisted");
-                MessageBox.Show(this,
-                    "保存失败，窗口保持打开，以免丢失改动。\n" +
-                    "Save failed — the window stays open so nothing is lost.\n\n" +
-                    (WorkspaceState.Active?.SaveError ?? ""),
-                    "DD2 Outfit Editor", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;      // 不设 _closeConfirmed，窗口继续开着；顶栏「重试」可再存
-            }
-
-            try { await _web.CoreWebView2.ExecuteScriptAsync("window.__dd2Prefs && window.__dd2Prefs.flush()"); }
-            catch (Exception ex) { AppPaths.Log("Saving prefs on close failed: " + ex.Message); }
-        }
-
-        _closeConfirmed = true;
-        Close();
     }
 
     private async Task InitAsync()
@@ -572,12 +498,6 @@ public sealed class MainWindow : Form
                         {
                             var edge = doc.RootElement.TryGetProperty("edge", out var eg) ? eg.GetString() : null;
                             StartResize(edge ?? "");
-                        }
-                        if (type == "close-answer")
-                        {
-                            var save = doc.RootElement.TryGetProperty("save", out var sv) && sv.ValueKind == System.Text.Json.JsonValueKind.True;
-                            var remember = doc.RootElement.TryGetProperty("remember", out var rm) && rm.ValueKind == System.Text.Json.JsonValueKind.True;
-                            _closeAnswer?.TrySetResult((save, remember));
                         }
                         if (type == "tray")
                             EnsureTray(doc.RootElement.TryGetProperty("on", out var ton) && ton.ValueKind == System.Text.Json.JsonValueKind.True);

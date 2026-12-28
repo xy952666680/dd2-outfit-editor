@@ -240,8 +240,7 @@ public sealed partial class WorkspaceState
             _editedCount = null;
         }
 
-        SaveEdits();
-        FlushEdits();
+        SaveNow();
         Changed?.Invoke();
         return true;
     }

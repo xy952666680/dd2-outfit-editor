@@ -117,7 +117,6 @@
     --w-grip: 6px;            /* 窗口缩放热区厚（App .rsz-*） */
     --w-titlebtn: 48px;       /* 标题栏窗口键 48×48（= 12+24+12，顶天立地）（App .wbtn） */
     --w-drag-min: 80px;       /* 标题栏中间拖动热区最小宽（App .grow） */
-    --w-cask: 380px;          /* 关闭询问卡片宽（App .cask-win） */
     --w-tb-hint: 220px;       /* 顶栏提示最大宽（TopBar .tb-hint） */
     --w-tip: 260px;           /* 统一悬停气泡最大宽（controls.css .ui-float-tip；宽按内容、到它就换行） */
     --w-tb-modal: 430px;      /* 顶栏确认弹窗宽（TopBar .tb-modal） */

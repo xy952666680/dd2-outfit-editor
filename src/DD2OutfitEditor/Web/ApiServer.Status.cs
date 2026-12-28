@@ -40,7 +40,7 @@ public sealed partial class ApiServer
             }));
         }
 
-        // 设置弹窗/前端用：版本、游戏版本、保存间隔、许可文件是否存在
+        // 设置弹窗用：版本、游戏版本、许可文件是否存在
         app.MapGet("/api/appinfo", () =>
         {
             var ver = typeof(AppHost).Assembly.GetName().Version;
@@ -52,8 +52,6 @@ public sealed partial class ApiServer
             {
                 version = ver == null ? "" : $"{ver.Major}.{ver.Minor}.{ver.Build}",
                 gameVersion = gameVer,
-                saveInterval = _host.Settings.SaveInterval,
-                pathsDir = AppPaths.PathListDir,
                 license = File.Exists(Path.Combine(AppPaths.BaseDir, "LICENSE")),
                 thirdParty = File.Exists(Path.Combine(AppPaths.BaseDir, "THIRD-PARTY-NOTICES.md")),
             });
@@ -97,15 +95,6 @@ public sealed partial class ApiServer
 
         if (_headless)
         {
-            app.MapPost("/api/save-interval", async (HttpRequest req) =>
-            {
-                var body = await JsonSerializer.DeserializeAsync<JsonElement>(req.Body);
-                if (!body.TryGetProperty("minutes", out var m) || !m.TryGetInt32(out var minutes)) return Err("bad_interval");
-                _host.Settings.SaveInterval = Math.Clamp(minutes, 0, 60);
-                _host.Settings.Save();
-                return Json(new { ok = true, saveInterval = _host.Settings.SaveInterval });
-            });
-
             app.MapPost("/api/lang", async (HttpRequest req) =>
             {
                 var body = await JsonSerializer.DeserializeAsync<LangRequest>(req.Body);

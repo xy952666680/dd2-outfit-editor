@@ -39,7 +39,6 @@ public sealed partial class WorkspaceState : IDisposable
         _crossGender = host.Settings.CrossGender;
         Active = this;
         _host.StylesChanged += OnStylesChanged;
-        _host.LoadStarted += OnLoadStarted;
         Reload(notify: false);
     }
 
@@ -199,24 +198,13 @@ public sealed partial class WorkspaceState : IDisposable
 
     public void Dispose()
     {
-        System.Threading.Timer? timer;
         lock (_gate)
         {
             if (_disposed) return;
             _disposed = true;
-            timer = _saveTimer;
-            _saveTimer = null;
-        }
-
-        if (timer != null)
-        {
-            timer.Change(Timeout.Infinite, Timeout.Infinite);
-            timer.Dispose();
         }
 
         _host.StylesChanged -= OnStylesChanged;
-        _host.LoadStarted -= OnLoadStarted;
-        if (!_discard) FlushEdits();
         AppPaths.Log("workspace disposed");
     }
 
@@ -247,31 +235,14 @@ public sealed partial class WorkspaceState : IDisposable
             Volatile.Write(ref _showOriginal, false);
         }
 
-        SaveEdits();
-        FlushEdits();
+        SaveNow();
         Changed?.Invoke();
     }
 
     private void OnStylesChanged() => Reload(notify: true);
 
-    /// <summary>换数据前先把内存里的改动落盘（此时旧快照仍然有效，diff 是对的）。</summary>
-    private void OnLoadStarted() => FlushIfDirty();
-
-    /// <summary>有未落盘改动就先写一次（不排定时器、不发事件）。</summary>
-    private void FlushIfDirty()
-    {
-        lock (_gate)
-        {
-            if (!_dirty || _disposed) return;
-        }
-        FlushEdits();
-    }
-
     private void Reload(bool notify)
     {
-        // 载入开始已经通过 LoadStarted 落过盘；这里再兜一次（错过事件的极端情况）。
-        FlushIfDirty();
-
         var originals = new Dictionary<string, StyleRow>(StringComparer.Ordinal);
         var working = new Dictionary<string, StyleRow>(StringComparer.Ordinal);
         foreach (var row in _host.Snapshot.Rows)
@@ -331,24 +302,6 @@ public sealed partial class WorkspaceState : IDisposable
         if (notify) Changed?.Invoke();
     }
 
-    private void WriteEdits()
-    {
-        EditsPayload payload;
-        int version;
-        lock (_gate)
-        {
-            payload = CollectEditsLocked();
-            version = Interlocked.Increment(ref _writeVersion);
-        }
-
-        if (TryWriteEdits(payload, version) != WriteOutcome.Ok) return;
-
-        lock (_gate)
-        {
-            if (version == Volatile.Read(ref _writeVersion)) _dirty = false;
-        }
-    }
-
     /// <summary>edits.json 只写「已应用」那份（草稿在 working 里，不落盘）。</summary>
     private EditsPayload CollectEditsLocked() =>
         EditStore.Collect(
@@ -356,48 +309,6 @@ public sealed partial class WorkspaceState : IDisposable
             OriginalOfLocked,
             IsLocked,
             DateTimeOffset.UtcNow);
-
-    private enum WriteOutcome { Ok, Superseded, Failed }
-
-    /// <summary>写一次快照。失败不抛：原因记到 SaveError 并触发 SaveStateChanged，dirty 保留等下次重试。</summary>
-    private WriteOutcome TryWriteEdits(EditsPayload payload, int version)
-    {
-        try
-        {
-            bool saved;
-            lock (_writeGate)
-            {
-                if (version != Volatile.Read(ref _writeVersion)) return WriteOutcome.Superseded;
-                saved = _edits.Save(payload);
-            }
-
-            if (!saved)
-            {
-                SetSaveError(_edits.LastError ?? "save_failed");
-                return WriteOutcome.Failed;
-            }
-
-            SetSaveError(null);
-            return WriteOutcome.Ok;
-        }
-        catch (Exception e)
-        {
-            SetSaveError(e.Message);
-            return WriteOutcome.Failed;
-        }
-    }
-
-    private void SetSaveError(string? message)
-    {
-        if (string.Equals(_saveError, message, StringComparison.Ordinal)) return;
-        _saveError = message;
-        lock (_gate)
-        {
-            // 失败：留着 dirty，下一次定时/关窗还会再写；恢复：下面的成功路径会清 dirty。
-            if (message != null) _dirty = true;
-        }
-        SaveStateChanged?.Invoke();
-    }
 
     private StyleRow? OriginalOfLocked(StyleRow row) =>
         _originals.TryGetValue(KeyOf(row), out var original) ? original : null;
