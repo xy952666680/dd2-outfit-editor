@@ -243,7 +243,7 @@
     "all": "All",
     "slot": "Slot",
     "meshSlot": "Mesh slot",
-    "edit": "Edit filter",
+    "edit": "State",
     "editTip": "Filter by edit state (modified = saved; editing = unsaved draft)",
     "topsAm": "Tops·arms",
     "topsBd": "Tops·body",
@@ -639,9 +639,9 @@
     },
     "search": "Search name…",
     "searchTip": "Only real names are searched (not the ch-code)",
+    "sortTitle": "Sort",
     "sortDefault": "Default",
     "sortName": "A-Z",
-    "sortTip": "Sort by name (current language), unnamed last",
     "noMatch": "No name matches"
   },
   "editMgr": {

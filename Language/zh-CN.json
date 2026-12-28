@@ -243,7 +243,7 @@
     "all": "全部",
     "slot": "装备槽",
     "meshSlot": "网格槽",
-    "edit": "编辑筛选",
+    "edit": "状态",
     "editTip": "按修改状态筛选（已修改 = 已保存落盘；编辑中 = 有未保存草稿）",
     "topsAm": "上装·手臂",
     "topsBd": "上装·身体",
@@ -639,9 +639,9 @@
     },
     "search": "搜索名字…",
     "searchTip": "只搜真实名字，编号不参与搜索",
+    "sortTitle": "排序",
     "sortDefault": "默认",
     "sortName": "首字母",
-    "sortTip": "按当前语言的名字排序，没名字的排最后",
     "noMatch": "没有匹配的名字"
   },
   "editMgr": {

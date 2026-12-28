@@ -1,7 +1,7 @@
 /* 左栏三张列表（样式 / NPC / 网格）的筛选区：3×2 满铺格子（用户口径）。
-   第一行三格（各列表的筛选控件）；第二行 = 搜索跨前两格 + 编辑筛选一格。
+   第一行三格（各列表的筛选控件）；第二行 = 搜索跨前两格 + 状态一格。
    直角、不留缝：线全由容器底色画——padding 1px 画四周外框、gap 1px 画内部横竖线，全是 1px；
-   格内控件只做「塞进格子」的复位（圆角 0、清掉自带描边，按钮自己不描边）；控件本体仍在 controls.css / npc.css。
+   格内控件只做「塞进格子」的复位（圆角 0、清掉自带描边，按钮自己不描边）；控件本体仍在 controls.css。
    注意：UiFilterBar 的根 .fb 用 display: contents 让三个下拉直接当栅格格子（DOM 上它们仍在 .fb 里，
    所以这里对下拉用后代选择器，不用 >）。 */
 
@@ -22,7 +22,7 @@
 /* UiFilterBar 根节点（.fb）：拆掉自己的 flex 壳，三个下拉直接当栅格格子 */
 .lp-fgrid > .fb { display: contents; }
 
-/* 第二行：搜索框跨前两格（编辑筛选占第三格） */
+/* 第二行：搜索框跨前两格（状态占第三格） */
 .lp-fgrid > .lp-search { grid-column: 1 / 3; }
 
 /* 样式列表只有两个下拉：装备槽占前两格（延续 2:1），性别占第三格 */
@@ -31,8 +31,7 @@
 /* 格内控件：铺满格子、直角、无自带描边（线由栅格画） */
 .lp-fgrid .ui-select,
 .lp-fgrid .ui-select > .ui-select-btn,
-.lp-fgrid > .lp-search,
-.lp-fgrid > .mq-npc-sort {
+.lp-fgrid > .lp-search {
     width: 100%;
     height: 100%;
     border-radius: 0;
@@ -40,15 +39,11 @@
 }
 
 .lp-fgrid > .lp-search,
-.lp-fgrid .ui-select > .ui-select-btn,
-.lp-fgrid > .mq-npc-sort { background-color: var(--bg-2); }
+.lp-fgrid .ui-select > .ui-select-btn { background-color: var(--bg-2); }
 
-/* 交互态：没有描边可亮，用底色给反馈（悬停 / 打开 / 聚焦 = 高亮底；排序 .on = 选中底） */
+/* 交互态：没有描边可亮，用底色给反馈（悬停 / 打开 / 聚焦 = 高亮底） */
 .lp-fgrid > .lp-search:hover,
 .lp-fgrid > .lp-search:focus,
 .lp-fgrid .ui-select:not(.open) > .ui-select-btn:hover:not(:disabled),
 .lp-fgrid .ui-select.open > .ui-select-btn,
-.lp-fgrid .ui-select > .ui-select-btn:focus,
-.lp-fgrid > .mq-npc-sort:hover { background-color: var(--bg-hover); }
-
-.lp-fgrid > .mq-npc-sort.on { background-color: var(--accent-bg); color: var(--accent-fg); }
+.lp-fgrid .ui-select > .ui-select-btn:focus { background-color: var(--bg-hover); }

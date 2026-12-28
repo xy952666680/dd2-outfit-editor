@@ -32,13 +32,15 @@
         <span class="np-label">@L.T("npcPreset.clone")</span>
     </div>
     <div class="np-cfilters">
-        <UiSelect Value="@(_cloneGender ?? "")" ValueChanged="OnCloneGender" Options="GenderOptions()" Tip="@L.T("mq.genderAny")" />
-        <UiSelect Value="@(_cloneSpecies ?? "")" ValueChanged="OnCloneSpecies" Options="SpeciesOptions()" Tip="@L.T("mq.speciesAny")" />
+        <UiSelect Value="@(_cloneGender ?? "")" ValueChanged="OnCloneGender" Options="GenderOptions()"
+                  Placeholder="@L.T("mq.genderAny")" Tip="@L.T("mq.genderAny")" />
+        <UiSelect Value="@(_cloneSpecies ?? "")" ValueChanged="OnCloneSpecies" Options="SpeciesOptions()"
+                  Placeholder="@L.T("mq.speciesAny")" Tip="@L.T("mq.speciesAny")" />
         <UiSelect Value="@_sourceCostume.ToString()" ValueChanged="OnSourceCostumeChanged"
                   Options="SourceCostumeOptions()" Disabled="@(_sourceNpcId == 0)"
                   Tip="@L.T("npcPreset.cloneSetTip")" />
-        <button type="button" class="mq-npc-sort @(_cloneSort == NpcSort.Name ? "on" : "")"
-                data-tip="@L.T("npc.sortTip")" @onclick="ToggleCloneSort">@CloneSortLabel</button>
+        <UiSelect Value="@_cloneSortText" ValueChanged="OnCloneSort" Options="SortOptions()"
+                  Placeholder="@L.T("npc.sortTitle")" Tip="@L.T("npc.sortTitle")" />
     </div>
     <div class="np-row">
         <UiSelect Class="np-pick" Value="@(_sourceNpcId == 0 ? "" : _sourceNpcId.ToString())"
@@ -63,7 +65,9 @@
     // 套装 = 选完来源 NPC 后选他那几套（不是筛选），排序只影响候选顺序
     private string? _cloneGender;
     private string? _cloneSpecies;
-    private NpcSort _cloneSort;
+    /// <summary>排序下拉当前值（"" = 置空灰字占位「排序」；"Default" / "Name" 走 NpcSort）。</summary>
+    private string _cloneSortText = "";
+    private NpcSort CloneSort => _cloneSortText == nameof(NpcSort.Name) ? NpcSort.Name : NpcSort.Default;
 
     private bool CanClone =>
         Preset.Selected != null && _sourceNpcId != 0 &&
@@ -90,16 +94,23 @@
 
     private IReadOnlyList<SelectOption> GenderOptions() =>
     [
-        new("", L.T("mq.genderAny")),
+        new("", ""),
         new("Male", L.T("npc.gender.Male")),
         new("Female", L.T("npc.gender.Female")),
     ];
 
     private IReadOnlyList<SelectOption> SpeciesOptions() =>
     [
-        new("", L.T("mq.speciesAny")),
+        new("", ""),
         new("Human", L.T("npc.species.Human")),
         new("Beastman", L.T("npc.species.Beastman")),
+    ];
+
+    private IReadOnlyList<SelectOption> SortOptions() =>
+    [
+        new("", ""),
+        new(nameof(NpcSort.Default), L.T("npc.sortDefault")),
+        new(nameof(NpcSort.Name), L.T("npc.sortName")),
     ];
 
     private void OnCloneGender(string? value)
@@ -112,19 +123,16 @@
         _cloneSpecies = string.IsNullOrEmpty(value) ? null : value;
     }
 
-    private string CloneSortLabel => L.T(_cloneSort == NpcSort.Name ? "npc.sortName" : "npc.sortDefault");
-
-    /// <summary>排序两态开关（默认 ⇄ 首字母），与角色面板 NPC 列表那颗同一个口径。</summary>
-    private void ToggleCloneSort()
+    private void OnCloneSort(string? value)
     {
-        _cloneSort = _cloneSort == NpcSort.Name ? NpcSort.Default : NpcSort.Name;
+        _cloneSortText = value ?? "";
     }
 
     /// <summary>克隆区来源 NPC 的候选：经 <see cref="NpcFilter.ApplyNpcs"/>（走 NPC 外观行的筛选 / 排序逻辑再按 NPC 去重），
     /// 已选中的来源被筛掉也照样列出来（框里不空白）。</summary>
     private IReadOnlyList<SelectOption> SourceNpcOptions()
     {
-        var query = new NpcQuery(_cloneGender, _cloneSpecies, "", _cloneSort);
+        var query = new NpcQuery(_cloneGender, _cloneSpecies, "", CloneSort);
         var entries = Favorites.PinNpcs(NpcFilter.ApplyNpcs(Host.Npcs.Entries, query, L.CurrentLanguage));
         var list = new List<SelectOption>(entries.Count + 1)
         {

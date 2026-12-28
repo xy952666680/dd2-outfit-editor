@@ -85,7 +85,7 @@
 | `.ui-modal-head` | 40 | 12 | — | 12 | 底部 1px 线 |
 | `.ui-modal-foot` | — | 上 6 / 左右 12 | — | 12 | 顶部 1px 线；按钮间 12 |
 | `.ui-x` | 24 × 24 | **0** | 5 | 12 | 纯图标键，不吃默认内边距 |
-| `.lp-fgrid` 格内控件（`ui/filter-grid.css`） | 24 | 6 | **0** | 12 | 左栏三张列表的筛选区 3×2 满铺格子（第一行三格；第二行 搜索跨前两格 + 编辑筛选一格）：直角、不留缝，1px 线由栅格底色透出（1px padding 画外框 + 1px gap 画内线）；`.ui-select-btn` / `.ui-input` / `.mq-npc-sort` 在格内清零圆角与自带描边，悬停 / 打开 / 聚焦用 `--bg-hover` 底色反馈 |
+| `.lp-fgrid` 格内控件（`ui/filter-grid.css`） | 24 | 6 | **0** | 12 | 左栏三张列表的筛选区 3×2 满铺格子（第一行三格；第二行 搜索跨前两格 + 状态一格）：直角、不留缝，1px 线由栅格底色透出（1px padding 画外框 + 1px gap 画内线）；`.ui-select-btn` / `.ui-input` 在格内清零圆角与自带描边，悬停 / 打开 / 聚焦用 `--bg-hover` 底色反馈 |
 | 滚动条 | 宽 **10** | — | 5 | — | thumb 最小高 44、`rgba(140,152,170,.55)`，hover `.8` |
 
 ---
@@ -123,7 +123,7 @@
 | 部位件行 `.pf-gitem`（字段面板 + 批量部件组共用） | 24 | `gap 6`、`padding: 0 6`；悬停 = 通用描边 `box-shadow: inset 0 0 0 1px var(--accent)`（不占位） | `margin-bottom 6`，末行 0 | `ui/parts.css` |
 | 批量展开区 `.bp-acc` | 随内容 | 左右各让 12（右由 `.bp-list` 的 `margin-right` 给）；内层行/组让 6 | 行→材质 6、材质→组 6、组间 6；组列表最多 5 行（`calc(5*30px-6px)` = 144） | `ui/batch.css` |
 | 组件候选弹层 `.bp-cand` | 24 | `gap 8`、`padding: 0 8`；弹层 `max-height: min(520px, 62vh)` | 行间以 `border-bottom 1px` 分隔 | 同上（**例外**：仍是裸 px，见 §9） |
-| NPC 列表 `.mq-npc-row` | 24 | `padding: 0 6`、`gap 6`，ID 左 / 元信息右 | 浮层最多 10 行（`calc(24*10 + 6)`），内边 3 | `ui/npc.css` |
+| NPC 列表 `.mq-npc-row` | 24 | `padding: 0 6`、`gap 6`，ID 左 / 元信息右 | 浮层最多 10 行（`calc(24*10 + 6)`），内边 3 | `ui/controls.css` |
 
 **滚动条策略：一律不预留。** 超屏时内容向左挤压，让出 `6（间隙）+ 10（滚动条宽）`，
 所以「有没有滚动条」不是两种版式，只是行内容右移一条槽的宽度。
@@ -202,7 +202,7 @@
 | `lp-` | 左栏 / 批量两列的**行** | `ui/lists.css` |
 | `pf-` | 部位件行 | `ui/parts.css` |
 | `bp-` | 批量两列 / 底栏 / 展开区 | `ui/batch.css` |
-| `mq-` | 栏3 角色面板（假人卡片） | `MannequinPanel.razor` + `ui/npc.css` |
+| `mq-` | 栏3 角色面板（假人卡片） | `MannequinPanel.razor`（组件内联）+ `ui/controls.css`（`.ui-seg.mq-gender` 等） |
 | `tb-` / `wbtn` / `rsz` | 标题栏 / 窗口键 / 缩放热区 | `App.razor` |
 
 状态词固定这几个，不新造：`.on`（选中）、`.sel`（列表选中）、`.hl`（当前焦点，描边）、`.ho`（点亮，悬停/3D 指向）、
@@ -213,7 +213,7 @@
 （选中仍是 `.on` 那套 `--accent-bg` 底 + `--accent` 描边）。`.ui-btn` 同理只给可选中那几颗标 `ui-tog`
 （设置开关 / 角色行「编辑」）；纯动作按钮（全开 / 全关 / 默认 / 导出 / 还原 / 复位）不标，保持 `--fg`。
 例外：导出弹窗的男/女分段保持性别色；样式列表标题行右侧的批量开关 `.ui-btn.batch-toggle`（只有样式列表显示 + 批量源面板保留退出入口，文案固定「批量替换」开关不改名）进入/退出同一金态 = 金框 `--warn` + 金字 `--warn` + 金底 `--warn-bg`；顶栏 MOD 分段 `.ui-seg.mme-seg`：未加载绿框绿底绿字，加载后（`.on`）金框金底金字，左 `MOD {n} 件`、右 `加载`/`卸载`；
-NPC 排序 `.mq-npc-sort.on` = 绿字 + 绿描边、不加底色；NPC 候选行 `.mq-npc-row.on` 不变；
+NPC 候选行 `.mq-npc-row.on` 不变；
 编辑页标题行收藏星 `.ui-star`（`controls.css`）：装备编辑 / 网格修改 / NPC 套装标题行名称右边，**按钮盒 24×24（`--h-md`）**，mask 图标 18（`--sp-4`）居中，金色 `--warn` + mask 图标（`star-off.svg` 空心 = 未收藏 / `star-on.svg` 实心 = 已收藏），贴右（`margin-left:auto` + 右 6 → 距面板边 18），点它切收藏（`Favorites.Toggle` / `ToggleMesh` / `ToggleNpc`），收藏后名称金色；
 样式列表行收藏星 `.lp-star`（`ui/lists.css`）：性别列之后一列，金色 `--warn` + mask 图标（`star-off.svg` 空心 = 未收藏 / `star-on.svg` 实心 = 已收藏），点它只切收藏不选中行；样式行展开区里每个网格行末尾也有同一颗星（`mesh:<网格名>` 键）：收藏后网格名金色（`.lp-drow.fav .lp-name`），编辑页网格 / 子网格下拉候选置顶 + 金色（`Favorites.PinMeshes` + `SelectOption.Favorite`）；
 收藏行名称金 `--warn`（编辑页/网格修改页/NPC 套装标题/左栏/NPC 候选中 `.fav`；无名称行保持斜体）；

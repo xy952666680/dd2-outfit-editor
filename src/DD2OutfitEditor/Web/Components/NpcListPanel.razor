@@ -33,8 +33,8 @@
                   Placeholder="@L.T("mq.genderAny")" Tip="@L.T("mq.genderAny")" />
         <UiSelect Value="@(_species ?? "")" ValueChanged="OnSpecies" Options="SpeciesOptions()"
                   Placeholder="@L.T("mq.speciesAny")" Tip="@L.T("mq.speciesAny")" />
-        <button type="button" class="mq-npc-sort @(_sort == NpcSort.Name ? "on" : "")"
-                data-tip="@L.T("npc.sortTip")" @onclick="ToggleSort">@SortLabel</button>
+        <UiSelect Value="@_sortText" ValueChanged="OnSort" Options="SortOptions()"
+                  Placeholder="@L.T("npc.sortTitle")" Tip="@L.T("npc.sortTitle")" />
         <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
                data-tip="@L.T("npc.searchTip")"
                value="@_search" @oninput="OnSearchInput" spellcheck="false" />
@@ -96,7 +96,9 @@
     private string? _gender;
     private string? _species;
     private string _search = "";
-    private NpcSort _sort;
+    /// <summary>排序下拉的当前值（"" = 置空，框里灰字占位「排序」；"Default" / "Name" 走 <see cref="NpcSort"/>）。</summary>
+    private string _sortText = "";
+    private NpcSort Sort => _sortText == nameof(NpcSort.Name) ? NpcSort.Name : NpcSort.Default;
     /// <summary>编辑筛选（第二行第三格的下拉）：不筛选 / 已修改（已落盘）/ 编辑中（未保存草稿）。</summary>
     private EditFilter _editFilter;
 
@@ -304,7 +306,7 @@
         _editedIds = Preset.EditedIds;
         _draftIds = Preset.DraftIds;
         _rows = Favorites.PinRows(NpcFilter.Apply(_allRows,
-            new NpcQuery(_gender, _species, _search, _sort, _editFilter), L.CurrentLanguage,
+            new NpcQuery(_gender, _species, _search, Sort, _editFilter), L.CurrentLanguage,
             _editedIds, _draftIds));
         _shownSets = CountSets(_rows);
         _vlist.Count = _rows.Count;
@@ -513,12 +515,17 @@
         Rebuild();
     }
 
-    private string SortLabel => L.T(_sort == NpcSort.Name ? "npc.sortName" : "npc.sortDefault");
+    /// <summary>排序候选：空值项不填内容（框里显示灰色占位字「排序」）；默认 / 首字母两态。</summary>
+    private IReadOnlyList<SelectOption> SortOptions() =>
+    [
+        new("", ""),
+        new(nameof(NpcSort.Default), L.T("npc.sortDefault")),
+        new(nameof(NpcSort.Name), L.T("npc.sortName")),
+    ];
 
-    /// <summary>排序两态开关（默认 ⇄ 首字母），与角色面板 NPC 列表那颗同一个口径。</summary>
-    private void ToggleSort()
+    private void OnSort(string? value)
     {
-        _sort = _sort == NpcSort.Name ? NpcSort.Default : NpcSort.Name;
+        _sortText = value ?? "";
         Rebuild();
     }
 
