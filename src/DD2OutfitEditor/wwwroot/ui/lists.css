@@ -107,6 +107,8 @@
        只作用于编辑页列表（.lp-list）；批量行的选中底色与焦点框在 batch.css 的 ::before/::after 上，不叠加。 */
     .lp-list .lp-row { box-shadow: inset 0 0 0 1px transparent; }
     .lp-list .lp-row.sel { box-shadow: inset 0 0 0 1px var(--accent); }
+    /* 网格列表选中框 = 金色（同样式列表展开大框 / NPC 展开大框；样式列表收起时那条金框规则见下） */
+    .lp-list .lp-row.ml-row.sel { box-shadow: inset 0 0 0 1px var(--warn); }
 
     .lp-num { color: var(--fg-dim); font-size: var(--fs-body); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .lp-name {
