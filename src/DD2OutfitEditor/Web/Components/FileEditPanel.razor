@@ -37,6 +37,10 @@
                         @onclick="() => ApplyMesh(target)">@L.T("fileEdit.apply")</button>
                 <button type="button" class="ui-btn" disabled="@(steps == 0 && !dirty)"
                         @onclick="() => DiscardMesh(mesh)">@L.T("fileEdit.discard")</button>
+                <div class="fe-actions-right">
+                    <button type="button" class="ui-btn" @onclick="ExpandAll">@L.T("fileEdit.expandAll")</button>
+                    <button type="button" class="ui-btn" @onclick="CollapseAll">@L.T("fileEdit.collapseAll")</button>
+                </div>
             </div>
         </header>
 
@@ -165,6 +169,7 @@
             _selected.Clear();
             _anchor = null;
             _collapsed.Clear();
+            _openSubs.Clear();     // 换网格 → submesh 回到默认折叠（不显示连通块）
         }
         _ = InvokeAsync(StateHasChanged);
     }
@@ -493,12 +498,47 @@
     }
 
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
+    /// <summary>submesh 的「展开」集合：默认空 = 全折叠（不显示连通块），点箭头才放进来。</summary>
+    private readonly HashSet<string> _openSubs = new(StringComparer.Ordinal);
 
-    private bool IsClosed(string key) => _collapsed.Contains(key);
+    private static bool IsSubKey(string key) => key.StartsWith("s|", StringComparison.Ordinal);
+
+    private bool IsClosed(string key) =>
+        IsSubKey(key) ? !_openSubs.Contains(key) : _collapsed.Contains(key);
 
     private void ToggleCollapse(string key)
     {
+        if (IsSubKey(key))
+        {
+            if (!_openSubs.Remove(key)) _openSubs.Add(key);
+            return;
+        }
         if (!_collapsed.Remove(key)) _collapsed.Add(key);
+    }
+
+    /// <summary>顶栏「展开」：网格 / 组 / submesh / 连通块全部打开。</summary>
+    private void ExpandAll()
+    {
+        if (Context.MeshTarget is not { } target) return;
+        _collapsed.Clear();
+        _openSubs.Clear();
+        var view = GroupViews(target.Mesh);
+        if (view == null) return;
+        foreach (var g in view.Groups)
+            for (var si = 0; si < g.Submeshes.Count; si++)
+                _openSubs.Add("s|" + target.Mesh + "|" + g.Gid + "|" + si);
+    }
+
+    /// <summary>顶栏「折叠」：网格下全部收起（只留网格头）。</summary>
+    private void CollapseAll()
+    {
+        if (Context.MeshTarget is not { } target) return;
+        _openSubs.Clear();
+        _collapsed.Add("m|" + target.Mesh);
+        var view = GroupViews(target.Mesh);
+        if (view == null) return;
+        foreach (var g in view.Groups)
+            _collapsed.Add("g|" + target.Mesh + "|" + g.Gid);
     }
 
     private RenderFragment RenderMesh(string part, string mesh, bool sub) => @<text>

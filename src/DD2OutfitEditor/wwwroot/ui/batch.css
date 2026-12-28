@@ -137,11 +137,6 @@
         border: 0;
         background: transparent;
     }
-    /* 滚动条整个隐藏，仍然能滚（滚轮/键盘） */
-    .bp-cands, .bp-json, .bp-info {
-        scrollbar-width: none;
-        -ms-overflow-style: none;
-    }
     /* 焦点 = 描边（跟组件框 .bp-pick.hl 同一套），不用底色：
        列表选中本来就是底色，两者叠一起就分不清「选中」和「当前焦点」。
        几何（红线=栏分界 / 绿线=高亮框 / 品红线=组件行 / 黄线=材质框）：

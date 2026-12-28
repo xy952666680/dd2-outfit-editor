@@ -96,9 +96,8 @@
         overflow-y: auto;
         overflow-x: hidden;
         padding: var(--sp-3);
-        scrollbar-width: none;          /* 中栏完全隐藏滚动条，但保留滚轮/拖动滚动 */
+        /* 本页保持隐藏滚动条（全站浮层滚动条默认显示，这一块用容器级开关 data-ovsb="off" 关掉） */
     }
-    .e-scroll::-webkit-scrollbar { width: 0; height: 0; }
     .e-scroll[inert] { pointer-events: none; }
     .e-scroll[inert] select, .e-scroll[inert] input, .e-scroll[inert] button, .e-scroll[inert] label { pointer-events: none; }
     .e-lockmask {
@@ -164,7 +163,7 @@
         </div>
 
         <div class="ebody">
-            <div class="e-scroll" inert="@Workspace.IsLocked(row)">
+            <div class="e-scroll" data-ovsb="off" inert="@Workspace.IsLocked(row)">
                 @if (Workspace.Part == "other")
                 {
                     <OtherFields />

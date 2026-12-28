@@ -63,12 +63,18 @@
     text-overflow: ellipsis;
 }
 
-/* 第三行：应用 / 撤销，左对齐 12（与标题文字的缩进无关，行从容器内边距起） */
+/* 第三行：保存 / 取消 左对齐 12；展开 / 折叠右对齐 12（同一行） */
 .fe-actions {
     display: flex;
     align-items: center;
     gap: var(--sp-3);
-    align-self: flex-start;
+    align-self: stretch;
+}
+.fe-actions-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
 }
 
 /* 滚动区走全局规则：滚动条是浮层（ui/scrollbar.css + __dd2Scroll），不占布局宽；

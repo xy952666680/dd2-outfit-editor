@@ -541,7 +541,12 @@
                     }
                     return layer;
                 }
+                function sbEnabled(el) {
+                    // 每个滚动容器自己的开关：data-ovsb="off" 时这个容器不显示浮层滚动条（不影响别的容器）
+                    return !(el && el.closest && el.closest('[data-ovsb="off"]'));
+                }
                 function isScrollAxis(el, axis) {
+                    if (!sbEnabled(el)) return false;
                     var cs = getComputedStyle(el);
                     var ov = axis === 'v' ? cs.overflowY : cs.overflowX;
                     if (!/(auto|scroll)/.test(ov)) return false;
