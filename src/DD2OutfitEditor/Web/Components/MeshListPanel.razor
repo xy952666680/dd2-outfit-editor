@@ -42,9 +42,13 @@
         {
             var mesh = _filtered[i];
             var info = MeshCatalog.SplitName(mesh);
-            var open = Context.IsMeshEditor && Context.MeshTarget is { } t &&
-                       string.Equals(t.Mesh, mesh, StringComparison.Ordinal);
-            <div class="lp-row ml-row @(open ? "sel" : "") @(Favorites.IsFavoriteMesh(mesh) ? "fav" : "")" @key="mesh"
+            var selected = Context.IsMeshEditor && Context.MeshTarget is { } t &&
+                           string.Equals(t.Mesh, mesh, StringComparison.Ordinal);
+            // 同样式列表的 .lp-acc 外壳：有子内容才带 .open 展开，没内容就只上 .sel 金框（网格列表当前没有可展开的子内容行）
+            var detailCount = 0;
+            var open = selected && detailCount > 0;
+            <div class="lp-acc @(open ? "open" : "")" @key="mesh">
+            <div class="lp-row ml-row @(selected ? "sel" : "") @(Favorites.IsFavoriteMesh(mesh) ? "fav" : "")"
                  @onclick="() => OpenMesh(mesh, info)">
                 <span class="lp-name" data-tip="@mesh">@mesh</span>
                 <div class="lp-badges">
@@ -62,6 +66,7 @@
                 <button type="button" class="lp-star @(Favorites.IsFavoriteMesh(mesh) ? "on" : "")"
                         data-tip="@(Favorites.IsFavoriteMesh(mesh) ? L.T("list.compFavOnTip") : L.T("list.compFavTip"))"
                         @onclick="() => ToggleFavorite(mesh)" @onclick:stopPropagation="true"></button>
+            </div>
             </div>
         }
         <div class="vlist-sp" style="height:@Px(range.BottomSpacer)"></div>

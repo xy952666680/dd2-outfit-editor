@@ -42,13 +42,14 @@
         @for (var i = range.Start; i < range.End; i++)
         {
             var row = _filtered[i];
-            var open = ReferenceEquals(_selected, row);
-            // 展开区里高亮哪一行：网格修改页绑定着这个样式的某个网格 → 高亮那个网格行；否则默认高亮装备行
+            var selected = ReferenceEquals(_selected, row);
+            // 有内容才展开：组件为空就只选中（.sel 金框），不画空的大框；展开区高亮：网格修改页绑着这个样式的某个网格 → 高亮那个网格行，否则高亮装备行
+            var open = selected && _components.Count > 0;
             var activeMesh = open ? ActiveMeshOf(row) : null;
             <StyleItem @key="row"
                        Row="row"
                        Open="open"
-                       RowSel="@(open && activeMesh == null)"
+                       RowSel="@(selected && activeMesh == null)"
                        Locked="@Workspace.IsLocked(row)"
                        Fav="@Favorites.IsFavorite(row)"
                        Draft="@Workspace.IsDraft(row)"

@@ -208,7 +208,9 @@
     mask-image: url(star-on.svg);
 }
 
-/* 样式列表展开：**装备行 + 它的网格行 一起装在同一个大框里**（.lp-acc.open，照批量「目标组件」候选框的观感：
+/* 左栏可展开行（样式列表 = 装备行 + 网格行；网格列表只有行、没有子内容）统一外壳 .lp-acc：
+   只有有子内容才带 .open（.lp-detail 才渲染）；内容为空不展开，只走下面的选中金框。
+   样式列表展开：**装备行 + 它的网格行 一起装在同一个大框里**（.lp-acc.open，照批量「目标组件」候选框的观感：
    --bg-raise 底 + 1px **--warn 金框**（当前行 / 焦点框，同批量焦点框口径）+ 圆角；描边走 ::after 覆盖层，不占布局）。
    组件区自己不再另画框；当前行收起时（.lp-acc > .lp-row.sel）的框也是金框。
    框内 = 装备行在上、网格行在下（一行一个网格：部位代码 + 网格名，高 24、行间 0；
@@ -224,7 +226,7 @@
     border-radius: var(--r-2);
     pointer-events: none;
 }
-/* 当前行收起时：选中描边同样是金框（只限样式列表 .lp-acc 里的行，NPC 列表不动） */
+/* 当前行收起时（或没有可展开内容时）：选中描边是金框；样式列表 / 网格列表都套 .lp-acc 外壳，共用这一条（NPC 列表不走这个壳） */
 .lp-list .lp-acc > .lp-row.sel { box-shadow: inset 0 0 0 1px var(--warn); }
 /* 展开时大框本身就是「当前焦点」的框，装备行不再叠自己的选中描边（底色照旧） */
 .lp-acc.open > .lp-row,
@@ -248,8 +250,4 @@
 .lp-drow.fav .lp-name { color: var(--warn); }
 /* 网格行的 主/子 标签：落装备行的性别列，灰字（不套性别色） */
 .lp-drole { color: var(--fg-mute); }
-.lp-dempty {
-    padding: var(--sp-1) var(--sp-2);
-    line-height: 1;
-    color: var(--fg-mute);
-}
+

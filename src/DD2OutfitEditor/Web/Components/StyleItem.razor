@@ -32,15 +32,9 @@
     @if (Open)
     {
         <div class="lp-detail">
-            @if (Components.Count == 0)
+            @for (var i = 0; i < Components.Count; i++)
             {
-                <div class="lp-dempty">@L.T("mask.noGroups")</div>
-            }
-            else
-            {
-                @for (var i = 0; i < Components.Count; i++)
-                {
-                    var comp = Components[i];
+                var comp = Components[i];
                     <div class="lp-drow @(comp.Fav ? "fav" : "") @(ActiveMesh == comp.Row.Mesh ? "sel" : "")" @key="i"
                          @onclick="() => OnOpenMesh.InvokeAsync(comp.Row)">
                         <span class="lp-num">[@comp.Row.Code]</span>
@@ -61,7 +55,6 @@
                                 @onclick="() => OnToggleMeshFavorite.InvokeAsync(comp.Row.Mesh)" @onclick:stopPropagation="true"></button>
                     </div>
                 }
-            }
         </div>
     }
 </div>
