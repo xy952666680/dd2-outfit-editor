@@ -947,6 +947,11 @@ window.__dd2Island = {
     queueBodyApply();                            // 拖动态：合并到下一帧，一帧最多 apply 一次
     return true;                                 // prefs 落盘归 C#（JS 不再写 body）
   },
+  syncBodyDom: function () {
+    // 非法输入 / 外部改值后把面板滑块与数值框写回当前真值（body.syncDom 读的是 island 内存里的值）
+    body.syncDom();
+    return true;
+  },
   applyBodyValues: function (values) {
     body.setValues(values || {});
     bodyRevision += 1;                           // 外部直接改值也算更新，旧推送快照不许覆盖

@@ -549,12 +549,14 @@
     }
 
     /// <summary>数值框可填：回车 / 失焦触发 change；解析不了就重绘把原值写回框里。</summary>
-    private void OnBodyNumber(BodySliderDef slider, ChangeEventArgs args)
+    private async Task OnBodyNumber(BodySliderDef slider, ChangeEventArgs args)
     {
         if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var value))
         {
+            // 非法输入：把框里文字写回当前值（Blazor 的 value 属性未变不会重写 DOM，必须让 JS 主动 syncDom）
             StateHasChanged();
+            await JS.InvokeVoidAsync("__dd2Island.syncBodyDom");
             return;
         }
         BeginBodyStep();

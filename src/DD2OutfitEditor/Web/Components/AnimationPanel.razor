@@ -123,8 +123,7 @@ else if (!_loading && string.IsNullOrEmpty(_error))
 
     private string _name = "ch00_000_com";
     private string _timeText = "";
-    private IReadOnlyList<MotMotionJson> _rows = [];
-    private List<MotMotionJson> _motions = new();
+    private IReadOnlyList<MotMotionJson> _motions = [];
     private int _motionIndex;
     private bool _loading;
     private string? _error;
@@ -132,13 +131,7 @@ else if (!_loading && string.IsNullOrEmpty(_error))
     private CancellationTokenSource? _poll;
     private bool _disposed;
 
-    private sealed record Snapshot(
-        string Name, int Tracks, int UniqueBones, int TracksBound,
-        int MissingBones, int MissingTracks, int DroppedRoot, int Skipped,
-        string[] Missing, bool Running, double Time, double Duration)
-    {
-        public bool BalanceOk => TracksBound + MissingTracks + DroppedRoot + Skipped == Tracks;
-    }
+    private sealed record Snapshot(bool Running, double Time, double Duration);
 
     protected override void OnInitialized()
     {
@@ -156,7 +149,7 @@ else if (!_loading && string.IsNullOrEmpty(_error))
 
     /// <summary>当前动作集各 motion 的展示顺序：收藏在前、其余在后（两组各自保持原顺序，规则只在 FavoritesStore.Pin）。</summary>
     private IReadOnlyList<MotMotionJson> Rows() =>
-        _rows = Favorites.Pin(_motions, m => FavoritesStore.KeyOfAnim(_name, m.name));
+        Favorites.Pin(_motions, m => FavoritesStore.KeyOfAnim(_name, m.name));
 
     private void OnFavoritesChanged()
     {
@@ -416,20 +409,7 @@ else if (!_loading && string.IsNullOrEmpty(_error))
             if (!el.TryGetProperty(key, out var v)) return fallback;
             try { return v.Deserialize<T>() ?? fallback; } catch { return fallback; }
         }
-        var missing = el.TryGetProperty("missing", out var arr) && arr.ValueKind == System.Text.Json.JsonValueKind.Array
-            ? arr.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
-            : Array.Empty<string>();
-
         _snap = new Snapshot(
-            Get("name", ""),
-            Get("tracks", 0),
-            Get("uniqueBones", 0),
-            Get("tracksBound", 0),
-            Get("missingBones", 0),
-            Get("missingTracks", 0),
-            Get("droppedRoot", 0),
-            Get("skipped", 0),
-            missing,
             Get("running", false),
             Get("time", 0d),
             Get("duration", 0d));

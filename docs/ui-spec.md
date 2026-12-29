@@ -232,11 +232,11 @@ NPC 候选行 `.mq-npc-row.on` 不变；
 | 无文字的图标键 | 不套「文字按钮」规格（`ui-audit.js` 自动豁免） |
 | 行高与对齐 | 脚本注释写明「暂不固化」（用户决定），逐屏定 |
 | `wwwroot/ui/*.css` 里的裸 px | 跨面板共用样式不受 `UiLint` 棘轮约束（只扫 `Web/Components/**/*.razor` 的 `<style>`） |
-| `--h-dlg-list` 306 / `--w-dlg-sb` 14 | 实测值，不是档位；改了行数/行高要**重量**再改 |
+| `--h-dlg-list` 306 | 实测值，不是档位；改了行数/行高要**重量**再改（滚动条宽度不再是变量，统一走 `ui/scrollbar.css` 的 12px 浮层口径） |
 
 **已知存量（尚未迁移，别当新写法抄）**：`ui/batch.css` 的候选弹层还有裸 px
 （`height: 24px`、`padding: 0 8px`、`border-radius: 6px`）；
-`ui/controls.css` 有滚动条 `10px`、徽标 `16px / 0 5px`、thumb `min-height: 44px`、`.ui-float-tip` 最大宽 `var(--w-tip)` = 260（宽按内容、高自动）、`.ui-q` 14×14。
+`ui/controls.css` 还有徽标 `16px / 0 5px`、thumb `min-height: 44px`、`.ui-float-tip` 最大宽 `var(--w-tip)` = 260（宽按内容、高自动）、`.ui-q` 14×14（滚动条已统一为浮层 12px，见 `ui/scrollbar.css`）。
 颜色字面量已清零：`tokens.css` 之外不再出现 `#hex` / `rgba()`。
 **`UiLint` 基线已清零（0 条）**：`bare-*` / `px-size` / `px-font` / `px-spacing` / `hardcoded-color` 全为 0（`UiLint.allow` 只剩注释头）。
 

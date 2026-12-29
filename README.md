@@ -63,12 +63,12 @@ The program itself supports the 14 languages the game itself supports; currently
   Gear style editing is mainly about editing the style of a single piece of gear. Here we take **Fur Legmail** (`pants_006`) as an example for a sexy-mod showcase.
 
   1. Filter/search for the gear to edit in the left list, click to select it.
-  2. Switch the part to edit at the top of the middle column, and make the corresponding edits in the middle of the middle column. Pants are split into three parts: **LG** / **WL** / **Other**.
+  2. Switch the part to edit on the first row of tabs in the middle column body, and make the corresponding edits there. Pants are split into three parts: **LG** / **WL** / **Other**.
   3. **LG** is the leg part; the mesh is `pants_006_lg_f`. In Part groups, turn off groups and leave only `G32`/`G33` as decoration. Pick `pants_901_lg_f` as the Sub mesh to swap in the boot style. Below Part groups, switch to **Sub** to toggle groups for the sub part just added: turn off `G0`/`G1`, leaving only the boots.
   4. **WL** is the waist part; replace `pants_001_wl_f` with `pants_018_wl_f` to complete the key sexy edit. Choose material `pants_908_wl_f_01` to match the style. Pick `pants_004_wl_f` as the Sub mesh, switch to the **Sub** mask and leave only `G13` on. The **Fur Legmail** edit is now complete.
   5. **Other** is currently occlusion settings, used to change this gear's show / hide control over parts of other gear. This is mainly used for mantles, tops, helms, etc. For example, **Preacher's Robe** (`tops_003`) occludes the **LG** and **WL** of pants separately: while this gear is worn, the related groups of that pants component are force-disabled and cannot be shown, so when editing gear you need to adjust the occlusion settings. For example, if you turn the robe into underwear, you have to turn off all the occlusion settings against pants.
   6. In the 3D preview: while editing styles, hiding the mannequin previews only the **current component** (e.g. **LG**, **WL**); showing the mannequin previews the **current outfit**.
-  7. All edits need a click on **"Save"** at the top to be saved to disk. Exporting does not save edit traces.
+  7. All edits need a click on **"Save"** (third row of the edit-page header) to be saved to disk. Exporting does not save edit traces.
 
 - **Batch style replace**
 
@@ -87,14 +87,14 @@ The program itself supports the 14 languages the game itself supports; currently
 
   This function is mainly for splitting meshes inside the same group, or merging several groups. Here we take `tops_621_bd_f` as an example and split the **long hem** / **short hem** / **front hem** of its `G30` into three groups so they can be hidden separately.
 
-  1. Enter the **Mesh Edit** tab from the top menu bar.
-  2. Pick any outfit in the left list that has `tops_621_bd_f`, e.g. `tops_2381`.
+  1. Click **Mesh list** in the left column's top bar and pick the mesh row in the left list to open the mesh edit page (or click **Edit** at the right end of a part block on the style edit page).
+  2. Pick the mesh `tops_621_bd_f` in the left list.
   3. Locate `tops_621_bd_f` in the middle column; you can hide and fold other parts.
   4. Open **Groups** on the right side of the `tops_621_bd_f` row and turn on two groups inside — here **G31** / **G32**.
   5. In group G30 there is only `submesh 6`, with 7 connected components under it; you can see **1** / **2** / **4** form the long hem. Select these three so they are highlighted, hold the mouse and drag them to the **G31** group. 5 / 6 form the front hem; select both and drag them to the **G32** group. That splits **G30** into 3 groups.
   6. If you slip up during the operation, the bottom status bar has Undo and Redo.
-  7. When done, click the **Apply** button at the top of the middle column to apply the change.
-  8. Go back to the **MME Edit** page and you can see **G31** and **G32** appear in that component's group list — the edit is complete.
+  7. When done, click the **Save** button (third row of the edit-page header) to write the change.
+  8. Go back to the style edit page (**Style list** in the left column's top bar) and you can see **G31** and **G32** appear in that component's group list — the edit is complete.
 
 - **NPC outfit changes**
 
@@ -102,7 +102,7 @@ The program itself supports the 14 languages the game itself supports; currently
 
   1. Click **NPC list** in the left column's top bar to open the NPC list.
   2. Pick the NPC to edit in the left list (selecting it expands that NPC's outfits).
-  3. Switch the character panel to the NPC edit tab and change the NPC's slots / hair / body / face.
+  3. Selecting an NPC switches the character panel into NPC edit mode automatically; use the Gear / Body / Clone tabs to change the NPC's slots / hair / body / face.
   4. Click **Save** in the character panel to write `data/npc-edits.json` immediately (Cancel writes nothing, Restore reverts to the table);
 
 - **Mesh manager**
@@ -113,7 +113,7 @@ The program itself supports the 14 languages the game itself supports; currently
 
   There are currently two kinds of export: current-outfit export, which exports a single json file; and global gear export, which exports a zip package suitable for installing with **Fluffy Mod Manager**, or you can extract and install manually.
 
-  1. At the bottom of the middle column of the **MME Edit** page there are the corresponding export buttons.
+  1. Click the **Export** button in the left column's top bar.
   2. Current-outfit export directly exports the current outfit's json config.
   3. Global gear export enters the export settings.
   4. The export settings list all modified gear; tick the outfit styles to export as needed, or export all.

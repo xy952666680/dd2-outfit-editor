@@ -26,7 +26,6 @@ export const S = {
   styles: [], res: [],
   id2name: new Map(), name2id: new Map(),
   meshFiles: new Set(),       // /api/meshes：游戏里真实存在的网格（皮肤名不混进来）
-  crossGender: true,          // 改一个性别时另一性别同步（顶栏开关，默认开）
   flags: {}, present: {},
   cat: 'Tops', gen: 'all', q: '',
   cur: null, part: null,
