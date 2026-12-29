@@ -41,16 +41,35 @@ public static class MeshMaterials
 
     /// <summary>样式表里「网格｜材质表」这一对出现过多少次（按数据代次缓存）。</summary>
     private static readonly ConcurrentDictionary<long, IReadOnlyDictionary<(string Mesh, string Mdf), int>> Partners = new();
+    private static readonly object _generationGate = new();
+    private static long _lastGeneration = -1;
 
-    /// <summary>读网格 → 材质名 → 候选 mdf2。同一个网格、同一代数据只算一次；不认识的名字返回 null。</summary>
+    /// <summary>数据代次变了（重载 / 换目录）：两张缓存一起清，旧代次不留在进程里。</summary>
+    private static void EnsureGeneration(long generation)
+    {
+        if (Volatile.Read(ref _lastGeneration) == generation) return;
+        lock (_generationGate)
+        {
+            if (_lastGeneration == generation) return;
+            Cache.Clear();
+            Partners.Clear();
+            _lastGeneration = generation;
+        }
+    }
+
+    /// <summary>读网格 → 材质名 → 候选 mdf2。同一个网格、同一代数据只算一次；不认识的名字返回 null。
+    /// 读不到字节 / 材质索引还没就绪（`Materials.Ready == false`）时**不写缓存**（否则空候选会被记到本代结束）。</summary>
     public static MeshMaterialInfo? Resolve(AppHost host, string? meshName)
     {
         if (string.IsNullOrWhiteSpace(meshName)) return null;
 
-        var key = (meshName, host.LoadGeneration);
+        var generation = host.LoadGeneration;
+        EnsureGeneration(generation);
+        var key = (meshName, generation);
         if (Cache.TryGetValue(key, out var cached)) return cached;
 
         MeshMaterialInfo? info = null;
+        var cacheable = false;
         try
         {
             var bytes = host.Files.Read(meshName, "mesh");
@@ -58,10 +77,12 @@ public static class MeshMaterials
             {
                 var path = host.Files.PathOf(meshName, "mesh") ?? meshName;
                 var materials = MeshReader.MaterialsOf(bytes, path);
-                var candidates = host.Materials.Ready
+                var ready = host.Materials.Ready;
+                var candidates = ready
                     ? OrderFor(host, meshName, host.Materials.Rank(materials))
                     : [];
                 info = new MeshMaterialInfo(meshName, materials, candidates);
+                cacheable = ready;
             }
         }
         catch (Exception e)
@@ -69,7 +90,7 @@ public static class MeshMaterials
             AppPaths.Log($"MeshMaterials.Resolve({meshName}) failed: {e.Message}");
         }
 
-        Cache[key] = info;
+        if (cacheable) Cache[key] = info;
         return info;
     }
 
@@ -81,6 +102,7 @@ public static class MeshMaterials
     public static IReadOnlyDictionary<(string Mesh, string Mdf), int> PartnerCounts(AppHost host)
     {
         var generation = host.LoadGeneration;
+        EnsureGeneration(generation);
         if (Partners.TryGetValue(generation, out var cached)) return cached;
 
         var names = NameTable.Build(host.Styles);
@@ -141,8 +163,11 @@ public static class MeshMaterials
     /// <summary>换数据源 / 重建材质表时清掉（材质表本身变了，候选就变了）。</summary>
     public static void Clear()
     {
-        Cache.Clear();
-        Partners.Clear();
+        lock (_generationGate)
+        {
+            Cache.Clear();
+            Partners.Clear();
+        }
     }
 
     private static string? NameOf(IReadOnlyDictionary<string, string> names, string? id)

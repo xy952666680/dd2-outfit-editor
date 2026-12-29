@@ -40,6 +40,7 @@ public sealed class SceneAssembler
     private readonly WorkspaceState _workspace;
     private readonly object _gate = new();
     private readonly Dictionary<string, int[]> _gidCache = new(StringComparer.Ordinal);
+    private long _gidGeneration;
 
     public SceneAssembler(AppHost host, WorkspaceState workspace)
     {
@@ -316,8 +317,15 @@ public sealed class SceneAssembler
 
     private int[] GidsFor(string name)
     {
+        var generation = _host.LoadGeneration;
         lock (_gate)
         {
+            if (_gidGeneration != generation)
+            {
+                // 数据换了一代（重载 / 换游戏目录）：旧 pak 里读出来的 gid 作废
+                _gidCache.Clear();
+                _gidGeneration = generation;
+            }
             if (_gidCache.TryGetValue(name, out var cached)) return cached;
         }
 
@@ -334,7 +342,10 @@ public sealed class SceneAssembler
             gids = Array.Empty<int>();
         }
 
-        lock (_gate) _gidCache[name] = gids;
+        lock (_gate)
+        {
+            if (_gidGeneration == generation) _gidCache[name] = gids;
+        }
         return gids;
     }
 

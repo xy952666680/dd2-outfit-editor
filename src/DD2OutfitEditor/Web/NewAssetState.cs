@@ -124,6 +124,9 @@ public sealed class NewAssetState
     /// <summary>导入/删除资产后触发：批量面板靠它刷新源/目标候选（导入的网格没有任何样式引用）。</summary>
     public event Action? Changed;
 
+    /// <summary>一件「网格修改」替换件被还原回原版（<see cref="RevertReplace"/> 成功）：网格缓存 / 3D 几何由订阅方（`FileEditState`）作废。</summary>
+    public event Action<string>? MeshReverted;
+
     /// <summary>导入一件资产：算好四件套 → 按名字落盘 → 登记进候选列表。</summary>
     public NewAssetResult Import(string meshPath, string? mdfPath, string? chainPath, string? clspPath, string? name,
         string? sourceHint = null) =>
@@ -281,6 +284,7 @@ public sealed class NewAssetState
             ApplyToHost();   // 索引里别留着已删掉的网格
         }
         AppPaths.Log($"Mesh replacement reverted: {manifest.Name} (import dir removed; original mesh applies again)");
+        MeshReverted?.Invoke(manifest.Name);
         Changed?.Invoke();
         return null;
     }

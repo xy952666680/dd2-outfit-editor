@@ -54,6 +54,12 @@ internal static partial class Program
         Check("bodyshape.npc.new", state.SyncNpcSelection(8, 0, "M", ui));
         state.ClearNpcTracking();
         Check("bodyshape.npc.after-clear", state.SyncNpcSelection(8, 0, "M", ui));
+        // ClearNpc：NPC 体型回中性 + 清跟踪（没选 NPC / 表重载移除当前 NPC 时用）
+        var npcEvBefore = changed;
+        state.ClearNpc();
+        Eq("bodyshape.clearNpc.neutral", first.Neutral, state.Get(true, "M", first));
+        Check("bodyshape.clearNpc.event", changed > npcEvBefore);
+        Check("bodyshape.clearNpc.reload", state.SyncNpcSelection(8, 0, "M", ui));
         var evBefore = changed;
         Check("bodyshape.npc.no-gender", !state.SyncNpcSelection(9, 0, null, ui));
         Eq("bodyshape.npc.no-gender.event", evBefore, changed);

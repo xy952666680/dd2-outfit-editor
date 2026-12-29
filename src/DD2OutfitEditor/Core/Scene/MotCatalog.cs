@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 
 namespace DD2OutfitEditor.Core;
 
@@ -10,26 +11,55 @@ namespace DD2OutfitEditor.Core;
 public sealed class MotCatalog
 {
     private readonly AppHost _host;
+    private readonly object _clearGate = new();
+    private long _prunedGeneration = -1;
     private readonly ConcurrentDictionary<string, MotListJson> _cache = new(StringComparer.Ordinal);
 
     public MotCatalog(AppHost host) => _host = host;
 
+    /// <summary>数据代次变了（重载 / 换游戏目录）：三张缓存一起清，旧 pak 的解析结果不能留着。</summary>
+    private void PruneIfStale()
+    {
+        var generation = _host.LoadGeneration;
+        if (_prunedGeneration == generation) return;
+        lock (_clearGate)
+        {
+            if (_prunedGeneration == generation) return;
+            _cache.Clear();
+            _ampCache.Clear();
+            _compatCache.Clear();
+            _prunedGeneration = generation;
+        }
+    }
+
+    private string GenKey(string key) => _host.LoadGeneration.ToString(CultureInfo.InvariantCulture) + "|" + key;
+
     public MotListJson Load(string name)
     {
+        PruneIfStale();
         var key = (name ?? string.Empty).Trim();
         if (key.Length == 0) return new MotListJson(string.Empty, "motlist", [], "empty_name");
-        if (_cache.TryGetValue(key, out var cached)) return cached;
+        var ck = GenKey(key);
+        if (_cache.TryGetValue(ck, out var cached)) return cached;
 
         var bytes = _host.Files.Read(key, "motlist");
         if (bytes == null) return new MotListJson(key, "motlist", [], "motlist_not_found");
 
         var path = _host.Files.PathOf(key, "motlist") ?? key;
         var list = MotReader.ReadMotlist(key, bytes, path);
-        if (list.error == null) _cache[key] = list;
+        if (list.error == null) _cache[ck] = list;
         return list;
     }
 
-    public void Clear() => _cache.Clear();
+    public void Clear()
+    {
+        lock (_clearGate)
+        {
+            _cache.Clear();
+            _ampCache.Clear();
+            _compatCache.Clear();
+        }
+    }
 
     private readonly ConcurrentDictionary<string, Dictionary<int, double>> _ampCache = new(StringComparer.Ordinal);
 
@@ -40,27 +70,28 @@ public sealed class MotCatalog
     /// </summary>
     public IReadOnlyDictionary<int, double> Amps(string name, string? gender)
     {
+        PruneIfStale();
         var key = (name ?? string.Empty).Trim();
         if (key.Length == 0) return new Dictionary<int, double>();
-        var cacheKey = key + "|" + (string.Equals(gender, "M", StringComparison.OrdinalIgnoreCase) ? "M" : "F");
+        var cacheKey = GenKey(key + "|" + (string.Equals(gender, "M", StringComparison.OrdinalIgnoreCase) ? "M" : "F"));
         if (_ampCache.TryGetValue(cacheKey, out var cached)) return cached;
 
         var amps = new Dictionary<int, double>();
         var bytes = _host.Files.Read(key, "motlist");
-        if (bytes != null)
+        if (bytes == null) return amps;   // 读不到不缓存（下次 pak 就绪还能重试）
+        var ok = true;
+        var path = _host.Files.PathOf(key, "motlist") ?? key;
+        try
         {
-            var path = _host.Files.PathOf(key, "motlist") ?? key;
-            try
-            {
-                var rest = RestPose.Quats(_host, gender);
-                amps = MotReader.ReadMotlistRestDeviation(key, bytes, path, rest);
-            }
-            catch (Exception e)
-            {
-                AppPaths.Log("MotCatalog.Amps failed: " + e.Message);
-            }
+            var rest = RestPose.Quats(_host, gender);
+            amps = MotReader.ReadMotlistRestDeviation(key, bytes, path, rest);
         }
-        _ampCache[cacheKey] = amps;
+        catch (Exception e)
+        {
+            ok = false;
+            AppPaths.Log("MotCatalog.Amps failed: " + e.Message);
+        }
+        if (ok) _ampCache[cacheKey] = amps;
         return amps;
     }
 
@@ -72,12 +103,14 @@ public sealed class MotCatalog
     /// </summary>
     public (int Hit, int Total, string[] Missing) Compat(string name, int motion, string? gender)
     {
+        PruneIfStale();
         var key = (name ?? "").Trim();
         if (key.Length == 0) return (0, 0, []);
-        var ck = key + "|" + motion + "|" + (string.Equals(gender, "M", StringComparison.OrdinalIgnoreCase) ? "M" : "F");
+        var ck = GenKey(key + "|" + motion + "|" + (string.Equals(gender, "M", StringComparison.OrdinalIgnoreCase) ? "M" : "F"));
         if (_compatCache.TryGetValue(ck, out var cached)) return cached;
 
         var result = (0, 0, Array.Empty<string>());
+        var cacheable = false;
         try
         {
             var bytes = _host.Files.Read(key, "motlist");
@@ -85,14 +118,18 @@ public sealed class MotCatalog
             {
                 var path = _host.Files.PathOf(key, "motlist") ?? key;
                 var clip = MotReader.ReadMotlistClip(key, bytes, path, motion);
-                if (clip.error == null) result = MotReader.Coverage(clip, RestPose.Quats(_host, gender));
+                if (clip.error == null)
+                {
+                    result = MotReader.Coverage(clip, RestPose.Quats(_host, gender));
+                    cacheable = true;
+                }
             }
         }
         catch (Exception e)
         {
             AppPaths.Log("MotCatalog.Compat failed: " + e.Message);
         }
-        _compatCache[ck] = result;
+        if (cacheable) _compatCache[ck] = result;
         return result;
     }
 }

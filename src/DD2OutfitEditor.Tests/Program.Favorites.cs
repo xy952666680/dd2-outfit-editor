@@ -88,7 +88,8 @@ internal static partial class Program
             File.WriteAllText(newer, raw);
             var newerStore = new FavoritesStore(newer);
             Check("fav.newerEmpty", newerStore.Count == 0);
-            newerStore.Toggle(f1);
+            Check("fav.newerIsReadOnly", newerStore.IsReadOnly);
+            Check("fav.newerToggleRefused", !newerStore.Toggle(f1) && newerStore.Count == 0 && !newerStore.IsFavorite(f1));
             Eq("fav.newerReadOnly", raw, File.ReadAllText(newer));
             Check("fav.newerBackup", Directory.GetFiles(root, "newer.json.v99-backup-*.json").Length == 1);
         }

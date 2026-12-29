@@ -24,6 +24,10 @@ public sealed partial class WorkspaceState : IDisposable
 
     private bool _showOriginal;
     private int? _editedCount;
+    private long _dataVersion;
+
+    /// <summary>数据代次：每次 <see cref="Reload"/>（`StylesChanged` 重载工作副本）自增；缓存 / 会话戳用它判断行集换没换（别再比行数+首末样式名）。</summary>
+    public long DataVersion => Volatile.Read(ref _dataVersion);
 
     private bool _disposed;
 
@@ -267,6 +271,7 @@ public sealed partial class WorkspaceState : IDisposable
             _editedCount = null;
             // 数据换了一代：原件表也换了，「看原件」不跟着跨代。
             Volatile.Write(ref _showOriginal, false);
+            _dataVersion++;
         }
 
         if (notify) Changed?.Invoke();

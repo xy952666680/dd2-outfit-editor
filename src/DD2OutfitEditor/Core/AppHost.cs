@@ -508,6 +508,7 @@ public sealed class AppHost
         {
             Materials.Reset();
             Materials.Build(Files, log: AppPaths.Log);
+            MeshMaterials.Clear();   // 材质索引重建了：Resolve 按旧索引缓存的候选作废
         }
         finally
         {
@@ -554,6 +555,7 @@ public sealed class AppHost
                 // 只清「探针成功」写下的标记；失败标记要留着，否则闸门会立刻被旧数据盖掉
                 if (ReadProbeReport(dir) is { Ok: true }) ClearProbeReport(dir);
                 Materials.Build(Files, log: AppPaths.Log);
+                MeshMaterials.Clear();   // 新索引建好：之前（Ready=false 期间）缓存的候选作废
                 if (styles.error == null && styles.styles.Count > 0)
                 {
                     // 数据确认可用才冻结探针（删 autorun 里的 lua），避免下次进游戏覆盖好数据；

@@ -17,8 +17,8 @@ public sealed class MeshLookup : IDisposable
 
     private readonly AppHost _host;
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
-    private readonly ConcurrentDictionary<string, Lazy<Task<int[]>>> _gids = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<(int Gid, int Count)>>>> _groupInfo =
+    private readonly ConcurrentDictionary<string, Lazy<Task<int[]?>>> _gids = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<(int Gid, int Count)>?>>> _groupInfo =
         new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<Task<DepsInfo?>>> _deps = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<Task<MaterialsFetchResult>>> _materials =
@@ -53,29 +53,47 @@ public sealed class MeshLookup : IDisposable
         _groupInfo.TryRemove(key, out _);
     }
 
-    public void Dispose() => _host.StylesChanged -= Clear;
+    public void Dispose()
+    {
+        _host.StylesChanged -= Clear;
+        _http.Dispose();
+    }
 
-    public Task<int[]> GidsAsync(string? mesh)
+    public async Task<int[]> GidsAsync(string? mesh)
     {
         var key = mesh?.Trim();
         if (string.IsNullOrEmpty(key) || Endpoint("/api/mesh?name=" + Uri.EscapeDataString(key)) == null)
-            return Task.FromResult(Array.Empty<int>());
+            return Array.Empty<int>();
 
-        return _gids.GetOrAdd(key,
-            name => new Lazy<Task<int[]>>(() => FetchGidsAsync(name), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+        var lazy = _gids.GetOrAdd(key,
+            name => new Lazy<Task<int[]?>>(() => FetchGidsAsync(name), LazyThreadSafetyMode.ExecutionAndPublication));
+        var result = await lazy.Value;
+        if (result == null)
+        {
+            // 抓取失败不要把空数组记住，撤掉缓存让下次重试
+            _gids.TryRemove(new KeyValuePair<string, Lazy<Task<int[]?>>>(key, lazy));
+            return Array.Empty<int>();
+        }
+        return result;
     }
 
     /// <summary>目标网格的 gid 及每个 gid 的网格条目数，供批量替换的分组列表使用。</summary>
-    public Task<IReadOnlyList<(int Gid, int Count)>> GroupInfoAsync(string? mesh)
+    public async Task<IReadOnlyList<(int Gid, int Count)>> GroupInfoAsync(string? mesh)
     {
         var key = mesh?.Trim();
         if (string.IsNullOrEmpty(key) || Endpoint("/api/mesh?name=" + Uri.EscapeDataString(key)) == null)
-            return Task.FromResult<IReadOnlyList<(int Gid, int Count)>>(
-                Array.Empty<(int Gid, int Count)>());
+            return Array.Empty<(int Gid, int Count)>();
 
-        return _groupInfo.GetOrAdd(key,
-            name => new Lazy<Task<IReadOnlyList<(int Gid, int Count)>>>(
-                () => FetchGroupInfoAsync(name), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+        var lazy = _groupInfo.GetOrAdd(key,
+            name => new Lazy<Task<IReadOnlyList<(int Gid, int Count)>?>>(
+                () => FetchGroupInfoAsync(name), LazyThreadSafetyMode.ExecutionAndPublication));
+        var result = await lazy.Value;
+        if (result == null)
+        {
+            _groupInfo.TryRemove(new KeyValuePair<string, Lazy<Task<IReadOnlyList<(int Gid, int Count)>?>>>(key, lazy));
+            return Array.Empty<(int Gid, int Count)>();
+        }
+        return result;
     }
 
     public async Task<DepsInfo> DepsAsync(string? mesh)
@@ -168,41 +186,41 @@ public sealed class MeshLookup : IDisposable
     private Uri? Endpoint(string path) =>
         Uri.TryCreate(_host.Url, UriKind.Absolute, out var baseUri) ? new Uri(baseUri, path) : null;
 
-    private async Task<int[]> FetchGidsAsync(string mesh)
+    private async Task<int[]?> FetchGidsAsync(string mesh)
     {
         var endpoint = Endpoint("/api/mesh?name=" + Uri.EscapeDataString(mesh));
-        if (endpoint == null) return Array.Empty<int>();
+        if (endpoint == null) return null;
 
         try
         {
             using var response = await _http.GetAsync(endpoint, HttpCompletionOption.ResponseHeadersRead);
-            if (!response.IsSuccessStatusCode) return Array.Empty<int>();
+            if (!response.IsSuccessStatusCode) return null;
             await using var stream = await response.Content.ReadAsStreamAsync();
             return await ReadGidsAsync(stream);
         }
         catch (Exception e)
         {
             AppPaths.Log($"Reading mesh groups {mesh} failed: {e.Message}");
-            return Array.Empty<int>();
+            return null;
         }
     }
 
-    private async Task<IReadOnlyList<(int Gid, int Count)>> FetchGroupInfoAsync(string mesh)
+    private async Task<IReadOnlyList<(int Gid, int Count)>?> FetchGroupInfoAsync(string mesh)
     {
         var endpoint = Endpoint("/api/mesh?name=" + Uri.EscapeDataString(mesh));
-        if (endpoint == null) return Array.Empty<(int Gid, int Count)>();
+        if (endpoint == null) return null;
 
         try
         {
             using var response = await _http.GetAsync(endpoint, HttpCompletionOption.ResponseHeadersRead);
-            if (!response.IsSuccessStatusCode) return Array.Empty<(int Gid, int Count)>();
+            if (!response.IsSuccessStatusCode) return null;
             await using var stream = await response.Content.ReadAsStreamAsync();
             using var doc = await JsonDocument.ParseAsync(stream);
             if (doc.RootElement.ValueKind != JsonValueKind.Object ||
                 !doc.RootElement.TryGetProperty("groups", out var groups) ||
                 groups.ValueKind != JsonValueKind.Array)
             {
-                return Array.Empty<(int Gid, int Count)>();
+                return null;
             }
 
             var counts = new Dictionary<int, int>();
@@ -227,7 +245,7 @@ public sealed class MeshLookup : IDisposable
         catch (Exception e)
         {
             AppPaths.Log($"Reading mesh group detail {mesh} failed: {e.Message}");
-            return Array.Empty<(int Gid, int Count)>();
+            return null;
         }
     }
 

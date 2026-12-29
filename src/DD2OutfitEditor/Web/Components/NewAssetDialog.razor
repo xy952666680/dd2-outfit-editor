@@ -330,11 +330,10 @@
         AppPaths.Log($"newAsset remove {name} -> {result.Error ?? "ok"} ({result.Referrers} refs)");
     }
 
-    /// <summary>网格修改（改组落盘）的替换件还原回原版：删掉导入库那一件，这份网格的缓存与 3D 几何一起作废。</summary>
+    /// <summary>网格修改（改组落盘）的替换件还原回原版：删掉导入库那一件，这份网格的缓存与 3D 几何一起作废（`MeshReverted` 事件收口）。</summary>
     private void Revert(string name)
     {
         var error = State.RevertReplace(name);
-        if (error == null) FileEdit.InvalidateMesh(name);
         _error = error;
         _status = error == null ? L.T("newAsset.reverted", name) : "";
         _refsFor = null;

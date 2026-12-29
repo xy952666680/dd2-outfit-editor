@@ -108,6 +108,25 @@ public sealed class BodyShapeState
         _npcAppearance = -1;
     }
 
+    /// <summary>清掉 NPC 体型态（两性别都回中性值）并清跟踪：没选 NPC / 当前 NPC 被重载移除时用，别把上一个 NPC 的身形留在滑块/3D 上。</summary>
+    public void ClearNpc()
+    {
+        _npcId = 0;
+        _npcAppearance = -1;
+        var changed = false;
+        foreach (var map in _npc.Values)
+            foreach (var slider in BodySliderCatalog.Sliders)
+            {
+                var current = map.TryGetValue(slider.Key, out var value) ? value : slider.Neutral;
+                if (Math.Abs(current - slider.Neutral) <= 1e-9) continue;
+                map[slider.Key] = slider.Neutral;
+                changed = true;
+            }
+        if (!changed) return;
+        Interlocked.Increment(ref _revision);
+        Changed?.Invoke();
+    }
+
     /// <summary>非数值型的体型预览变化（NPC「对照」开关等）：递增 Revision 并发 Changed。</summary>
     public void RequestPreviewRefresh()
     {

@@ -100,6 +100,38 @@ internal static partial class Program
         Eq("ctx.editFromMannequin.sim.center", CenterPage.StyleEditor, ctx.Center);
         Eq("ctx.editFromMannequin.sim.panel", CharacterPanelMode.Simulate, ctx.PanelMode);
 
+        // 假人 NPC 预览：未知性别不能沿用上一性别模型；空选清空预览；清预览不动性别
+        {
+            var mh = new AppHost();
+            var mw = new WorkspaceState(mh, new EditStore());
+            var mpanel = new CharacterPanelModeState();
+            var masm = new SceneAssembler(mh, mw);
+            var mq = new MannequinState(mh, mw, masm, mpanel);
+            mpanel.SetNpcEdit();   // 读的是 NPC 预览那份
+            var empty = new Dictionary<string, string?>();
+
+            Eq("mannequinPreview.initialGender", "F", mq.Gender ?? "");
+            Check("mannequinPreview.setHair", mq.ApplyNpcPreset("F", "hair_028", empty));
+            Eq("mannequinPreview.hair", "hair_028", mq.Hair ?? "");
+
+            // 性别未知（null）：预览性别置 null（3D 不画身体），两套槽 / 发型都清空
+            Check("mannequinPreview.nullGender.changed", mq.ApplyNpcPreset(null, "hair_028", empty));
+            Check("mannequinPreview.nullGender.genderNull", mq.Gender == null);
+            Check("mannequinPreview.nullGender.hairCleared", mq.Hair == null);
+
+            // 再回到已知性别：正常生效
+            Check("mannequinPreview.male", mq.ApplyNpcPreset("M", "hair_028", empty));
+            Eq("mannequinPreview.male.gender", "M", mq.Gender ?? "");
+            Eq("mannequinPreview.male.hair", "hair_028", mq.Hair ?? "");
+
+            // 清空预览：槽 / 发型清掉，性别保留（身体照常画）
+            mq.ClearNpcPreview();
+            Check("mannequinPreview.clear.hairNull", mq.Hair == null);
+            Eq("mannequinPreview.clear.genderKept", "M", mq.Gender ?? "");
+            Check("mannequinPreview.clear.noop", !mq.ApplyNpcPreset("M", null, empty));
+            mw.Dispose();
+        }
+
         ctx.Dispose();
     }
 

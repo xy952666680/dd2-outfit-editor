@@ -32,6 +32,12 @@ public sealed class FavoritesStore
         Load();
     }
 
+    /// <summary>磁盘上是更高版本写的文件：本次只读，任何切换都不生效、不落盘。</summary>
+    public bool IsReadOnly
+    {
+        get { lock (_gate) return _newerOnDisk; }
+    }
+
     public string FilePath => _path;
 
     /// <summary>收藏集合变了（切换后、落盘前后都发一次）。</summary>
@@ -113,6 +119,8 @@ public sealed class FavoritesStore
         bool nowFavorite;
         lock (_gate)
         {
+            // 只读（更高版本文件）：内存里也不切换，免得「星标亮着重启就没了」
+            if (_newerOnDisk) return _keys.Contains(key);
             if (_keys.Remove(key))
             {
                 nowFavorite = false;

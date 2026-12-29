@@ -40,7 +40,11 @@ public sealed class FileEditState : IDisposable
         _assembler = assembler;
         _lookup = lookup;
         _host.StylesChanged += OnStylesChanged;
+        _assets.MeshReverted += OnMeshReverted;
     }
+
+    /// <summary>替换件还原回原版：这份网格的树 / 草稿 / gid 缓存 / 3D 几何一起作废（所有还原入口共用，别靠调用方记得调）。</summary>
+    private void OnMeshReverted(string mesh) => InvalidateMesh(mesh);
 
     public event Action? Changed;
 
@@ -438,5 +442,9 @@ public sealed class FileEditState : IDisposable
         Changed?.Invoke();
     }
 
-    public void Dispose() => _host.StylesChanged -= OnStylesChanged;
+    public void Dispose()
+    {
+        _host.StylesChanged -= OnStylesChanged;
+        _assets.MeshReverted -= OnMeshReverted;
+    }
 }

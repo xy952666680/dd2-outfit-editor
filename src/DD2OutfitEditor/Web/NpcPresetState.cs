@@ -1093,7 +1093,12 @@ public sealed class NpcPresetState : IDisposable
     private void SyncMannequin()
     {
         var npc = Selected;
-        if (npc == null) return;
+        if (npc == null)
+        {
+            // 没选 NPC：清掉 NPC 预览（上一个 NPC 的七槽 + 发型），别挂在假人身上
+            _mannequin.ClearNpcPreview();
+            return;
+        }
         uint srcId; int srcIdx; string? draftHair; Dictionary<string, string?> slots;
         lock (_gate)
         {
@@ -1121,9 +1126,11 @@ public sealed class NpcPresetState : IDisposable
 
     private void OnTableLoaded()
     {
+        bool bodyPreviewReset;
         lock (_gate)
         {
-            if (_selectedId != 0 && _host.Npcs.Entries.All(e => e.Id != _selectedId))
+            var selectedGone = _selectedId != 0 && _host.Npcs.Entries.All(e => e.Id != _selectedId);
+            if (selectedGone)
             {
                 _selectedId = 0;
                 _costumeIndex = 0;
@@ -1135,12 +1142,27 @@ public sealed class NpcPresetState : IDisposable
                 var maxApp = Math.Max(npc.AllAppearances.Count - 1, 0);
                 if (_appearanceIndex > maxApp) _appearanceIndex = maxApp;
             }
+            // 表重载：选中被移除 / 来源 NPC 已不在新表 → 克隆来源（套装 + 体型）一并作废，不留上一个 NPC 的来源
+            var hadBodySource = _cloneBodyNpcId != 0;
+            if (_selectedId == 0 ||
+                (_cloneNpcId != 0 && _host.Npcs.Entries.All(e => e.Id != _cloneNpcId)))
+            {
+                _cloneNpcId = 0;
+                _cloneCostume = 0;
+            }
+            if (_selectedId == 0 ||
+                (_cloneBodyNpcId != 0 && _host.Npcs.Entries.All(e => e.Id != _cloneBodyNpcId)))
+                _cloneBodyNpcId = 0;
+            bodyPreviewReset = hadBodySource && _cloneBodyNpcId == 0;
             _drafts.Clear();   // 表重读：草稿按新基线重建（已应用的那些格保留）
             _hairDrafts.Clear();
             _bodyDrafts.Clear();
             _history.ClearAll();
             _compareOriginal = false;
         }
+        // 表换了：体型滑块的同 (npcId, appearance) 缓存要失效（重读当前 NPC 身形 / 空选清掉 NPC 体型）
+        NpcChangesCleared?.Invoke();
+        if (bodyPreviewReset) _body.RequestPreviewRefresh();
         SyncMannequin();
         Changed?.Invoke();
     }

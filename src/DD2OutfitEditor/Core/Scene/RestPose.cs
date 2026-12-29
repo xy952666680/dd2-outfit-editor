@@ -9,15 +9,19 @@ namespace DD2OutfitEditor.Core;
 /// </summary>
 public static class RestPose
 {
-    private static readonly ConcurrentDictionary<string, Dictionary<string, float[]>> Cache = new(StringComparer.Ordinal);
+    /// <summary>缓存绑数据代次（`AppHost.LoadGeneration`）：换游戏目录 / 重载后旧 pak 的 rest pose 不能再用。</summary>
+    private static readonly ConcurrentDictionary<string, (long Generation, Dictionary<string, float[]> Map)> Cache =
+        new(StringComparer.Ordinal);
 
     public static IReadOnlyDictionary<string, float[]> Quats(AppHost host, string? gender)
     {
         var suffix = string.Equals(gender, "M", StringComparison.OrdinalIgnoreCase) ? "m" : "f";
-        if (Cache.TryGetValue(suffix, out var cached) && cached.Count > 0) return cached;
+        var generation = host.LoadGeneration;
+        if (Cache.TryGetValue(suffix, out var cached) && cached.Generation == generation && cached.Map.Count > 0)
+            return cached.Map;
         // 启动早期 pak 还没挂上时会读到空表：不要缓存空结果，否则之后永远拿空的
         var loaded = Load(host, "body_000_" + suffix);
-        if (loaded.Count > 0) Cache[suffix] = loaded;
+        if (loaded.Count > 0) Cache[suffix] = (generation, loaded);
         return loaded;
     }
 

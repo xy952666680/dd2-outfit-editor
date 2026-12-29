@@ -311,14 +311,12 @@ public sealed partial class BatchSession
     }
 
     // 会话进度：离开批量不清数据，回到批量接着上次的源/目标/勾选。
-    // 只有当底层行集变了（换了 MOD / 重新加载）才重建——用行数+首尾样式做戳。
+    // 只有当底层行集变了（换了 MOD / 重新加载）才重建——用数据代次 DataVersion 做戳
+    // （行内容可能一模一样，但 Reload 换了新克隆行，旧引用必须作废）。
     private bool _hasSession;
-    private string _sessionStamp = "";
+    private long _sessionStamp;
 
-    private static string StampOf(IReadOnlyList<StyleRow> rows) =>
-        rows.Count == 0
-            ? "0"
-            : rows.Count.ToString(CultureInfo.InvariantCulture) + "|" + rows[0].Style + "|" + rows[^1].Style;
+    private long SessionStamp => _workspace.DataVersion;
 
     /// <summary>
     /// 能不能进批量：**数据定稿了**才许进。载入中 / 重建库 / 换目录时行集是空的，
@@ -336,7 +334,7 @@ public sealed partial class BatchSession
 
         // 批量替换是 MME 模式里的独立功能：不看当前选中装备，也不借用它的部位/性别。
         var rows = _workspace.WorkingRows;
-        var stamp = StampOf(rows);
+        var stamp = SessionStamp;
 
         Active = true;
 
@@ -399,8 +397,8 @@ public sealed partial class BatchSession
         if (!Active || !_hasSession) return;
 
         var rows = _workspace.WorkingRows;
-        var stamp = StampOf(rows);
-        if (string.Equals(stamp, _sessionStamp, StringComparison.Ordinal)) return;
+        var stamp = SessionStamp;
+        if (stamp == _sessionStamp) return;
 
         var keepSource = SrcId;
         _scan = BatchReplace.Scan(rows, _host.Meshes);
@@ -432,7 +430,7 @@ public sealed partial class BatchSession
     {
         Active = false;
         _hasSession = false;
-        _sessionStamp = "";
+        _sessionStamp = 0;
         _allParts = false;
         _items = [];
         _sourceComponents = [];
