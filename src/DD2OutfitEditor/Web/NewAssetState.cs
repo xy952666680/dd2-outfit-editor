@@ -142,7 +142,18 @@ public sealed class NewAssetState
         // 先把散文件索引刷成磁盘现状：否则重导同名资产时，索引里还留着上一版的路径，
         // 挑材质表会挑到自己的旧副本（文件已被删 → 读一半就炸）。
         Refresh();
-        var result = NewAssetService.Build(_host, new NewAssetInput(meshPath, mdfPath, chainPath, clspPath, name, sourceHint));
+        NewAssetResult result;
+        try
+        {
+            result = NewAssetService.Build(_host, new NewAssetInput(meshPath, mdfPath, chainPath, clspPath, name, sourceHint));
+        }
+        catch (Exception e)
+        {
+            // Build 里的解析/建包可能抛（损坏的源文件之类）：当导入失败处理，不让异常穿出到 UI / 导出流程
+            AppPaths.Log($"import build failed: {e.GetType().Name}: {e.Message}");
+            if (notify) LastError = "build_failed";
+            return NewAssetResult.Fail("build_failed");
+        }
         if (notify) LastError = result.Error;
         if (result.Error != null || result.Name == null) return result;
 

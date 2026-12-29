@@ -43,8 +43,7 @@ public sealed partial class ApiServer
                 // 必须在写 settings / 触发载入之前确认这是游戏根目录（有基础 pak）
                 if (!File.Exists(Path.Combine(dir, "re_chunk_000.pak")))
                     return Json(new { ok = false, error = "not_game_dir" });
-                _host.Settings.GameDir = dir;
-                _host.Settings.Save();
+                _host.UpdateSettings(s => s.GameDir = dir);
                 AppHost.FreezeProbe(dir, AppPaths.Log);   // 点「重新检测」时就把探针收掉（数据已就位的话）
                 _ = _host.RequestLoad(dir);
                 return Json(new { ok = true, dir });
@@ -83,8 +82,7 @@ public sealed partial class ApiServer
                 var body = await JsonSerializer.DeserializeAsync<ModsDirRequest>(req.Body);
                 if (string.IsNullOrWhiteSpace(body?.dir) || !Directory.Exists(body.dir))
                     return Json(new { ok = false, error = "dir_not_found" });
-                _host.Settings.ModsDir = body.dir;
-                _host.Settings.Save();
+                _host.UpdateSettings(s => s.ModsDir = body.dir);
                 return Json(new { ok = true, dir = body.dir });
             });
 
@@ -93,8 +91,7 @@ public sealed partial class ApiServer
                 var body = await JsonSerializer.DeserializeAsync<ModsRequest>(req.Body);
                 if (body?.on != null)
                 {
-                    _host.Settings.LoadMods = body.on.Value;
-                    _host.Settings.Save();
+                    _host.UpdateSettings(s => s.LoadMods = body.on.Value);
                     var dir = _host.Settings.GameDir;
                     if (!string.IsNullOrWhiteSpace(dir)) _ = _host.RequestLoad(dir!);
                 }

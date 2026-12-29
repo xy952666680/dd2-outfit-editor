@@ -222,37 +222,11 @@ else if (!_loading && string.IsNullOrEmpty(_error))
             : name;
     }
 
-    /// <summary>
-    /// 选中动作的兼容度：这条 clip 的骨名有多少在 T-pose 骨架里。
-    /// 选一下就出结果（只解析这一条 motion），不用先播放再看缺骨。
-    /// </summary>
+    /// <summary>兼容表扫描进度变化：刷新动作集候选（每条的实时兼容度已删，不再算）。</summary>
     private void OnCompatChanged()
     {
         if (_disposed) return;
         _ = InvokeAsync(() => { LoadSets(); StateHasChanged(); });
-    }
-
-    private async Task RefreshCompatAsync()
-    {
-        if (_motions.Count == 0) { _compat = ""; _ = InvokeAsync(StateHasChanged); return; }
-        var name = _name;
-        var index = _motionIndex;
-        try
-        {
-            var r = await Task.Run(() => Mot.Compat(name, index, Mannequin.Gender));
-            if (_disposed) return;
-            if (r.Total == 0) { _compat = ""; _compatOk = true; }
-            else
-            {
-                var pct = (int)Math.Round(100.0 * r.Hit / r.Total);
-                _compatOk = pct >= 90;
-                var tail = r.Missing.Length == 0 ? ""
-                    : "  " + string.Join(", ", r.Missing.Take(3)) + (r.Missing.Length > 3 ? " …" : "");
-                _compat = string.Format(L.T("mq.animCompatLine"), pct, r.Hit, r.Total) + tail;
-            }
-            _ = InvokeAsync(StateHasChanged);
-        }
-        catch { _compat = ""; }
     }
 
     private async Task OnSetPicked(string? value)
@@ -268,7 +242,6 @@ else if (!_loading && string.IsNullOrEmpty(_error))
     private async Task PickAndPlayAsync(int index)
     {
         _motionIndex = index;
-        _ = RefreshCompatAsync();
         await PlayAsync();
     }
 
@@ -288,7 +261,6 @@ else if (!_loading && string.IsNullOrEmpty(_error))
             _motionIndex = index;
             Apply(el);
             StartPolling();
-            _ = RefreshCompatAsync();
             return true;
         }
         catch { return false; }
@@ -309,9 +281,6 @@ else if (!_loading && string.IsNullOrEmpty(_error))
 
     /// <summary>全部动作集，按与玩家骨架的兼容度降序（表由启动流水线准备）。</summary>
     private IReadOnlyList<MotlistCompatEntry> _sets = [];
-
-    private string _compat = "";
-    private bool _compatOk = true;
 
     /// <summary>
     /// 四肢偏离 T-pose 的角度小于这个值（度）就标「静态」：四肢就停在 T-pose 位置上。
@@ -364,7 +333,6 @@ else if (!_loading && string.IsNullOrEmpty(_error))
                     ViewerPrefs.Update(p => p.AnimName = _name);
                 // 幅度标记要展开每条 clip 的关键帧，单独一轮算，不挡列表显示
                 _ = LoadAmpsAsync(_name);
-                _ = RefreshCompatAsync();
             }
         }
         catch (Exception e)

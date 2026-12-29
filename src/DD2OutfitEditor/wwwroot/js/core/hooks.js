@@ -7,7 +7,6 @@ export const hooks = {
   refreshJson: () => {},
   updateEditedMarks: () => {},
   renderMannequin: () => {},
-  loadMesh: () => {},
   renderActionBar: () => {},
   fillCats: () => {},
   selectStyle: () => {},

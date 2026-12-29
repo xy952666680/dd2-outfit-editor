@@ -26,7 +26,6 @@ unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|applyDetail
 unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|applyPatternOverlay
 unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|assemblePreview
 unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|ensureMatCandidates
-unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|ensurePartMeshForEditor
 unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|getMdf
 unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|loadTex
 unused-export|src/DD2OutfitEditor/wwwroot/js/viewer/mesh.js|pickMaterial

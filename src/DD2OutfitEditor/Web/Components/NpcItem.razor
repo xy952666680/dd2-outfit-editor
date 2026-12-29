@@ -34,7 +34,7 @@
             {
                 <div class="np-cost" @key="costume.Index">
                     <div class="np-cost-head @(SelectedCostumeIndex == costume.Index - 1 ? "sel" : "")"
-                         @onclick="() => OnPickCostume.InvokeAsync(costume.Index - 1)">@("套" + costume.Index)</div>
+                         @onclick="() => OnPickCostume.InvokeAsync(costume.Index - 1)">@L.T("npcPreset.setN", costume.Index)</div>
                     @for (var i = 0; i < costume.Equip.Count; i++)
                     {
                         var eq = costume.Equip[i];

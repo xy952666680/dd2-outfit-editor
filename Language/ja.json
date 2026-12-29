@@ -12,6 +12,7 @@
     "editsCorrupt": "edits.json を読み込めませんでした。原文を {0} に退避しました（今回は空として扱います）",
     "manageEdits": "変更管理",
     "manageEditsTip": "変更管理を開く（メッシュ / スタイル / NPC の変更項目）",
+    "newAsset": "メッシュ管理",
     "pack": "FMM に書き出す",
     "apply": "適用",
     "search": "スタイル / 番号 / 名称で検索",
@@ -43,6 +44,8 @@
     "toggleModsFailed": "MOD 読み込みの切り替えに失敗：{error}",
     "saveFailed": "保存に失敗: {0}",
     "retrySave": "保存を再試行",
+    "exportShort": "書き出し",
+    "mmeDirShort": "MMEフォルダ",
     "crossEquipLock": "装備またぎロック"
   },
   "cat": {
@@ -98,7 +101,8 @@
     "hidePart": "部位を隠す",
     "default": "既定値",
     "other": "その他",
-    "parts": "パーツビット"
+    "parts": "パーツビット",
+    "unhide": "表示に戻す"
   },
   "switch": {
     "cloth": "クロス",
@@ -273,12 +277,6 @@
     "chainDetail": "chain {g} 本 / {n} ノード",
     "noChain": "chain なし"
   },
-  "loadModsTip": {
-    "": "pak_mods と natives のファイルも読む（導入済み MOD をプレビュー）。オフ＝本体＋DLC のみ"
-  },
-  "reloading": {
-    "": "再読み込み中…"
-  },
   "json": {
     "summary": "差分 JSON（{n} 項目）",
     "copy": "コピー",
@@ -289,6 +287,45 @@
     "copyTip": "差分 JSON をコピー",
     "openMmeDir": "MME フォルダを開く",
     "openMmeDirMissing": "ゲームフォルダに MeshModEnabler/database がありません。"
+  },
+  "newAsset": {
+    "title": "メッシュ管理",
+    "mesh": "メッシュファイル (.mesh)",
+    "mdf": "マテリアルファイル（任意）",
+    "chain": "チェーンファイル（任意）",
+    "clsp": "コリジョンファイル（任意）",
+    "name": "新しい名前",
+    "hint": "ID は名前から作られます。空欄ならファイル名をそのまま使用（使用済みなら新しい番号が振られます）。マテリアルファイルがない場合は、このメッシュをカバーするゲーム内のテーブルを使用します。",
+    "import": "インポート",
+    "export": "FMM パックを書き出す",
+    "empty": "まだインポートされたものはありません",
+    "error": "失敗: {0}",
+    "imported": "{0} をインポートしました (id {1})",
+    "itemMeta": "id {0} · {1} ファイル · マテリアル {2}",
+    "done": "書き出し完了: {0}",
+    "package": "MOD パッケージ (.zip)",
+    "packageLoaded": "{0} を読み込みました: {1} 件",
+    "checkedCount": "{0} 件選択",
+    "importChecked": "選択をインポート",
+    "importedCount": "{0} 件インポート",
+    "nothingPicked": "先に項目を 1 つ以上選んでください（行をクリックで選択）",
+    "meshLine": "メッシュ: {0} → {1}",
+    "pick": "ファイルを選択",
+    "missing": "見つかりません（外部でフォルダが削除された）",
+    "refCount": "参照 {0} 件",
+    "viewRefs": "表示",
+    "restore": "復元",
+    "restored": "{0} を復元しました",
+    "inUse": "{0} スロットから参照されています — 先に解除してください",
+    "borrowMaterial": "マテリアル: ゲーム内のテーブル",
+    "hasMaterial": "マテリアル: 同梱",
+    "secManual": "手動インポート ({0})",
+    "secModified": "メッシュ編集 ({0})",
+    "secAuto": "書き出しで自動生成 ({0})",
+    "autoFrom": "{0} から",
+    "revert": "元に戻す",
+    "reverted": "{0} を元に戻しました",
+    "whole": "全体"
   },
   "pack": {
     "summary": "差分 JSON（{n} 項目）",
@@ -310,6 +347,24 @@
   },
   "mq": {
     "npc": "NPC",
+    "animLoad": "読み込み",
+    "animPlay": "再生",
+    "animList": "動作リスト",
+    "animFavTip": "このモーションをお気に入り（先頭固定・名前が金色に）",
+    "animFavOnTip": "お気に入り解除",
+    "animStop": "停止",
+    "animPick": "先にモーションを選んでください",
+    "animTracks": "トラック",
+    "animBones": "固有ボーン",
+    "animBound": "バインド済み",
+    "animMissBones": "不足ボーン",
+    "animMissTracks": "不足トラック",
+    "animDropped": "ルート破棄",
+    "animSkipped": "スキップ",
+    "animTime": "時間",
+    "animMissing": "不足",
+    "animBalance": "トラック数が一致しません: ",
+    "animError": "モーションエラー",
     "title": "キャラクターパネル",
     "npcEdit": "NPC変更",
     "npcEditTip": "NPC変更：現在 3D が NPC 編集状態（左の NPC リストから入る）",
@@ -325,6 +380,7 @@
     "actionTip": "動作：独立した動作ページ（動作リスト＋選択／停止、最下段に時間表示）",
     "soon": "準備中",
     "light": "照明",
+    "bodyReset": "体型をリセット",
     "animStatic": "静的",
     "animStaticHint": "四肢がずっと T-pose 付近（5°以内）です。指などの局部レイヤーの可能性が高い",
     "animSetHint": "モーションセット：人型のみ、プレイヤー骨格との互換性順",
@@ -332,11 +388,12 @@
     "animCompatScanning": "初回起動：互換性をバックグラウンドでスキャン中。完了後に候補が追加されます",
     "gearReset": "装備をリセット",
     "animEnable": "アニメーション",
-    "animStop": "停止",
-    "animList": "動作リスト",
-    "animFavTip": "このモーションをお気に入り（先頭固定・名前が金色に）",
-    "animFavOnTip": "お気に入り解除",
-    "animTime": "時間",
+    "show": "表示",
+    "hide": "非表示",
+    "visible": "マネキンの体型を表示/非表示",
+    "edit": "編集",
+    "editLocked": "バッチでは使用できません",
+    "editTip": "このスロットを現在の装備として編集",
     "genderAny": "性別",
     "speciesAny": "種族",
     "costume": "衣装",
@@ -346,7 +403,13 @@
     "slotMantle": "マント",
     "slotFacewear": "フェイスウェア",
     "slotUnderwear": "下着",
-    "slotBackpack": "バックパック"
+    "slotBackpack": "バックパック",
+    "bodyCat": {
+      "body": "身体",
+      "head": "頭部",
+      "upper": "上半身",
+      "lower": "下半身"
+    }
   },
   "cache": {
     "rebuild": "DB 再構築",
@@ -389,6 +452,7 @@
   "common": {
     "ok": "OK",
     "cancel": "キャンセル",
+    "delete": "削除",
     "confirmTitle": "確認",
     "noticeTitle": "お知らせ",
     "loading": "読み込み中…",

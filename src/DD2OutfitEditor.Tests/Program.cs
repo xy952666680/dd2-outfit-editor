@@ -43,6 +43,8 @@ internal static partial class Program
         AtomicWrites();
         EditsVersion();
         ModIndexCaching();
+        SettingsAndWebAssets();
+        AssetRegistryGuards();
         NpcEditsPersistence();
         SlotTable();
         ListNavSteps();

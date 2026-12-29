@@ -39,6 +39,13 @@ public sealed class AssetRegistry
     private readonly object _gate = new();
     private List<AssetRecord> _rows = [];
     private bool _loaded;
+    private bool _newerOnDisk;
+
+    /// <summary>磁盘上的 index.json 来自更高版本：本次只读，Upsert / Remove 都不写回（原文件已备份）。</summary>
+    public bool IsReadOnly
+    {
+        get { lock (_gate) { EnsureLoadedLocked(); return _newerOnDisk; } }
+    }
 
     /// <summary><c>data/imports/index.json</c>：和资产目录放在一起，删目录不影响它。</summary>
     public static string FilePath => Path.Combine(AppPaths.DataDir, "imports", "index.json");
@@ -64,7 +71,7 @@ public sealed class AssetRegistry
         }
     }
 
-    /// <summary>新增或覆盖一行（同 id / 同名都覆盖：等于「同一件换了一份内容」）。</summary>
+    /// <summary>新增或覆盖一行（同 id / 同名都覆盖：等于「同一件换了一份内容」）。只读（更高版本）时不写盘。</summary>
     public void Upsert(AssetRecord row)
     {
         lock (_gate)
@@ -102,18 +109,49 @@ public sealed class AssetRegistry
         try
         {
             if (!File.Exists(FilePath)) return;
-            var payload = JsonSerializer.Deserialize<Payload>(File.ReadAllText(FilePath), JsonStyle.Readable);
-            if (payload?.Assets != null) _rows = payload.Assets;
+            var raw = File.ReadAllText(FilePath);
+            var payload = JsonSerializer.Deserialize<Payload>(raw, JsonStyle.Readable);
+            if (payload == null) return;
+            if (payload.Version > CurrentVersion)
+            {
+                BackupRaw(raw, "v" + payload.Version);
+                _newerOnDisk = true;
+                AppPaths.Log($"imports/index.json v{payload.Version} > v{CurrentVersion}（来自更新的版本）：本次只读且不写回，原文件已备份");
+                return;
+            }
+            if (payload.Assets != null) _rows = payload.Assets;
         }
         catch (Exception e)
         {
-            AppPaths.Log("asset registry unreadable: " + e.Message);
+            // 损坏：先备份再按空表处理，别让下一次保存把唯一的原文件盖掉
+            try { BackupRaw(File.ReadAllText(FilePath), "corrupt"); } catch { /* 读不到就没办法备份了 */ }
+            AppPaths.Log("asset registry unreadable（按空表处理，已备份）: " + e.Message);
             _rows = [];
         }
     }
 
-    private void SaveLocked() =>
+    private static void BackupRaw(string raw, string tag)
+    {
+        try
+        {
+            var path = FilePath + "." + tag + "-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json";
+            File.WriteAllText(path, raw, AtomicFile.Utf8NoBom);
+        }
+        catch (Exception e)
+        {
+            AppPaths.Log("asset registry backup failed: " + e.Message);
+        }
+    }
+
+    private void SaveLocked()
+    {
+        if (_newerOnDisk)
+        {
+            AppPaths.Log("imports/index.json 来自更高版本：本次只读，跳过保存");
+            return;
+        }
         AtomicFile.WriteJson(FilePath, new Payload { Version = CurrentVersion, Assets = _rows }, JsonStyle.Readable);
+    }
 
     private sealed class Payload
     {

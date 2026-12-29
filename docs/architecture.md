@@ -83,7 +83,7 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 | 类型 | 干什么 |
 |---|---|
 | `SteamLocator` | 从注册表/常见路径找游戏安装目录 |
-| `GameFiles` | pak 装载与索引：`Load(gameDir, includeMods, progress)`、`Read(name, kind)`、`PathOf`、`SourceOf`、`Has`、`Resolve`、`PathsLike`、`ProbePath`、`PakStats`、`MeshNames/MdfNames/MotlistNames`；静态 `EnumeratePaks` / `DumpManifestPaths`。路径清单只读本地（`data/dd2.list` → 游戏目录 → 内置 `res/paths/dd2.list.gz`），**不联网**；清单文件在不在由 `InstallCheck` 判，不在这里 |
+| `GameFiles` | pak 装载与索引：`Load(gameDir, includeMods, progress)`、`Read(name, kind)`、`PathOf`、`SourceOf`、`Has`、`Resolve`、`PathsLike`、`ProbePath`、`PakStats`、`MeshNames/MdfNames/MotlistNames`；静态 `EnumeratePaks` / `DumpManifestPaths`。路径清单只读本地（`data/dd2.list` → 游戏目录 → 内置 `res/paths/dd2.list.gz`），**不联网**；清单文件在不在由 `InstallCheck` 判，不在这里。`_probeCache` 上限 512（满则清，`/api/tex` 不能让它无限涨） |
 | `GameFiles.FileRef` | `(Name, Path, Kind, IPakArchive Pak, IPakEntry Entry)`：一条文件指向哪只 pak 的哪个 entry |
 | `IPakArchive` / `IPakArchiveStore` | `Core/Data/IPakArchive.cs` 的 pak 读取插座：`Open(pakPath, knownPaths, includeUnknowns)` / `Entries` / `Read(entry, stream)` / `ManifestPaths` / `HashOfPath`。唯一实现 `RslibPakArchive`（`Core/Data/RslibPakArchive.cs`）——REE-Lib 的 `PakFile` / `PakEntry` / `PakReader` / `PakUtils` **只许出现在那个文件**（`A16-pak-archive` 守着）；`GameFiles` 构造 `GameFiles(IPakArchiveStore? store = null)` 可注入，默认 `RslibPakArchiveStore.Instance` |
 | `StylesBuilder` | `Build(files, gameDir, log)` → `DataPayload(styles, present)`；`HashName` 复刻游戏的样式名哈希；附加类 `ExtraCats` = Helm / Mantle / Facewear / Underwear / **Backpack**（各按 `_MeshID` 建单部件 `one` 行，背包补进来）；探针 JSON（`dd2_outfit_probe.json`）整份只读 / 解析一次（`JsonDocument` 共享给 part_flags 与 styles 两段） |
@@ -99,7 +99,7 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 | `ModIndex` | 「被 mod 影响过的样式」统计：MME JSON + `natives/` 散文件，按「样式｜性别」去重；`Count` / `Breakdown` 共用同一份 15s 缓存（`Invalidate` 清），顶栏徽标只在初始化 / 状态变化时取（不在渲染表达式里扫目录） |
 | `NpcTable` | 读 pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（RSZ `via.UserData`）→ 每个 NPC 的…。细节见下文「`NpcTable`」。 |
 | `MotlistCompat` | 动作兼容表（`data/motlist-compat.json`）：`Ensure`（没有缓存才扫）/ `Invalidate` / `Entries` / `Compatible`（`Pct >= 90`）/ `ScanProgress` / `Changed`；启动管线 3/3 阶段用它，`AnimationPanel` 订阅 `Changed`（列表另按 `humanoidMinPct = 80` 即 `Pct >= 80` 过滤，两条判据并存） |
-| `BodySliderCatalog` | 读 `wwwroot/data/body-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。细节见下文「`BodySliderCatalog`」。 |
+| `BodySliderCatalog` | 读 `wwwroot/data/body-sliders.json` → 滑块键 / 范围 / 默认值交给 ③；`Categories` 给 `(Id, LabelKey)`（`mq.bodyCat.*`，UI 用 `L.T`，Core 不硬编码中文）。细节见下文「`BodySliderCatalog`」。 |
 | `CompanionReader` | 伴侣/附带文件读取 |
 
 #### `NpcTable`
@@ -788,7 +788,7 @@ grid-template-columns: 300fr 300fr 300fr 600fr      /* 1500 基准 = 300/300/300
 |---|---|
 | 写判定（筛选 / 差异） | `Core/StyleFilter`、`StyleDiff` |
 | 写文件 / 拼导出文本（`File.Write*`、`SerializeDiff`） | `ExportService`：`JsonTextOf` / `SaveJsonTo` / `PackFmm`；组件只留「选路径 + 提示」 |
-| 改完设置自己 `Settings.Save()` | `AppHost.UpdateSettings(s => s.X = v)`（唯一写者，以后加校验/迁移只改这里） |
+| 改完设置自己 `Settings.Save()` | `AppHost.UpdateSettings(s => s.X = v)`（唯一写者：改完立刻 `Settings.Save()` 并发 `SettingsChanged`，调用方不用再手动 `NotifySettingsChanged`，以后加校验/迁移只改这里；`Localizer.SetLanguage` / `MainWindow.PickGameDirCore` / `ApiServer.Game` 的 `GameDir` / `ModsDir` / `LoadMods` 都走它） |
 | 自己算掩码位（`1UL << gid`、`mask & bit`） | `WorkspaceState.MaskBit(gid)` / `IsMaskBitOn(gid)`；位语义归 `MaskView` |
 | 自己探测清单/目录（`Directory.GetFiles("*.list")`） | `Core/InstallCheck`（随包文件齐不齐）/ `AppHost.ProbeState`（游戏侧 lua/json 在不在）；状态类数据都在 Core |
 | `localStorage` / `sessionStorage` | `settings.json`（`Settings`）或 `prefs.json`（`ViewerPrefs`）——端口随机、origin 每次变 |
@@ -1190,7 +1190,8 @@ id = `HashName(名字)`，而名字和编号都会被复用 —— 「注销 900
    否则 `IsKnownAssetValue` 仍把它当已知资产、出包悬空检查会漏；`PartFields` 的网格下拉订阅了 `NewAssetState.Changed`
    才会在删完立刻重绘（`Workspace.Changed` 只在导入时经 `RegisterExtraName` 发，不订阅的话下拉里会一直留着已删的名字）。
 3. **恢复只校验特征**：用户自己选 `.mesh` → `fp` 对不上回 `restore_fp_mismatch`（不落盘）；对得上才走 `ImportCore`（带 `expectedMeshFp`），在**换入前**用临时目录里重算的 fp 再校验一次：不符就删临时目录、旧目录 / 登记行一个字节不动（旧资产原样还在）；相符才换入、登记。
-   **导入是事务（`ImportCore`）**：先写 `data/imports/.tmp-<名>-<guid>/`（文件齐了最后写 `asset.json`，临时目录没有清单不会被当成资产）→ 旧目录挪 `.bak-<guid>` → 临时目录换入正式名 → 删 `.bak` → 才 `Assets.Upsert`；任何一步抛异常就删临时、把 `.bak` 挪回原处、回 `io_error`，不留半截目录也不改登记行。`FixLegacyShellsCore` 逐件独立 `try/catch`，一件坏不打断后面。
+   **导入是事务（`ImportCore`）**：`NewAssetService.Build` 抛异常也收成 `build_failed`（不穿到 UI / 导出）；先写 `data/imports/.tmp-<名>-<guid>/`（文件齐了最后写 `asset.json`，临时目录没有清单不会被当成资产）→ 旧目录挪 `.bak-<guid>` → 临时目录换入正式名 → 删 `.bak` → 才 `Assets.Upsert`；任何一步抛异常就删临时、把 `.bak` 挪回原处、回 `io_error`，不留半截目录也不改登记行。`FixLegacyShellsCore` 逐件独立 `try/catch`，一件坏不打断后面。
+   **登记表自身也防覆盖**：`data/imports/index.json` 的 `version` 高于本程序 → 原样备份 `index.json.v<n>-backup-<时间>.json`、本次只读（`AssetRegistry.IsReadOnly`，`Upsert`/`Remove` 都不写回）；JSON 损坏 → 先备份 `index.json.corrupt-backup-<时间>.json` 再按空表处理。
 4. **出包前两道闸**（`Pack`，都不产包）：差异里 `*MeshID` 的值 `IsKnownAssetValue` 为 false → `asset_missing`；资产磁盘 `fp` 与登记行不一致 → `asset_stale`。`Refresh()` 在这之前先按磁盘对一次账。跨槽要转的资产转不出来（源网格缺失 / 取不到目标名 / 写入失败）→ `asset_retarget_failed`，直接阻断打包（不带着还指向错槽位的差异出包）。
 5. **网格分组（gid）可改，但改完要同步三处**：gid = `.mesh` 里 `MeshGroup.groupId`（byte，0–63，就是掩码位号）；
    REE-Lib 0.8.2 的 `MeshFile.SaveAs` 是**重序列化**（实测），能增删 `MeshGroup` → 拆组/合并组都可做；
@@ -1309,10 +1310,11 @@ src/DD2OutfitEditor/
 │  └─ data/        body-sliders.json
 
 src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；885 条断言：Program.cs 核心 + 13 个领域 partial — Assets/BodySliders/Context/Editing/Export/Favorites/Masks/MeshGroups/NpcPresets/Preview/Replace/Runtime/Storage）
-tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + ui-audit（可选）一条命令
+tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + registry-verify + lang-check + ui-audit（可选）一条命令
 tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
 tools/body-eval-selftest.mjs   体型求值器自检（node 零依赖：默认=rest / 身高 215 / 腰高 ±100 / gain·range 换算 / 步长 / 旋转；check.sh 第 3 步里跑）
 tools/ui-clean.mjs / tools/ui-clean.baseline  UI 清理检查（node 零依赖：wwwroot/ui/*.css 死样式 / 孤儿 .razor / 未用 JS 导出；基线只减不增；check.sh 第 6 步）
+tools/lang-check.py            语言包检查（en 为基准：zh-CN / ja 缺键、多键、空键名、空值一票否决；check.sh 第 9 步）
 tools/build-body-sliders-from-edittable.py   pak EditTable 源表 → wwwroot/data/body-sliders.json（v2）；--check 验一致
 ```
 
@@ -1493,7 +1495,7 @@ python tools/registry.py verify --allow-missing-dataset
 **开发期改前端不用重编译**：Debug 构建加 `--web-from-disk`，网页资源就从仓库里的 `wwwroot/` 读
 （磁盘上没有的文件回落嵌进 exe 的那份），改一行 CSS / JS 刷新即生效。这段代码在 `#if DEBUG` 里，
 Release 与发布产物根本没有这个开关——实测同一份源码：Debug 的 dll 里该字符串命中 2 处、Release 0 处。
-`WebAssets.DiskRoot` 是唯一入口（`A17` 那套「一个出口」同样适用于它，别在别处再拼磁盘路径）。
+`WebAssets.DiskRoot` 是唯一入口（`A17` 那套「一个出口」同样适用于它，别在别处再拼磁盘路径）。`DiskPath` 只收 `DiskRoot` 下的纯相对路径：带 `..` / `.` 段 / 绝对路径 / 盘符一律返回 null（Debug `--web-from-disk` 也不能越界读文件）。
 
 ### 16.1 `doc-lint` 的边界：它能拦什么、拦不住什么
 
@@ -1646,7 +1648,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 
 | 文件 | 写者 | 格式 / 版本 | 原子写 | 失败时 |
 |---|---|---|---|---|
-| `data/imports/index.json` | `AssetRegistry`（导入/注销/恢复时；写盘走 `AtomicFile`） | JSON，`version` + `assets[]`（id / name / number / **fp=sha256** / material / source） | ✅ `AtomicFile` | 读不了就当日志 + 空表（资产本身在目录里，不丢） |
+| `data/imports/index.json` | `AssetRegistry`（导入/注销/恢复时；写盘走 `AtomicFile`） | JSON，`version` + `assets[]`（id / name / number / **fp=sha256** / material / source） | ✅ `AtomicFile` | 读不了：先备份 `.corrupt-backup-<时间>.json` 再按空表；`version` 更高：备份 `.v<n>-backup-<时间>.json` 并只读（不写回） |
 | `data/edits.json` | `EditStore`（经 `WorkspaceState.SaveNow()`，同步立即整份写；落盘走 `AtomicFile`） | JSON `EditsPayload`，`version` 校验 + 备份（高版本不载入；坏 JSON 先备份成 `.corrupt-backup-*` 再当空表） | ✅ `AtomicFile` | `SaveError` → `tb-hint` 显示 `action.saveFailed`；`EditsWarning` → `action.editsNewer` / `action.editsCorrupt` |
 | `data/npc-edits.json` | `NpcEditStore`（经 `NpcPresetState.ApplyCurrentNpc` / `RestoreCurrentNpc`；落盘走 `AtomicFile`） | JSON `NpcEditsPayload`（`version` + `savedAt` + `costumes`（npcId → 套 → 分类 → 样式名，null = 不穿）/ `hair`（npcId → 外观 → 发型，null = 无发型）/ `body`（npcId → 外观 → 滑块 → UI 值）） | ✅ `AtomicFile` | `SaveError` → 顶栏红并可重试；高版本只备份不载入、只读不写 |
 | `settings.json` | `AppHost.UpdateSettings(...)`（唯一入口；写盘走 `AtomicFile`） | JSON，无版本号（`GameDir` / `MeshDir` / `LastStyleIndex` / `Lang` / `LoadMods` / `CrossEquipLock` / `FullOnly` / `MinimizeToTray` / `ModsDir` / `ModName`；读到残留字段即清掉） | ✅ `AtomicFile` | 只记日志 |

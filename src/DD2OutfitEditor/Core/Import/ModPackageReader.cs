@@ -56,32 +56,6 @@ public static class ModPackageReader
         @"(?<base>[^/]+?)\.(?<ext>mesh|mdf2|chain|clsp)(?:\.\d+)?$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static readonly Dictionary<string, string> CategoryLabels = new(StringComparer.Ordinal)
-    {
-        ["tops"] = "上衣",
-        ["pants"] = "下衣",
-        ["helm"] = "帽子",
-        ["mantle"] = "披风",
-        ["facewear"] = "面饰",
-        ["underwear"] = "内衣",
-    };
-
-    private static readonly Dictionary<string, string> PartLabels = new(StringComparer.Ordinal)
-    {
-        ["am"] = "手臂",
-        ["bd"] = "身体",
-        ["bt"] = "后背",
-        ["wb"] = "腰部",
-        ["lg"] = "腿",
-        ["wl"] = "腰",
-    };
-
-    public static string CategoryLabel(string category) =>
-        CategoryLabels.TryGetValue(category, out var label) ? label : category;
-
-    public static string PartLabel(string? part) =>
-        part == null ? "整件" : PartLabels.TryGetValue(part, out var label) ? label : part;
-
     public static ModPackage Read(string zipPath, ModPackageLimits? limits = null)
     {
         limits ??= new ModPackageLimits();

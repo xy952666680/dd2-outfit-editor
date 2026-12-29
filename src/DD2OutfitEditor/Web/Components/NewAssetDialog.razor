@@ -25,7 +25,7 @@
                     <div class="na-tree-root">@_package.Name</div>
                     @foreach (var part in _package.Parts)
                     {
-                        <div class="na-tree-part">@ModPackageReader.CategoryLabel(part.Category) · @ModPackageReader.PartLabel(part.Part)</div>
+                        <div class="na-tree-part">@CatLabel(part.Category) · @PartLabel(part.Part)</div>
                         @foreach (var item in part.Items)
                         {
                             var key = Key(item);
@@ -143,21 +143,21 @@
                                     @if (asset.Replace)
                                     {
                                         <div class="na-item-actions">
-                                            <button type="button" class="ui-btn sm" @onclick="() => Revert(asset.Name)">@L.T("newAsset.revert")</button>
+                                            <button type="button" class="ui-btn" data-size="sm" @onclick="() => Revert(asset.Name)">@L.T("newAsset.revert")</button>
                                         </div>
                                     }
                                     else
                                     {
                                         <div class="na-item-refs">@L.T("newAsset.refCount", refs.Count)</div>
                                         <div class="na-item-actions">
-                                            <button type="button" class="ui-btn sm" @onclick="() => ToggleRefs(asset.Name)"
+                                            <button type="button" class="ui-btn" data-size="sm" @onclick="() => ToggleRefs(asset.Name)"
                                                     disabled="@(refs.Count == 0)">@L.T("newAsset.viewRefs")</button>
-                                            <button type="button" class="ui-btn sm" @onclick="() => Remove(asset.Name)"
+                                            <button type="button" class="ui-btn" data-size="sm" @onclick="() => Remove(asset.Name)"
                                                     disabled="@(refs.Count > 0)"
                                                     data-tip="@(refs.Count > 0 ? L.T("newAsset.inUse", refs.Count) : "")">@L.T("common.delete")</button>
                                             @if (asset.Missing)
                                             {
-                                                <button type="button" class="ui-btn sm" data-pick="@pick">@L.T("newAsset.restore")</button>
+                                                <button type="button" class="ui-btn" data-size="sm" data-pick="@pick">@L.T("newAsset.restore")</button>
                                                 <InputFile id="@pick" class="na-hidden" accept=".mesh*" OnChange="e => RestoreAsync(asset.Name, e)" />
                                             }
                                         </div>
@@ -238,6 +238,21 @@
         await using var src = file.OpenReadStream(512L * 1024 * 1024);
         return await State.SaveUploadAsync(file.Name, src);
     }
+
+    // 包树里的分类 / 部位名走语言包（Core 只给归一化代码，不再硬编码中文）
+    private string CatLabel(string category) => category switch
+    {
+        "tops" => L.T("cat.Tops"),
+        "pants" => L.T("cat.Pants"),
+        "helm" => L.T("cat.Helm"),
+        "mantle" => L.T("cat.Mantle"),
+        "facewear" => L.T("cat.Facewear"),
+        "underwear" => L.T("cat.Underwear"),
+        _ => category,
+    };
+
+    private string PartLabel(string? part) =>
+        part == null ? L.T("newAsset.whole") : L.T("part." + part);
 
     private async Task OnPackageAsync(InputFileChangeEventArgs e)
     {

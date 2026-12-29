@@ -664,8 +664,7 @@ public sealed class MainWindow : Form
             return;
         }
 
-        _host.Settings.GameDir = dir;
-        _host.Settings.Save();
+        _host.UpdateSettings(s => s.GameDir = dir);
         _ = _host.RequestLoad(dir);
         // 不依赖页面里的消息回调：直接让 WebView 重新加载一次，状态/引导页一定刷新
         try

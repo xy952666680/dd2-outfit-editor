@@ -179,7 +179,6 @@
     private void ToggleCrossEquipLock()
     {
         Host.UpdateSettings(s => s.CrossEquipLock = !s.CrossEquipLock);
-        Host.NotifySettingsChanged();
     }
 
     private async Task OnLanguageChangedAsync(string? value)
@@ -227,7 +226,6 @@
     private void ToggleFullOnly()
     {
         Host.UpdateSettings(s => s.FullOnly = !s.FullOnly);
-        Host.NotifySettingsChanged();
     }
 
     private Task Close() => OnClose.InvokeAsync();

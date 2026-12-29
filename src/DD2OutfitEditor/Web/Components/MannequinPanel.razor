@@ -261,7 +261,7 @@
             @foreach (var cat in BodySliderCatalog.Categories)
             {
                 <button type="button" class="ui-tog @(_bodyTab == cat.Id ? "on" : "")"
-                        @onclick='() => _bodyTab = cat.Id'>@cat.Label</button>
+                        @onclick='() => _bodyTab = cat.Id'>@L.T(cat.LabelKey)</button>
             }
         </div>
         <div class="mq-body mq-scroll">

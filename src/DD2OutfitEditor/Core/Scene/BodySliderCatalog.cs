@@ -33,9 +33,11 @@ public sealed record BodySliderDef(
 
 public static class BodySliderCatalog
 {
-    public static readonly (string Id, string Label)[] Categories =
+    // 分类 → 语言包键（Core 不硬编码中文，UI 用 L.T(LabelKey)）
+    public static readonly (string Id, string LabelKey)[] Categories =
     [
-        ("body", "身体"), ("head", "头部"), ("upper", "上半身"), ("lower", "下半身"),
+        ("body", "mq.bodyCat.body"), ("head", "mq.bodyCat.head"),
+        ("upper", "mq.bodyCat.upper"), ("lower", "mq.bodyCat.lower"),
     ];
 
     public static IReadOnlyList<BodySliderDef> Sliders { get; } = Load();

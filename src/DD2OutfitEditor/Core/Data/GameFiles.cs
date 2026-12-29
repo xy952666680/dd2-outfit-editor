@@ -128,6 +128,8 @@ public sealed partial class GameFiles
         lock (_lock)
         {
             if (_probeCache.TryGetValue(cacheKey, out var cached)) return cached;
+            // 缓存有上限：/api/tex 这类外部可请求入口不能让它无限涨
+            if (_probeCache.Count >= ProbeCacheMax) _probeCache.Clear();
 
             var all = AllEntries();
             foreach (var c in cands.Distinct())
@@ -145,6 +147,8 @@ public sealed partial class GameFiles
             return null;
         }
     }
+
+    private const int ProbeCacheMax = 512;
 
 
     private Dictionary<ulong, (IPakArchive pak, IPakEntry entry)>? _allEntries;

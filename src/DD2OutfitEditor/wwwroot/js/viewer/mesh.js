@@ -3,7 +3,7 @@
    本文件不碰 root —— 场景（root / clearScene / 取景 / 统计）唯一归属地是 viewer/scene.js。 */
 
 import { S, CAT_PFX } from '../core/state.js';
-import { $, T, isNullTexPath } from '../core/util.js';
+import { isNullTexPath } from '../core/util.js';
 import { apiMesh, apiMdf, apiTex } from '../core/api.js';
 import { hooks } from '../core/hooks.js';
 import { show, fitDistance, updateCamera, frameAll, setFitBox, setFitPoints } from '../viewer/scene.js';
@@ -11,49 +11,8 @@ import { show, fitDistance, updateCamera, frameAll, setFitBox, setFitPoints } fr
 /* 分类 → 网格名前缀（ui/list.js 里的 filterOf 用的是同一张表，这里网格候选名要用到） */
 
 /* ---------------- 部位件行 ---------------- */
-/* 假人模式下中栏要显示分组，但预览不归这里管。
-   注意：renderPart() 在假人模式下会 setTimeout 调本函数，所以本函数
-   只有在「状态真的变了」时才允许 hooks.renderEditor()，否则会
-   renderEditor → renderPart → ensurePartMeshForEditor → renderEditor 无限循环，
-   主线程被占死，表现就是「开假人后点不动 tab」。 */
-let ensuringPart = false;
-export async function ensurePartMeshForEditor() {
-  if (ensuringPart) return;
-  ensuringPart = true;
-  try {
-    const v = S.cur?.p?.[S.part];
-    if (!v) return;
-    const name = S.id2name.get(Number(v[0]) >>> 0);
-    if (!name) {                                  // 没设网格 → 中栏显示「无」
-      if (S.mesh || S.meshName || S.meshMissing !== 'none') {
-        S.mesh = null; S.meshName = null; S.meshMissing = 'none';
-        hooks.renderEditor();
-      }
-      return;
-    }
-    const myPart = S.part, myCur = S.cur;
-    let changed = false;
-    if (!(S.mesh && S.meshName === name)) {          // 已经是这个网格就不重复拉
-      const d = await fetchMeshData(name);
-      if (!d) return;
-      if (S.part !== myPart || S.cur !== myCur) return;   // 期间切走了，丢弃
-      S.mesh = d; S.meshName = name; S.meshMissing = null;
-      changed = true;
-    }
-    // 子件同时预览（不再有主/子模式、也没有显示子网格开关）
-    const subName = S.id2name.get(Number(v[2]) >>> 0);
-    if (subName) {
-      if (!S.subMesh || S.subMeshName !== subName) {
-        const sd = await fetchMeshData(subName);
-        if (sd && S.part === myPart && S.cur === myCur) {
-          S.subMesh = sd; S.subMeshName = subName; changed = true;
-        }
-      }
-    } else if (S.subMesh) { S.subMesh = null; S.subMeshName = null; changed = true; }
-    if (changed) hooks.renderEditor();
-  } finally { ensuringPart = false; }
-}
-
+/* 旧编辑器路径（ensurePartMeshForEditor / loadMesh，#vmsg 早已不存在）已删：编辑器 UI 全在 Blazor 侧，
+   3D 只保留 assemblePreview 这一个入口（假人 payload → Blazor 调）。 */
 
 export async function ensureMatCandidates(meshName, rerender = true) {
   if (S.matCand.has(meshName)) return S.matCand.get(meshName);
@@ -337,57 +296,6 @@ export async function assemblePreview(opt = {}) {
 }
 
 
-
-export async function loadMesh() {
-  // 假人模式下换部位/换样式，只更新中栏用的网格，绝不重建整个假人
-  if (hooks.mannequinActive()) { $('#vmsg').textContent = ''; await ensurePartMeshForEditor(); return; }
-  const seq = (S.editSeq = (S.editSeq || 0) + 1);   // 过期请求作废（快速切部位/切样式时）
-  const myPart = S.part, myCur = S.cur;
-  const v = S.cur?.p?.[S.part];
-  if (!v || S.part === 'other') {
-    show('edit', []);
-    $('#vmsg').textContent = S.caps ? ('BC7:' + (S.caps.bptc ? 'Y' : 'N') + '  BC5:' + (S.caps.rgtc ? 'Y' : 'N')
-      + '  BC1:' + (S.caps.s3tc ? 'Y' : 'N') + '  WebGL2:' + (S.caps.webgl2 ? 'Y' : 'N')) : '';
-    return;
-  }
-  const name = S.id2name.get(Number(v[0]) >>> 0);
-  S.meshFallback = false;
-  S.meshMissing = null;
-  if (!name) {                      // 主件没设网格 → 预览清空
-    show('edit', []);
-    S.mesh = null;
-    S.meshMissing = 'none';
-    $('#vmsg').textContent = T('viewer.none');
-    hooks.renderEditor();
-    return;
-  }
-  $('#vmsg').textContent = T('viewer.loading');
-
-  // 子件网格同时上台（有槽位就有，不再看开关）
-  const subName = S.id2name.get(Number(v[2]) >>> 0) || null;
-  const subMaterial = subName ? (S.id2name.get(Number(v[3]) >>> 0) || null) : null;
-
-  const res = await assemblePreview({
-    name,
-    material: S.id2name.get(Number(v[1]) >>> 0) || null,
-    subName, subMaterial,
-    fit: false,                     // 编辑器用自己的稳健取景
-  });
-  if (seq !== S.editSeq || S.part !== myPart || S.cur !== myCur) return;   // 期间切走了，丢弃
-  if (!res) { show('edit', []); $('#vmsg').textContent = T('err.mesh_not_found', { name }); return; }
-
-  S.mesh = res.data;
-  S.meshName = name;
-  S.subMesh = res.subData;
-  S.subMeshName = subName;
-  S.meshMissing = null;
-  editGroup = res.group;
-
-  ensureMatCandidates(name);
-  frameEdit(res.group, res.data);
-  $('#vmsg').textContent = S.meshFallback ? T('viewer.fallback') : '';
-  hooks.renderEditor();
-}
 
 /* 2%~98% 分位数的包围盒（离群点不参与取景） */
 function robustBox(groups) {

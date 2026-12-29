@@ -100,11 +100,10 @@ The program itself supports the 14 languages the game itself supports; currently
 
   Directly edit the default gear of in-game NPCs.
 
-  1. Enter the **NPC Outfits** tab from the top menu bar.
-  2. Pick the NPC to edit in the left list.
-  3. Change the selected NPC's default gear in the middle column.
-  4. The "Replace NPC outfit" section below lets you pick an NPC and copy its gear configuration onto the target NPC; after picking a suitable NPC, click **"Use outfit"**.
-  5. All applies need a click on **"Use outfit"** to take effect. If you want the change saved, click the **"Save"** button in the top bar.
+  1. Click **NPC list** in the left column's top bar to open the NPC list.
+  2. Pick the NPC to edit in the left list (selecting it expands that NPC's outfits).
+  3. Switch the character panel to the NPC edit tab and change the NPC's slots / hair / body / face.
+  4. Click **Save** in the character panel to write `data/npc-edits.json` immediately (Cancel writes nothing, Restore reverts to the table);
 
 - **Mesh manager**
 

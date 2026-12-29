@@ -116,8 +116,7 @@ public sealed class Localizer
 
         Reload(next);
         _lang = next;
-        _host.Settings.Lang = next;
-        _host.Settings.Save();
+        _host.UpdateSettings(s => s.Lang = next);
         Changed?.Invoke();
     }
 

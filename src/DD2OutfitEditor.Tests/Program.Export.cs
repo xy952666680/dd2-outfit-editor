@@ -439,8 +439,6 @@ internal static partial class Program
             Eq("pkg.variant-sources", 2,
                 pants?.Items.Select(i => i.Source).Distinct(StringComparer.Ordinal).Count() ?? -1);
             Check("pkg.mdf-paired", pants?.Items.FirstOrDefault()?.MdfEntry != null);
-            Eq("pkg.labels", "上衣", ModPackageReader.CategoryLabel("tops"));
-            Eq("pkg.part-label", "腰部", ModPackageReader.PartLabel("wb"));
 
             // 解压护栏（S2）：条目数 / 总大小 / modinfo 读取量 / 单条目解压上限
             Eq("pkg.limit.entries", "package_too_large",

@@ -178,6 +178,83 @@ internal static partial class Program
         }
     }
 
+    // ---- UpdateSettings 发 SettingsChanged；WebAssets.DiskRoot 不越界 ----
+    private static void SettingsAndWebAssets()
+    {
+        var host = new AppHost();
+        var notified = 0;
+        host.SettingsChanged += () => notified++;
+        var fullOnly = host.Settings.FullOnly;
+        host.UpdateSettings(s => s.FullOnly = !fullOnly);
+        host.UpdateSettings(s => s.FullOnly = fullOnly);
+        Eq("settings.updateNotifies", 2, notified);
+
+        var root = Path.Combine(Path.GetTempPath(), "dd2-web-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var outside = Path.Combine(Path.GetDirectoryName(root)!, "dd2-outside-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(outside, "secret");
+        var savedRoot = WebAssets.DiskRoot;
+        try
+        {
+            WebAssets.DiskRoot = root;
+            Check("webAssets.traversal.blocked", WebAssets.Read("../" + Path.GetFileName(outside)) == null);
+            Check("webAssets.dotdotAbs.blocked", WebAssets.Read(outside) == null);
+            File.WriteAllText(Path.Combine(root, "ok.txt"), "ok");
+            Check("webAssets.inside.ok",
+                WebAssets.Read("ok.txt") is { Length: 2 } bytes && bytes[0] == 'o' && bytes[1] == 'k');
+        }
+        finally
+        {
+            WebAssets.DiskRoot = savedRoot;
+            try { Directory.Delete(root, true); } catch { /* 清理失败不影响断言 */ }
+            try { File.Delete(outside); } catch { /* 同上 */ }
+        }
+    }
+
+    // ---- AssetRegistry：高版本只读不覆盖、损坏先备份再按空表 ----
+    private static void AssetRegistryGuards()
+    {
+        var path = AssetRegistry.FilePath;
+        var dir = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(dir);
+        var had = File.Exists(path);
+        var original = had ? File.ReadAllText(path) : null;
+        var prefix = Path.GetFileName(path);
+        var createdBackups = new HashSet<string>();
+        try
+        {
+            Directory.EnumerateFiles(dir, prefix + ".*-backup-*.json").ToList().ForEach(f => createdBackups.Add(f));
+
+            File.WriteAllText(path,
+                "{\"version\":99,\"assets\":[{\"id\":1,\"name\":\"x\",\"number\":1,\"category\":\"tops\",\"gender\":\"F\",\"fp\":\"aa\"}]}");
+            var newer = new AssetRegistry();
+            Check("registry.newer.readonly", newer.IsReadOnly && newer.Rows.Count == 0);
+            newer.Upsert(new AssetRecord(2, "y", 2, "tops", "am", "F", "bb"));
+            Check("registry.newer.notOverwritten", File.ReadAllText(path).Contains("\"version\":99"));
+
+            File.WriteAllText(path, "{broken");
+            var corrupt = new AssetRegistry();
+            Check("registry.corrupt.empty", corrupt.Rows.Count == 0);
+            var backups = Directory.GetFiles(dir, prefix + ".corrupt-backup-*.json");
+            Check("registry.corrupt.backedUp", backups.Length > 0);
+        }
+        finally
+        {
+            try
+            {
+                foreach (var f in Directory.GetFiles(dir, prefix + ".*-backup-*.json"))
+                    if (!createdBackups.Contains(f)) File.Delete(f);
+            }
+            catch { /* 备份清理失败不影响断言 */ }
+            try
+            {
+                if (had) File.WriteAllText(path, original!);
+                else if (File.Exists(path)) File.Delete(path);
+            }
+            catch { /* 同上 */ }
+        }
+    }
+
     // ---- npc-edits.json：应用即落盘的形状（null 槽位 / 无发型也保真）+ 高版本只读 + 写失败不装作成功 ----
     private static void NpcEditsPersistence()
     {

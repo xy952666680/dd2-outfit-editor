@@ -127,6 +127,7 @@ public sealed class AppHost
         ArgumentNullException.ThrowIfNull(change);
         change(Settings);
         Settings.Save();
+        NotifySettingsChanged();
     }
 
     /// <summary>上一次载入失败的原因（样式数据损坏/为空/探针格式不对）；成功时清空。</summary>

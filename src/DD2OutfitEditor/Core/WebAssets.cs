@@ -29,8 +29,17 @@ public static class WebAssets
         return _map = m;
     }
 
-    private static string? DiskPath(string rel) =>
-        DiskRoot == null ? null : Path.Combine(DiskRoot, rel.Replace('/', Path.DirectorySeparatorChar));
+    private static string? DiskPath(string rel)
+    {
+        if (DiskRoot == null) return null;
+        // 只认 DiskRoot 下的相对路径：带 .. / 绝对路径 / 盘符的一律不碰（防目录穿越）
+        var parts = rel.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || parts.Any(p => p == ".." || p == ".") || Path.IsPathRooted(rel)) return null;
+        var root = Path.GetFullPath(DiskRoot);
+        var full = Path.GetFullPath(Path.Combine(root, Path.Combine(parts)));
+        var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+        return full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? full : null;
+    }
 
     public static byte[]? Read(string rel)
     {
