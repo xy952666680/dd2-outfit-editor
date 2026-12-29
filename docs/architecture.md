@@ -1284,7 +1284,7 @@ src/DD2OutfitEditor/
 ├─ Web/                       ⑤ 呈现与 API
 │  ├─ ApiServer.cs            DI 注册 + 全部 /api/*（核心；四个域各自一个 partial 文件：Status / Game / Assets / Debug）
 │  ├─ MannequinState.cs       UI 会话态（假人体型/性别）
-│  ├─ BatchSession.cs / EditorContext.cs / State/AppState.cs（+ AppState.{Batch,NpcDoc,MeshDoc,Body}.cs 切片）· State/AssetCatalog.cs · State/AssetImportService.cs · State/ExportExecutor.cs · State/MeshWriteStore.cs
+│  ├─ BatchSession.cs / EditorContext.cs / State/AppState.cs（核心快照/提交）+ State/AppState.{Nav,Man,StyleDoc,Batch,Batch.Interaction,Batch.Preview,NpcDoc,NpcDoc.Internal,MeshDoc,Body}.cs 切片· State/AssetCatalog.cs · State/AssetImportService.cs · State/ExportExecutor.cs · State/MeshWriteStore.cs
 │  └─ Components/             App.razor（<html> 骨架）· Routes · Layout · Pages/Home · 各面板 · Ui/
 ├─ Core/                      领域（子目录只是分组，命名空间都是 DD2OutfitEditor.Core）
 │  ├─ Data/         GameFiles · SteamLocator · 五个 Reader
