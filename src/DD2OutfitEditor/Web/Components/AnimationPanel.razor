@@ -82,9 +82,9 @@
     <div class="an-hint">@L.T("mq.animCompatScanning") @(st > 0 ? $" {sd}/{st}" : "")</div>
 }
 
-@if (!string.IsNullOrEmpty(_error))
+@if (ErrorText != null)
 {
-    <div class="an-err">@_error</div>
+    <div class="an-err">@ErrorText</div>
 }
 </div>@* /an-fixed *@
 
@@ -111,7 +111,7 @@
     </div>
     </div>@* /an-scroll *@
 }
-else if (!_loading && string.IsNullOrEmpty(_error))
+else if (!_loading && ErrorText == null)
 {
     <div class="an-hint">@L.T("mq.animPick")</div>
 }
@@ -126,7 +126,12 @@ else if (!_loading && string.IsNullOrEmpty(_error))
     private IReadOnlyList<MotMotionJson> _motions = [];
     private int _motionIndex;
     private bool _loading;
-    private string? _error;
+    /* 错误只存原始文本 + 要不要前缀（mq.animError），渲染时现拼：存 L.T 结果换语言会停旧语言 */
+    private string? _errorDetail;
+    private bool _errorWithPrefix;
+    private string? ErrorText => _errorDetail == null
+        ? null
+        : _errorWithPrefix ? L.T("mq.animError") + ": " + _errorDetail : _errorDetail;
     private Snapshot? _snap;
     private CancellationTokenSource? _poll;
     private bool _disposed;
@@ -300,7 +305,7 @@ else if (!_loading && string.IsNullOrEmpty(_error))
     private async Task LoadAsync(bool play = false)
     {
         _loading = true;
-        _error = null;
+        _errorDetail = null;
         StateHasChanged();
         try
         {
@@ -309,7 +314,8 @@ else if (!_loading && string.IsNullOrEmpty(_error))
             if (list.error != null)
             {
                 _motions = new List<MotMotionJson>();
-                _error = L.T("mq.animError") + ": " + list.error;
+                _errorWithPrefix = true;
+                _errorDetail = list.error;
             }
             else
             {
@@ -330,7 +336,8 @@ else if (!_loading && string.IsNullOrEmpty(_error))
         }
         catch (Exception e)
         {
-            _error = e.Message;
+            _errorWithPrefix = false;
+            _errorDetail = e.Message;
         }
         finally
         {
@@ -342,7 +349,7 @@ else if (!_loading && string.IsNullOrEmpty(_error))
     private async Task PlayAsync()
     {
         if (_motions.Count == 0) return;
-        _error = null;
+        _errorDetail = null;
         try
         {
             // blend_pose_* 是一次性姿势：播完停住，别循环回 T-pose
@@ -354,7 +361,8 @@ else if (!_loading && string.IsNullOrEmpty(_error))
         }
         catch (Exception e)
         {
-            _error = e.Message;
+            _errorWithPrefix = false;
+            _errorDetail = e.Message;
         }
         StateHasChanged();
     }
@@ -415,7 +423,11 @@ else if (!_loading && string.IsNullOrEmpty(_error))
             Get("duration", 0d));
 
         var err = Get<string?>("error", null);
-        if (!string.IsNullOrEmpty(err)) _error = L.T("mq.animError") + ": " + err;
+        if (!string.IsNullOrEmpty(err))
+        {
+            _errorWithPrefix = true;
+            _errorDetail = err;
+        }
 
         var timeText = _snap == null ? "" : $"{_snap.Time:0.00}s / {_snap.Duration:0.0}s";
         if (!string.Equals(timeText, _timeText, StringComparison.Ordinal))

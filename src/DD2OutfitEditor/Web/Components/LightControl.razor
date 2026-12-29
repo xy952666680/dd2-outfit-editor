@@ -49,6 +49,9 @@
 </div>
 
 @code {
+    /* 换语言重画用：这个组件没有别的参数，Blazor 对「参数没变」的子组件不重画，少了它提示会停在旧语言 */
+    [Parameter] public string Lang { get; set; } = "";
+
     private bool _open;
 
     private void Toggle() => _open = !_open;

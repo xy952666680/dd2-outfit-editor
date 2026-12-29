@@ -111,7 +111,7 @@
                     }
                 </div>
                 <div class="na-foot">
-                    <span class="na-status">@_dlgError</span>
+                    <span class="na-status">@(_dlgFailed ? L.T("fileEdit.err.group_edit_failed") : "")</span>
                     <div class="na-actions">
                         <button type="button" class="ui-btn" data-kind="cancel" @onclick="DlgCancel">@L.T("common.cancel")</button>
                         <button type="button" class="ui-btn" data-kind="primary" @onclick="DlgConfirm">@L.T("common.ok")</button>
@@ -812,7 +812,8 @@
     private bool _dlgOpen;
     private string _dlgMesh = "";
     private string _dlgPart = "";
-    private string _dlgError = "";
+    /* 弹窗里的失败提示只记「失败了」这一位，文案渲染时 L.T 现算（换语言不会停旧语言） */
+    private bool _dlgFailed;
     private List<GDlgRow> _dlgRows = [];
 
     private void OpenGroupDialog(string mesh, string part)
@@ -821,7 +822,7 @@
         if (view == null) return;
         _dlgMesh = mesh;
         _dlgPart = part;
-        _dlgError = "";
+        _dlgFailed = false;
         _dlgRows = [];
         var seen = new HashSet<int>();
 
@@ -860,18 +861,18 @@
     {
         if (row.HasSubs) return;        // 有 submesh 的时候关不了
         row.On = !row.On;
-        _dlgError = "";
+        _dlgFailed = false;
     }
 
     private void DlgCancel()
     {
         _dlgOpen = false;
-        _dlgError = "";
+        _dlgFailed = false;
     }
 
     private void DlgConfirm()
     {
-        _dlgError = "";
+        _dlgFailed = false;
         var edits = new List<MeshGroupDraft.GroupEdit>();
         var adds = new List<int>();
         foreach (var r in _dlgRows)
@@ -884,7 +885,7 @@
         {
             if (!FileEdit.ApplyGroupEdits(_dlgMesh, edits, adds))
             {
-                _dlgError = L.T("fileEdit.err.group_edit_failed");
+                _dlgFailed = true;
                 return;
             }
             _message = "";

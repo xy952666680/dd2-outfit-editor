@@ -75,7 +75,8 @@
 
     <ListCountFooter Ready="@(_total > 0)" ReadyKey="list.notReady"
                      SummaryKey="meshList.summary" SummaryA="@_total" SummaryB="@_filtered.Count"
-                     EditedCount="@_editedCount" EditedKey="meshList.editedCount" />
+                     EditedCount="@_editedCount" EditedKey="meshList.editedCount"
+                     Lang="@L.CurrentLanguage" />
 </section>
 
 @code {

@@ -68,7 +68,8 @@
 
     <ListCountFooter Ready="@IsReady" ReadyKey="list.notReady"
                      SummaryKey="list.summary" SummaryA="@_snapshot.Rows.Length" SummaryB="@_filtered.Count"
-                     EditedCount="@_editedCount" EditedKey="list.editedCount" />
+                     EditedCount="@_editedCount" EditedKey="list.editedCount"
+                     Lang="@L.CurrentLanguage" />
 </section>
 
 @code {

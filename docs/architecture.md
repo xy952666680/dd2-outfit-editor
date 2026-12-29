@@ -832,6 +832,8 @@ grid-template-columns: 300fr 300fr 300fr 600fr      /* 1500 基准 = 300/300/300
 
 `App.razor` 是**静态 SSR 外壳**（没有 `@rendermode`，每个 HTTP 请求渲染一次就丢）：它不许订阅 `Localizer.Changed` 这类长生命周期的单例事件——那样每刷新一次页面就泄漏一个 handler。需要跟随语言的只有 `window.__dd2I18n` 与 `__dd2SetLanguage`，都在 JS 侧。
 
+**子组件跟语言切换**：Blazor 对「参数全没变」的子组件不调 `SetParametersAsync`、不重画（参数 diff）。所以渲染 `L.T(...)` 的叶子组件要么自己订 `L.Changed`（常驻面板），要么有一个随语言变的参数 `Lang="@L.CurrentLanguage"` —— `StyleItem` / `NpcItem`（`Lang` 进 `ShouldRender` 快照）、`ListCountFooter`、`LightControl`、`CloseConfirm` 都是这一口径。**状态里不存 `L.T` 的翻译结果**：`ViewerPanel` 的 parts/verts 存原始数字、`_msg*` 存语言键 / 错误码，渲染时现译（换语言后的重推会因为 key 相同命中 `unchanged` 早退，缓存文本不会重算）；`AnimationPanel` 的错误 `_errorDetail` + 前缀标记、`FileEditPanel` 弹窗失败位 `_dlgFailed`、`SettingsDialog` 的 `_docTitleKey` / `_logStatusKey` 同理；`OtherFields` 的 `_errors` 仍存文案，但在 `OnLanguageChanged` 里整体重写；`TopBar` 的 MOD 徽标提示在 `OnLanguageChanged` 里重算 `RefreshModBadge()`。
+
 **悬停提示只有一套**：元素写 `data-tip="…"`（`App.razor` 的全局气泡脚本挂一个 `.ui-float-tip` 节点在 `body`：悬停 0.5s 或键盘聚焦即弹、宽按内容上限 `--w-tip`（260）、高自动、默认贴元素下方左对齐、底部放不下翻到上方、左右夹回视口、空文案不弹、自动补 `aria-label`）；**不许再写原生 `title=`**（Chromium 对 disabled 表单控件不弹 title，样式也不可控）；`UiSelect` 的提示参数叫 `Tip`，`UiFieldRow` 的 `Hint` 走同一个气泡。
 
 **下拉（`UiSelect`）是自绘的，没有原生 `<select>`**：根节点 `.ui-select` 包着触发按钮 `.ui-select-btn` + 悬浮弹层 `.ui-select-pop`
@@ -970,6 +972,7 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 - `<style>` 块花括号出错 → 后面的属性掉到规则外，整块静默失效。
 - 拖分界条只在相邻两栏之间换宽度 → 两栏都贴下限时（1500 基准下点一下就存了 px、或把窗口缩回 1500 又放大）分界条彻底拖不动，用户看到「只有第 3 条能拖」；必须从右邻一路吃到 3D 栏（余量池），且**只点不拖不记 base**（见 §7「四栏骨架」、`App.razor` `__dd2Cols.move/stop`）。
 - 锁定态就该灰（全局 `.ui-select-btn:disabled`）；要「只读但不像禁用」必须显式覆盖，且两处一致。
+- 叶子子组件只吃「不变的基础类型参数」或**没有参数**、自己又渲染 `L.T` → 换语言时父面板重画了它不重画（列表底栏计数停在旧语言；3D 灯光 tooltip、关闭确认框同形）。错误示范：新写一个只传常量 key、0 参数的叶子组件 → 用户切语言后那一块不跟；同样，把 `L.T(...)` 的结果存进字段（`_statsText = L.T(...)`、错误提示字符串）→ 缓存命中或没有新事件时也不重算、停在旧语言。现行做法见 §7「文案」的「子组件跟语言切换」（传 `Lang="@L.CurrentLanguage"`；状态只存键 / 数字 / 错误码，渲染时现译）。
 
 ---
 
@@ -1391,7 +1394,7 @@ Program ──▶ Shell ──▶ Core
 | `ListQueryState`（`Web/`） | 左栏三张列表共用的查询状态基类（第4批）：Category / Gender / Search / EditFilter / ScrollTop；`ListState`（样式）· `MeshListState`（+Part）· `NpcListState`（+Species / SortText）都继承它，都是 Singleton，组件重建后筛选与滚动位置不丢 |
 | `ListPanelGate`（`Web/`） | 三张左栏列表共用的显隐/渲染闸门 + 底座（第4批扩展、第7批二次收口）：`_vlist`（VirtualListState）/ `_listRef` / `ApplyScroll(view, top, height)` / `Px` / `AttachVirtualAsync` / `MeasureVirtualAsync` / `RevealIndexAsync` / `RevealOpenAsync` / `DetachVirtual`（JS 虚拟列表接入与清理只此一份）；搜索框防抖与事件在 `ListSearchBox` 组件；三张面板只保留各自的数据重建与行模板 |
 | `ListSearchBox`（`Web/Components/`） | 三张左栏列表共用的搜索框组件：250ms 防抖 + Enter / change / blur 立即提交，`Value` / `ValueChanged` / `OnCommit` / `Placeholder` / `Tip` / `Spellcheck` 参数；防抖状态在组件内部，面板只写 `View.Search` 并在 `CommitSearch` 重建 |
-| `ListCountFooter`（`Web/Components/`） | 三张左栏列表共用的底栏计数组件：`Ready` / `ReadyKey` / `SummaryKey` / `SummaryA` / `SummaryB` / `EditedCount` / `EditedKey`（未就绪显示 ReadyKey；已改数 > 0 才显示 EditedKey） |
+| `ListCountFooter`（`Web/Components/`） | 三张左栏列表共用的底栏计数组件：`Ready` / `ReadyKey` / `SummaryKey` / `SummaryA` / `SummaryB` / `EditedCount` / `EditedKey`（未就绪显示 ReadyKey；已改数 > 0 才显示 EditedKey）+ `Lang`（父列表传 `L.CurrentLanguage`；只有它随语言变，没有它 Blazor 不重画这个子组件、换语言后底栏停旧语言，见 §7「文案」） |
 | `StatusHint`（`Web/`） | 顶栏提示文字的唯一持有者：`Key` + `Args` + `Set` / `Clear` / `Changed`；`TopBar` 自己（载入 / 保存 / 重建）与 `LeftActionBar`（导出）都写它，`TopBar` 的 `.tb-hint` 只读渲染 |
 | `MeshListing`（`Core/Data/`） | 网格列表规则（纯逻辑）：`MeshCatalog.SplitName`（网格名 → 分类 / 部位 / 性别）+ `Equipment`（只留解析得出分类的装备网格）+ `Categories` / `Parts(names, category)`（部位跟着所选分类二次筛）候选 + `Filter(names, category, part, gender, search, editedOnly, isEdited)`（空 = 全部；搜索 = 网格名包含不分大小写） |
 | `BatchSession`（`Web/`） | **薄视图**（第2批）：状态（激活 / 源目标 / 筛选 / 勾选 / 高亮 / 材料掩码 / 结果）与扫描 / Apply 逻辑全在 `AppState` Batch 切片（`Web/State/AppState.Batch.cs`）；构造只收 `AppState`，公开 API/属性全部转发；无自己的 `Changed`，一次提交走 `AppState.Changed(AppChange.Batch)`（进入/退出带 `Nav`，高亮装备带 `Man`+`StyleDoc`；假人换性别由 `Commit` 在 Man 变化时同步批量切片）。会话戳 = `WorkspaceState.DataVersion`（`Reload` 每跑一次 +1） |

@@ -19,6 +19,9 @@
 }
 
 @code {
+    /* 换语言重画用：非 @if 区块里的子组件参数全不变时 Blazor 不重画，开着弹框切语言文案会停旧语言 */
+    [Parameter] public string Lang { get; set; } = "";
+
     private bool _disposed;
     private bool _open;
     private DotNetObjectReference<CloseConfirm>? _selfRef;

@@ -40,7 +40,7 @@
     @if (_doc != null)
     {
         <section class="st-sec">
-            <h4>@_docTitle</h4>
+            <h4>@L.T(_docTitleKey)</h4>
             <div class="st-doc-back">
                 <button type="button" class="ui-btn" @onclick="CloseDoc">@L.T("common.back")</button>
             </div>
@@ -77,9 +77,9 @@
                 <button type="button" class="ui-btn" @onclick="() => OnRebuild.InvokeAsync()">@L.T("settings.rebuildRun")</button>
             </UiFieldRow>
             <UiFieldRow Label="@L.T("settings.exportLogs")">
-                @if (_logStatus.Length > 0)
+                @if (_logStatusKey.Length > 0)
                 {
-                    <span class="ui-value">@_logStatus</span>
+                    <span class="ui-value">@L.T(_logStatusKey, _logStatusArg)</span>
                 }
                 <button type="button" class="ui-btn" disabled="@_logBusy" @onclick="ExportLogsAsync">
                     @L.T(_logBusy ? "settings.exporting" : "settings.exportLogsRun")
@@ -125,7 +125,8 @@
     private string? _gameVersion;
     private bool _license, _thirdParty;
     private string? _doc;
-    private string _docTitle = "";
+    /* 文档标题 / 导日志回执只存键 + 参数、渲染时 L.T 现算：设置弹窗正是切语言的地方，存翻译结果会停旧语言 */
+    private string _docTitleKey = "";
 
     private async Task ShowDocAsync(string name, string titleKey)
     {
@@ -135,7 +136,7 @@
             if (r?.ok == true && r.text != null)
             {
                 _doc = r.text;
-                _docTitle = L.T(titleKey);
+                _docTitleKey = titleKey;
             }
         }
         catch (JSException) { }
@@ -188,24 +189,27 @@
         catch (JSException) { }
     }
 
-    private string _logStatus = "";
+    private string _logStatusKey = "";
+    private string _logStatusArg = "";
     private bool _logBusy;
 
     private async Task ExportLogsAsync()
     {
         if (_logBusy) return;
         _logBusy = true;
-        _logStatus = "";
+        _logStatusKey = "";
         StateHasChanged();
         try
         {
             var path = LogExporter.Export(Host.Settings.GameDir, Host.Settings);
-            _logStatus = L.T("settings.exportLogsOk", Path.GetFileName(path));
+            _logStatusKey = "settings.exportLogsOk";
+            _logStatusArg = Path.GetFileName(path);
             AppPaths.Log("Diagnostics exported: " + path);
         }
         catch (Exception e)
         {
-            _logStatus = L.T("settings.exportLogsFail", e.Message);
+            _logStatusKey = "settings.exportLogsFail";
+            _logStatusArg = e.Message;
             AppPaths.Log("Export diagnostics failed: " + e.Message);
         }
         finally

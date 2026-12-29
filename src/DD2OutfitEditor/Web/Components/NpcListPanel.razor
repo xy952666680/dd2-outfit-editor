@@ -73,7 +73,8 @@
 
     <ListCountFooter Ready="@(_total > 0)" ReadyKey="npcPreset.notReady"
                      SummaryKey="npcPreset.listSummary" SummaryA="@_total" SummaryB="@_shownSets"
-                     EditedCount="@Preset.EditedCount" EditedKey="npcPreset.editedCount" />
+                     EditedCount="@Preset.EditedCount" EditedKey="npcPreset.editedCount"
+                     Lang="@L.CurrentLanguage" />
 </section>
 
 @code {

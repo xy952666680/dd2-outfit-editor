@@ -245,6 +245,7 @@
     private void OnLanguageChanged()
     {
         if (_disposed) return;
+        RefreshModBadge();     // MOD 徽标提示是缓存文案（RefreshModBadge 现算），换语言要跟着重算
         _ = InvokeAsync(StateHasChanged);
     }
 

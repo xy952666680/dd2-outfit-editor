@@ -1,7 +1,9 @@
 @inject Localizer L
 
 @* 左栏三张列表共用的底栏计数：未就绪显示 ReadyKey；否则「SummaryKey(总数, 当前数)」，
-   已改数 > 0 才在右侧追加 EditedKey(已改数)（与三张列表原规则一致）。 *@
+   已改数 > 0 才在右侧追加 EditedKey(已改数)（与三张列表原规则一致）。
+   Lang = 父列表当前语言：参数里只有它是换语言时会变的那个 —— Blazor 对「参数全没变」的子组件
+   不重画，少了它换语言后底栏会停在旧语言。 *@
 <div class="lp-count">
     @if (!Ready)
     {
@@ -25,4 +27,5 @@
     [Parameter] public int SummaryB { get; set; }
     [Parameter] public int EditedCount { get; set; }
     [Parameter] public string EditedKey { get; set; } = "";
+    [Parameter] public string Lang { get; set; } = "";
 }

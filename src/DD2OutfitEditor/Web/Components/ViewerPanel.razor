@@ -51,7 +51,7 @@
 <section class="vp">
     <div id="cvWrap" class="vp-cv">
         <canvas id="cv"></canvas>
-        <LightControl />
+        <LightControl Lang="@L.CurrentLanguage" />
         <div class="vp-stats">@_statsText</div>
         <div class="vp-hint">@L.T("viewer.hint")</div>
     </div>
@@ -60,8 +60,15 @@
 @code {
     private bool _initialized;
     private bool _disposed;
-    private string _msg = "";
-    private string _statsText = "";
+    /* 渲染时才翻译，状态里不存 L.T 结果：换语言后推送命中「unchanged」早退不会重算，
+       缓存翻译会一直停在旧语言。`_stats` 存原始数字（<0 = 不显示），`_msg*` 存键 / 错误码 / 原文。 */
+    private string? _msgKey;
+    private bool _msgIsError;
+    private string _msgRaw = "";
+    private string MsgText => _msgKey != null ? (_msgIsError ? L.ErrorText(_msgKey) : L.T(_msgKey)) : _msgRaw;
+    private int _statMeshes = -1;
+    private int _statVerts;
+    private string _statsText => _statMeshes < 0 ? "" : L.T("mq.stats", _statMeshes, _statVerts);
     private string? _builtKey;
     /// <summary>进程内预览网关：去抖 + single-flight + latest-wins 全在 PreviewGateway（Web/PreviewGateway.cs）。</summary>
     private PreviewGateway? _gateway;
@@ -110,7 +117,7 @@
         if (_initialized) _gateway?.RequestNow();
         else
         {
-            if (_msg.Length > 0) _msg = L.T("viewer.notLoaded");
+            if (MsgText.Length > 0) { _msgKey = "viewer.notLoaded"; _msgIsError = false; _msgRaw = ""; }
             _ = InvokeAsync(StateHasChanged);
         }
     }
@@ -133,7 +140,8 @@
             }
             catch (JSException)
             {
-                _msg = L.T("viewer.notLoaded");
+                _msgKey = "viewer.notLoaded";
+                _msgIsError = false;
                 StateHasChanged();
                 return;
             }
@@ -210,12 +218,13 @@
                 // 这时清屏 = 假人当场消失且之后没人再推（状态没变就不发事件）→ 停在空白。
                 if (Mannequin.Gender != null && Host.IsLoading)
                 {
-                    _msg = L.T("status.loading");
+                    _msgKey = "status.loading";
+                    _msgIsError = false;
                     settled = true;
                     Trace($"push#{version} skip clear (loading)");
                     return;
                 }
-                await ClearCoreAsync(L.T("viewer.noMesh"), version);
+                await ClearCoreAsync("viewer.noMesh", version);
                 if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{CurrentVersion} after clear"); return; }
                 settled = true;
                 Trace($"push#{version} clear (nothing to draw)");
@@ -236,7 +245,7 @@
                 catch (JSException) { }
                 if (hasContent)
                 {
-                    _msg = "";
+                    SetMsgRaw("");
                     settled = true;
                     Trace($"push#{version} unchanged");
                     return;
@@ -245,7 +254,8 @@
             }
 
             if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{CurrentVersion} before loading"); return; }
-            _msg = L.T("status.loading");
+            _msgKey = "status.loading";
+            _msgIsError = false;
             StateHasChanged();
 
             _builtKey = null;
@@ -279,7 +289,8 @@
             if (result == null)
             {
                 _builtKey = null;
-                _msg = L.ErrorText("generic");
+                _msgKey = "generic";
+                _msgIsError = true;
                 settled = true;
                 Trace($"push#{version} show result=null");
                 return;
@@ -303,8 +314,9 @@
                     // 同样不记 key —— 记住之后同一条 payload 会被当成「没变化」，
                     // 那一件就会一直缺到用户碰一次 UI 为止（用户报「点开下拉框才显示」）。
                     _builtKey = null;
-                    _msg = desired?.Badge ?? "";
-                    _statsText = L.T("mq.stats", result.Meshes, result.Vertices);
+                    SetMsgRaw(desired?.Badge ?? "");
+                    _statMeshes = result.Meshes;
+                    _statVerts = result.Vertices;
                     if (decision.ScheduleRetry)
                     {
                         Trace($"push#{version} missing {missingNow} mesh ({string.Join(",", (result.Missing ?? []).Take(4))}), retry {_meshRetries}");
@@ -317,13 +329,15 @@
                     break;
                 case PreviewSceneRules.PreviewShowOutcome.Ok:
                     _builtKey = key;
-                    _msg = desired?.Badge ?? "";
-                    _statsText = L.T("mq.stats", result.Meshes, result.Vertices);
+                    SetMsgRaw(desired?.Badge ?? "");
+                    _statMeshes = result.Meshes;
+                    _statVerts = result.Vertices;
                     break;
                 default:
                     _builtKey = null;
-                    _statsText = "";
-                    _msg = L.ErrorText(result.Error);
+                    _statMeshes = -1;
+                    _msgKey = result.Error;
+                    _msgIsError = true;
                     break;
             }
             settled = true;
@@ -339,7 +353,8 @@
             if (IsCurrent(version))
             {
                 _builtKey = null;
-                _msg = L.T("viewer.unavailable");
+                _msgKey = "viewer.unavailable";
+                _msgIsError = false;
                 settled = true;
                 Trace($"push#{version} js exception {e.Message}");
             }
@@ -353,7 +368,8 @@
             if (IsCurrent(version))
             {
                 _builtKey = null;
-                _msg = L.ErrorText("generic");
+                _msgKey = "generic";
+                _msgIsError = true;
                 settled = true;
                 Trace($"push#{version} exception {e.GetType().Name}: {e.Message}");
             }
@@ -368,7 +384,8 @@
             {
                 if (!settled)
                 {
-                    _msg = L.ErrorText("generic");
+                    _msgKey = "generic";
+                    _msgIsError = true;
                     Trace($"push#{version} ended without settling; fallback to generic error");
                 }
                 StateHasChanged();
@@ -414,7 +431,7 @@
         catch (ObjectDisposedException) { }
     }
 
-    private async Task ClearCoreAsync(string message, int version)
+    private async Task ClearCoreAsync(string messageKey, int version)
     {
         _builtKey = null;
         try
@@ -425,7 +442,18 @@
         {
         }
 
-        if (IsCurrent(version)) _msg = message;
+        if (IsCurrent(version))
+        {
+            _msgKey = messageKey;
+            _msgIsError = false;
+        }
+    }
+
+    private void SetMsgRaw(string text)
+    {
+        _msgKey = null;
+        _msgIsError = false;
+        _msgRaw = text;
     }
 
     private bool IsCurrent(int version) =>
