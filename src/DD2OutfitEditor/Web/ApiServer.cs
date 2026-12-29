@@ -60,7 +60,10 @@ public sealed partial class ApiServer
             sp.GetRequiredService<WorkspaceState>(),
             sp.GetRequiredService<AppHost>(),
             sp.GetRequiredService<NpcEditStore>(),
-            sp.GetRequiredService<BodyShapeState>()));
+            sp.GetRequiredService<BodyShapeState>(),
+            sp.GetRequiredService<NewAssetState>(),
+            sp.GetRequiredService<SceneAssembler>(),
+            sp.GetRequiredService<MeshLookup>()));
         builder.Services.AddSingleton<LeftListState>();
         builder.Services.AddSingleton<MeshLookup>();
         builder.Services.AddSingleton<StyleComponents>();

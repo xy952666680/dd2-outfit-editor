@@ -253,6 +253,35 @@ internal static partial class Program
             preset.Dispose();
         }
 
+        // MeshDoc 切片（Phase 3B）：FileEditState 改薄视图，改动经 AppState 一次提交 MeshDoc，视图 Changed 同步通知
+        {
+            var mh = new AppHost();
+            var mw = new WorkspaceState(mh, new EditStore());
+            var assets = new NewAssetState(mh, mw);
+            var asm = new SceneAssembler(mh, mw);
+            var lookup = new MeshLookup(mh);
+            var mapp = new AppState(mw, mh, null, null, assets, asm, lookup);
+            var fe = new FileEditState(mapp);
+            var appEvents = 0; var viewEvents = 0; var last = AppChange.None;
+            mapp.Changed += c => { appEvents++; last = c; };
+            fe.Changed += () => viewEvents++;
+
+            fe.SetHidden("tops_1_am_f", [(0, 0)], true);
+            Eq("meshDoc.hide.app", 1, appEvents);
+            Eq("meshDoc.hide.view", 1, viewEvents);
+            Check("meshDoc.hide.slice", last == AppChange.MeshDoc, last.ToString());
+            Check("meshDoc.hide.isHidden", fe.IsHidden("tops_1_am_f", 0, 0));
+            Eq("meshDoc.hide.snapshot", 1, mapp.MeshDoc.HiddenMeshCount);
+
+            fe.SetHidden("tops_1_am_f", [(0, 0)], false);
+            Eq("meshDoc.show.app", 2, appEvents);
+            Eq("meshDoc.show.view", 2, viewEvents);
+            Check("meshDoc.show.isShown", !fe.IsHidden("tops_1_am_f", 0, 0));
+            Eq("meshDoc.show.snapshot", 0, mapp.MeshDoc.HiddenMeshCount);
+            fe.Dispose();
+            mw.Dispose();
+        }
+
         // 假人 NPC 预览：未知性别不能沿用上一性别模型；空选清空预览；清预览不动性别
         {
             var mh = new AppHost();

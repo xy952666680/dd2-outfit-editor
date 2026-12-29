@@ -19,8 +19,19 @@ public enum AppChange
     StyleDoc = 16,
     /// <summary>NPC 文档会话切片：选中 NPC/外观/套、草稿/已应用/头发/体型脸部/步历史/克隆/对照。</summary>
     NpcDoc = 32,
-    All = Nav | Focus | Panel | Man | StyleDoc | NpcDoc,
+    /// <summary>网格文档会话切片：分组草稿 / 树缓存 / 眼睛 / 步历史 / 几何版本。</summary>
+    MeshDoc = 64,
+    All = Nav | Focus | Panel | Man | StyleDoc | NpcDoc | MeshDoc,
 }
+
+/// <summary>网格文档会话切片的只读快照（Phase 3B）。</summary>
+public sealed record MeshDocSnapshot(
+    long GeometryVersion,
+    int TreeCount,
+    int DraftCount,
+    int DirtyCount,
+    int HiddenMeshCount,
+    int UndoMeshCount);
 
 /// <summary>NPC 文档会话切片的只读快照（Phase 3A；详细存取仍走 NpcPresetState 薄视图方法）。</summary>
 public sealed record NpcDocSnapshot(
@@ -98,6 +109,7 @@ public sealed partial class AppState : IDisposable
     private long _manVersion;
     private long _styleVersion;
     private long _npcVersion;
+    private long _meshVersion;
     private bool _disposed;
 
     // 假人切片：模拟 / NPC编辑 各一套记录（每套男女互不共用七槽 + 发型）；显隐共用一份
@@ -130,10 +142,15 @@ public sealed partial class AppState : IDisposable
     internal CharacterPanelModeState? PanelView;
     internal MannequinState? MannequinView;
     internal NpcPresetState? NpcPresetView;
+    internal FileEditState? MeshView;
 
-    public AppState(WorkspaceState workspace) : this(workspace, null, null, null) { }
+    public AppState(WorkspaceState workspace) : this(workspace, null, null, null, null, null, null) { }
 
     public AppState(WorkspaceState workspace, AppHost? host, NpcEditStore? store, BodyShapeState? body)
+        : this(workspace, host, store, body, null, null, null) { }
+
+    public AppState(WorkspaceState workspace, AppHost? host, NpcEditStore? store, BodyShapeState? body,
+        NewAssetState? assets, SceneAssembler? assembler, MeshLookup? lookup)
     {
         _workspace = workspace;
         if (host != null && store != null && body != null)
@@ -144,6 +161,8 @@ public sealed partial class AppState : IDisposable
             LoadApplied();
             _npcHost.Npcs.Loaded += OnTableLoaded;
         }
+        if (host != null && assets != null && assembler != null && lookup != null)
+            InitializeMeshDoc(host, assets, assembler, lookup);
     }
 
     /// <summary>一次提交后发一次；参数是本次改动的切片位。</summary>
@@ -155,6 +174,7 @@ public sealed partial class AppState : IDisposable
     public long ManVersion { get { lock (_gate) return _manVersion; } }
     public long StyleVersion { get { lock (_gate) return _styleVersion; } }
     public long NpcVersion { get { lock (_gate) return _npcVersion; } }
+    public long MeshVersion { get { lock (_gate) return _meshVersion; } }
 
     public LeftListKind LeftList { get { lock (_gate) return _left; } }
     public CenterPage Center { get { lock (_gate) return _batch ? CenterPage.BatchPanel : _center; } }
@@ -922,12 +942,14 @@ public sealed partial class AppState : IDisposable
             if ((change & AppChange.Man) != 0) _manVersion++;
             if ((change & AppChange.StyleDoc) != 0) _styleVersion++;
             if ((change & AppChange.NpcDoc) != 0) _npcVersion++;
+            if ((change & AppChange.MeshDoc) != 0) _meshVersion++;
         }
         // 薄视图事件（旧消费方）与 AppState.Changed 都在最终状态就位后发；每个订阅方只收自己订的那一路
         if (leftChanged) LeftView?.NotifyChanged();
         if (panelChanged) PanelView?.NotifyChanged();
         if (manChanged || panelChanged) MannequinView?.NotifyChanged();
         if ((change & AppChange.NpcDoc) != 0) NpcPresetView?.NotifyChanged();
+        if ((change & AppChange.MeshDoc) != 0) MeshView?.NotifyChanged();
 
         var s = Snapshot;
         AppPaths.Log($"[ctx] {intent} ActiveEdit={s.ActiveEdit} Center={s.Center} Left={s.LeftList} " +
@@ -941,7 +963,9 @@ public sealed partial class AppState : IDisposable
         if (_disposed) return;
         _disposed = true;
         DisposeNpcDoc();
+        DisposeMeshDoc();
         NpcPresetView = null;
+        MeshView = null;
         Changed = null;
     }
 }
