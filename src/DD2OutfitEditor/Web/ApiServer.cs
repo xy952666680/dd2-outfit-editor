@@ -56,6 +56,8 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<FavoritesStore>();
         builder.Services.AddSingleton<EditStore>();
         builder.Services.AddSingleton<WorkspaceState>();
+        builder.Services.AddSingleton<AppState>();
+        builder.Services.AddSingleton<LeftListState>();
         builder.Services.AddSingleton<MeshLookup>();
         builder.Services.AddSingleton<StyleComponents>();
         builder.Services.AddSingleton<MotCatalog>();
@@ -67,8 +69,6 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<FileEditState>();
         builder.Services.AddSingleton<NpcEditStore>();
         builder.Services.AddSingleton<NpcPresetState>();
-        builder.Services.AddSingleton<LeftListState>();
-        builder.Services.AddSingleton<LeftSwitchCoordinator>();
         builder.Services.AddSingleton<StatusHint>();
         builder.Services.AddSingleton<CharacterPanelModeState>();
 

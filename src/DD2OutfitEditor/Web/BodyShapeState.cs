@@ -22,6 +22,7 @@ public sealed class BodyShapeState
     };
     private uint _npcId;
     private int _npcAppearance = -1;
+    private string? _npcGender;
     private long _revision;
 
     /// <summary>需要网关重新推一次预览时触发（在 UI 线程调）。</summary>
@@ -92,6 +93,7 @@ public sealed class BodyShapeState
         if (npcId == _npcId && appearanceIndex == _npcAppearance) return false;
         _npcId = npcId;
         _npcAppearance = appearanceIndex;
+        _npcGender = gender is "M" or "F" ? gender : null;
         if (gender is not ("M" or "F") || uiValues == null) return false;
         var dst = _npc[gender];
         dst.Clear();
@@ -106,6 +108,23 @@ public sealed class BodyShapeState
     {
         _npcId = 0;
         _npcAppearance = -1;
+        _npcGender = null;
+    }
+
+    /// <summary>
+    /// 撤销 / 重做 / 体型克隆把当前选中 NPC 外观的体型草稿改了：直接写进 BodyShapeState 的 NPC 那套
+    /// （仍是当前展示的 NPC/外观才写；不是就返回 false 不打断状态）。发 Changed → 网关同帧推一次。
+    /// </summary>
+    public bool ApplyNpcBodyDraft(uint npcId, int appearanceIndex, IReadOnlyDictionary<string, double> body)
+    {
+        var gender = _npcGender;
+        if (npcId != _npcId || appearanceIndex != _npcAppearance || gender is not ("M" or "F")) return false;
+        var dst = _npc[gender];
+        foreach (var slider in BodySliderCatalog.Sliders)
+            dst[slider.Key] = body.TryGetValue(slider.Key, out var value) ? value : slider.Neutral;
+        Interlocked.Increment(ref _revision);
+        Changed?.Invoke();
+        return true;
     }
 
     /// <summary>清掉 NPC 体型态（两性别都回中性值）并清跟踪：没选 NPC / 当前 NPC 被重载移除时用，别把上一个 NPC 的身形留在滑块/3D 上。</summary>
@@ -113,6 +132,7 @@ public sealed class BodyShapeState
     {
         _npcId = 0;
         _npcAppearance = -1;
+        _npcGender = null;
         var changed = false;
         foreach (var map in _npc.Values)
             foreach (var slider in BodySliderCatalog.Sliders)

@@ -9,21 +9,25 @@ public enum LeftListKind
 }
 
 /// <summary>
-/// 左栏列表种类（样式 / NPC / 网格）：只存左栏画哪张列表，不改别的状态。
-/// 列表 → 中栏 / 3D 的配对和置空全在 <see cref="LeftSwitchCoordinator.Switch"/>（LeftListBar 只调它）。
-/// 各列表自己的筛选 / 搜索状态仍在各自的 ListState / NpcList / MeshListState。
+/// 左栏列表种类（样式 / NPC / 网格）的薄视图：状态归 <see cref="AppState"/>，这里只读 + 由 AppState 的提交统一通知
+/// （只存在一个状态机；旧消费方可继续订这个 Changed）。
 /// </summary>
 public sealed class LeftListState
 {
+    private readonly AppState _app;
+
+    public LeftListState(AppState app)
+    {
+        _app = app;
+        _app.LeftView = this;
+    }
+
     public event Action? Changed;
 
-    public LeftListKind Kind { get; private set; } = LeftListKind.Style;
+    public LeftListKind Kind => _app.LeftList;
 
-    /// <summary>只换左栏列表（中栏 / 3D 由 <see cref="LeftSwitchCoordinator"/> 一起安排）。</summary>
-    public void Set(LeftListKind kind)
-    {
-        if (Kind == kind) return;
-        Kind = kind;
-        Changed?.Invoke();
-    }
+    /// <summary>只换左栏列表（不改中栏 / 模式；菜单/左栏切换主入口是 EditorContext.SwitchLeftList）。</summary>
+    public void Set(LeftListKind kind) => _app.SetLeftListKind(kind);
+
+    internal void NotifyChanged() => Changed?.Invoke();
 }

@@ -382,7 +382,6 @@
     {
         Mannequin.Changed += OnMannequinChanged;
         Preset.Changed += OnPresetChanged;
-        Preset.BodyRestored += OnBodyRestored;
         Preset.NpcChangesCleared += OnNpcChangesCleared;
         PanelMode.Changed += OnPanelModeChanged;
         Workspace.Changed += OnWorkspaceChanged;
@@ -397,6 +396,7 @@
         if (_disposed) return;
         _ = InvokeAsync(() =>
         {
+            _bodyStepBefore = null;   // 草稿变了（换槽 / 撤销 / 克隆）：进行中的体型拖动基线作废
             FollowNpcEquip();   // 换槽 / 切套 / 撤销之后：中栏编辑页那件要跟着假人槽（见方法说明）
             var loaded = ApplySelectedNpcBody();   // 载入新 NPC 身形（Body.SyncNpcSelection 会发 Changed）
             var compare = PanelMode.IsNpcEdit && Preset.CompareOriginal;
@@ -574,18 +574,6 @@
         Preset.RecordBodyStep(before, Body.Snapshot(PanelMode.IsNpcEdit, BodyGender));
     }
 
-    /// <summary>撤销 / 重做还原到体型那一步：把值写回当前模式当前性别那套（NPC编辑 = _npcBody）、推给 3D。</summary>
-    private void OnBodyRestored(IReadOnlyDictionary<string, double> body)
-    {
-        if (_disposed) return;
-        _ = InvokeAsync(() =>
-        {
-            _bodyStepBefore = null;
-            Body.Copy(PanelMode.IsNpcEdit, BodyGender, body);   // 发 Changed → 网关推一次（体型随推送同帧生效）
-            if (!_disposed) StateHasChanged();
-        });
-    }
-
     /* 重置体型：只把**当前性别**那套归中性，另一性别那套不动 */
     private void OnBodyReset()
     {
@@ -623,12 +611,10 @@
         if (string.IsNullOrEmpty(slot) || Workspace.RowOf(slot!, gender) is not { } row ||
             !string.Equals(row.Category, target.Category, StringComparison.Ordinal))
         {
-            Workspace.Select(null);
-            Context.CloseNpcEquip();
+            Context.CloseNpcEquipAndClear();
             return;
         }
-        Workspace.Select(row);
-        Context.OpenNpcEquip(row);
+        Context.OpenNpcEquipFor(row);
     }
 
     /// <summary>动作页回传时间文本（底栏显示）。</summary>
@@ -678,7 +664,6 @@
         _disposed = true;
         Mannequin.Changed -= OnMannequinChanged;
         Preset.Changed -= OnPresetChanged;
-        Preset.BodyRestored -= OnBodyRestored;
         Preset.NpcChangesCleared -= OnNpcChangesCleared;
         PanelMode.Changed -= OnPanelModeChanged;
         Batch.Changed -= OnWorkspaceChanged;

@@ -54,7 +54,6 @@ public sealed partial class BatchSession
     private readonly Localizer _localizer;
     private readonly MannequinState _mannequin;
     private readonly EditorContext _context;
-    private readonly LeftSwitchCoordinator _leftSwitch;
 
     private BatchScan _scan = BatchScan.Empty;
     private List<BatchComponentOption> _sourceComponents = [];
@@ -67,7 +66,7 @@ public sealed partial class BatchSession
     private string _lastGender = "";
 
     public BatchSession(AppHost host, WorkspaceState workspace, MeshLookup lookup, Localizer localizer,
-        MannequinState mannequin, EditorContext context, LeftSwitchCoordinator leftSwitch)
+        MannequinState mannequin, EditorContext context)
     {
         _host = host;
         _workspace = workspace;
@@ -75,7 +74,6 @@ public sealed partial class BatchSession
         _localizer = localizer;
         _mannequin = mannequin;
         _context = context;
-        _leftSwitch = leftSwitch;
         // 假人换性别 = 源栏的性别锁换值：源组件与勾选按 twin 搬过去（编辑页由 ListState 的 FilterScope 做同一件事）
         _lastGender = mannequin.Gender ?? "";
         _mannequin.Changed += OnMannequinChanged;
@@ -420,8 +418,8 @@ public sealed partial class BatchSession
         ClearStatus();
         OpenIndex = -1;
         SetHighlight(BatchFocus.Source);
-        // 中栏按左栏当前列表换回对应页（网格 / 样式 / NPC 置空）
-        _leftSwitch.RestoreCenterAfterBatch();
+        // 中栏按左栏当前列表换回对应页（网格 / 样式 / NPC 置空）；状态机一次提交
+        _context.EndBatch();
         Changed?.Invoke();
     }
 

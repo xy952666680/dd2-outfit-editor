@@ -427,8 +427,7 @@
     private void OpenStyle(StyleRow row)
     {
         if (Preset.SelectedId != 0) Preset.SetSlot(row.Category, row.Style);
-        Workspace.Select(row);
-        Context.OpenNpcEquip(row);
+        Context.OpenNpcEquipFor(row);
     }
 
     private void ToggleFavorite(NpcRow row) => Favorites.ToggleNpcAppearance(row);

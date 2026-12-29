@@ -46,9 +46,6 @@ public sealed class NpcPresetState : IDisposable
 
     public event Action? Changed;
 
-    /// <summary>撤销 / 重做还原到「体型滑块值」那一步时发出（载体 = 要写回面板 `_bodyValues` 的整份值）。</summary>
-    public event Action<IReadOnlyDictionary<string, double>>? BodyRestored;
-
     /// <summary>当前 NPC 的草稿被整体清掉（角色面板 取消 / 恢复）时发出：面板把体型草稿也清回该 NPC 原值。</summary>
     public event Action? NpcChangesCleared;
 
@@ -286,7 +283,7 @@ public sealed class NpcPresetState : IDisposable
             if (!_bodyDrafts.TryGetValue(_selectedId, out var byApp)) _bodyDrafts[_selectedId] = byApp = new();
             byApp[_appearanceIndex] = CopyBody(sourceUi);
         }
-        BodyRestored?.Invoke(sourceUi);
+        _body.ApplyNpcBodyDraft(_selectedId, _appearanceIndex, sourceUi);
         SyncMannequin();
         Changed?.Invoke();
         return true;
@@ -843,7 +840,7 @@ public sealed class NpcPresetState : IDisposable
         return recorded;
     }
 
-    /// <summary>撤销 / 重做当前 (NPC, 套) 最近一步：槽位 / 头发快照写回草稿、体型快照经 <see cref="BodyRestored"/> 交给面板，假人同步。</summary>
+    /// <summary>撤销 / 重做当前 (NPC, 套) 最近一步：槽位 / 头发快照写回草稿、体型快照直接写进 <see cref="BodyShapeState"/>（NPC 那套）+ 假人同步。</summary>
     private bool StepHistory(bool undo)
     {
         NpcDraftSnapshot? restored;
@@ -872,7 +869,9 @@ public sealed class NpcPresetState : IDisposable
             }
             if (_compareOriginal && !CurrentNpcHasDraft && !CurrentNpcHasApplied) _compareOriginal = false;   // 改动没了自动弹起
         }
-        if (restored.Body != null) BodyRestored?.Invoke(restored.Body);
+        var selectedId = _selectedId;
+        var appearanceIndex = _appearanceIndex;
+        if (restored.Body != null) _body.ApplyNpcBodyDraft(selectedId, appearanceIndex, restored.Body);
         SyncMannequin();
         Changed?.Invoke();
         return true;

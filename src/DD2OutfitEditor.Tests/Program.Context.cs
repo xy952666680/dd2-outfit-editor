@@ -10,11 +10,12 @@ internal static partial class Program
     {
         var host = new AppHost();
         var workspace = new WorkspaceState(host, new EditStore());
-        var left = new LeftListState();
-        var panel = new CharacterPanelModeState();
+        var app = new AppState(workspace);
+        var left = new LeftListState(app);
+        var panel = new CharacterPanelModeState(app);
         var assembler = new SceneAssembler(host, workspace);
         var mannequin = new MannequinState(host, workspace, assembler, panel);
-        var ctx = new EditorContext(left, panel, mannequin, workspace);
+        var ctx = new EditorContext(app, mannequin);
 
         var initial = ctx.Snapshot;
         Eq("ctx.initial.center", CenterPage.StyleEditor, initial.Center);
@@ -85,7 +86,7 @@ internal static partial class Program
         ctx.SetBatchActive(true);
         Eq("ctx.batch.center", CenterPage.BatchPanel, ctx.Center);
         Eq("ctx.batch.active", EditLayer.Batch, ctx.ActiveEdit);
-        ctx.RestoreCenterAfterBatch();
+        ctx.EndBatch();
         Eq("ctx.batch.restore.center", CenterPage.MeshEditor, ctx.Center);
         Eq("ctx.batch.restore.active", EditLayer.MeshEdit, ctx.ActiveEdit);
 
@@ -100,11 +101,51 @@ internal static partial class Program
         Eq("ctx.editFromMannequin.sim.center", CenterPage.StyleEditor, ctx.Center);
         Eq("ctx.editFromMannequin.sim.panel", CharacterPanelMode.Simulate, ctx.PanelMode);
 
+        // 状态机一次提交：AppState.Changed 只发一次、带切片位；薄视图只在其切片真变了才通知
+        {
+            ctx.SwitchLeftList(LeftListKind.Style);
+            var appEvents = 0; var listEvents = 0; var modeEvents = 0;
+            var last = AppChange.None;
+            app.Changed += c => { appEvents++; last = c; };
+            left.Changed += () => listEvents++;
+            panel.Changed += () => modeEvents++;
+
+            ctx.SwitchLeftList(LeftListKind.Style);      // 同值：仍提交一次 Nav/Focus/Panel，但左栏 / 模式没变 → 薄视图不响
+            Eq("ctx.broadcast.same.app", 1, appEvents);
+            Check("ctx.broadcast.same.slice", last == AppChange.All, last.ToString());
+            Eq("ctx.broadcast.same.list", 0, listEvents);
+            Eq("ctx.broadcast.same.panel", 0, modeEvents);
+
+            ctx.SwitchLeftList(LeftListKind.Npc);        // 左栏 + 模式都变：AppState 仍只 1 次
+            Eq("ctx.broadcast.npc.app", 2, appEvents);
+            Eq("ctx.broadcast.npc.list", 1, listEvents);
+            Eq("ctx.broadcast.npc.panel", 1, modeEvents);
+
+            ctx.OpenStyleEdit(row);                      // 只改焦点
+            Eq("ctx.broadcast.focus.app", 3, appEvents);
+            Check("ctx.broadcast.focus.slice", last == AppChange.Focus, last.ToString());
+            Eq("ctx.broadcast.focus.list", 1, listEvents);
+            Eq("ctx.broadcast.focus.panel", 1, modeEvents);
+
+            // 一步开 NPC 装备页：Workspace.Select + 焦点一次提交，Context.Changed 只发一次
+            var ctxEvents = 0;
+            ctx.Changed += () => ctxEvents++;
+            ctx.OpenNpcEquipFor(row);
+            Eq("ctx.openNpcEquipFor.app", 4, appEvents);
+            Eq("ctx.openNpcEquipFor.ctx", 1, ctxEvents);
+            Check("ctx.openNpcEquipFor.selected",
+                workspace.Selected is { } sel && sel.Style == row.Style && sel.Gender == row.Gender);
+            ctx.CloseNpcEquipAndClear();
+            Eq("ctx.closeNpcEquipAndClear.ctx", 2, ctxEvents);
+            Check("ctx.closeNpcEquipAndClear.selected", workspace.Selected == null);
+        }
+
         // 假人 NPC 预览：未知性别不能沿用上一性别模型；空选清空预览；清预览不动性别
         {
             var mh = new AppHost();
             var mw = new WorkspaceState(mh, new EditStore());
-            var mpanel = new CharacterPanelModeState();
+            var mapp = new AppState(mw);
+            var mpanel = new CharacterPanelModeState(mapp);
             var masm = new SceneAssembler(mh, mw);
             var mq = new MannequinState(mh, mw, masm, mpanel);
             mpanel.SetNpcEdit();   // 读的是 NPC 预览那份
