@@ -222,9 +222,8 @@
                 return;
             }
 
-            var key = (desired == null ? "" : SpecKey(desired)) + (char)0x1f + JsonSerializer.Serialize(payload) +
-                      (char)0x1f + JsonSerializer.Serialize(bodyUi);
-            key = generation.ToString() + (char)0x1f + feGeometry + (char)0x1f + key;
+            var key = PreviewSceneRules.PushKey(desired, JsonSerializer.Serialize(payload),
+                JsonSerializer.Serialize(bodyUi), generation, feGeometry);
             Trace($"push#{version} key={key.Replace('\u001f', '|')}");
 
             if (string.Equals(key, _builtKey, StringComparison.Ordinal))
@@ -286,48 +285,46 @@
                 return;
             }
             var missingNow = result.Missing?.Length ?? 0;
-            if (result.Ok && payload.Meshes.Count > 0 && result.Meshes == 0 && missingNow == 0 && _emptyRetries < 5)
+            var decision = PreviewSceneRules.Decide(true, result.Ok, payload.Meshes.Count,
+                result.Meshes, missingNow, _emptyRetries, _meshRetries);
+            _emptyRetries = decision.EmptyRetries;
+            _meshRetries = decision.MeshRetries;
+            switch (decision.Outcome)
             {
-                // 岛报 ok 但一件都没建出来（换 MOD 后清缓存与首帧抢跑会这样）：
-                // 不能把 key 记住——记住之后同一个 payload 会被当成「没变化」，3D 就永远停在空场景。
-                _emptyRetries++;
-                _builtKey = null;
-                Trace($"push#{version} empty build, retry {_emptyRetries}");
-                _gateway?.Schedule();
-            }
-            else if (result.Ok && missingNow > 0)
-            {
-                // 岛少建了网格（/api/mesh 取不到，JS 那边已当场重试过一次）。
-                // 同样不记 key —— 记住之后同一条 payload 会被当成「没变化」，
-                // 那一件就会一直缺到用户碰一次 UI 为止（用户报「点开下拉框才显示」）。
-                _builtKey = null;
-                _emptyRetries = 0;
-                _msg = desired?.Badge ?? "";
-                _statsText = L.T("mq.stats", result.Meshes, result.Vertices);
-                if (_meshRetries < 5)
-                {
-                    _meshRetries++;
-                    Trace($"push#{version} missing {missingNow} mesh ({string.Join(",", (result.Missing ?? []).Take(4))}), retry {_meshRetries}");
+                case PreviewSceneRules.PreviewShowOutcome.EmptyRetry:
+                    // 岛报 ok 但一件都没建出来（换 MOD 后清缓存与首帧抢跑会这样）：
+                    // 不能把 key 记住——记住之后同一个 payload 会被当成「没变化」，3D 就永远停在空场景。
+                    _builtKey = null;
+                    Trace($"push#{version} empty build, retry {_emptyRetries}");
                     _gateway?.Schedule();
-                }
-                else
-                {
-                    Trace($"push#{version} missing {missingNow} mesh after {_meshRetries} retries — 停自动重试，下次推送再取");
-                }
-            }
-            else if (result.Ok)
-            {
-                _emptyRetries = 0;
-                _meshRetries = 0;
-                _builtKey = key;
-                _msg = desired?.Badge ?? "";
-                _statsText = L.T("mq.stats", result.Meshes, result.Vertices);
-            }
-            else
-            {
-                _builtKey = null;
-                _statsText = "";
-                _msg = L.ErrorText(result.Error);
+                    break;
+                case PreviewSceneRules.PreviewShowOutcome.Missing:
+                    // 岛少建了网格（/api/mesh 取不到，JS 那边已当场重试过一次）。
+                    // 同样不记 key —— 记住之后同一条 payload 会被当成「没变化」，
+                    // 那一件就会一直缺到用户碰一次 UI 为止（用户报「点开下拉框才显示」）。
+                    _builtKey = null;
+                    _msg = desired?.Badge ?? "";
+                    _statsText = L.T("mq.stats", result.Meshes, result.Vertices);
+                    if (decision.ScheduleRetry)
+                    {
+                        Trace($"push#{version} missing {missingNow} mesh ({string.Join(",", (result.Missing ?? []).Take(4))}), retry {_meshRetries}");
+                        _gateway?.Schedule();
+                    }
+                    else
+                    {
+                        Trace($"push#{version} missing {missingNow} mesh after {_meshRetries} retries — 停自动重试，下次推送再取");
+                    }
+                    break;
+                case PreviewSceneRules.PreviewShowOutcome.Ok:
+                    _builtKey = key;
+                    _msg = desired?.Badge ?? "";
+                    _statsText = L.T("mq.stats", result.Meshes, result.Vertices);
+                    break;
+                default:
+                    _builtKey = null;
+                    _statsText = "";
+                    _msg = L.ErrorText(result.Error);
+                    break;
             }
             settled = true;
             var showError = result.Error ?? string.Empty;
@@ -437,37 +434,19 @@
     private static void Trace(string message) => AppPaths.Log("[viewer] " + message);
 
     /// <summary>
-    /// 3D 显示只查 <see cref="EditorContext.Snapshot"/> 的 (ActiveEdit × MannequinVisible) 矩阵：
-    /// 网格编辑 → FileEditPreview（只画绑定那张网格）；样式编辑（装备修改页开着，无论在样式列表还是
-    /// NPC 列表）→ EditorPreview（整件 + 焦点）；NPC编辑 → 不画当前装备（假人槽位自己画 NPC 套装）；
-    /// 模拟 → 样式编辑同一套（有选中行才画）。批量页走 BatchSession.Preview。
+    /// 3D 显示只查 <see cref="EditorContext.Snapshot"/> 的 (ActiveEdit × MannequinVisible) 矩阵；
+    /// 具体判定在 <see cref="PreviewSceneBuilder.Build"/>（批量 → 网格编辑 → NPC编辑 → 样式/模拟），这里只提供读数。
     /// </summary>
     private PreviewSpec? BuildDesired()
     {
-        if (Batch.Active) return Batch.Preview;
-
         var snap = Context.Snapshot;
-        if (snap.ActiveEdit == EditLayer.MeshEdit)
-        {
-            if (snap.MeshTarget is not { } target) return null;
-            var row = (target.Style != null && target.Gender != null
-                          ? Workspace.RowOf(target.Style, target.Gender)
-                          : null)
-                      ?? snap.StyleRow;
-            var fallbackMaterial = row == null ? MeshMaterials.Resolve(Host, target.Mesh)?.BestMdf2 : null;
-            return FileEditPreview.Build(target.Mesh, target.Part, target.Sub == true,
-                row, fallbackMaterial, Workspace.NameOf);
-        }
-
-        if (snap.ActiveEdit == EditLayer.NpcEdit) return null;
-
-        // 样式编辑 / 模拟：整行全部位 + 焦点部位（NPC 列表里装备行打开时 snap.StyleRow 就是那件）。
-        var styleRow = snap.StyleRow;
-        if (styleRow == null) return null;
-        var showOriginal = Workspace.ShowOriginal;
-        var original = showOriginal ? Workspace.OriginalOf(styleRow) : null;
-        var part = ResolvePart(styleRow, snap.Part);
-        return EditorPreview.Build(styleRow, original, showOriginal, part, Workspace.NameOf);
+        return PreviewSceneBuilder.Build(new PreviewSceneInput(
+            snap.ActiveEdit, snap.StyleRow, snap.Part, snap.MeshTarget,
+            Batch.Active, Batch.Preview, Workspace.ShowOriginal,
+            Workspace.RowOf,
+            target => MeshMaterials.Resolve(Host, target.Mesh)?.BestMdf2,
+            Workspace.OriginalOf,
+            Workspace.NameOf));
     }
 
     /// <summary>
@@ -500,23 +479,6 @@
                 return new { kind = "none", part = "", style = "", gender = "" };
         }
     }
-
-    private static string ResolvePart(StyleRow row, string? part)
-    {
-        if (!string.IsNullOrEmpty(part) && part != "other" && row.Parts.ContainsKey(part)) return part!;
-        foreach (var (key, slots) in row.Parts)
-        {
-            if (!PartSlots.IsEmpty(slots[0]) || !PartSlots.IsEmpty(slots[2])) return key;
-        }
-        return row.Parts.Keys.FirstOrDefault() ?? "";
-    }
-
-    /// <summary>push 的 key：整份 spec（含每件掩码 / 焦点）拼成一行，日志里直接能看出网格和材质取自哪里。</summary>
-    private static string SpecKey(PreviewSpec desired) =>
-        string.Join('\u001f', desired.Name, desired.Material ?? "", desired.Mode, desired.Focus ?? "",
-            string.Join(',', desired.Parts.Select(part =>
-                part.Mesh + ":" + (part.Material ?? "") + ":" + (part.SubMesh ?? "") + ":" +
-                (part.SubMaterial ?? "") + ":" + (part.Part ?? "") + ":" + part.Mask + ":" + part.Mode)));
 
     public void Dispose()
     {

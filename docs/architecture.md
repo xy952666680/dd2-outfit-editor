@@ -687,6 +687,9 @@ C# push（ViewerPanel.PushOnceAsync）→ __dd2Island.show / showMannequin / set
   └─ 调度只有一处：Web/PreviewGateway（进程内预览网关）—— 每次 Changed 先 90ms 去抖（`Schedule`），
      single-flight（同一时刻只推一轮），推的过程中再有改动只记 pending，当前这轮结束后按最新状态最多补推一轮（latest-wins）；
      语言切换 / 初始化走 `RequestNow()` 不走去抖；没变化不推、同 key 跳过
+  └─ 场景判定（原 ViewerPanel.BuildDesired）与 key / 重试规则已抽成纯类 Web/PreviewSceneBuilder.cs
+     （PreviewSceneBuilder.Build + PreviewSceneRules.ResolvePart/SpecKey/PushKey/Decide），ViewerPanel 只提供读数与 JS 调用；
+     单测见 `src/DD2OutfitEditor.Tests/Program.PreviewScene.cs`
   └─ 想改 3D 的输入是 `SetPreviewParts`（只由 PushOnceAsync 调）→ `BuildPayload`；**SetPreviewParts 不发 Changed**
      （发了就是 push 自己触发 Mannequin.Changed → 网关再排一轮，同一 key 再画一遍 —— 实测每点一次列表行推两遍、预览分步跳）
   └─ showMannequin 取网格数据并行（Promise.all，保序），首次换装的 70~90 份 /api/mesh 不再串行；
@@ -1284,7 +1287,7 @@ src/DD2OutfitEditor/
 ├─ Web/                       ⑤ 呈现与 API
 │  ├─ ApiServer.cs            DI 注册 + 全部 /api/*（核心；四个域各自一个 partial 文件：Status / Game / Assets / Debug）
 │  ├─ MannequinState.cs       UI 会话态（假人体型/性别）
-│  ├─ BatchSession.cs / EditorContext.cs / DialogFeedback.cs / State/AppState.cs（核心快照/提交）+ State/AppState.{Nav,Man,StyleDoc,Batch,Batch.Interaction,Batch.Preview,NpcDoc,NpcDoc.Internal,MeshDoc,Body}.cs 切片· State/AssetCatalog.cs · State/AssetImportService.cs · State/ExportExecutor.cs · State/MeshWriteStore.cs
+│  ├─ BatchSession.cs / EditorContext.cs / DialogFeedback.cs / PreviewSceneBuilder.cs / State/AppState.cs（核心快照/提交）+ State/AppState.{Nav,Man,StyleDoc,Batch,Batch.Interaction,Batch.Preview,NpcDoc,NpcDoc.Internal,MeshDoc,Body}.cs 切片· State/AssetCatalog.cs · State/AssetImportService.cs · State/ExportExecutor.cs · State/MeshWriteStore.cs
 │  └─ Components/             App.razor（<html> 骨架）· Routes · Layout · Pages/Home · 各面板 · Ui/
 ├─ Core/                      领域（子目录只是分组，命名空间都是 DD2OutfitEditor.Core）
 │  ├─ Data/         GameFiles · SteamLocator · 五个 Reader
@@ -1314,7 +1317,7 @@ src/DD2OutfitEditor/
 │  ├─ three.min.js                （r160 本地，不走 CDN）
 │  └─ data/        body-sliders.json
 
-src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq/Skip，不打包；约 1145 条断言：Program.cs 核心 + 19 个领域 partial — Assets/BodyShape/BodySliders/Context/Editing/Export/ExportPlan/Favorites/Masks/MeshGroups/MeshTx/NpcDraftHistory/NpcPresets/Preview/PreviewGateway/Replace/Runtime/Storage/VirtualList；`Main` 把 `AppPaths.DataDir` 指到临时目录（`UseDataDir`）整轮结束删掉，测试不共享落盘状态；依赖本机游戏的断言（`pfb.rsz.rebuild`）缺失时打 `SKIP <名> — <原因>` 并计入末尾 `skipped`，不许静默变绿）
+src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq/Skip，不打包；约 1180 条断言：Program.cs 核心 + 20 个领域 partial — Assets/BodyShape/BodySliders/Context/Editing/Export/ExportPlan/Favorites/Masks/MeshGroups/MeshTx/NpcDraftHistory/NpcPresets/Preview/PreviewGateway/Replace/Runtime/Storage/VirtualList；`Main` 把 `AppPaths.DataDir` 指到临时目录（`UseDataDir`）整轮结束删掉，测试不共享落盘状态；依赖本机游戏的断言（`pfb.rsz.rebuild`）缺失时打 `SKIP <名> — <原因>` 并计入末尾 `skipped`，不许静默变绿）
 tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + registry-verify + lang-check + ui-audit（可选）一条命令
 tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
 scripts/check-cycles.mjs       wwwroot/js 循环依赖检查（Tarjan SCC；check.sh 第 3 步里跑；旧的 scripts/check-modules.mjs 与 js-imports 重复已删）

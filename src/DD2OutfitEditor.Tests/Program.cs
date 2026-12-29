@@ -110,6 +110,7 @@ internal static partial class Program
         BodySliders();
         VirtualWindowTests();
         PreviewGatewayTests();
+        PreviewSceneTests();
         BodyShapeTests();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed, {_skipped} skipped");
