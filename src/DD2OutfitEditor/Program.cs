@@ -119,7 +119,7 @@ internal static class Program
             return;
         }
 
-        var window = new MainWindow(host);
+        var window = new MainWindow(host, server.AppState);
         if (auditIdx >= 0) window.AuditScriptPath = auditScript ?? DefaultAuditScript();
         Application.Run(window);
     }

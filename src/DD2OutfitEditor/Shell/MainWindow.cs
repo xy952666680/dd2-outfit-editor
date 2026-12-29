@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using DD2OutfitEditor.Core;
+using DD2OutfitEditor.Web;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -121,8 +122,10 @@ public sealed class MainWindow : Form
     }
 
     private readonly AppHost _host;
+    private readonly AppState? _appState;
     private readonly WebView2Ex _web = new() { Dock = DockStyle.Fill };
     private NotifyIcon? _tray;
+    private bool _closeConfirmed;   // 关闭检查：页面确认「关闭」后为 true → OnFormClosing 放行
 
     /// <summary>WebView2 的窗口会吃掉边缘的 WM_NCHITTEST，必须由它自己回报缩放热区。</summary>
     private sealed class WebView2Ex : WebView2
@@ -157,9 +160,10 @@ public sealed class MainWindow : Form
         }
     }
 
-    public MainWindow(AppHost host)
+    public MainWindow(AppHost host, AppState? appState = null)
     {
         _host = host;
+        _appState = appState;
         Text = "DD2 Outfit Editor";   // 软件名不翻译，固定英文
         FormBorderStyle = FormBorderStyle.None;   // 无系统标题栏，标题栏由页面自绘
         AutoScaleMode = AutoScaleMode.None;       // 别让 WinForms 缩放 WebView2，否则画面只有窗口的 60%
@@ -415,7 +419,8 @@ public sealed class MainWindow : Form
         var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         var menu = new ContextMenuStrip();
         menu.Items.Add("打开", null, (_, _) => RestoreFromTray());
-        menu.Items.Add("退出", null, (_, _) => { RestoreFromTray(false); Close(); });
+        // 退出：先把窗口显示出来再走正常关窗流程（有草稿时确认框要在可见窗口里弹出来）
+        menu.Items.Add("退出", null, (_, _) => { RestoreFromTray(); Close(); });
 
         _tray = new NotifyIcon
         {
@@ -440,10 +445,35 @@ public sealed class MainWindow : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        // 一切编辑都在「保存 / 复原 / 执行」时已整份落盘，关窗不再有询问或兜底写盘（用户口径：关闭时保存全链路删掉）。
+        // 关闭检查（唯一卡点：标题栏 ✕ / Alt+F4 / 托盘「退出」都走这里）：还有未保存的草稿 → 先拦下来，
+        // 让页面弹「有未保存的修改，是否继续关闭。」确认框（CloseConfirm.razor；点「关闭」回 close-confirm →
+        // _closeConfirmed → 再 Close 放行；点「取消」只收框）；没有草稿 → 直接关。
+        // --ui-audit 自关（AuditScriptPath 非空）不拦。已落盘的修改不算草稿；关窗仍然不兜底写盘（一切编辑保存即整份落盘）。
+        if (!_closeConfirmed && AuditScriptPath == null && _appState != null
+            && _appState.DraftTotal > 0 && _web.CoreWebView2 != null)
+        {
+            e.Cancel = true;
+            RequestCloseGate();
+            base.OnFormClosing(e);
+            return;
+        }
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
         WorkspaceState.Active?.Dispose();
         base.OnFormClosing(e);
+    }
+
+    /// <summary>叫页面弹关闭确认框（`__dd2CloseGate.show()` → CloseConfirm 的 <c>[JSInvokable] Show</c>）。</summary>
+    private void RequestCloseGate()
+    {
+        if (!Visible) RestoreFromTray();   // 托盘菜单「退出」时窗口藏着，先显示出来，框才看得见
+        try
+        {
+            _ = _web.CoreWebView2?.ExecuteScriptAsync("window.__dd2CloseGate && window.__dd2CloseGate.show()");
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log("Close gate prompt failed: " + ex.Message);
+        }
     }
 
     private async Task InitAsync()
@@ -518,6 +548,7 @@ public sealed class MainWindow : Form
                     case "min": WindowState = FormWindowState.Minimized; break;
                     case "max": ToggleMax(); break;
                     case "close": Close(); break;
+                    case "close-confirm": _closeConfirmed = true; Close(); break;   // 关闭确认框点了「关闭」：放行
                     case "pick-game-dir": PickGameDir(); break;
                     case "pick-folder": PickModsFolder(); break;   // 导出前选 Mods 目录
                     case "open-game-dir":

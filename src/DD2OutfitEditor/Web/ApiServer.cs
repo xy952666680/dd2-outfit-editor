@@ -183,6 +183,9 @@ public sealed partial class ApiServer
 
     public Task StopAsync() => _app?.StopAsync() ?? Task.CompletedTask;
 
+    /// <summary>DI 里的界面状态机单例（壳的关闭检查读 <c>DraftTotal</c> 用）；服务还没起来时 null。</summary>
+    public AppState? AppState => _app?.Services.GetService(typeof(AppState)) as AppState;
+
     private static IResult Json(object o) =>
         Results.Text(JsonSerializer.Serialize(o, JsonOpts), "application/json; charset=utf-8");
 

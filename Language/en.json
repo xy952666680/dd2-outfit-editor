@@ -317,6 +317,9 @@
     "close": "Close",
     "lang": "Language"
   },
+  "closeGate": {
+    "ask": "There are unsaved changes. Close anyway?"
+  },
   "common": {
     "ok": "OK",
     "cancel": "Cancel",

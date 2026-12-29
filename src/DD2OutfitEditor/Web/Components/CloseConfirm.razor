@@ -1,0 +1,69 @@
+@inject Localizer L
+@inject IJSRuntime JS
+@implements IDisposable
+
+@* 关闭确认：壳的关闭检查（MainWindow.OnFormClosing）发现还有未保存草稿时，用 `__dd2CloseGate.show()` 叫这里弹出来。
+   样式走顶栏那套纯文字确认（.tb-modal / .tb-modal-mask，TopBar.razor 的 <style> 是全局的）：450 宽、无标题栏、
+   正文和两颗按钮居中。「关闭」= 告诉壳放行（postMessage `close-confirm`）；「取消」= 只收起这个框，窗口留着。 *@
+@if (_open)
+{
+    <div class="tb-modal-mask">
+        <div class="tb-modal" role="dialog">
+            <div class="tb-modal-text">@L.T("closeGate.ask")</div>
+            <div class="tb-modal-actions">
+                <button type="button" class="tb-btn" @onclick="ConfirmClose">@L.T("win.close")</button>
+                <button type="button" class="tb-btn" data-kind="cancel" @onclick="Cancel">@L.T("common.cancel")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _disposed;
+    private bool _open;
+    private DotNetObjectReference<CloseConfirm>? _selfRef;
+
+    protected override void OnInitialized() => _selfRef = DotNetObjectReference.Create(this);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed) return;
+        try
+        {
+            await JS.InvokeVoidAsync("__dd2CloseGate.register", _selfRef);
+        }
+        catch (JSException) { }
+    }
+
+    /// <summary>壳叫弹框（`window.__dd2CloseGate.show()` → 这里）。</summary>
+    [JSInvokable]
+    public void Show()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            _open = true;
+            StateHasChanged();
+        });
+    }
+
+    private void Cancel() => _open = false;
+
+    private async Task ConfirmClose()
+    {
+        _open = false;
+        try
+        {
+            await JS.InvokeVoidAsync("__dd2CloseGate.confirm");
+        }
+        catch (JSException) { }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _selfRef?.Dispose();
+        _selfRef = null;
+    }
+}

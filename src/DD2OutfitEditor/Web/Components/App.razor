@@ -784,6 +784,17 @@
                 wv.postMessage(typeof obj === 'string' ? obj : JSON.stringify(obj));
             };
 
+            // 关闭确认（CloseConfirm.razor）：壳在 OnFormClosing 拦下后调 show() 弹框；点「关闭」回 close-confirm 放行
+            window.__dd2CloseGate = {
+                _ref: null,
+                register: function (ref) { window.__dd2CloseGate._ref = ref; },
+                show: function () {
+                    var r = window.__dd2CloseGate._ref;
+                    if (r) r.invokeMethodAsync('Show');
+                },
+                confirm: function () { window.__dd2Post('close-confirm'); }
+            };
+
             // 设置弹窗用的门面：只做 fetch，不含任何判定
             window.__dd2Settings = {
                 info: function () { return fetch('/api/appinfo').then(function (r) { return r.json(); }); },
