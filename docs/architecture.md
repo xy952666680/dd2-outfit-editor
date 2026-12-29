@@ -1562,7 +1562,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `A5-ui-no-fs-scan` | 组件里 `Directory.GetFiles/Enumerate*` | `InstallCheck` / `AppHost.ProbeState` 这类 Core 方法 |
 | `A6-js-no-storage` | JS 里 `localStorage` / `sessionStorage` | `settings.json` / `prefs.json` |
 | `A7-core-js-no-three` | `wwwroot/js/core/*` import `three` 或 `viewer/*` | 只有 `js/viewer` 能碰 THREE |
-| `A8-event-funnel` | 别处发 `StylesChanged?.Invoke` / `LoadStarted?.Invoke` | 只能 `AppHost`（唯一时序，见 §8） |
+| `A8-event-funnel` | 别处发 `StylesChanged?.Invoke` / `DataChanged?.Invoke` / `LoadStarted?.Invoke` | 只能 `AppHost`（唯一时序，见 §8） |
 | `A9-ui-no-filter-lock` | `*.razor` 里写 `Mannequin.Gender ?? …` 这类筛选锁推导 | 锁只在 `Core/FilterScope` 算（见 §7.1） |
 | `A10-js-material-exit` | `wwwroot/js` 里 `viewer/mesh.js` 之外再出现 `applyBareMetal(` / `applyMaskMap(` / `.color.setRGB(` / `m.baseColor` | 材质注入只有 `mesh.js:applyMaterials` 一份；别人只准备入参 |
 | `A11-js-visible-exit` | `wwwroot/js` 里 `island/preview-island.js` 之外再写 `mesh.visible =` / `__dd2BaseVisible =` | 可见性只有 `setVisibleFromMask` 一份（掩码表态 → 掩码；不表态 → 装配层基线） |
@@ -1572,6 +1572,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `A15-asset-roots` | `Core/AppPaths.cs` 之外再手拼 `Path.Combine(..., "res", ...)` | 可替换资源根只有 `AppPaths` 一处（`ResDir` / `PathListDir` / `RszDir` / `PfbTemplateDir` / `ProbeDir`），见 §11 |
 | `A16-pak-archive` | `Core/Data/RslibPakArchive.cs` 之外再引用 `PakFile` / `PakEntry` / `PakReader` / `PakUtils` | pak 读取只有一份实现（`IPakArchive` / `IPakArchiveStore`），见 §3；换库时实现换掉、调用方不改 |
 | `A17-bundled-gz` | `Core/BundledGz.cs` 之外再 `new GZipStream(...)` | 随包 `.gz` 只有一份读法：`OpenText`（现解现读、不落盘）/ `EnsureExtracted`（解一次落盘并复验），见 §11 |
+| `A18-no-ui-workspace-changed` | `Web/` 里再订阅 `Workspace.Changed +=` | 生产 UI 统一订 `Context.Changed`（`AppState` 一次提交单广播）；`WorkspaceState.Changed` 只保留给旧直调路径与测试 |
 
 新增规则 = `Core/ArchLint.cs` 加一条 + 本表加一行；`tools/check.sh` 和测试已经串好，不用改。
 确有必要例外就写 `src/DD2OutfitEditor/ArchLint.allow`（`规则|路径`，按文件豁免，只减不增）。
@@ -1644,7 +1645,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `AppHost.StylesChanged` | `AppHost.LoadGame` / `RebuildProbeData` | 定稿：Ready 或 Failed，每次载入一次；`Snapshot` 是最终值 | 数据管线内部：`StyleFeed`、`WorkspaceState`、`MeshLookup`、`ApiServer`（imports 登记） | 载入线程 |
 | `AppHost.DataChanged` | `AppHost.LoadGame` / `RebuildProbeData`（紧跟 `StylesChanged`） | 后台数据代次定稿：样式快照 + NPC 表 + Workspace 重载都已完成 | UI / AppState 唯一入口：`TopBar` `ListPanel` `MeshListPanel` `NpcListPanel` `MannequinPanel` `FileEditPanel` `EditManagerDialog` `ClonePanel` `GateOverlay` `ViewerPanel` `BatchToggle` `LeftActionBar`；`AppState` Batch / MeshDoc / NpcDoc 切片 | 载入线程 |
 | `AppHost.SettingsChanged` | `Settings.Save` 之后 | 设置改了（语言、路径、开关…） | `PartFields` 等字段面板 | 调用线程 |
-| `WorkspaceState.Changed` | 直接调 `WorkspaceState` 的旧路径（第5批后已无 UI 订阅；`AppState` 所有样式/批量命令均静默它后走 `AppState.Changed` 单广播） | 工作副本变了（非 UI 旧路径） | 无（UI 全部改订 `Context.Changed`，载入/设置改订 `Host.StylesChanged`） | 调用线程（可能是后台） |
+| `WorkspaceState.Changed` | 直接调 `WorkspaceState` 的旧路径（第5批后无 UI 订阅；`A18-no-ui-workspace-changed` 禁止 UI 再订；`AppState` 所有样式/批量命令均静默它后走 `AppState.Changed` 单广播） | 工作副本变了（旧直调路径 / 兼容） | 无（仅测试验证 `Silence` 的 0 次 / 1 次 / flush 语义；UI 全部改订 `Context.Changed`，后台定稿订 `Host.DataChanged`） | 调用线程（可能是后台） |
 | `FavoritesStore.Changed` | `Toggle` / `ToggleNpcAppearance` / `ToggleMesh` / `ToggleAnim` 切换收藏后 | 收藏集合变了 | `ListPanel`（重筛 + 置顶重排 + 收藏星/名称刷新）`EditorPanel`（名称金色刷新）`NpcListPanel` `MeshListPanel`（同 `ListPanel` 重筛 / 置顶重排 / 星刷新） `MannequinPanel` `FileEditPanel` `AnimationPanel`（动作列表置顶重排 + 星/名称刷新） | 调用线程 |
 | `WorkspaceState.SaveStateChanged` | `SaveNow()` 落盘成功/失败 | `SaveError` 变了 | `TopBar`（写 / 收 `tb-hint` 的 `action.saveFailed`） | 调用线程 |
 | `MannequinState.Changed` | `AppState` 提交（假人切片变化或切面板模式） | 预览态变了（薄视图事件） | `ListPanel` `BatchPanel` `MannequinPanel` | 调用线程 |
@@ -1653,7 +1654,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `EditorContext.Changed` | 任一 `EditorContext` 意图（列表切换 / 开页 / 关 NPC 装备行 / 绑定网格 / 假人开关 / 批量进出 / 面板模式） | 界面上下文（哪页 / 谁活动 / 假人开没开 / 绑定网格）变了 | `Home` `ViewerPanel` `ListPanel` `NpcListPanel` `MeshListPanel` `FileEditPanel` | 调用线程 |
 | `LeftListState.Changed` | `AppState` 提交（左栏种类真变时） | 左栏列表种类变了（薄视图事件） | `Home` `LeftListBar` | 调用线程 |
 | `StatusHint.Changed` | `StatusHint.Set` / `Clear` | 顶栏提示换了 | `TopBar` | 调用线程 |
-| `FileEditState.Changed` | 拖拽改草稿 / 切眼睛 / 应用成功 | 网格修改页草稿或预览变了 | `FileEditPanel` `ViewerPanel` `MeshListPanel` | 调用线程 |
+| `FileEditState.Changed` | 拖拽改草稿 / 切眼睛 / 应用成功 | 网格修改页草稿或预览变了 | `FileEditPanel` `ListPanel` `MeshListPanel` | 调用线程 |
 | `StyleFeed.Changed` | `AppHost.StylesChanged` 转发 | 快照更新 | `ListPanel` `BatchToggle`（入口可用性）；`AppState` Batch / MeshDoc / NpcDoc 切片订 `AppHost.DataChanged`（`DataVersion` 变了 → 补建 / 重载） | 载入线程 |
 | `StartupPipeline.Changed` | 启动阶段推进 | Probe/Data/Compat 进度 | **无人订阅**（闸门用 1 秒定时器自己重算；阶段只当日志指纹） | 启动线程 |
 | `Localizer.Changed` | 语言切换 | 换语言 | 各面板组件（`L.Changed +=` / `Dispose` 里 `-=` 成对：`TopBar` `BatchPanel` `BatchToggle` `EditorPanel` `GateOverlay` `ListPanel` `NpcListPanel` `MeshListPanel` `MannequinPanel` `OtherFields` `Home` `NotFound` `PartFields` `TitleBarButtons` `ViewerPanel` `LeftListBar` `LeftActionBar` `ExportDialog`）；**`App.razor` 不订**（静态 SSR，见 §7，换语言只走 JS 侧 `__dd2I18n` / `__dd2SetLanguage`） | 调用线程 |

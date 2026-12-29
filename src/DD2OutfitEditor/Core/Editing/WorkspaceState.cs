@@ -87,6 +87,12 @@ public sealed partial class WorkspaceState : IDisposable
     /// <summary>切换「看原件 / 看改后」——按钮的唯一入口。</summary>
     public void ToggleOriginal() => ShowOriginal = !ShowOriginal;
 
+    /// <summary>
+    /// 兼容/测试保留（第12批定案）：**UI 组件不要再订阅**（第5批起 UI 订阅方已清零，由
+    /// <c>A18-no-ui-workspace-changed</c> 守住）；生产界面统一走 <c>AppState.Changed</c> → <c>EditorContext.Changed</c>
+    /// 一次提交单广播。直接调 WorkspaceState 的旧路径仍会发这里，AppState 命令用 <see cref="Silence"/> 抑制它；
+    /// 测试用本事件验证「静默 0 次 / 直调 1 次 / flush 合并」语义。
+    /// </summary>
     public event Action? Changed;
 
     private int _notifyDepth;
@@ -95,6 +101,7 @@ public sealed partial class WorkspaceState : IDisposable
     /// <summary>
     /// 静默通知作用域：作用域内 <see cref="NotifyChanged"/> 只记 pending、不立刻发事件。
     /// 释放时按 flushOnDispose 决定是否补发一次（AppState 命令用 false：改完由 AppState 一次提交统一广播）。
+    /// UI 不订 <see cref="Changed"/>，所以生产里它主要起「把旧路径的隐式通知关掉」的作用；测试仍用它验证语义。
     /// </summary>
     public IDisposable Silence(bool flushOnDispose = false)
     {

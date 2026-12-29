@@ -163,6 +163,13 @@ public static class ArchLint
             new Regex(@"\bGZipStream\b", RegexOptions.Compiled),
             SkipComments: true,
             AllowFiles: ["Core/BundledGz.cs", "Core/ArchLint.cs"]),
+
+        new("A18-no-ui-workspace-changed",
+            ["src/DD2OutfitEditor/Web"],
+            [".cs", ".razor"],
+            // UI 不得再订 WorkspaceState.Changed：生产界面统一走 AppState.Changed → EditorContext.Changed 单广播（第5/12批）
+            new Regex(@"\bWorkspace\s*\.\s*Changed\s*\+=", RegexOptions.Compiled),
+            SkipComments: true),
     ];
 
     /// <summary>A14 用：`<单例>.<事件> += <handler>;`（组件里订阅的写法）。</summary>
