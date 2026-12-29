@@ -1,17 +1,21 @@
 using System.Collections.Concurrent;
-using System.Globalization;
-using System.Text.Json;
+using System.Diagnostics;
 
 namespace DD2OutfitEditor.Core;
 
 public sealed record DepsInfo(int Clsp, int Chain, bool HasClsp, bool HasChain);
 public sealed record MaterialCandidate(string Mdf2, int Hit, int Total);
 
-/// <summary>通过本机 HTTP 面读取网格伴随信息；只读，并按网格名缓存。</summary>
+/// <summary>
+/// Blazor 侧查网格伴随信息的直连 Core 门面（gid 列表 / 每组条数 / 依赖文件 / 材质候选 / 打开 MME 目录）。
+/// **不再走本机 HTTP 回环**：以前用 HttpClient 打自己的 /api/mesh（整张网格序列化 MB 级 JSON 再流式解析只为几个 int），
+/// 现在直接读 <see cref="AppHost.Files"/> + <see cref="MeshReader"/> / <see cref="CompanionReader"/> / <see cref="MeshMaterials.Resolve"/>；
+/// 只读，按网格名缓存，失败不写缓存（下次重试）。
+/// 浏览器 3D 岛仍走 /api/* 那套 HTTP 网关，与这里互不影响。
+/// </summary>
 public sealed class MeshLookup : IDisposable
 {
     private readonly AppHost _host;
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
     private readonly ConcurrentDictionary<string, Lazy<Task<int[]?>>> _gids = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<(int Gid, int Count)>?>>> _groupInfo =
         new(StringComparer.Ordinal);
@@ -51,17 +55,15 @@ public sealed class MeshLookup : IDisposable
     public void Dispose()
     {
         _host.StylesChanged -= Clear;
-        _http.Dispose();
     }
 
     public async Task<int[]> GidsAsync(string? mesh)
     {
         var key = mesh?.Trim();
-        if (string.IsNullOrEmpty(key) || Endpoint("/api/mesh?name=" + Uri.EscapeDataString(key)) == null)
-            return Array.Empty<int>();
+        if (string.IsNullOrEmpty(key)) return Array.Empty<int>();
 
         var lazy = _gids.GetOrAdd(key,
-            name => new Lazy<Task<int[]?>>(() => FetchGidsAsync(name), LazyThreadSafetyMode.ExecutionAndPublication));
+            name => new Lazy<Task<int[]?>>(() => Task.Run(() => FetchGids(name)), LazyThreadSafetyMode.ExecutionAndPublication));
         var result = await lazy.Value;
         if (result == null)
         {
@@ -76,12 +78,11 @@ public sealed class MeshLookup : IDisposable
     public async Task<IReadOnlyList<(int Gid, int Count)>> GroupInfoAsync(string? mesh)
     {
         var key = mesh?.Trim();
-        if (string.IsNullOrEmpty(key) || Endpoint("/api/mesh?name=" + Uri.EscapeDataString(key)) == null)
-            return Array.Empty<(int Gid, int Count)>();
+        if (string.IsNullOrEmpty(key)) return Array.Empty<(int Gid, int Count)>();
 
         var lazy = _groupInfo.GetOrAdd(key,
             name => new Lazy<Task<IReadOnlyList<(int Gid, int Count)>?>>(
-                () => FetchGroupInfoAsync(name), LazyThreadSafetyMode.ExecutionAndPublication));
+                () => Task.Run(() => FetchGroupInfo(name)), LazyThreadSafetyMode.ExecutionAndPublication));
         var result = await lazy.Value;
         if (result == null)
         {
@@ -94,15 +95,14 @@ public sealed class MeshLookup : IDisposable
     public async Task<DepsInfo> DepsAsync(string? mesh)
     {
         var key = mesh?.Trim();
-        if (string.IsNullOrEmpty(key) || Endpoint("/api/deps?mesh=" + Uri.EscapeDataString(key)) == null)
-            return new DepsInfo(0, 0, false, false);
+        if (string.IsNullOrEmpty(key)) return new DepsInfo(0, 0, false, false);
 
         var lazy = _deps.GetOrAdd(key,
-            name => new Lazy<Task<DepsInfo?>>(() => FetchDepsAsync(name), LazyThreadSafetyMode.ExecutionAndPublication));
+            name => new Lazy<Task<DepsInfo?>>(() => Task.Run(() => FetchDeps(name)), LazyThreadSafetyMode.ExecutionAndPublication));
         var result = await lazy.Value;
         if (result == null)
         {
-            // 抓取失败（服务忙 / 网络抖动 / 刚载入还没就绪）不要把 0 记住，撤掉缓存让下次重试
+            // 读失败不要把 0 记住，撤掉缓存让下次重试
             _deps.TryRemove(key, out _);
             return new DepsInfo(0, 0, false, false);
         }
@@ -112,58 +112,46 @@ public sealed class MeshLookup : IDisposable
     public async Task<IReadOnlyList<MaterialCandidate>> MaterialsAsync(string? mesh)
     {
         var key = mesh?.Trim();
-        if (string.IsNullOrEmpty(key) || Endpoint("/api/materials?mesh=" + Uri.EscapeDataString(key)) == null)
-            return Array.Empty<MaterialCandidate>();
+        if (string.IsNullOrEmpty(key)) return Array.Empty<MaterialCandidate>();
 
         var lazy = _materials.GetOrAdd(key,
             name => new Lazy<Task<MaterialsFetchResult>>(
-                () => FetchMaterialsAsync(name), LazyThreadSafetyMode.ExecutionAndPublication));
+                () => Task.Run(() => FetchMaterials(name)), LazyThreadSafetyMode.ExecutionAndPublication));
         var result = await lazy.Value;
         if (!result.IndexReady || result.Candidates.Count == 0)
         {
-            // Do not keep empty or index-not-ready results; a later request should retry.
+            // 索引没就绪 / 空候选不记住，之后重试
             _materials.TryRemove(
                 new KeyValuePair<string, Lazy<Task<MaterialsFetchResult>>>(key, lazy));
         }
         return result.Candidates;
     }
 
-    public async Task<bool> OpenMmeDirAsync()
+    /// <summary>打开 MeshModEnabler/database 目录（等价原 /api/open?what=mmemods，直接在本进程做）。</summary>
+    public Task<bool> OpenMmeDirAsync()
     {
-        var endpoint = Endpoint("/api/open?what=mmemods");
-        if (endpoint == null) return false;
-
+        var dir = MmeDb.DirOf(_host.Settings.GameDir);
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return Task.FromResult(false);
         try
         {
-            using var response = await _http.GetAsync(endpoint);
-            if (!response.IsSuccessStatusCode) return false;
-            await using var stream = await response.Content.ReadAsStreamAsync();
-            using var doc = await JsonDocument.ParseAsync(stream);
-            return doc.RootElement.ValueKind == JsonValueKind.Object &&
-                   doc.RootElement.TryGetProperty("ok", out var ok) &&
-                   ok.ValueKind == JsonValueKind.True;
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+            return Task.FromResult(true);
         }
         catch (Exception e)
         {
             AppPaths.Log("Opening MME folder failed: " + e.Message);
-            return false;
+            return Task.FromResult(false);
         }
     }
 
-    private Uri? Endpoint(string path) =>
-        Uri.TryCreate(_host.Url, UriKind.Absolute, out var baseUri) ? new Uri(baseUri, path) : null;
-
-    private async Task<int[]?> FetchGidsAsync(string mesh)
+    private int[]? FetchGids(string mesh)
     {
-        var endpoint = Endpoint("/api/mesh?name=" + Uri.EscapeDataString(mesh));
-        if (endpoint == null) return null;
-
         try
         {
-            using var response = await _http.GetAsync(endpoint, HttpCompletionOption.ResponseHeadersRead);
-            if (!response.IsSuccessStatusCode) return null;
-            await using var stream = await response.Content.ReadAsStreamAsync();
-            return await ReadGidsAsync(stream);
+            var bytes = _host.Files.Read(mesh, "mesh");
+            if (bytes == null) return null;
+            var path = _host.Files.PathOf(mesh, "mesh") ?? mesh;
+            return MeshReader.GroupIds(bytes, path);
         }
         catch (Exception e)
         {
@@ -172,42 +160,14 @@ public sealed class MeshLookup : IDisposable
         }
     }
 
-    private async Task<IReadOnlyList<(int Gid, int Count)>?> FetchGroupInfoAsync(string mesh)
+    private IReadOnlyList<(int Gid, int Count)>? FetchGroupInfo(string mesh)
     {
-        var endpoint = Endpoint("/api/mesh?name=" + Uri.EscapeDataString(mesh));
-        if (endpoint == null) return null;
-
         try
         {
-            using var response = await _http.GetAsync(endpoint, HttpCompletionOption.ResponseHeadersRead);
-            if (!response.IsSuccessStatusCode) return null;
-            await using var stream = await response.Content.ReadAsStreamAsync();
-            using var doc = await JsonDocument.ParseAsync(stream);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object ||
-                !doc.RootElement.TryGetProperty("groups", out var groups) ||
-                groups.ValueKind != JsonValueKind.Array)
-            {
-                return null;
-            }
-
-            var counts = new Dictionary<int, int>();
-            foreach (var group in groups.EnumerateArray())
-            {
-                if (group.ValueKind != JsonValueKind.Object ||
-                    !group.TryGetProperty("gid", out var gidElement) ||
-                    gidElement.ValueKind != JsonValueKind.Number ||
-                    !gidElement.TryGetInt32(out var gid))
-                {
-                    continue;
-                }
-
-                counts[gid] = counts.TryGetValue(gid, out var current) ? current + 1 : 1;
-            }
-
-            return counts
-                .OrderBy(pair => pair.Key)
-                .Select(pair => (pair.Key, pair.Value))
-                .ToArray();
+            var bytes = _host.Files.Read(mesh, "mesh");
+            if (bytes == null) return null;
+            var path = _host.Files.PathOf(mesh, "mesh") ?? mesh;
+            return MeshReader.GroupCounts(bytes, path);
         }
         catch (Exception e)
         {
@@ -216,25 +176,14 @@ public sealed class MeshLookup : IDisposable
         }
     }
 
-    private async Task<DepsInfo?> FetchDepsAsync(string mesh)
+    private DepsInfo? FetchDeps(string mesh)
     {
-        var endpoint = Endpoint("/api/deps?mesh=" + Uri.EscapeDataString(mesh));
-        if (endpoint == null) return null;
-
         try
         {
-            using var response = await _http.GetAsync(endpoint);
-            if (!response.IsSuccessStatusCode) return null;
-            await using var stream = await response.Content.ReadAsStreamAsync();
-            using var doc = await JsonDocument.ParseAsync(stream);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return null;
-
-            var hasClsp = root.TryGetProperty("clsp", out var clsp) && clsp.ValueKind == JsonValueKind.Object;
-            var hasChain = root.TryGetProperty("chain", out var chain) && chain.ValueKind == JsonValueKind.Object;
-            var clothCount = hasClsp ? ReadInt(clsp, "presets") : 0;
-            var chainCount = hasChain ? ReadInt(chain, "groups") : 0;
-            return new DepsInfo(clothCount, chainCount, hasClsp, hasChain);
+            var deps = CompanionReader.Read(_host.Files, mesh);
+            var hasClsp = deps.clsp != null;
+            var hasChain = deps.chain != null;
+            return new DepsInfo(hasClsp ? deps.clsp!.presets : 0, hasChain ? deps.chain!.groups : 0, hasClsp, hasChain);
         }
         catch (Exception e)
         {
@@ -243,183 +192,21 @@ public sealed class MeshLookup : IDisposable
         }
     }
 
-    private async Task<MaterialsFetchResult> FetchMaterialsAsync(string mesh)
+    private MaterialsFetchResult FetchMaterials(string mesh)
     {
-        var endpoint = Endpoint("/api/materials?mesh=" + Uri.EscapeDataString(mesh));
-        if (endpoint == null) return new MaterialsFetchResult(Array.Empty<MaterialCandidate>(), false);
-
         try
         {
-            using var response = await _http.GetAsync(endpoint);
-            if (!response.IsSuccessStatusCode)
-                return new MaterialsFetchResult(Array.Empty<MaterialCandidate>(), false);
-            await using var stream = await response.Content.ReadAsStreamAsync();
-            using var doc = await JsonDocument.ParseAsync(stream);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-                return new MaterialsFetchResult(Array.Empty<MaterialCandidate>(), false);
-
-            var indexReady = root.TryGetProperty("indexReady", out var ready) &&
-                             ready.ValueKind == JsonValueKind.True;
-            if (!root.TryGetProperty("candidates", out var candidates) ||
-                candidates.ValueKind != JsonValueKind.Array)
-            {
-                return new MaterialsFetchResult(Array.Empty<MaterialCandidate>(), indexReady);
-            }
-
-            var result = new List<MaterialCandidate>();
-            foreach (var item in candidates.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object ||
-                    !item.TryGetProperty("mdf2", out var mdf2) ||
-                    mdf2.ValueKind != JsonValueKind.String)
-                {
-                    continue;
-                }
-
-                var name = mdf2.GetString();
-                if (string.IsNullOrWhiteSpace(name)) continue;
-                result.Add(new MaterialCandidate(name, ReadInt(item, "hit"), ReadInt(item, "total")));
-            }
-            return new MaterialsFetchResult(result, indexReady);
+            var info = MeshMaterials.Resolve(_host, mesh);
+            if (info == null) return new MaterialsFetchResult(Array.Empty<MaterialCandidate>(), false);
+            var candidates = info.Candidates
+                .Select(x => new MaterialCandidate(x.Mdf2, x.Hit, x.Total))
+                .ToArray();
+            return new MaterialsFetchResult(candidates, _host.Materials.Ready);
         }
         catch (Exception e)
         {
             AppPaths.Log($"Reading mesh material candidates {mesh} failed: {e.Message}");
             return new MaterialsFetchResult(Array.Empty<MaterialCandidate>(), false);
         }
-    }
-
-    private static int ReadInt(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object &&
-        element.TryGetProperty(property, out var value) &&
-        value.ValueKind == JsonValueKind.Number &&
-        value.TryGetInt32(out var number)
-            ? number
-            : 0;
-
-    /// <summary>同步版：从网格字节里读出 gid 列表（导入时算 PartsEnable 掩码用）。</summary>
-    public static int[] ReadGids(byte[] meshBytes)
-    {
-        using var stream = new MemoryStream(meshBytes);
-        return ReadGidsAsync(stream).GetAwaiter().GetResult();
-    }
-
-    private static async Task<int[]> ReadGidsAsync(Stream stream)
-    {
-        var gids = new HashSet<int>();
-        var buffer = new byte[128 * 1024];
-        var state = new JsonReaderState(new JsonReaderOptions
-        {
-            CommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true,
-        });
-        var carry = 0;
-        var inGroups = false;
-        var expectGroups = false;
-        var expectGid = false;
-        var groupDepth = 0;
-        var inGids = false;
-        var expectGids = false;
-        var gidsDepth = 0;
-
-        while (true)
-        {
-            var read = await stream.ReadAsync(buffer.AsMemory(carry));
-            var final = read == 0;
-            var total = carry + read;
-            var reader = new Utf8JsonReader(buffer.AsSpan(0, total), final, state);
-
-            while (reader.Read())
-            {
-                if (expectGroups)
-                {
-                    expectGroups = false;
-                    if (reader.TokenType == JsonTokenType.StartArray)
-                    {
-                        inGroups = true;
-                        groupDepth = 0;
-                    }
-                    continue;
-                }
-
-                // 顶层的 "gids"（含空组）优先于 groups[].gid
-                if (expectGids)
-                {
-                    expectGids = false;
-                    if (reader.TokenType == JsonTokenType.StartArray)
-                    {
-                        inGids = true;
-                        gidsDepth = 0;
-                    }
-                    continue;
-                }
-
-                if (inGids)
-                {
-                    switch (reader.TokenType)
-                    {
-                        case JsonTokenType.StartArray:
-                        case JsonTokenType.StartObject:
-                            gidsDepth++;
-                            break;
-                        case JsonTokenType.EndArray:
-                            if (gidsDepth == 0) inGids = false;
-                            else gidsDepth--;
-                            break;
-                        case JsonTokenType.EndObject:
-                            gidsDepth--;
-                            break;
-                        case JsonTokenType.Number when gidsDepth == 0:
-                            if (reader.TryGetInt32(out var gid)) gids.Add(gid);
-                            break;
-                    }
-                    continue;
-                }
-
-                if (!inGroups)
-                {
-                    if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 1)
-                    {
-                        if (reader.ValueTextEquals("groups"u8)) expectGroups = true;
-                        else if (reader.ValueTextEquals("gids"u8)) expectGids = true;
-                    }
-                    continue;
-                }
-
-                switch (reader.TokenType)
-                {
-                    case JsonTokenType.StartObject:
-                    case JsonTokenType.StartArray:
-                        groupDepth++;
-                        expectGid = false;
-                        break;
-                    case JsonTokenType.EndObject:
-                        groupDepth--;
-                        expectGid = false;
-                        break;
-                    case JsonTokenType.EndArray:
-                        if (groupDepth == 0) inGroups = false;
-                        else groupDepth--;
-                        expectGid = false;
-                        break;
-                    case JsonTokenType.PropertyName when groupDepth == 1 && reader.ValueTextEquals("gid"u8):
-                        expectGid = true;
-                        break;
-                    case JsonTokenType.Number when expectGid:
-                        if (reader.TryGetInt32(out var gid)) gids.Add(gid);
-                        expectGid = false;
-                        break;
-                }
-            }
-
-            if (final) break;
-            state = reader.CurrentState;
-            carry = total - (int)reader.BytesConsumed;
-            if (carry >= buffer.Length) throw new JsonException("JSON token exceeds read buffer.");
-            if (carry > 0) Buffer.BlockCopy(buffer, (int)reader.BytesConsumed, buffer, 0, carry);
-        }
-
-        return gids.Order().ToArray();
     }
 }

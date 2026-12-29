@@ -33,6 +33,33 @@ public static class MeshReader
             .ToArray();
     }
 
+    /// <summary>
+    /// 第一档 LOD 每个 gid 的几何条目数（= Export 的 groups[] 里同 gid 出现几次：每个有顶点的 submesh 算一条；
+    /// 0 条 submesh 的空组不在这里）。给批量替换的分组列表用，不建几何、不序列化整张网格。
+    /// </summary>
+    public static IReadOnlyList<(int Gid, int Count)> GroupCounts(byte[] bytes, string entryPath)
+    {
+        using var fh = new FileHandler(new MemoryStream(bytes), entryPath);
+        var mf = new MeshFile(fh);
+        mf.Read();
+
+        var lods = mf.MeshData?.LODs;
+        if (lods == null || lods.Count == 0) return Array.Empty<(int, int)>();
+
+        var counts = new Dictionary<int, int>();
+        foreach (var group in lods[0].MeshGroups)
+        {
+            foreach (var sub in group.Submeshes)
+            {
+                if (sub.vertCount <= 0) continue;
+                if (sub.Positions.Length == 0) continue;
+                var gid = (int)group.groupId;
+                counts[gid] = counts.TryGetValue(gid, out var current) ? current + 1 : 1;
+            }
+        }
+        return counts.OrderBy(pair => pair.Key).Select(pair => (pair.Key, pair.Value)).ToArray();
+    }
+
     /// <summary>只读骨骼名（不带 rest），给链条的 jointHash/前缀匹配用。</summary>
     public static string[] BoneNames(byte[] bytes, string entryPath)
     {
