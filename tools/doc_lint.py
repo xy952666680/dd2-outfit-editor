@@ -24,7 +24,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = [ROOT / "docs" / n for n in (
-    "architecture.md", "README.md", "probe-manual.md", "mesh-gid-split.md", "ui-spec.md")]
+    "architecture.md", "README.md", "probe-manual.md", "mesh-gid-split.md", "ui-spec.md", "backlog.md")]
 
 EXTS = "cs|razor|css|js|json|sh|md|py"
 

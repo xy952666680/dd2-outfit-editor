@@ -170,6 +170,14 @@ public static class ArchLint
             // UI 不得再订 WorkspaceState.Changed：生产界面统一走 AppState.Changed → EditorContext.Changed 单广播（第5/12批）
             new Regex(@"\bWorkspace\s*\.\s*Changed\s*\+=", RegexOptions.Compiled),
             SkipComments: true),
+
+        new("A19-no-web-styles-subscription",
+            ["src/DD2OutfitEditor/Web"],
+            [".cs", ".razor"],
+            // Web 层除 ApiServer 的 imports 登记内部分支外，不再直接订 StylesChanged / Npcs.Loaded；统一订 Host.DataChanged
+            new Regex(@"\.(StylesChanged|Npcs\.Loaded)\s*\+=", RegexOptions.Compiled),
+            SkipComments: true,
+            AllowFiles: ["Web/ApiServer.cs"]),
     ];
 
     /// <summary>A14 用：`<单例>.<事件> += <handler>;`（组件里订阅的写法）。</summary>
