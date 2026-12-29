@@ -96,9 +96,9 @@
                 }
             </div>
 
-            @if (_error != null)
+            @if (_fb.Error != null)
             {
-                <div class="na-error">@L.T("newAsset.error", _error)</div>
+                <div class="na-error">@L.T("newAsset.error", _fb.Error)</div>
             }
 
             @{
@@ -180,7 +180,7 @@
         </div>
 
         <div class="na-foot">
-            <span class="na-status">@_status</span>
+            <span class="na-status">@_fb.Status</span>
             <div class="na-actions">
                 <button type="button" class="ui-btn" @onclick="ImportAllAsync"
                         disabled="@(_checked.Count == 0 && _meshPath == null)">@L.T("newAsset.import")</button>
@@ -197,8 +197,7 @@
     private string? _mdfPath;
     private string? _chainPath;
     private string? _clspPath;
-    private string? _error;
-    private string _status = "";
+    private readonly DialogFeedback _fb = new();
     private string? _refsFor;
 
     private ModPackage? _package;
@@ -261,14 +260,14 @@
         _package = ModPackageReader.Read(path);
         _checked.Clear();
         _preview.Clear();
-        _error = _package.Error;
-        _status = _package.Error == null ? L.T("newAsset.packageLoaded", _package.Name, _package.ItemCount) : "";
+        _fb.Set(_package.Error,
+            _package.Error == null ? L.T("newAsset.packageLoaded", _package.Name, _package.ItemCount) : "");
     }
 
     private async Task OnMeshAsync(InputFileChangeEventArgs e)
     {
         _meshPath = await SaveAsync(e);
-        _error = null;
+        _fb.ClearError();
     }
 
     private async Task OnMdfAsync(InputFileChangeEventArgs e) => _mdfPath = await SaveAsync(e);
@@ -280,15 +279,7 @@
     {
         // 读数：点了就得有一行，否则就是事件没到服务端
         AppPaths.Log($"newAsset import click pkg={_package != null} checked={_checked.Count} mesh={_meshPath != null}");
-        try
-        {
-            await ImportAllCoreAsync();
-        }
-        catch (Exception e)
-        {
-            _error = e.Message;
-            AppPaths.Log("newAsset import crashed: " + e);
-        }
+        await _fb.RunAsync("newAsset import", ImportAllCoreAsync);
     }
 
     private async Task ImportAllCoreAsync()
@@ -297,50 +288,54 @@
         // 什么都没选就点导入 = 静默无动作，是最容易让人以为「导入坏了」的情况，必须明说
         if (_checked.Count == 0 && _meshPath == null)
         {
-            _error = L.T("newAsset.nothingPicked");
-            _status = "";
+            _fb.Set(L.T("newAsset.nothingPicked"), "");
             return;
         }
-        if (_package != null && _checked.Count > 0) done += await ImportCheckedAsync();
+        string? error = null;
+        if (_package != null && _checked.Count > 0)
+        {
+            var (checkedDone, checkedError) = ImportChecked();
+            done += checkedDone;
+            error = checkedError;
+        }
         if (_meshPath != null)
         {
             // 名字一律自动占号（界面不再提供改名）
             var result = State.Import(_meshPath, _mdfPath, _chainPath, _clspPath, null);
-            _error = result.Error;
-            if (result.Error == null) done++;
+            if (result.Error != null) error = result.Error; else done++;
         }
-        _status = L.T("newAsset.importedCount", done);
+        _fb.Set(error, L.T("newAsset.importedCount", done));
         _checked.Clear();
+        await Task.CompletedTask;
     }
 
-    private async Task<int> ImportCheckedAsync()
+    private (int Done, string? Error) ImportChecked()
     {
-        if (_package == null) return 0;
+        if (_package == null) return (0, null);
         var dir = Path.Combine(Path.GetDirectoryName(_package.ZipPath)!, "extract");
         var done = 0;
+        string? error = null;
         foreach (var part in _package.Parts)
         {
             foreach (var item in part.Items)
             {
                 if (!_checked.Contains(Key(item))) continue;
                 var mesh = ModPackageReader.Extract(_package.ZipPath, item.MeshEntry, dir);
-                if (mesh == null) { _error = "package_extract_failed"; continue; }
+                if (mesh == null) { error = "package_extract_failed"; continue; }
                 var mdf = item.MdfEntry == null ? null : ModPackageReader.Extract(_package.ZipPath, item.MdfEntry, dir);
                 var chain = item.ChainEntry == null ? null : ModPackageReader.Extract(_package.ZipPath, item.ChainEntry, dir);
                 var clsp = item.ClspEntry == null ? null : ModPackageReader.Extract(_package.ZipPath, item.ClspEntry, dir);
                 var result = State.Import(mesh, mdf, chain, clsp, PreviewName(item));
-                if (result.Error != null) _error = result.Error; else done++;
+                if (result.Error != null) error = result.Error; else done++;
             }
         }
-        await Task.CompletedTask;
-        return done;
+        return (done, error);
     }
 
     private void Remove(string name)
     {
         var result = State.Remove(name);
-        _error = result.Error;
-        _status = result.Ok ? "" : L.T("newAsset.inUse", result.Referrers);
+        _fb.Set(result.Error, result.Ok ? "" : L.T("newAsset.inUse", result.Referrers));
         _refsFor = null;
         AppPaths.Log($"newAsset remove {name} -> {result.Error ?? "ok"} ({result.Referrers} refs)");
     }
@@ -349,8 +344,7 @@
     private void Revert(string name)
     {
         var error = State.RevertReplace(name);
-        _error = error;
-        _status = error == null ? L.T("newAsset.reverted", name) : "";
+        _fb.Set(error, error == null ? L.T("newAsset.reverted", name) : "");
         _refsFor = null;
         AppPaths.Log($"newAsset revert {name} -> {error ?? "ok"}");
         StateHasChanged();
@@ -362,8 +356,7 @@
         var path = await SaveAsync(e);
         if (path == null) return;
         var result = State.Restore(name, path);
-        _error = result.Error;
-        _status = result.Error == null ? L.T("newAsset.restored", name) : "";
+        _fb.Set(result.Error, result.Error == null ? L.T("newAsset.restored", name) : "");
         _refsFor = null;
         AppPaths.Log($"newAsset restore {name} -> {result.Error ?? "ok"}");
         StateHasChanged();
