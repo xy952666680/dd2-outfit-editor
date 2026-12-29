@@ -30,18 +30,16 @@ public sealed record EditorSnapshot(
 /// <summary>
 /// 界面状态机的对外门面（状态与提交全在 <see cref="AppState"/>）：组件继续注入 EditorContext，
 /// 读 <see cref="Snapshot"/>、订单一 <see cref="Changed"/>、调意图方法，内部全部转发给 AppState。
-/// 假人显隐仍归 MannequinState（Snapshot 里聚合出来）；当前选中行 / 部位仍读 WorkspaceState（Phase 2 再迁）。
+/// 假人显隐 / 穿戴已在 AppState 的假人切片（Phase 2A）；当前选中行 / 部位仍读 WorkspaceState（Phase 2B 再迁）。
 /// </summary>
 public sealed class EditorContext : IDisposable
 {
     private readonly AppState _app;
-    private readonly MannequinState _mannequin;
     private bool _disposed;
 
-    public EditorContext(AppState app, MannequinState mannequin)
+    public EditorContext(AppState app)
     {
         _app = app;
-        _mannequin = mannequin;
         _app.Changed += OnAppChanged;
     }
 
@@ -56,7 +54,7 @@ public sealed class EditorContext : IDisposable
         {
             var s = _app.Snapshot;
             return new EditorSnapshot(
-                s.LeftList, s.Center, s.ActiveEdit, _mannequin.Visible, s.PanelMode,
+                s.LeftList, s.Center, s.ActiveEdit, s.Mannequin.Visible, s.PanelMode,
                 s.StyleRow, s.MeshTarget, s.Part, s.BatchActive);
         }
     }
@@ -64,7 +62,7 @@ public sealed class EditorContext : IDisposable
     public LeftListKind LeftList => _app.LeftList;
     public CenterPage Center => _app.Center;
     public EditLayer ActiveEdit => _app.ActiveEdit;
-    public bool MannequinVisible => _mannequin.Visible;
+    public bool MannequinVisible => _app.Mannequin.Visible;
     public CharacterPanelMode PanelMode => _app.PanelMode;
     public StyleRow? StyleRow => _app.Snapshot.StyleRow;
     public MeshEditTarget? MeshTarget => _app.MeshTarget;
@@ -89,12 +87,8 @@ public sealed class EditorContext : IDisposable
     public void EditFromMannequin(StyleRow row) => _app.EditFromMannequin(row);
     public void SetPanelMode(CharacterPanelMode mode) => _app.SetPanelMode(mode);
 
-    /// <summary>开/关假人（显示矩阵的另一半输入）：值在 MannequinState，切完让上下文再广播一次。</summary>
-    public void ToggleMannequin()
-    {
-        _mannequin.ToggleVisible();
-        _app.NotifyVisibleChanged();
-    }
+    /// <summary>开/关假人（显示矩阵的另一半输入）：状态在 AppState 假人切片，一次提交广播。</summary>
+    public void ToggleMannequin() => _app.ToggleMannequin();
 
     public void Dispose()
     {

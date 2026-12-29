@@ -14,8 +14,8 @@ internal static partial class Program
         var left = new LeftListState(app);
         var panel = new CharacterPanelModeState(app);
         var assembler = new SceneAssembler(host, workspace);
-        var mannequin = new MannequinState(host, workspace, assembler, panel);
-        var ctx = new EditorContext(app, mannequin);
+        var mannequin = new MannequinState(app, host, workspace, assembler);
+        var ctx = new EditorContext(app);
 
         var initial = ctx.Snapshot;
         Eq("ctx.initial.center", CenterPage.StyleEditor, initial.Center);
@@ -140,6 +140,42 @@ internal static partial class Program
             Check("ctx.closeNpcEquipAndClear.selected", workspace.Selected == null);
         }
 
+        // 假人切片（Phase 2A）：显隐 / 模式切换 / 两套记录各在一次提交里广播、互不覆盖
+        {
+            var ah = new AppHost();
+            var aw = new WorkspaceState(ah, new EditStore());
+            var a = new AppState(aw);
+            var asm = new SceneAssembler(ah, aw);
+            var m = new MannequinState(a, ah, aw, asm);
+            var manEvents = 0; var appEvents = 0; var last = AppChange.None;
+            m.Changed += () => manEvents++;
+            a.Changed += c => { appEvents++; last = c; };
+
+            a.ToggleMannequin();
+            Eq("man.slice.toggle.app", 1, appEvents);
+            Eq("man.slice.toggle.man", 1, manEvents);
+            Check("man.slice.toggle.slice", last == AppChange.Man, last.ToString());
+            Check("man.slice.toggle.visible", !m.Visible);
+
+            a.SetPanelMode(CharacterPanelMode.NpcEdit);
+            Eq("man.slice.mode.app", 2, appEvents);
+            Eq("man.slice.mode.man", 2, manEvents);
+            Check("man.slice.mode.slice", last == (AppChange.Panel | AppChange.Man), last.ToString());
+
+            // NPC预览 与 模拟 各一套，切模式互不覆盖
+            m.SetGender("M");
+            m.SetHair("hair_001");
+            a.SetPanelMode(CharacterPanelMode.Simulate);
+            m.SetHair("hair_002");
+            a.SetPanelMode(CharacterPanelMode.NpcEdit);
+            Eq("man.slice.npc.gender", "M", m.Gender ?? "(null)");
+            Eq("man.slice.npc.hair", "hair_001", m.Hair ?? "(null)");
+            a.SetPanelMode(CharacterPanelMode.Simulate);
+            Eq("man.slice.sim.gender", "F", m.Gender ?? "(null)");
+            Eq("man.slice.sim.hair", "hair_002", m.Hair ?? "(null)");
+            aw.Dispose();
+        }
+
         // 假人 NPC 预览：未知性别不能沿用上一性别模型；空选清空预览；清预览不动性别
         {
             var mh = new AppHost();
@@ -147,7 +183,7 @@ internal static partial class Program
             var mapp = new AppState(mw);
             var mpanel = new CharacterPanelModeState(mapp);
             var masm = new SceneAssembler(mh, mw);
-            var mq = new MannequinState(mh, mw, masm, mpanel);
+            var mq = new MannequinState(mapp, mh, mw, masm);
             mpanel.SetNpcEdit();   // 读的是 NPC 预览那份
             var empty = new Dictionary<string, string?>();
 

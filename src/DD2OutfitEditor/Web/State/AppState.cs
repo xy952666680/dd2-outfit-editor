@@ -13,10 +13,19 @@ public enum AppChange
     Focus = 2,
     /// <summary>角色面板模式 / 假人显示相关。</summary>
     Panel = 4,
-    All = Nav | Focus | Panel,
+    /// <summary>假人切片：显隐 / 性别 / 两套穿戴记录（模拟 / NPC预览）/ 发型 / 槽位。</summary>
+    Man = 8,
+    All = Nav | Focus | Panel | Man,
 }
 
-/// <summary>AppState 的只读快照（不含假人显隐：那仍归 MannequinState，EditorContext.Snapshot 聚合）。</summary>
+/// <summary>假人切片的只读快照（当前激活那份记录：NPC编辑 = NPC预览，模拟 / 动作 = 模拟）。</summary>
+public sealed record MannequinSnapshot(
+    bool Visible,
+    string? Gender,
+    string? Hair,
+    IReadOnlyDictionary<string, string?> Slots);
+
+/// <summary>AppState 的只读快照。</summary>
 public sealed record AppSnapshot(
     LeftListKind LeftList,
     CenterPage Center,
@@ -26,7 +35,8 @@ public sealed record AppSnapshot(
     MeshEditTarget? MeshTarget,
     string? Part,
     bool BatchActive,
-    StyleRow? NpcEquipTarget);
+    StyleRow? NpcEquipTarget,
+    MannequinSnapshot Mannequin);
 
 /// <summary>
 /// 界面状态机（Phase 1）：统一持有 **Nav（左栏列表 / 中栏页 / 批量）+ Focus（网格绑定 / NPC 装备行）+ Panel（角色面板模式）**。
@@ -53,10 +63,38 @@ public sealed class AppState : IDisposable
     private long _navVersion;
     private long _focusVersion;
     private long _panelVersion;
+    private long _manVersion;
     private bool _disposed;
+
+    // 假人切片：模拟 / NPC编辑 各一套记录（每套男女互不共用七槽 + 发型）；显隐共用一份
+    private sealed class Outfit
+    {
+        public readonly Dictionary<string, string?> Slots = new(StringComparer.Ordinal);
+        public string? Hair;
+
+        public Outfit()
+        {
+            foreach (var category in MannequinState.Categories) Slots[category] = null;
+        }
+    }
+
+    private sealed class OutfitSet
+    {
+        public readonly Dictionary<string, Outfit> ByGender = new(StringComparer.Ordinal)
+        {
+            ["M"] = new Outfit(),
+            ["F"] = new Outfit(),
+        };
+        public string? Gender = "F";
+    }
+
+    private readonly OutfitSet _sim = new();
+    private readonly OutfitSet _npcPreview = new();
+    private bool _manVisible = true;
 
     internal LeftListState? LeftView;
     internal CharacterPanelModeState? PanelView;
+    internal MannequinState? MannequinView;
 
     public AppState(WorkspaceState workspace) => _workspace = workspace;
 
@@ -66,6 +104,7 @@ public sealed class AppState : IDisposable
     public long NavVersion { get { lock (_gate) return _navVersion; } }
     public long FocusVersion { get { lock (_gate) return _focusVersion; } }
     public long PanelVersion { get { lock (_gate) return _panelVersion; } }
+    public long ManVersion { get { lock (_gate) return _manVersion; } }
 
     public LeftListKind LeftList { get { lock (_gate) return _left; } }
     public CenterPage Center { get { lock (_gate) return _batch ? CenterPage.BatchPanel : _center; } }
@@ -103,6 +142,22 @@ public sealed class AppState : IDisposable
         }
     }
 
+    public MannequinSnapshot Mannequin
+    {
+        get
+        {
+            lock (_gate) return MannequinNoLock();
+        }
+    }
+
+    private MannequinSnapshot MannequinNoLock()
+    {
+        var set = ActiveOutfitLocked();
+        var outfit = set.ByGender[set.Gender ?? "F"];
+        return new MannequinSnapshot(_manVisible, set.Gender, outfit.Hair,
+            new Dictionary<string, string?>(outfit.Slots, StringComparer.Ordinal));
+    }
+
     public AppSnapshot Snapshot
     {
         get
@@ -117,7 +172,8 @@ public sealed class AppState : IDisposable
                     _mesh,
                     _workspace.Part,
                     _batch,
-                    _npcEquip);
+                    _npcEquip,
+                    MannequinNoLock());
         }
     }
 
@@ -325,13 +381,244 @@ public sealed class AppState : IDisposable
             panelChanged = _panelMode != mode;
             _panelMode = mode;
         }
-        Commit(AppChange.Panel, nameof(SetPanelMode), panelChanged: panelChanged);
+        var change = AppChange.Panel | (panelChanged ? AppChange.Man : AppChange.None);
+        Commit(change, nameof(SetPanelMode), panelChanged: panelChanged);
     }
 
-    /// <summary>假人显隐由 MannequinState 存；切完让上下文再广播一次（面板/3D 重画）。</summary>
-    public void NotifyVisibleChanged() => Commit(AppChange.Panel, "ToggleMannequin");
+    /// <summary>假人切片：显隐 / 性别 / 穿戴记录 / 发型 / 槽位（命令全部走一次提交）。</summary>
 
-    private void Commit(AppChange change, string intent, bool leftChanged = false, bool panelChanged = false)
+    public void SetMannequinVisible(bool visible)
+    {
+        lock (_gate)
+        {
+            if (_manVisible == visible) return;
+            _manVisible = visible;
+        }
+        Commit(AppChange.Man, nameof(SetMannequinVisible), manChanged: true);
+    }
+
+    public void ToggleMannequin()
+    {
+        lock (_gate)
+        {
+            _manVisible = !_manVisible;
+        }
+        Commit(AppChange.Man, nameof(ToggleMannequin), manChanged: true);
+    }
+
+    /// <summary>换性别：只切到那个性别自己那套记录（另一套原样留着），不抄槽位、不动 Workspace 选中。</summary>
+    public void SetMannequinGender(string? gender)
+    {
+        if (gender is not ("M" or "F")) return;
+        lock (_gate)
+        {
+            var set = ActiveOutfitLocked();
+            if (string.Equals(set.Gender, gender, StringComparison.Ordinal)) return;
+            set.Gender = gender;
+        }
+        Commit(AppChange.Man, nameof(SetMannequinGender), manChanged: true);
+    }
+
+    /// <summary>
+    /// 把一件装备穿到对应槽位：先切到那一行的性别那套记录（互不共用），再落对应槽位；
+    /// 隐藏状态下不自动显示假人。左栏样式列表 / 批量 / NPC 列表的装备行都走这一个入口。
+    /// </summary>
+    public void Wear(StyleRow? row)
+    {
+        if (row == null || row.Gender is not ("M" or "F")) return;
+        if (Array.IndexOf(MannequinState.Categories, row.Category) < 0) return;
+        StyleRow? picked;
+        lock (_gate)
+        {
+            var set = ActiveOutfitLocked();
+            set.Gender = row.Gender;
+            picked = FindStyle(row.Category, row.Style, row.Gender);
+            if (picked != null) set.ByGender[set.Gender ?? "F"].Slots[row.Category] = picked.Style;
+        }
+        if (picked != null) _workspace.Select(picked);
+        Commit(AppChange.Man, nameof(Wear), manChanged: true);
+    }
+
+    /// <summary>改当前性别那套的一个槽位（空 = 不穿）。样式按当前性别查。</summary>
+    public void SetMannequinSlot(string category, string? styleName)
+    {
+        if (Array.IndexOf(MannequinState.Categories, category) < 0) return;
+        StyleRow? picked = null;
+        lock (_gate)
+        {
+            var set = ActiveOutfitLocked();
+            var gender = set.Gender;
+            if (gender == null) return;
+            if (!string.IsNullOrWhiteSpace(styleName))
+            {
+                picked = FindStyle(category, styleName, gender);
+                if (picked == null) return;
+            }
+            set.ByGender[gender].Slots[category] = picked?.Style;
+        }
+        if (picked != null) _workspace.Select(picked);
+        Commit(AppChange.Man, nameof(SetMannequinSlot), manChanged: true);
+    }
+
+    /// <summary>改当前性别那套的发型。</summary>
+    public void SetMannequinHair(string? hair)
+    {
+        var value = string.IsNullOrWhiteSpace(hair) ? null : hair.Trim();
+        lock (_gate)
+        {
+            var outfit = CurrentOutfitLocked();
+            if (string.Equals(outfit.Hair, value, StringComparison.Ordinal)) return;
+            outfit.Hair = value;
+        }
+        Commit(AppChange.Man, nameof(SetMannequinHair), manChanged: true);
+    }
+
+    /// <summary>清空当前性别那套的所有装备（重置装备）——另一性别那套不动。</summary>
+    public void ResetMannequinSlots()
+    {
+        lock (_gate)
+        {
+            var outfit = CurrentOutfitLocked();
+            var changed = false;
+            foreach (var category in MannequinState.Categories)
+            {
+                if (outfit.Slots[category] == null) continue;
+                outfit.Slots[category] = null;
+                changed = true;
+            }
+            if (!changed) return;
+        }
+        Commit(AppChange.Man, nameof(ResetMannequinSlots), manChanged: true);
+    }
+
+    /// <summary>
+    /// 整套穿上：先切到 NPC 本人性别那套，再一次设多个槽 + 发型；不改左侧「当前装备」。
+    /// </summary>
+    public bool ApplyCostume(NpcEntry? npc, NpcCostume costume)
+    {
+        var npcGender = MannequinState.GenderCode(npc?.Gender);
+        var changed = false;
+        lock (_gate)
+        {
+            var set = ActiveOutfitLocked();
+            if (npcGender != null && !string.Equals(set.Gender, npcGender, StringComparison.Ordinal))
+            {
+                set.Gender = npcGender;
+                changed = true;
+            }
+            var gender = set.Gender;
+            if (gender == null) return false;
+            var resolved = NpcCostumeMap.Resolve(_workspace.WorkingRows, gender, costume);
+            var outfit = set.ByGender[gender];
+            foreach (var category in MannequinState.Categories)
+            {
+                var name = resolved.TryGetValue(category, out var value) ? value : null;
+                if (string.Equals(outfit.Slots[category], name, StringComparison.Ordinal)) continue;
+                outfit.Slots[category] = name;
+                changed = true;
+            }
+            if (!string.IsNullOrWhiteSpace(npc?.Hair) && !string.Equals(outfit.Hair, npc!.Hair, StringComparison.Ordinal))
+            {
+                outfit.Hair = npc.Hair;
+                changed = true;
+            }
+        }
+        if (changed) Commit(AppChange.Man, nameof(ApplyCostume), manChanged: true);
+        return changed;
+    }
+
+    /// <summary>
+    /// NPC 编辑的假人同步：把性别、发型与七槽直接设成 NPC 预览 那一份（槽值 null = 不穿；hair null/空 = 无发型），
+    /// 不碰 Workspace.Selected、也不碰模拟那份。性别未知（null）→ 预览性别 null、两套槽与发型清空。
+    /// </summary>
+    public bool ApplyNpcPreset(string? gender, string? hair, IReadOnlyDictionary<string, string?> slots)
+    {
+        var changed = false;
+        lock (_gate)
+        {
+            string? nextGender = gender is "M" or "F" ? gender : null;
+            if (!string.Equals(_npcPreview.Gender, nextGender, StringComparison.Ordinal))
+            {
+                _npcPreview.Gender = nextGender;
+                changed = true;
+            }
+            var g = _npcPreview.Gender;
+            var outfit = _npcPreview.ByGender[g ?? "F"];
+            foreach (var category in MannequinState.Categories)
+            {
+                string? next = null;
+                if (Array.IndexOf(MannequinState.NpcPresetCategories, category) >= 0 && g != null &&
+                    slots.TryGetValue(category, out var name) && !string.IsNullOrWhiteSpace(name))
+                {
+                    var row = _workspace.RowOf(name!, g);
+                    if (row != null && string.Equals(row.Category, category, StringComparison.Ordinal)) next = name;
+                }
+                if (string.Equals(outfit.Slots[category], next, StringComparison.Ordinal)) continue;
+                outfit.Slots[category] = next;
+                changed = true;
+            }
+            var hairNext = g == null || string.IsNullOrWhiteSpace(hair) ? null : hair!.Trim();
+            if (!string.Equals(outfit.Hair, hairNext, StringComparison.Ordinal))
+            {
+                outfit.Hair = hairNext;
+                changed = true;
+            }
+            if (g == null)
+            {
+                foreach (var (key, other) in _npcPreview.ByGender)
+                {
+                    if (key == "F") continue;
+                    foreach (var category in MannequinState.Categories)
+                    {
+                        if (other.Slots[category] == null) continue;
+                        other.Slots[category] = null;
+                        changed = true;
+                    }
+                    if (other.Hair != null) { other.Hair = null; changed = true; }
+                }
+            }
+        }
+        if (changed) Commit(AppChange.Man, nameof(ApplyNpcPreset), manChanged: true);
+        return changed;
+    }
+
+    /// <summary>清空 NPC 预览那份（两性别的七槽 + 发型），性别保留。</summary>
+    public void ClearNpcPreview()
+    {
+        lock (_gate)
+        {
+            var changed = false;
+            foreach (var outfit in _npcPreview.ByGender.Values)
+            {
+                foreach (var category in MannequinState.Categories)
+                {
+                    if (outfit.Slots[category] == null) continue;
+                    outfit.Slots[category] = null;
+                    changed = true;
+                }
+                if (outfit.Hair != null) { outfit.Hair = null; changed = true; }
+            }
+            if (!changed) return;
+        }
+        Commit(AppChange.Man, nameof(ClearNpcPreview), manChanged: true);
+    }
+
+    private OutfitSet ActiveOutfitLocked() => _panelMode == CharacterPanelMode.NpcEdit ? _npcPreview : _sim;
+
+    private Outfit CurrentOutfitLocked()
+    {
+        var set = ActiveOutfitLocked();
+        return set.ByGender[set.Gender ?? "F"];
+    }
+
+    private StyleRow? FindStyle(string category, string styleName, string gender) =>
+        _workspace.RowOf(styleName, gender) is { } row &&
+        string.Equals(row.Category, category, StringComparison.Ordinal)
+            ? row
+            : null;
+
+    private void Commit(AppChange change, string intent, bool leftChanged = false,
+        bool panelChanged = false, bool manChanged = false)
     {
         if (_disposed) return;
         lock (_gate)
@@ -339,10 +626,12 @@ public sealed class AppState : IDisposable
             if ((change & AppChange.Nav) != 0) _navVersion++;
             if ((change & AppChange.Focus) != 0) _focusVersion++;
             if ((change & AppChange.Panel) != 0) _panelVersion++;
+            if ((change & AppChange.Man) != 0) _manVersion++;
         }
         // 薄视图事件（旧消费方）与 AppState.Changed 都在最终状态就位后发；每个订阅方只收自己订的那一路
         if (leftChanged) LeftView?.NotifyChanged();
         if (panelChanged) PanelView?.NotifyChanged();
+        if (manChanged || panelChanged) MannequinView?.NotifyChanged();
 
         var s = Snapshot;
         AppPaths.Log($"[ctx] {intent} ActiveEdit={s.ActiveEdit} Center={s.Center} Left={s.LeftList} " +
