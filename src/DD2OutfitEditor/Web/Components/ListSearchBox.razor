@@ -1,0 +1,51 @@
+@inject Localizer L
+@implements IDisposable
+
+@* 左栏三张列表共用的搜索框：250ms 防抖 + Enter / change / blur 立即提交（防抖状态在本组件，父组件只收 ValueChanged / OnCommit）。 *@
+<input class="ui-input lp-search" type="search" placeholder="@Placeholder"
+       data-tip="@(string.IsNullOrEmpty(Tip) ? null : Tip)"
+       value="@Value" @oninput="OnInput" @onkeydown="OnKeyDown"
+       @onchange="OnCommitted" @onblur="OnBlur" spellcheck="@Spellcheck" />
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public EventCallback OnCommit { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "";
+    [Parameter] public string Tip { get; set; } = "";
+    [Parameter] public bool Spellcheck { get; set; } = true;
+
+    private readonly ListSearchDebounce _debounce = new();
+    private bool _disposed;
+
+    private void OnInput(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString() ?? "";
+        _ = ValueChanged.InvokeAsync(value);
+        _debounce.Restart(() => InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            _ = OnCommit.InvokeAsync();
+        }));
+    }
+
+    private void OnKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter") Commit();
+    }
+
+    private void OnCommitted(ChangeEventArgs args) => Commit();
+    private void OnBlur(FocusEventArgs args) => Commit();
+
+    private void Commit()
+    {
+        _debounce.Cancel();
+        if (!_disposed) _ = OnCommit.InvokeAsync();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _debounce.Dispose();
+    }
+}

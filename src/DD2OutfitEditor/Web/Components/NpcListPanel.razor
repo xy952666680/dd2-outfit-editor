@@ -37,10 +37,8 @@
                   Placeholder="@L.T("mq.speciesAny")" Tip="@L.T("mq.speciesAny")" />
         <UiSelect Value="@View.SortText" ValueChanged="OnSort" Options="SortOptions()"
                   Placeholder="@L.T("npc.sortTitle")" Tip="@L.T("npc.sortTitle")" />
-        <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
-               data-tip="@L.T("npc.searchTip")"
-               value="@View.Search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
-               @onchange="OnSearchCommitted" @onblur="OnSearchBlur" spellcheck="false" />
+        <ListSearchBox Value="@View.Search" ValueChanged="OnSearchValue" OnCommit="CommitSearch"
+                       Placeholder="@L.T("npc.search")" Tip="@L.T("npc.searchTip")" Spellcheck="false" />
         <UiEditFilter Value="@View.EditFilter" ValueChanged="OnEditFilter" />
     </div>
 
@@ -162,27 +160,15 @@
                 // 三张列表常驻：每次切回显示时接管虚拟列表滚动监听 + 键盘 ↑/↓（委托只有一份，最后 attach 的在听）；
                 // attach 时把 NpcListState 里记着的滚动位置带过去
                 _needAttach = false;
-                _selfRef ??= DotNetObjectReference.Create(this);
-                await JS.InvokeVoidAsync("__dd2VList.attach", _listRef, _selfRef, _vlist.ScrollTop);
-                await JS.InvokeVoidAsync("__dd2Keys.attach", "list", _selfRef);
+                _selfRef = await AttachVirtualAsync(JS, _listRef, _selfRef, this, keyboard: true);
             }
             // 量当前渲染出来的行距 / 展开行高 / 内边距（CSS 是唯一来源），变了才重画一次
-            var m = await JS.InvokeAsync<VirtualMeasure>("__dd2VList.measure", ".lp-acc", ".lp-acc.open");
-            if (_vlist.ApplyMetrics(m.Pitch, m.Open, m.PadTop, m.PadBottom)) RequestRender();
+            if (await MeasureVirtualAsync(JS, ".lp-acc", ".lp-acc.open")) RequestRender();
             if (_revealActive)
             {
                 // 键盘 ↑/↓ / 切换回来：选中行不在渲染切片里就先按窗口偏移滚过去，在本帧里就 revealSel 拉到可视区
                 _revealActive = false;
-                var range = _vlist.Range;
-                var open = _vlist.OpenIndex;
-                if (open >= 0 && (open < range.Start || open >= range.End))
-                {
-                    await JS.InvokeVoidAsync("__dd2VList.scrollTo", _vlist.ScrollFor(open));
-                }
-                else if (open >= 0)
-                {
-                    await JS.InvokeVoidAsync("__dd2List.revealSel", ".lp:not(.off) .lp-acc.open > .lp-row.sel");
-                }
+                await RevealOpenAsync(JS, ".lp:not(.off) .lp-acc.open > .lp-row.sel");
             }
         }
         catch (JSException) { }
@@ -442,24 +428,10 @@
         Rebuild();
     }
 
-    private void OnSearchInput(ChangeEventArgs e)
-    {
-        View.Search = e.Value?.ToString() ?? "";
-        RestartSearchDebounce(Rebuild);
-    }
-
-    private void OnSearchKeyDown(KeyboardEventArgs args)
-    {
-        if (args.Key == "Enter") CommitSearch();
-    }
-
-    private void OnSearchCommitted(ChangeEventArgs e) => CommitSearch();
-
-    private void OnSearchBlur(FocusEventArgs args) => CommitSearch();
+    private void OnSearchValue(string value) => View.Search = value;
 
     private void CommitSearch()
     {
-        _searchDebounce.Cancel();
         Rebuild();
         RequestRender();
     }
@@ -483,10 +455,8 @@
     public void Dispose()
     {
         _disposed = true;
-        _searchDebounce.Dispose();
-        try { _ = JS.InvokeVoidAsync("__dd2VList.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
-        try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "list"); } catch (JSDisconnectedException) { } catch (JSException) { }
-        _selfRef?.Dispose();
+        DetachVirtual(JS, _selfRef, keyboard: true);
+        _selfRef = null;
         Preset.Changed -= OnPresetChanged;
         Host.Npcs.Loaded -= OnNpcsChanged;
         Host.StylesChanged -= OnStylesChanged;

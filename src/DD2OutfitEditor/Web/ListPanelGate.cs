@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 
 namespace DD2OutfitEditor.Web;
 
@@ -60,8 +61,6 @@ public abstract class ListPanelGate : ComponentBase
 
     /// <summary>统一虚拟列表窗口（三张列表共用一份基类字段；行距/展开行高/内边距由 JS 量当前 DOM）。</summary>
     protected readonly VirtualListState _vlist = new();
-    /// <summary>搜索框 250ms 防抖（三张列表共用一份基类字段；Dispose 时取消）。</summary>
-    protected readonly ListSearchDebounce _searchDebounce = new();
     protected ElementReference _listRef;
 
     /// <summary>虚拟列表滚动回写：滚动位置记进查询状态（跨重建恢复）+ 窗口；可视区间变了才需重画。</summary>
@@ -71,16 +70,57 @@ public abstract class ListPanelGate : ComponentBase
         return _vlist.ApplyScroll(top, height);
     }
 
-    /// <summary>重排/筛选重建完成后的搜索防抖回调（三张列表同口径：切回 UI 线程 → 重建 → 请求重画）。</summary>
-    protected void RestartSearchDebounce(Action rebuild) =>
-        _searchDebounce.Restart(() => InvokeAsync(() =>
-        {
-            if (_disposed) return;
-            rebuild();
-            RequestRender();
-        }));
-
     protected static string Px(double value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "px";
+
+    /// <summary>虚拟列表接管：建 DotNetObjectReference 并 attach；keyboard=true 时接管键盘 ↑/↓ 委托，否则摘掉上一张列表的委托。</summary>
+    protected async Task<DotNetObjectReference<TSelf>> AttachVirtualAsync<TSelf>(IJSRuntime js, ElementReference listRef,
+        DotNetObjectReference<TSelf>? selfRef, TSelf self, bool keyboard) where TSelf : class
+    {
+        selfRef ??= DotNetObjectReference.Create(self);
+        await js.InvokeVoidAsync("__dd2VList.attach", listRef, selfRef, _vlist.ScrollTop);
+        if (keyboard) await js.InvokeVoidAsync("__dd2Keys.attach", "list", selfRef);
+        else await js.InvokeVoidAsync("__dd2Keys.detach", "list");
+        return selfRef;
+    }
+
+    /// <summary>量当前渲染出来的行距 / 展开行高 / 内边距（CSS 是唯一来源），变了就返回 true（调用方 RequestRender）。</summary>
+    protected async Task<bool> MeasureVirtualAsync(IJSRuntime js, string rowSelector, string? openSelector)
+    {
+        var m = await js.InvokeAsync<VirtualMeasure>("__dd2VList.measure", rowSelector, openSelector);
+        return _vlist.ApplyMetrics(m.Pitch, m.Open, m.PadTop, m.PadBottom);
+    }
+
+    /// <summary>把某一可见行下标滚进可视区（不在当前切片里先按窗口偏移滚过去，否则 revealSel 拉到可视区）。</summary>
+    protected async Task RevealIndexAsync(IJSRuntime js, int index, string selector)
+    {
+        var range = _vlist.Range;
+        if (index < range.Start || index >= range.End)
+            await js.InvokeVoidAsync("__dd2VList.scrollTo", _vlist.ScrollFor(index));
+        else
+            await js.InvokeVoidAsync("__dd2List.revealSel", selector);
+    }
+
+    /// <summary>把当前展开行 / 选中行拉回可视区（openIndex 不在切片里先滚到展开行）。</summary>
+    protected async Task RevealOpenAsync(IJSRuntime js, string selector)
+    {
+        var range = _vlist.Range;
+        var open = _vlist.OpenIndex;
+        if (open >= 0 && (open < range.Start || open >= range.End))
+            await js.InvokeVoidAsync("__dd2VList.scrollTo", _vlist.ScrollFor(open));
+        else if (open >= 0)
+            await js.InvokeVoidAsync("__dd2List.revealSel", selector);
+    }
+
+    /// <summary>清理：摘掉虚拟列表滚动监听 / 键盘委托（keyboard=true 时）并释放 DotNetObjectReference。</summary>
+    protected static void DetachVirtual(IJSRuntime js, IDisposable? selfRef, bool keyboard)
+    {
+        try { _ = js.InvokeVoidAsync("__dd2VList.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
+        if (keyboard)
+        {
+            try { _ = js.InvokeVoidAsync("__dd2Keys.detach", "list"); } catch (JSDisconnectedException) { } catch (JSException) { }
+        }
+        selfRef?.Dispose();
+    }
 
     protected override bool ShouldRender()
     {

@@ -1382,7 +1382,8 @@ Program ──▶ Shell ──▶ Core
 | `LeftListState`（`Web/`） | 左栏列表种类 `LeftListKind`（Style 默认 / Npc / Mesh）的**薄视图**（值归 `AppState.LeftList`；`Set` 委托 `AppState.SetLeftListKind`；`Changed` 只在左栏种类真变时由 AppState 提交统一通知 → `Home` / `LeftListBar`） |
 | `LeftSwitchCoordinator` | 已删（纯转发壳）：调用方直接用 `EditorContext.SwitchLeftList` / `EndBatch` / `EditFromMannequin` |
 | `ListQueryState`（`Web/`） | 左栏三张列表共用的查询状态基类（第4批）：Category / Gender / Search / EditFilter / ScrollTop；`ListState`（样式）· `MeshListState`（+Part）· `NpcListState`（+Species / SortText）都继承它，都是 Singleton，组件重建后筛选与滚动位置不丢 |
-| `ListPanelGate`（`Web/`） | 三张左栏列表共用的显隐/渲染闸门 + 底座（第4批扩展）：`_vlist`（VirtualListState）/ `_searchDebounce` / `_listRef` / `ApplyScroll(view, top, height)` / `RestartSearchDebounce(rebuild)` / `Px`；三张面板只保留各自的数据重建与行模板 |
+| `ListPanelGate`（`Web/`） | 三张左栏列表共用的显隐/渲染闸门 + 底座（第4批扩展、第7批二次收口）：`_vlist`（VirtualListState）/ `_listRef` / `ApplyScroll(view, top, height)` / `Px` / `AttachVirtualAsync` / `MeasureVirtualAsync` / `RevealIndexAsync` / `RevealOpenAsync` / `DetachVirtual`（JS 虚拟列表接入与清理只此一份）；搜索框防抖与事件在 `ListSearchBox` 组件；三张面板只保留各自的数据重建与行模板 |
+| `ListSearchBox`（`Web/Components/`） | 三张左栏列表共用的搜索框组件：250ms 防抖 + Enter / change / blur 立即提交，`Value` / `ValueChanged` / `OnCommit` / `Placeholder` / `Tip` / `Spellcheck` 参数；防抖状态在组件内部，面板只写 `View.Search` 并在 `CommitSearch` 重建 |
 | `ListCountFooter`（`Web/Components/`） | 三张左栏列表共用的底栏计数组件：`Ready` / `ReadyKey` / `SummaryKey` / `SummaryA` / `SummaryB` / `EditedCount` / `EditedKey`（未就绪显示 ReadyKey；已改数 > 0 才显示 EditedKey） |
 | `StatusHint`（`Web/`） | 顶栏提示文字的唯一持有者：`Key` + `Args` + `Set` / `Clear` / `Changed`；`TopBar` 自己（载入 / 保存 / 重建）与 `LeftActionBar`（导出）都写它，`TopBar` 的 `.tb-hint` 只读渲染 |
 | `MeshListing`（`Core/Data/`） | 网格列表规则（纯逻辑）：`MeshCatalog.SplitName`（网格名 → 分类 / 部位 / 性别）+ `Equipment`（只留解析得出分类的装备网格）+ `Categories` / `Parts(names, category)`（部位跟着所选分类二次筛）候选 + `Filter(names, category, part, gender, search, editedOnly, isEdited)`（空 = 全部；搜索 = 网格名包含不分大小写） |

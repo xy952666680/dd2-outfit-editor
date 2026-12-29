@@ -30,9 +30,8 @@
         <UiFilterBar ShowCategory ShowPart ShowGender Equal="true" BlankAll
                      Scope="@Scope"
                      FieldChanged="OnFilterField" />
-        <input class="ui-input lp-search" type="search" placeholder="@L.T("meshList.search")"
-               value="@View.Search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
-               @onchange="OnSearchCommitted" @onblur="OnSearchBlur" />
+        <ListSearchBox Value="@View.Search" ValueChanged="OnSearchValue" OnCommit="CommitSearch"
+                       Placeholder="@L.T("meshList.search")" />
         <UiEditFilter Value="View.EditFilter" ValueChanged="OnEditFilter" />
     </div>
 
@@ -201,25 +200,12 @@
         Rebuild();
     }
 
-    private void OnSearchInput(ChangeEventArgs args)
-    {
-        View.Search = args.Value?.ToString() ?? "";
-        RestartSearchDebounce(Rebuild);
-    }
-
-    private void OnSearchKeyDown(KeyboardEventArgs args)
-    {
-        if (args.Key == "Enter") CommitSearch();
-    }
-
-    private void OnSearchCommitted(ChangeEventArgs args) => CommitSearch();
-
-    private void OnSearchBlur(FocusEventArgs args) => CommitSearch();
+    private void OnSearchValue(string value) => View.Search = value;
 
     private void CommitSearch()
     {
-        _searchDebounce.Cancel();
         Rebuild();
+        RequestRender();
     }
 
     /// <summary>点一行 = 网格修改页绑定这张网格（部位 / 性别从网格名解析；主 / 子件与样式语境不带）。</summary>
@@ -242,13 +228,10 @@
                 // 三张列表常驻：每次切回显示时重新接管虚拟列表的滚动监听（__dd2VList 只有一个监听槽），attach 时带回记着的滚动位置；
                 // 本页没有键盘 ↑/↓，但上一张列表（样式 / NPC）挂着的 "list" 委托要摘掉，否则按键还在叫它
                 _needAttach = false;
-                _selfRef ??= DotNetObjectReference.Create(this);
-                await JS.InvokeVoidAsync("__dd2VList.attach", _listRef, _selfRef, _vlist.ScrollTop);
-                await JS.InvokeVoidAsync("__dd2Keys.detach", "list");
+                _selfRef = await AttachVirtualAsync(JS, _listRef, _selfRef, this, keyboard: false);
             }
             // 量当前渲染出来的行距 / 内边距（CSS 是唯一来源），变了才重画一次
-            var m = await JS.InvokeAsync<VirtualMeasure>("__dd2VList.measure", ".lp-row.ml-row", null);
-            if (_vlist.ApplyMetrics(m.Pitch, m.Open, m.PadTop, m.PadBottom)) RequestRender();
+            if (await MeasureVirtualAsync(JS, ".lp-row.ml-row", null)) RequestRender();
         }
         catch (JSException) { }
     }
@@ -269,9 +252,8 @@
     public void Dispose()
     {
         _disposed = true;
-        _searchDebounce.Dispose();
-        try { _ = JS.InvokeVoidAsync("__dd2VList.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
-        _selfRef?.Dispose();
+        DetachVirtual(JS, _selfRef, keyboard: false);
+        _selfRef = null;
         Host.StylesChanged -= OnChanged;
         Assets.Changed -= OnChanged;
         FileEdit.Changed -= OnChanged;

@@ -31,9 +31,8 @@
         <UiFilterBar ShowCategory ShowGender Equal="false" BlankAll CategoryWide
                      Scope="@ListScope"
                      FieldChanged="OnFilterField" />
-        <input class="ui-input lp-search" type="search" placeholder="@L.T("list.search")"
-               value="@View.Search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
-               @onchange="OnSearchCommitted" @onblur="OnSearchBlur" />
+        <ListSearchBox Value="@View.Search" ValueChanged="OnSearchValue" OnCommit="CommitSearch"
+                       Placeholder="@L.T("list.search")" />
         <UiEditFilter Value="View.EditFilter" ValueChanged="OnEditFilter" />
     </div>
 
@@ -310,42 +309,24 @@
                 // 三张列表常驻：每次切回显示时接管虚拟列表滚动监听 + 键盘 ↑/↓（委托只有一份，最后 attach 的在听）；
                 // attach 时把 ListState 里记着的滚动位置带过去（display:none 回来 scrollTop 会归零）
                 _needAttach = false;
-                _selfRef ??= DotNetObjectReference.Create(this);
-                await JS.InvokeVoidAsync("__dd2VList.attach", _listRef, _selfRef, _vlist.ScrollTop);
-                await JS.InvokeVoidAsync("__dd2Keys.attach", "list", _selfRef);
+                _selfRef = await AttachVirtualAsync(JS, _listRef, _selfRef, this, keyboard: true);
             }
             // 量当前渲染出来的行距 / 展开行高 / 内边距（CSS 是唯一来源），变了才重画一次
-            var m = await JS.InvokeAsync<VirtualMeasure>("__dd2VList.measure", ".lp-acc", ".lp-acc.open");
-            if (_vlist.ApplyMetrics(m.Pitch, m.Open, m.PadTop, m.PadBottom)) RequestRender();
+            if (await MeasureVirtualAsync(JS, ".lp-acc", ".lp-acc.open")) RequestRender();
             if (_revealIndex >= 0)
             {
                 // 键盘选中 / 翻页落点：可能还不在渲染切片里 → 用窗口算出来的偏移滚过去（JS 回写后下一帧切片跟上）
                 var index = _revealIndex;
                 _revealIndex = -1;
-                var range = _vlist.Range;
-                if (index < range.Start || index >= range.End)
-                {
-                    await JS.InvokeVoidAsync("__dd2VList.scrollTo", _vlist.ScrollFor(index));
-                }
-                else
-                {
-                    await JS.InvokeVoidAsync("__dd2List.revealSel", ".lp:not(.off) .lp-acc.open > .lp-row.sel, .lp:not(.off) .lp-acc.open .lp-drow.sel");
-                }
+                await RevealIndexAsync(JS, index,
+                    ".lp:not(.off) .lp-acc.open > .lp-row.sel, .lp:not(.off) .lp-acc.open .lp-drow.sel");
             }
             if (_revealActive)
             {
                 // 高亮行（装备行 .lp-row.sel 或网格行 .lp-drow.sel）拉回屏中；不在切片里就先滚到展开行
                 _revealActive = false;
-                var range = _vlist.Range;
-                var open = _vlist.OpenIndex;
-                if (open >= 0 && (open < range.Start || open >= range.End))
-                {
-                    await JS.InvokeVoidAsync("__dd2VList.scrollTo", _vlist.ScrollFor(open));
-                }
-                else if (open >= 0)
-                {
-                    await JS.InvokeVoidAsync("__dd2List.revealSel", ".lp:not(.off) .lp-acc.open > .lp-row.sel, .lp:not(.off) .lp-acc.open .lp-drow.sel");
-                }
+                await RevealOpenAsync(JS,
+                    ".lp:not(.off) .lp-acc.open > .lp-row.sel, .lp:not(.off) .lp-acc.open .lp-drow.sel");
             }
         }
         catch (JSException) { }
@@ -400,25 +381,12 @@
         RebuildFilter();
     }
 
-    private void OnSearchInput(ChangeEventArgs args)
-    {
-        View.Search = args.Value?.ToString() ?? "";
-        RestartSearchDebounce(RebuildFilter);
-    }
-
-    private void OnSearchKeyDown(KeyboardEventArgs args)
-    {
-        if (args.Key == "Enter") CommitSearch();
-    }
-
-    private void OnSearchCommitted(ChangeEventArgs args) => CommitSearch();
-
-    private void OnSearchBlur(FocusEventArgs args) => CommitSearch();
+    private void OnSearchValue(string value) => View.Search = value;
 
     private void CommitSearch()
     {
-        _searchDebounce.Cancel();
         RebuildFilter();
+        RequestRender();
     }
 
     /// <summary>点装备行 = 置当前焦点 + 展开（选中即展开，没有折叠态）+ 编辑栏回装备修改页；高亮回到装备行。</summary>
@@ -518,10 +486,8 @@
     public void Dispose()
     {
         _disposed = true;
-        _searchDebounce.Dispose();
-        try { _ = JS.InvokeVoidAsync("__dd2VList.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
-        try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "list"); } catch (JSDisconnectedException) { } catch (JSException) { }
-        _selfRef?.Dispose();
+        DetachVirtual(JS, _selfRef, keyboard: true);
+        _selfRef = null;
         Feed.Changed -= OnFeedChanged;
         Favorites.Changed -= OnFavoritesChanged;
         Context.Changed -= OnContextChanged;
