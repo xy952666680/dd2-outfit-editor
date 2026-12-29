@@ -47,8 +47,8 @@
 
     protected override void OnInitialized()
     {
-        Workspace.Changed += OnChanged;
         Context.Changed += OnContextChanged;
+        Host.StylesChanged += OnChanged;
         NpcPreset.Changed += OnChanged;
         L.Changed += OnChanged;
     }
@@ -156,8 +156,8 @@
     public void Dispose()
     {
         _disposed = true;
-        Workspace.Changed -= OnChanged;
         Context.Changed -= OnContextChanged;
+        Host.StylesChanged -= OnChanged;
         NpcPreset.Changed -= OnChanged;
         L.Changed -= OnChanged;
     }

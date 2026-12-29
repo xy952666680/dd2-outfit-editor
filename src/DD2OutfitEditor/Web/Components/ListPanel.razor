@@ -106,7 +106,6 @@
         InitGate(Visible);
         _vlist.ScrollTop = View.ScrollTop;
         Feed.Changed += OnFeedChanged;
-        Workspace.Changed += OnWorkspaceChanged;
         Favorites.Changed += OnFavoritesChanged;
         Context.Changed += OnContextChanged;
         Assets.Changed += OnModesChanged;
@@ -524,7 +523,6 @@
         try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "list"); } catch (JSDisconnectedException) { } catch (JSException) { }
         _selfRef?.Dispose();
         Feed.Changed -= OnFeedChanged;
-        Workspace.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnFavoritesChanged;
         Context.Changed -= OnContextChanged;
         Assets.Changed -= OnModesChanged;

@@ -79,25 +79,24 @@
         // 网关回调切回 UI 线程（InvokeAsync）：事件可能来自后台线程，推送里的 StateHasChanged / JS interop 都要在 circuit 上下文里跑
         _gateway = new PreviewGateway(version => InvokeAsync(() => PushOnceAsync(version)),
             TimeSpan.FromMilliseconds(PushDebounceMs));
-        // AppState 一次提交会同时触发 Context.Changed / Mannequin.Changed / PanelMode.Changed：
-        // 预览网关只订 Context.Changed（覆盖 Nav/Focus/Panel/Man 全部切片），避免同一提交推多轮
-        Body.Changed += OnBodyChanged;
-        Host.StylesChanged += OnWorkspaceChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
-        Context.Changed += OnWorkspaceChanged;
-        FileEdit.Changed += OnWorkspaceChanged;
+        // 预览唯一入口（第5批收口）：AppState 一次提交的 Context.Changed 覆盖 Nav/Focus/Panel/Man/
+        // StyleDoc/NpcDoc/MeshDoc/Body/Batch 全部切片（Body/FileEdit/Batch/Mannequin 的提交都走这里）；
+        // 只有后台数据定稿（Host.StylesChanged）与语言切换（L.Changed）是 AppState 之外的来源，单独订。
+        Host.StylesChanged += OnExternalDataChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
+        Context.Changed += OnContextChanged;
         L.Changed += OnLanguageChanged;
     }
 
-    private void OnWorkspaceChanged()
+    private void OnExternalDataChanged()
     {
         if (_disposed) return;
         _gateway?.Schedule();
     }
 
-    /// <summary>体型切换型变化（取消/恢复/重置/对照/载入 NPC；拖动滑块 Set 不发）：强制推一次——
-    /// 拖动是直连 JS 的，没更新过 _builtKey；取消把值还原成上次推的那份时 key 会相同，
-    /// 不把 _builtKey 清掉就会被判「unchanged」跳过，3D 停在拖过的体型。</summary>
-    private void OnBodyChanged()
+    /// <summary>AppState 单广播（含体型切换 / MeshDoc 几何 / 批量 / NPC 文档）：清掉 _builtKey 强制重算一次——
+    /// 体型取消/重置把值还原成上次推过的那份时 key 会相同，不清掉会被判「unchanged」跳过，3D 停在拖过的那份；
+    /// Body 拖动只改 Revision 不提交（直连 JS），不会触发这里。</summary>
+    private void OnContextChanged()
     {
         if (_disposed) return;
         _builtKey = null;
@@ -523,10 +522,8 @@
     {
         _disposed = true;
         _gateway?.Dispose();
-        Body.Changed -= OnBodyChanged;
-        Host.StylesChanged -= OnWorkspaceChanged;
-        Context.Changed -= OnWorkspaceChanged;
-        FileEdit.Changed -= OnWorkspaceChanged;
+        Host.StylesChanged -= OnExternalDataChanged;
+        Context.Changed -= OnContextChanged;
         L.Changed -= OnLanguageChanged;
     }
 

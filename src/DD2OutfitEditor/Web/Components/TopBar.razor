@@ -200,7 +200,6 @@
         Host.StylesChanged += OnStylesChanged;
         Workspace.SaveStateChanged += OnSaveStateChanged;
         NpcPreset.Changed += OnSaveStateChanged;
-        Workspace.Changed += OnStylesChanged;
         Context.Changed += OnContextChanged;
         Hint.Changed += OnStylesChanged;
         L.Changed += OnLanguageChanged;
@@ -395,7 +394,6 @@
         Host.StylesChanged -= OnStylesChanged;
         Workspace.SaveStateChanged -= OnSaveStateChanged;
         NpcPreset.Changed -= OnSaveStateChanged;
-        Workspace.Changed -= OnStylesChanged;
         Context.Changed -= OnContextChanged;
         Hint.Changed -= OnStylesChanged;
         L.Changed -= OnLanguageChanged;

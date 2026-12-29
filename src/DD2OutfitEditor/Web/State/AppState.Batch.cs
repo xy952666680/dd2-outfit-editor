@@ -447,7 +447,8 @@ public sealed partial class AppState
         var styleCount = plan.StyleCount;
         var refCount = plan.RefCount;
         // 批量页读完计划后再看保存结果：落盘失败不能报「已应用」（StatusKey 据此区分）。
-        var (written, saved) = _workspace.ApplyBatch(plan.Changes);
+        int written; bool saved;
+        using (_workspace.Silence()) (written, saved) = _workspace.ApplyBatch(plan.Changes);
 
         _scan = BatchReplace.Scan(_workspace.WorkingRows, _feHost.Meshes);
 
@@ -460,7 +461,7 @@ public sealed partial class AppState
         StatusKey = written == 0 ? "batch.noChanges" : saved ? "batch.applied" : "batch.saveFailed";
         StatusStyleCount = styleCount;
         StatusRefCount = refCount;
-        PublishBatch();
+        PublishBatch(AppChange.Batch | AppChange.StyleDoc, nameof(Apply));
         return written > 0;
     }
 
