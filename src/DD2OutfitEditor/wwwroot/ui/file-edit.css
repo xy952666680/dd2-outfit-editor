@@ -12,14 +12,14 @@
     color: var(--fg);
 }
 
-/* 顶栏：与编辑页 .efixed 同一套（上 18、左右 12、下 12；标题 / 副标题 / 第三行 之间 18） */
+/* 顶栏：与编辑页 .efixed 同一套（上 18、左右 12、下 12；标题 / 副标题 / 第三行 之间 18）。
+   下分界线由紧跟其后的 .lp-fgrid 满铺条（1px 外框）画，这里不画 border-bottom（否则叠成 2px）。 */
 .fe-head {
     flex: none;
     display: flex;
     flex-direction: column;
     gap: var(--sp-4);
     padding: var(--sp-4) var(--sp-3) var(--sp-3);
-    border-bottom: 1px solid var(--line);
     background: var(--bg-1);
 }
 
@@ -54,19 +54,36 @@
     text-overflow: ellipsis;
 }
 
-/* 第三行：保存 / 取消 左对齐 12；展开 / 折叠右对齐 12（同一行） */
+/* 第三行：保存 / 取消 / 复原（左对齐 12） */
 .fe-actions {
     display: flex;
     align-items: center;
     gap: var(--sp-3);
     align-self: stretch;
 }
-.fe-actions-right {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
+/* 顶栏下沿的满铺三段（展开 / 默认 / 折叠）：容器直接复用左栏筛选区 .lp-fgrid（ui/filter-grid.css：
+   通栏满铺、三格等分、直角、不留缝、1px 线全由容器底色画）。
+   这里只补格内按钮——照 .lp-fgrid 格子里的下拉：铺满格子、直角、无自带描边，
+   底色 / 悬停 / 选中 / 禁用同那一套（--bg-2 / --bg-hover / --accent-bg / --fg-off + --bg-0） */
+.fe-viewseg-btn {
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background-color: var(--bg-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    line-height: 1.15;
+    white-space: normal;
+    cursor: default;
 }
+.fe-viewseg-btn:hover:not(:disabled):not(.on) { background-color: var(--bg-hover); }
+.fe-viewseg-btn.on { background-color: var(--accent-bg); }
+.fe-viewseg-btn:disabled { color: var(--fg-off); background-color: var(--bg-0); }
 
 /* 滚动区走全局规则：滚动条是浮层（ui/scrollbar.css + __dd2Scroll），不占布局宽；
    行盒左右恒 12 由 .fe-mesh 的 margin 给（左 12 + 右 12） */

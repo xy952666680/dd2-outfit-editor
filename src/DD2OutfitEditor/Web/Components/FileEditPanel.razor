@@ -2,6 +2,7 @@
 @inject WorkspaceState Workspace
 @inject AppHost Host
 @inject FileEditState FileEdit
+@inject NewAssetState Assets
 @inject EditorContext Context
 @inject FavoritesStore Favorites
 @inject Localizer L
@@ -20,6 +21,8 @@
         var canUndo = target is not null && FileEdit.CanUndo([mesh]);
         var canRedo = target is not null && FileEdit.CanRedo([mesh]);
         var meta = target is null ? "" : MetaLine(target);
+        var restorable = target is not null && Assets.IsReplaced(mesh);
+        var viewSeg = target is null ? (ViewSeg?)null : ViewSegState(mesh);
     }
 
     <header class="fe-head">
@@ -38,12 +41,20 @@
                     @onclick="ApplyCurrent">@L.T("fileEdit.apply")</button>
             <button type="button" class="ui-btn" disabled="@(steps == 0 && !dirty)"
                     @onclick="DiscardCurrent">@L.T("fileEdit.discard")</button>
-            <div class="fe-actions-right">
-                <button type="button" class="ui-btn" disabled="@(target is null)" @onclick="ExpandAll">@L.T("fileEdit.expandAll")</button>
-                <button type="button" class="ui-btn" disabled="@(target is null)" @onclick="CollapseAll">@L.T("fileEdit.collapseAll")</button>
-            </div>
+            <button type="button" class="ui-btn" disabled="@(!restorable)"
+                    data-tip="@L.T("fileEdit.restoreTip")" @onclick="RestoreMesh">@L.T("fileEdit.restore")</button>
         </div>
     </header>
+    @* 顶栏下沿：满铺三段（展开 / 默认 / 折叠）——容器直接用左栏筛选区 .lp-fgrid（通栏满铺、1px 线由容器画），
+       不在 .fe-head 的 padding 里；亮态按树当前状态算 *@
+    <div class="lp-fgrid">
+        <button type="button" class="fe-viewseg-btn @(viewSeg == ViewSeg.Expand ? "on" : "")"
+                disabled="@(target is null)" @onclick="ExpandAll">@L.T("fileEdit.expandAll")</button>
+        <button type="button" class="fe-viewseg-btn @(viewSeg == ViewSeg.Default ? "on" : "")"
+                disabled="@(target is null)" @onclick="ResetView">@L.T("fileEdit.expandDefault")</button>
+        <button type="button" class="fe-viewseg-btn @(viewSeg == ViewSeg.Collapse ? "on" : "")"
+                disabled="@(target is null)" @onclick="CollapseAll">@L.T("fileEdit.collapseAll")</button>
+    </div>
 
     @if (target is not null)
     {
@@ -161,6 +172,7 @@
         _selfRef = DotNetObjectReference.Create(this);
         Host.DataChanged += OnChanged;
         FileEdit.Changed += OnChanged;
+        Assets.Changed += OnChanged;
         Context.Changed += OnChanged;
         Favorites.Changed += OnChanged;
         L.Changed += OnChanged;
@@ -389,6 +401,19 @@
             : L.T("fileEdit.applyFailed", target.Mesh + ": " + ErrorText(error));
     }
 
+    /// <summary>
+    /// 顶栏「复原」：删掉这张网格已落盘的修改（导入库里的替换件）、回 pak 原版
+    /// （与「网格管理」的还原、修改管理「已修改」页对网格的恢复同一条路：`RevertReplace` → `MeshReverted` → `InvalidateMesh`）。
+    /// </summary>
+    private void RestoreMesh()
+    {
+        if (Context.MeshTarget is not { } target) return;
+        var error = Assets.RevertReplace(target.Mesh);
+        _message = error == null
+            ? L.T("fileEdit.restored", target.Mesh)
+            : L.T("fileEdit.restoreFailed", target.Mesh + ": " + ErrorText(error));
+    }
+
     private void UndoStep(string[] meshNames)
     {
         _message = "";
@@ -542,6 +567,36 @@
             return;
         }
         if (!_collapsed.Remove(key)) _collapsed.Add(key);
+    }
+
+    /// <summary>顶栏下沿满铺三段的当前亮态（按树的实际状态算，不记「上次点了谁」）。</summary>
+    private enum ViewSeg { Expand, Default, Collapse }
+
+    /// <summary>
+    /// 顶栏下沿「展开 / 默认 / 折叠」该亮哪一段：网格节点收着 → 折叠；没有收着的组、且所有 submesh 都开着 → 展开；
+    /// 其余（默认展开度：网格 + 组展开、submesh 连通块收起；或手动收了个别行）→ 默认。
+    /// </summary>
+    private ViewSeg ViewSegState(string mesh)
+    {
+        if (_collapsed.Contains("m|" + mesh)) return ViewSeg.Collapse;
+        var view = GroupViews(mesh);
+        if (view == null || view.Groups.Count == 0) return ViewSeg.Default;
+        var subs = 0;
+        foreach (var g in view.Groups)
+        {
+            if (_collapsed.Contains("g|" + mesh + "|" + g.Gid)) return ViewSeg.Default;
+            subs += g.Submeshes.Count;
+            for (var si = 0; si < g.Submeshes.Count; si++)
+                if (!_openSubs.Contains("s|" + mesh + "|" + g.Gid + "|" + si)) return ViewSeg.Default;
+        }
+        return subs > 0 ? ViewSeg.Expand : ViewSeg.Default;
+    }
+
+    /// <summary>下沿「默认」：回到打开这张网格时的默认展开度（网格 + 组展开、submesh 连通块收起）。</summary>
+    private void ResetView()
+    {
+        _collapsed.Clear();
+        _openSubs.Clear();
     }
 
     /// <summary>顶栏「展开」：网格 / 组 / submesh / 连通块全部打开。</summary>
@@ -842,6 +897,7 @@
         _disposed = true;
         Host.DataChanged -= OnChanged;
         FileEdit.Changed -= OnChanged;
+        Assets.Changed -= OnChanged;
         Context.Changed -= OnChanged;
         Favorites.Changed -= OnChanged;
         L.Changed -= OnChanged;
