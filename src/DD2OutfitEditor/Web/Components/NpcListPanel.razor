@@ -31,17 +31,17 @@
     </header>
 
     <div class="lp-fgrid">
-        <UiSelect Value="@(_gender ?? "")" ValueChanged="OnGender" Options="GenderOptions()"
+        <UiSelect Value="@View.Gender" ValueChanged="OnGender" Options="GenderOptions()"
                   Placeholder="@L.T("mq.genderAny")" Tip="@L.T("mq.genderAny")" />
-        <UiSelect Value="@(_species ?? "")" ValueChanged="OnSpecies" Options="SpeciesOptions()"
+        <UiSelect Value="@View.Species" ValueChanged="OnSpecies" Options="SpeciesOptions()"
                   Placeholder="@L.T("mq.speciesAny")" Tip="@L.T("mq.speciesAny")" />
-        <UiSelect Value="@_sortText" ValueChanged="OnSort" Options="SortOptions()"
+        <UiSelect Value="@View.SortText" ValueChanged="OnSort" Options="SortOptions()"
                   Placeholder="@L.T("npc.sortTitle")" Tip="@L.T("npc.sortTitle")" />
         <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
                data-tip="@L.T("npc.searchTip")"
-               value="@_search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
+               value="@View.Search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
                @onchange="OnSearchCommitted" @onblur="OnSearchBlur" spellcheck="false" />
-        <UiEditFilter Value="_editFilter" ValueChanged="OnEditFilter" />
+        <UiEditFilter Value="@View.EditFilter" ValueChanged="OnEditFilter" />
     </div>
 
     <div class="lp-list vlist" @ref="_listRef">
@@ -73,37 +73,18 @@
         <div class="vlist-sp" style="height:@Px(range.BottomSpacer)"></div>
     </div>
 
-    <div class="lp-count">
-        @if (_total == 0)
-        {
-            <span>@L.T("npcPreset.notReady")</span>
-        }
-        else
-        {
-            <span>@L.T("npcPreset.listSummary", _total, _shownSets)</span>
-            @* 与样式列表同规则：已改数为 0 时整段不显示（ListPanel 的 lp-edited-count 也是 >0 才渲染） *@
-            @if (Preset.EditedCount > 0)
-            {
-                <span class="lp-edited-count">@L.T("npcPreset.editedCount", Preset.EditedCount)</span>
-            }
-        }
-    </div>
+    <ListCountFooter Ready="@(_total > 0)" ReadyKey="npcPreset.notReady"
+                     SummaryKey="npcPreset.listSummary" SummaryA="@_total" SummaryB="@_shownSets"
+                     EditedCount="@Preset.EditedCount" EditedKey="npcPreset.editedCount" />
 </section>
 
 @code {
-    private readonly ListSearchDebounce _searchDebounce = new();
-    private ElementReference _listRef;
     private DotNetObjectReference<NpcListPanel>? _selfRef;
     /// <summary>键盘 ↑/↓ 选完 NPC 后，渲染完把选中行拉回屏中（`__dd2List.revealSel`）。</summary>
     private bool _revealActive;
-    private string? _gender;
-    private string? _species;
-    private string _search = "";
-    /// <summary>排序下拉的当前值（"" = 置空，框里灰字占位「排序」；"Default" / "Name" 走 <see cref="NpcSort"/>）。</summary>
-    private string _sortText = "";
-    private NpcSort Sort => _sortText == nameof(NpcSort.Name) ? NpcSort.Name : NpcSort.Default;
-    /// <summary>编辑筛选（第二行第三格的下拉）：不筛选 / 已修改（已落盘）/ 编辑中（未保存草稿）。</summary>
-    private EditFilter _editFilter;
+    /// <summary>性别 / 种族 / 排序 / 搜索词 / 编辑筛选都存 NpcListState（与其他两张列表共用 ListQueryState）：跨组件重建不丢。</summary>
+    /// <summary>排序（"Default" / "Name"；空 = 默认）。</summary>
+    private NpcSort Sort => View.SortText == nameof(NpcSort.Name) ? NpcSort.Name : NpcSort.Default;
 
     /// <summary>三张列表常驻（Home 一起挂着，只切显隐）：当前是不是显示的那张。隐藏时不重渲染（ShouldRender，基类 ListPanelGate）。</summary>
     [Parameter] public bool Visible { get; set; } = true;
@@ -113,7 +94,6 @@
     private List<NpcRow> _allRows = [];
     private List<NpcRow> _rows = [];
     /// <summary>统一虚拟列表窗口（行距/展开行高/内边距由 JS 量当前 DOM；窗口计算在 Core/VirtualWindow）。</summary>
-    private readonly VirtualListState _vlist = new();
     private int _total;
     private int _shownSets;
 
@@ -216,12 +196,10 @@
         return InvokeAsync(() =>
         {
             if (_disposed) return;
-            View.ScrollTop = Math.Max(0, top);
-            if (_vlist.ApplyScroll(top, height)) RequestRender();
+            if (ApplyScroll(View, top, height)) RequestRender();
         });
     }
 
-    private static string Px(double value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "px";
 
     /// <summary>
     /// 键盘 ↑/↓：与样式列表同一个逻辑 —— 在**当前筛选后的 NPC 列表**里往上 / 往下走一格
@@ -253,7 +231,7 @@
         _editedIds = Preset.EditedIds;
         _draftIds = Preset.DraftIds;
         _rows = Favorites.PinRows(NpcFilter.Apply(_allRows,
-            new NpcQuery(_gender, _species, _search, Sort, _editFilter), L.CurrentLanguage,
+            new NpcQuery(string.IsNullOrEmpty(View.Gender) ? null : View.Gender, string.IsNullOrEmpty(View.Species) ? null : View.Species, View.Search, Sort, View.EditFilter), L.CurrentLanguage,
             _editedIds, _draftIds));
         _shownSets = CountSets(_rows);
         _vlist.Count = _rows.Count;
@@ -297,7 +275,7 @@
         {
             _editedIds = edited;
             _draftIds = draft;
-            if (_editFilter != EditFilter.None) Rebuild();   // 编辑筛选开着：命中行变了，重筛
+            if (View.EditFilter != EditFilter.None) Rebuild();   // 编辑筛选开着：命中行变了，重筛
         }
         if (selChanged || costumeChanged)
         {
@@ -434,19 +412,19 @@
 
     private void OnGender(string? value)
     {
-        _gender = string.IsNullOrEmpty(value) ? null : value;
+        View.Gender = value ?? "";
         Rebuild();
     }
 
     private void OnSpecies(string? value)
     {
-        _species = string.IsNullOrEmpty(value) ? null : value;
+        View.Species = value ?? "";
         Rebuild();
     }
 
     private void OnEditFilter(EditFilter filter)
     {
-        _editFilter = filter;
+        View.EditFilter = filter;
         Rebuild();
     }
 
@@ -460,14 +438,14 @@
 
     private void OnSort(string? value)
     {
-        _sortText = value ?? "";
+        View.SortText = value ?? "";
         Rebuild();
     }
 
     private void OnSearchInput(ChangeEventArgs e)
     {
-        _search = e.Value?.ToString() ?? "";
-        RestartSearchDebounce();
+        View.Search = e.Value?.ToString() ?? "";
+        RestartSearchDebounce(Rebuild);
     }
 
     private void OnSearchKeyDown(KeyboardEventArgs args)
@@ -485,13 +463,6 @@
         Rebuild();
         RequestRender();
     }
-
-    private void RestartSearchDebounce() => _searchDebounce.Restart(() => InvokeAsync(() =>
-    {
-        if (_disposed) return;
-        Rebuild();
-        RequestRender();
-    }));
 
     /// <summary>性别候选：空值项不填内容（框里显示灰色占位字「性别」，见 UiSelect 的 Placeholder）。</summary>
     private IReadOnlyList<SelectOption> GenderOptions() =>

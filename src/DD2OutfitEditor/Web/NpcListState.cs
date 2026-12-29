@@ -1,11 +1,12 @@
 namespace DD2OutfitEditor.Web;
 
 /// <summary>
-/// 左栏 NPC 列表的滚动位置（px）：Singleton，组件重建（批量进出）后恢复。
-/// 筛选 / 排序 / 搜索沿用 `NpcListPanel` 自己现有的字段语义，不在这里重复存。
+/// 左栏 NPC 列表的用户意图（共用字段在 <see cref="ListQueryState"/>）：性别 / 种族 / 排序 / 搜索词 / 编辑筛选 / 滚动位置。
+/// Singleton，跨组件重建（批量进出）仍在。
 /// </summary>
-public sealed class NpcListState
+public sealed class NpcListState : ListQueryState
 {
-    /// <summary>列表滚动位置（px）。由 JS 滚动监听回写，组件重建后恢复。</summary>
-    public double ScrollTop { get; set; }
+    public string Species { get; set; } = "";
+    /// <summary>排序下拉当前值（"" = 置空占位；"Default" / "Name" 走 NpcSort）。</summary>
+    public string SortText { get; set; } = "";
 }

@@ -1,0 +1,28 @@
+@inject Localizer L
+
+@* 左栏三张列表共用的底栏计数：未就绪显示 ReadyKey；否则「SummaryKey(总数, 当前数)」，
+   已改数 > 0 才在右侧追加 EditedKey(已改数)（与三张列表原规则一致）。 *@
+<div class="lp-count">
+    @if (!Ready)
+    {
+        <span>@L.T(ReadyKey)</span>
+    }
+    else
+    {
+        <span>@L.T(SummaryKey, SummaryA, SummaryB)</span>
+        @if (EditedCount > 0)
+        {
+            <span class="lp-edited-count">@L.T(EditedKey, EditedCount)</span>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public bool Ready { get; set; }
+    [Parameter] public string ReadyKey { get; set; } = "";
+    [Parameter] public string SummaryKey { get; set; } = "";
+    [Parameter] public int SummaryA { get; set; }
+    [Parameter] public int SummaryB { get; set; }
+    [Parameter] public int EditedCount { get; set; }
+    [Parameter] public string EditedKey { get; set; } = "";
+}

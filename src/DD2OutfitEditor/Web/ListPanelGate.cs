@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 
 namespace DD2OutfitEditor.Web;
@@ -56,6 +57,30 @@ public abstract class ListPanelGate : ComponentBase
         _selfRender = true;
         StateHasChanged();
     }
+
+    /// <summary>统一虚拟列表窗口（三张列表共用一份基类字段；行距/展开行高/内边距由 JS 量当前 DOM）。</summary>
+    protected readonly VirtualListState _vlist = new();
+    /// <summary>搜索框 250ms 防抖（三张列表共用一份基类字段；Dispose 时取消）。</summary>
+    protected readonly ListSearchDebounce _searchDebounce = new();
+    protected ElementReference _listRef;
+
+    /// <summary>虚拟列表滚动回写：滚动位置记进查询状态（跨重建恢复）+ 窗口；可视区间变了才需重画。</summary>
+    protected bool ApplyScroll(ListQueryState view, double top, double height)
+    {
+        view.ScrollTop = Math.Max(0, top);
+        return _vlist.ApplyScroll(top, height);
+    }
+
+    /// <summary>重排/筛选重建完成后的搜索防抖回调（三张列表同口径：切回 UI 线程 → 重建 → 请求重画）。</summary>
+    protected void RestartSearchDebounce(Action rebuild) =>
+        _searchDebounce.Restart(() => InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            rebuild();
+            RequestRender();
+        }));
+
+    protected static string Px(double value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "px";
 
     protected override bool ShouldRender()
     {

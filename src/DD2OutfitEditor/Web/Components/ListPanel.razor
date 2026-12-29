@@ -67,20 +67,9 @@
         <div class="vlist-sp" style="height:@Px(range.BottomSpacer)"></div>
     </div>
 
-    <div class="lp-count">
-        @if (!IsReady)
-        {
-            <span>@L.T("list.notReady")</span>
-        }
-        else
-        {
-            <span>@L.T("list.summary", _snapshot.Rows.Length, _filtered.Count)</span>
-            @if (_editedCount > 0)
-            {
-                <span class="lp-edited-count">@L.T("list.editedCount", _editedCount)</span>
-            }
-        }
-    </div>
+    <ListCountFooter Ready="@IsReady" ReadyKey="list.notReady"
+                     SummaryKey="list.summary" SummaryA="@_snapshot.Rows.Length" SummaryB="@_filtered.Count"
+                     EditedCount="@_editedCount" EditedKey="list.editedCount" />
 </section>
 
 @code {
@@ -89,11 +78,8 @@
     private List<StyleRow> _filtered = [];
     private StyleRow? _selected;
     /// <summary>统一虚拟列表窗口（行距/展开行高/内边距由 JS 量当前 DOM；窗口计算在 Core/VirtualWindow）。</summary>
-    private readonly VirtualListState _vlist = new();
     /// <summary>键盘 ↑/↓ 之后要滚进可视区的行下标（渲染完再滚；-1 = 没有）。</summary>
     private int _revealIndex = -1;
-    private readonly ListSearchDebounce _searchDebounce = new();
-    private ElementReference _listRef;
     private DotNetObjectReference<ListPanel>? _selfRef;
     private bool _revealActive;
     private int _editedCount;
@@ -374,12 +360,10 @@
         return InvokeAsync(() =>
         {
             if (_disposed) return;
-            View.ScrollTop = Math.Max(0, top);
-            if (_vlist.ApplyScroll(top, height)) RequestRender();
+            if (ApplyScroll(View, top, height)) RequestRender();
         });
     }
 
-    private static string Px(double value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "px";
 
     /// <summary>筛选条回抛的单字段意图；锁住的字段不认（防止 UI 绕过锁改值）。</summary>
     private void OnFilterField((FilterField Field, string Value) change)
@@ -420,7 +404,7 @@
     private void OnSearchInput(ChangeEventArgs args)
     {
         View.Search = args.Value?.ToString() ?? "";
-        RestartSearchDebounce();
+        RestartSearchDebounce(RebuildFilter);
     }
 
     private void OnSearchKeyDown(KeyboardEventArgs args)
@@ -437,13 +421,6 @@
         _searchDebounce.Cancel();
         RebuildFilter();
     }
-
-    private void RestartSearchDebounce() => _searchDebounce.Restart(() => InvokeAsync(() =>
-    {
-        if (_disposed) return;
-        RebuildFilter();
-        RequestRender();
-    }));
 
     /// <summary>点装备行 = 置当前焦点 + 展开（选中即展开，没有折叠态）+ 编辑栏回装备修改页；高亮回到装备行。</summary>
     private void Select(StyleRow row)

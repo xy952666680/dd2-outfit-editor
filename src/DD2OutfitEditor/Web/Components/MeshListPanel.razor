@@ -74,20 +74,9 @@
         <div class="vlist-sp" style="height:@Px(range.BottomSpacer)"></div>
     </div>
 
-    <div class="lp-count">
-        @if (_total == 0)
-        {
-            <span>@L.T("list.notReady")</span>
-        }
-        else
-        {
-            <span>@L.T("meshList.summary", _total, _filtered.Count)</span>
-            @if (_editedCount > 0)
-            {
-                <span class="lp-edited-count">@L.T("meshList.editedCount", _editedCount)</span>
-            }
-        }
-    </div>
+    <ListCountFooter Ready="@(_total > 0)" ReadyKey="list.notReady"
+                     SummaryKey="meshList.summary" SummaryA="@_total" SummaryB="@_filtered.Count"
+                     EditedCount="@_editedCount" EditedKey="meshList.editedCount" />
 </section>
 
 @code {
@@ -95,11 +84,8 @@
     private readonly List<string> _parts = [];
     private List<string> _filtered = [];
     /// <summary>统一虚拟列表窗口（行距/内边距由 JS 量当前 DOM；这里只存窗口状态）。</summary>
-    private readonly VirtualListState _vlist = new();
     private int _total;
     private int _editedCount;
-    private readonly ListSearchDebounce _searchDebounce = new();
-    private ElementReference _listRef;
     private DotNetObjectReference<MeshListPanel>? _selfRef;
 
     /// <summary>三张列表常驻（Home 一起挂着，只切显隐）：当前是不是显示的那张。隐藏时不重渲染（ShouldRender，基类 ListPanelGate）。</summary>
@@ -218,7 +204,7 @@
     private void OnSearchInput(ChangeEventArgs args)
     {
         View.Search = args.Value?.ToString() ?? "";
-        RestartSearchDebounce();
+        RestartSearchDebounce(Rebuild);
     }
 
     private void OnSearchKeyDown(KeyboardEventArgs args)
@@ -235,13 +221,6 @@
         _searchDebounce.Cancel();
         Rebuild();
     }
-
-    private void RestartSearchDebounce() => _searchDebounce.Restart(() => InvokeAsync(() =>
-    {
-        if (_disposed) return;
-        Rebuild();
-        RequestRender();
-    }));
 
     /// <summary>点一行 = 网格修改页绑定这张网格（部位 / 性别从网格名解析；主 / 子件与样式语境不带）。</summary>
     private void OpenMesh(string mesh, MeshNameParts info)
@@ -282,12 +261,10 @@
         return InvokeAsync(() =>
         {
             if (_disposed) return;
-            View.ScrollTop = Math.Max(0, top);
-            if (_vlist.ApplyScroll(top, height)) RequestRender();
+            if (ApplyScroll(View, top, height)) RequestRender();
         });
     }
 
-    private static string Px(double value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "px";
 
     public void Dispose()
     {
