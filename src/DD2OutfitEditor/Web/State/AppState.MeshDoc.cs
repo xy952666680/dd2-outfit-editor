@@ -47,6 +47,7 @@ public sealed partial class AppState
             _feTrees.Clear();
             _feTreeSha.Clear();
             _feDrafts.Clear();
+            _feDraftTargets.Clear();
             _feHidden.Clear();
             _feUndo.Clear();
             _feRedo.Clear();
@@ -400,6 +401,7 @@ public sealed partial class AppState
         lock (_gate)
         {
             _feDrafts.Remove(mesh);
+            _feDraftTargets.Remove(mesh);
             _feTrees.Remove(mesh);
             _feTreeSha.Remove(mesh);
             _feHidden.Remove(mesh);          // 结构变了，旧的连通块号作废

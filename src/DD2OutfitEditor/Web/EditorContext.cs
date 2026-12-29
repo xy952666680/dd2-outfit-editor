@@ -101,6 +101,10 @@ public sealed class EditorContext : IDisposable
     public void RedoDraft() => _app.RedoStyleDraft();
     public void CommitDraft() => _app.CommitStyleDraft();
     public void CancelDraft() => _app.CancelStyleDraft();
+    public IReadOnlyList<StyleRow> DraftStyleRows() => _app.DraftStyleRows();
+    public IReadOnlyList<string> DraftStyleKeys() => _app.DraftStyleKeys();
+    public int CommitStyleDraftRows(IEnumerable<string> keys) => _app.CommitStyleDraftRows(keys);
+    public int CancelStyleDraftRows(IEnumerable<string> keys) => _app.CancelStyleDraftRows(keys);
     public void ResetSelected() => _app.ResetStyleSelected();
     public void ResetRows(IEnumerable<StyleRow> rows) => _app.ResetStyleRows(rows);
     public void ResetAll() => _app.ResetStyleAll();

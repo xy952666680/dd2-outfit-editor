@@ -66,6 +66,8 @@ public sealed class NpcPresetState : IDisposable
     public bool ApplyCurrentNpc() => _app.ApplyCurrentNpc();
     public void CancelCurrentNpc() => _app.CancelCurrentNpc();
     public void RestoreCurrentNpc() => _app.RestoreCurrentNpc();
+    public bool ApplyNpc(uint id) => _app.ApplyNpc(id);
+    public bool CancelNpc(uint id) => _app.CancelNpc(id);
     public bool RestoreNpc(uint id) => _app.RestoreNpc(id);
     public int RestoreAll() => _app.RestoreAll();
     public bool RetrySave() => _app.RetrySave();

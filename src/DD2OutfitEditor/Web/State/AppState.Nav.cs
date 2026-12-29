@@ -133,6 +133,7 @@ public sealed partial class AppState
             _npcEquip = null;
             _center = CenterPage.MeshEditor;
         }
+        RememberMeshTarget(target);   // 草稿页「保存」按同一部位 / 主副语境落盘
         if (changed) Commit(AppChange.Focus, nameof(OpenMeshEdit));
     }
 

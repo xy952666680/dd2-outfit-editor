@@ -83,6 +83,32 @@ public sealed partial class AppState
         Commit(AppChange.StyleDoc, nameof(CancelStyleDraft));
     }
 
+    // ── 修改管理「编辑中」页：按行键批量（不绑当前选中），同 CommitStyleDraft / CancelStyleDraft 的语义 ──
+
+    /// <summary>全部有草稿的样式行（副本，按样式表原顺序）。</summary>
+    public IReadOnlyList<StyleRow> DraftStyleRows() => _workspace.DraftRows();
+
+    /// <summary>有草稿的样式行键（<c>样式|性别</c>）。</summary>
+    public IReadOnlyList<string> DraftStyleKeys() => _workspace.DraftKeys();
+
+    /// <summary>按行键保存草稿（写进已落盘那份 + 整份落盘 edits.json）：静默调 Workspace → 一次 StyleDoc 提交；返回提交了几行。</summary>
+    public int CommitStyleDraftRows(IEnumerable<string> keys)
+    {
+        int count;
+        using (_workspace.Silence()) count = _workspace.CommitRows(keys);
+        if (count > 0) Commit(AppChange.StyleDoc, nameof(CommitStyleDraftRows));
+        return count;
+    }
+
+    /// <summary>按行键丢弃草稿（回到已落盘那份，不碰已落盘改动、不写盘）：静默调 Workspace → 一次 StyleDoc 提交；返回丢了几行。</summary>
+    public int CancelStyleDraftRows(IEnumerable<string> keys)
+    {
+        int count;
+        using (_workspace.Silence()) count = _workspace.CancelRows(keys);
+        if (count > 0) Commit(AppChange.StyleDoc, nameof(CancelStyleDraftRows));
+        return count;
+    }
+
     public void ResetStyleSelected()
     {
         using (_workspace.Silence()) _workspace.ResetSelected();

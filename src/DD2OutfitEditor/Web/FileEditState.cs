@@ -49,6 +49,8 @@ public sealed class FileEditState : IDisposable
     public MannequinPayload ApplyPreview(MannequinPayload payload) => _app.ApplyPreview(payload);
 
     public string? Apply(string mesh, string part, bool? sub) => _app.Apply(mesh, part, sub);
+    public IReadOnlyList<string> DirtyMeshes() => _app.DirtyMeshes();
+    public string? ApplyDraft(string mesh) => _app.ApplyDraft(mesh);
     public void InvalidateMesh(string mesh) => _app.InvalidateMesh(mesh);
 
     public void Dispose()
