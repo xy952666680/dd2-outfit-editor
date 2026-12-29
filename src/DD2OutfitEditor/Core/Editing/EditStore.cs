@@ -73,7 +73,7 @@ public sealed class EditStore
             if (payload.Version > EditsPayload.CurrentVersion)
             {
                 // 更新版本写的文件 → 字段语义未知：不猜、不清空，原样留一份备份后当空表
-                LastBackupPath = Backup(raw, "v" + payload.Version);
+                LastBackupPath = AtomicFile.BackupText(FilePath, raw, "v" + payload.Version);
                 LoadWarning = "newer_version";
                 AppPaths.Log($"edits.json v{payload.Version} > v{EditsPayload.CurrentVersion}, skipped; backup={LastBackupPath}");
                 return null;
@@ -81,7 +81,7 @@ public sealed class EditStore
 
             if (payload.Version < EditsPayload.CurrentVersion)
             {
-                LastBackupPath = Backup(raw, "v" + payload.Version);
+                LastBackupPath = AtomicFile.BackupText(FilePath, raw, "v" + payload.Version);
                 var from = payload.Version;
                 payload = Migrate(payload);
                 LoadWarning = "migrated";
@@ -94,25 +94,9 @@ public sealed class EditStore
         catch (Exception e)
         {
             // 坏 JSON 不能静默当空表：先原样留一份备份再按空表继续（否则下次保存会把用户改动盖掉）
-            LastBackupPath = Backup(raw, "corrupt");
+            LastBackupPath = AtomicFile.BackupText(FilePath, raw, "corrupt");
             LoadWarning = "corrupt";
             AppPaths.Log($"edits.json unreadable ({e.GetType().Name}: {e.Message}); backup={LastBackupPath}");
-            return null;
-        }
-    }
-
-    /// <summary>把磁盘上的原文另存一份（同目录、带版本和时分秒），返回路径；失败返回 null 并记日志。</summary>
-    private string? Backup(string raw, string tag)
-    {
-        try
-        {
-            var path = FilePath + "." + tag + "-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json";
-            File.WriteAllText(path, raw, AtomicFile.Utf8NoBom);
-            return path;
-        }
-        catch (Exception e)
-        {
-            AppPaths.Log("edits.json backup failed: " + e.Message);
             return null;
         }
     }

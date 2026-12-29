@@ -122,6 +122,25 @@ public static class AtomicFile
         }
     }
 
+    /// <summary>
+    /// 把读到的原始 JSON 原文另存一份备份（同目录、带 tag 和时分秒），返回路径；失败记日志返回 null。
+    /// 五个 JSON 仓库（settings / prefs / favorites / edits / npc-edits / imports index）共用这一份命名与写入口径。
+    /// </summary>
+    public static string? BackupText(string path, string raw, string tag)
+    {
+        try
+        {
+            var backup = path + "." + tag + "-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json";
+            File.WriteAllText(backup, raw, Utf8NoBom);
+            return backup;
+        }
+        catch (Exception e)
+        {
+            AppPaths.Log($"backup failed ({path}): {e.Message}");
+            return null;
+        }
+    }
+
     private static void EnsureParent(string path)
     {
         var full = Path.GetFullPath(path);

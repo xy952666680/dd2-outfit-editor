@@ -29,19 +29,6 @@ public sealed class ViewerPrefs
     /// <summary>磁盘上是更高版本写下的 prefs.json（降级/回滚）：本次只读默认值、Save 一律不写。</summary>
     private static volatile bool _newerOnDisk;
 
-    private static void BackupRaw(string raw, int version)
-    {
-        try
-        {
-            var path = Path + ".v" + version + "-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json";
-            File.WriteAllText(path, raw, AtomicFile.Utf8NoBom);
-        }
-        catch (Exception e)
-        {
-            AppPaths.Log("prefs backup failed: " + e.Message);
-        }
-    }
-
     /// <summary>旧版本把偏好放在 data/prefs.json：首次访问时搬过来，免得用户灯光/体型设置丢一次。</summary>
     private static void MigrateLegacy()
     {
@@ -72,7 +59,7 @@ public sealed class ViewerPrefs
             if (prefs.Version > CurrentVersion)
             {
                 // 照 EditStore 的做法：高版本文件先备份，然后只读不写（本次用默认值）
-                BackupRaw(raw, prefs.Version);
+                AtomicFile.BackupText(Path, raw, "v" + prefs.Version);
                 _newerOnDisk = true;
                 AppPaths.Log($"prefs.json v{prefs.Version} > v{CurrentVersion}（来自更新的版本）：本次只读且不写回，原文件已备份");
                 return new ViewerPrefs();

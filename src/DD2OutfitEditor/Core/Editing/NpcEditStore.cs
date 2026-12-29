@@ -51,7 +51,7 @@ public sealed class NpcEditStore
 
             if (payload.Version > NpcEditsPayload.CurrentVersion)
             {
-                LastBackupPath = Backup(raw, "v" + payload.Version);
+                LastBackupPath = AtomicFile.BackupText(FilePath, raw, "v" + payload.Version);
                 LoadWarning = "newer_version";
                 _newerOnDisk = true;
                 AppPaths.Log($"npc-edits.json v{payload.Version} > v{NpcEditsPayload.CurrentVersion}, skipped; backup={LastBackupPath}");
@@ -60,7 +60,7 @@ public sealed class NpcEditStore
 
             if (payload.Version < NpcEditsPayload.CurrentVersion)
             {
-                LastBackupPath = Backup(raw, "v" + payload.Version);
+                LastBackupPath = AtomicFile.BackupText(FilePath, raw, "v" + payload.Version);
                 LoadWarning = "migrated";
                 payload.Version = NpcEditsPayload.CurrentVersion;
             }
@@ -104,21 +104,6 @@ public sealed class NpcEditStore
         }
     }
 
-    /// <summary>把磁盘上的原文另存一份（同目录、带版本和时分秒），返回路径；失败返回 null 并记日志。</summary>
-    private string? Backup(string raw, string tag)
-    {
-        try
-        {
-            var path = FilePath + "." + tag + "-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json";
-            File.WriteAllText(path, raw, AtomicFile.Utf8NoBom);
-            return path;
-        }
-        catch (Exception e)
-        {
-            AppPaths.Log("npc-edits.json backup failed: " + e.Message);
-            return null;
-        }
-    }
 }
 
 public sealed class NpcEditsPayload

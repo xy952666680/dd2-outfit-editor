@@ -185,7 +185,7 @@ PartSlots { MeshId, SkinId, SubMeshId, SubSkinId, PartsEnable, SubPartsEnable,
 | 类型 | 干什么 |
 |---|---|
 | `WorkspaceState` | 编辑态核心：`Select(row)`、`SelectPart`、`SetSlot(part, slot, value)`、`ApplyBatch(changes) → (Count, Saved)`、`SetEx…（`Silence(flushOnDispose?)`：作用域内 `NotifyChanged` 只记 pending；`Silence(false)` 期间所有 `Changed` 被压住、由 `AppState` 样式命令改完统一提交 `AppState.Changed(StyleDoc)`；`Silence(true)` 释放时补发一次；直接调 `WorkspaceState` 仍照旧发一次 `Changed`）。细节见下文「`WorkspaceState`」。 |
-| `NpcEditStore` | `data/npc-edits.json` 落盘（`Core/Editing/NpcEditStore.cs`）：`Load/Save`、`FilePath`、`LastError` / `LastBackupPath` / `LoadWarning`；`NpcEditsPayload`（`version` + `costumes` / `hair` / `body` 三张已应用表，null 意义保真）；**原子写**（`AtomicFile`）；更高版本只备份不载入、之后 `Save` 一律拒写 |
+| `NpcEditStore` | `data/npc-edits.json` 落盘（`Core/Editing/NpcEditStore.cs`）：`Load/Save`、`FilePath`、`LastError` / `LastBackupPath` / `LoadWarning`；`NpcEditsPayload`（`version` + `costumes` / `hair` / `body` 三张已应用表，null 意义保真）；**原子写**（`AtomicFile`（`Core/AtomicFile.cs`：`WriteText/WriteBytes/WriteJson/Commit/Discard` + `BackupText` 统一损坏/高版本备份命名 `.tag-backup-时间.json`）
 | `EditStore` | 落盘：`Load/Save/Collect/Apply`、`FilePath`、`LastError`；**原子写**（只经 `AtomicFile`，见 §19.2）；`Save` 返回 bool，失败不抛；`Load` 按 `EditsPayload.CurrentVersion` 校验——更高版本只备份不载入（`LoadWarning` / `LastBackupPath`），更旧版本走 `Migrate` 并留备份，**JSON 解析失败也先原样备份（`LoadWarning = "corrupt"`、`LastBackupPath`）再当空表**，不静默丢；顶栏 `action.editsCorrupt` 提示 |
 | `StyleDiff` | 唯一比对实现：`Diff(...)`、`NumOrStr`、`EditedCount`；额外字段用 `ExtraPrefix = "#x#"` 区分 |
 | `ExtraFields` | 额外字段（掩码 / 枚举）的字段定义与分组 |

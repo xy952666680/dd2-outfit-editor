@@ -114,7 +114,7 @@ public sealed class AssetRegistry
             if (payload == null) return;
             if (payload.Version > CurrentVersion)
             {
-                BackupRaw(raw, "v" + payload.Version);
+                AtomicFile.BackupText(FilePath, raw, "v" + payload.Version);
                 _newerOnDisk = true;
                 AppPaths.Log($"imports/index.json v{payload.Version} > v{CurrentVersion}（来自更新的版本）：本次只读且不写回，原文件已备份");
                 return;
@@ -124,24 +124,13 @@ public sealed class AssetRegistry
         catch (Exception e)
         {
             // 损坏：先备份再按空表处理，别让下一次保存把唯一的原文件盖掉
-            try { BackupRaw(File.ReadAllText(FilePath), "corrupt"); } catch { /* 读不到就没办法备份了 */ }
+            try { AtomicFile.BackupText(FilePath, File.ReadAllText(FilePath), "corrupt"); } catch { /* 读不到就没办法备份了 */ }
             AppPaths.Log("asset registry unreadable（按空表处理，已备份）: " + e.Message);
             _rows = [];
         }
     }
 
-    private static void BackupRaw(string raw, string tag)
-    {
-        try
-        {
-            var path = FilePath + "." + tag + "-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json";
-            File.WriteAllText(path, raw, AtomicFile.Utf8NoBom);
-        }
-        catch (Exception e)
-        {
-            AppPaths.Log("asset registry backup failed: " + e.Message);
-        }
-    }
+
 
     private void SaveLocked()
     {

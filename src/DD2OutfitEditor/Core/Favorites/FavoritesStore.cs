@@ -195,7 +195,7 @@ public sealed class FavoritesStore
 
             if (payload.Version > CurrentVersion)
             {
-                BackupRaw(raw, payload.Version);
+                AtomicFile.BackupText(_path, raw, "v" + payload.Version);
                 _newerOnDisk = true;
                 AppPaths.Log($"favorites.json v{payload.Version} > v{CurrentVersion}（来自更新的版本）：本次只读且不写回，原文件已备份");
                 return;
@@ -241,16 +241,5 @@ public sealed class FavoritesStore
         }
     }
 
-    private void BackupRaw(string raw, int version)
-    {
-        try
-        {
-            var path = _path + ".v" + version + "-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json";
-            File.WriteAllText(path, raw, AtomicFile.Utf8NoBom);
-        }
-        catch (Exception e)
-        {
-            AppPaths.Log("favorites.json backup failed: " + e.Message);
-        }
-    }
+
 }

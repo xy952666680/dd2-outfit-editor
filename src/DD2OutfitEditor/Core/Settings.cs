@@ -43,19 +43,6 @@ public sealed class Settings
     /// <summary>磁盘上是更高版本写下的 settings.json（用户降级/回滚）：本次只读默认值、Save 一律不写，别把新字段盖掉。</summary>
     private static bool _newerOnDisk;
 
-    private static void BackupRaw(string raw, int version)
-    {
-        try
-        {
-            var path = AppPaths.SettingsFile + ".v" + version + "-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json";
-            File.WriteAllText(path, raw, AtomicFile.Utf8NoBom);
-        }
-        catch (Exception e)
-        {
-            AppPaths.Log("settings backup failed: " + e.Message);
-        }
-    }
-
     public static Settings Load()
     {
         _newerOnDisk = false;
@@ -70,7 +57,7 @@ public sealed class Settings
                     if (s.Version > CurrentVersion)
                     {
                         // 照 EditStore 的做法：高版本文件先备份，然后只读不写（本次用默认设置）
-                        BackupRaw(raw, s.Version);
+                        AtomicFile.BackupText(AppPaths.SettingsFile, raw, "v" + s.Version);
                         _newerOnDisk = true;
                         AppPaths.Log($"settings.json v{s.Version} > v{CurrentVersion}（来自更新的版本）：本次用默认设置且不写回，原文件已备份");
                         return new Settings();
