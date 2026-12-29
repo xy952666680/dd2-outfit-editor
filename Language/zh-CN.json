@@ -43,6 +43,7 @@
     "exportPackFailed": "导出 MOD 包失败：{error}",
     "toggleModsFailed": "切换加载MOD失败：{error}",
     "saveFailed": "保存失败：{0}",
+    "retrySave": "重试保存",
     "exportShort": "导出",
     "mmeDirShort": "MME目录",
     "crossEquipLock": "跨装备锁定"

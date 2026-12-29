@@ -121,6 +121,10 @@
     @if (Hint.Key.Length > 0)
     {
         <span class="tb-hint" data-tip="@HintText">@HintText</span>
+        @if (SaveErrorText != null)
+        {
+            <button type="button" class="tb-btn" @onclick="RetrySave">@L.T("action.retrySave")</button>
+        }
     }
 </div>
 
@@ -267,6 +271,13 @@
             _busy = false;
             StateHasChanged();
         }
+    }
+
+    /// <summary>顶栏「重试保存」：只重试仍报错的那一份（edits 走 SaveNow 唯一入口，NPC 走 RetrySave）；失败原因会继续留在顶栏。</summary>
+    private void RetrySave()
+    {
+        if (Workspace.SaveError != null) Workspace.SaveNow();
+        if (NpcPreset.SaveError != null) NpcPreset.RetrySave();
     }
 
     /// <summary>最近一次落盘失败（edits.json 或 npc-edits.json 任一份）；null = 最新改动已在磁盘上。</summary>

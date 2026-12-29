@@ -58,6 +58,49 @@ internal static partial class Program
         }
     }
 
+    // ---- 导出跨槽转资产失败必须阻断打包（不能出带坏引用的包） + 恢复特征不符不动旧目录 ----
+    private static void PackRetargetFailure()
+    {
+        var host = new AppHost();
+        var workspace = new WorkspaceState(host, new EditStore());
+        var state = new NewAssetState(host, workspace);
+        const string name = "pants_9099_wl_f";
+        var dir = Path.Combine(NewAssetState.RootDir, name);
+        var outDir = Path.Combine(Path.GetTempPath(), "dd2oe-pack-fail-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            Directory.CreateDirectory(outDir);
+            var manifest = new NewAssetManifest(name, StylesBuilder.HashName(name), "pants", "wl", "F", 9099,
+                null, null, ["natives/STM/Character/_kit/_equipment/pants/9099/pants_9099_wl_f.mesh.1"], null, 0);
+            File.WriteAllText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(manifest, NewAssetManifest.Json));
+
+            // 资产目录里没有实际网格文件 → 跨槽转一份必失败（CreateRetarget Find(".mesh") == null）
+            var row = new StyleRow { Style = "tops_001", Category = "Tops", Gender = "F", Number = 1 };
+            var entry = new ExportEntry(row, new Dictionary<string, object?> { ["_WbMeshID"] = name });
+            var packed = state.Pack(outDir, [entry], "RetargetFail");
+            Eq("retarget.packBlocked", "asset_retarget_failed", packed.error ?? "(null)");
+            Check("retarget.packNoZip", Directory.Exists(outDir) && Directory.GetFiles(outDir).Length == 0);
+
+            // 恢复：登记指纹与实际文件不符 → 拒、旧目录原样（不先删后建）
+            var rowRec = new AssetRecord(manifest.Id, name, 9099, "pants", "wl", "F", "deadbeef", null, null, "now");
+            host.Assets.Upsert(rowRec);
+            var marker = Path.Combine(dir, "keep.txt");
+            File.WriteAllText(marker, "keep");
+            var junk = Path.Combine(outDir, "junk.mesh");
+            File.WriteAllText(junk, "junk");
+            var restored = state.Restore(name, junk);
+            Eq("restore.mismatch.refused", "restore_fp_mismatch", restored.Error ?? "(null)");
+            Check("restore.mismatch.oldDirKept", File.Exists(marker) && Directory.Exists(dir));
+            Eq("restore.mismatch.registryKept", "deadbeef", host.Assets.FindByName(name)?.Fp ?? "(null)");
+        }
+        finally
+        {
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { /* 尽力清理 */ }
+            try { if (Directory.Exists(outDir)) Directory.Delete(outDir, true); } catch { /* 尽力清理 */ }
+        }
+    }
+
     // ---- 修改管理左栏的两个 Core 入口：列替换件名（只要目录在的 Replace 件）、全部还原 ----
     private static void ReplaceListAndRevertAll()
     {

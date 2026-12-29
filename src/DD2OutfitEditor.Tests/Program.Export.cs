@@ -434,6 +434,21 @@ internal static partial class Program
             Check("pkg.mdf-paired", pants?.Items.FirstOrDefault()?.MdfEntry != null);
             Eq("pkg.labels", "上衣", ModPackageReader.CategoryLabel("tops"));
             Eq("pkg.part-label", "腰部", ModPackageReader.PartLabel("wb"));
+
+            // 解压护栏（S2）：条目数 / 总大小 / modinfo 读取量 / 单条目解压上限
+            Eq("pkg.limit.entries", "package_too_large",
+                ModPackageReader.Read(zipPath, new ModPackageLimits(MaxEntries: 2)).Error ?? "(null)");
+            Eq("pkg.limit.total", "package_too_large",
+                ModPackageReader.Read(zipPath, new ModPackageLimits(MaxTotalBytes: 2)).Error ?? "(null)");
+            var capped = ModPackageReader.Read(zipPath, new ModPackageLimits(MaxModInfoBytes: 4));
+            Check("pkg.limit.modinfoCapped", capped.Error == null && capped.Name == "pkg", $"{capped.Error}|{capped.Name}");
+            var extractDir = Path.Combine(pkgDir, "extract");
+            var pantsMeshEntry = pants!.Items[0].MeshEntry;
+            Check("pkg.extract.limitRefused",
+                ModPackageReader.Extract(zipPath, pantsMeshEntry, extractDir, new ModPackageLimits(MaxEntryBytes: 0)) == null &&
+                !Directory.Exists(extractDir));
+            var extracted = ModPackageReader.Extract(zipPath, pantsMeshEntry, extractDir);
+            Check("pkg.extract.ok", extracted != null && File.Exists(extracted), extracted ?? "null");
         }
         finally
         {

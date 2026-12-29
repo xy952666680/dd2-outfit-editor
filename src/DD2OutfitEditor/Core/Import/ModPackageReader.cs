@@ -29,6 +29,13 @@ public sealed record ModPackage(string Name, string ZipPath, IReadOnlyList<ModPa
     public static ModPackage Fail(string zipPath, string error) => new("", zipPath, [], error);
 }
 
+/// <summary>读 MOD 包时的大小 / 条目上限（解压炸弹护栏；默认值给正常包留足余量）。</summary>
+public sealed record ModPackageLimits(
+    long MaxEntryBytes = 256L * 1024 * 1024,
+    long MaxTotalBytes = 1024L * 1024 * 1024,
+    int MaxEntries = 20000,
+    long MaxModInfoBytes = 256 * 1024);
+
 /// <summary>
 /// 读 MOD 包（zip）：扫 <c>natives/**/Character/_kit/_equipment/&lt;分类&gt;/&lt;编号&gt;/</c> 下的
 /// <c>.mesh</c> / <c>.mdf2</c> / <c>.chain</c> / <c>.clsp</c>，按「分类 + 部位」分组，网格为主体、其余为可选件。
@@ -36,9 +43,14 @@ public sealed record ModPackage(string Name, string ZipPath, IReadOnlyList<ModPa
 /// 分组键是**原文件所在位置**（`分类/基名`），所以同一个位置做 N 份变体的包
 /// （例如 Ver.R 的 legWear-01…08 都改 <c>pants/900/pants_900_wl_f</c>）会并排落进同一组，
 /// 每份各自一条；导入时各拿各的新编号——它们在游戏里不冲突，跟在原包里互相覆盖是两回事。
+///
+/// 解压有上限（<see cref="ModPackageLimits"/>）：条目数 / 单条目解压后大小 / 总大小 / modinfo.ini 读取量；
+/// 超限回 `package_too_large`、`Extract` 回 null（不留半截文件）。
 /// </summary>
 public static class ModPackageReader
 {
+    private const string ErrTooLarge = "package_too_large";
+
     private static readonly Regex AssetPattern = new(
         @"^(?<dir>.*?/character/_kit/_equipment/(?<cat>[a-z]+)/(?<no>\d+)/)" +
         @"(?<base>[^/]+?)\.(?<ext>mesh|mdf2|chain|clsp)(?:\.\d+)?$",
@@ -70,12 +82,21 @@ public static class ModPackageReader
     public static string PartLabel(string? part) =>
         part == null ? "整件" : PartLabels.TryGetValue(part, out var label) ? label : part;
 
-    public static ModPackage Read(string zipPath)
+    public static ModPackage Read(string zipPath, ModPackageLimits? limits = null)
     {
+        limits ??= new ModPackageLimits();
         if (!File.Exists(zipPath)) return ModPackage.Fail(zipPath, "package_missing");
         try
         {
             using var zip = ZipFile.OpenRead(zipPath);
+            if (zip.Entries.Count > limits.MaxEntries ||
+                zip.Entries.Any(e => e.Length > limits.MaxEntryBytes) ||
+                zip.Entries.Sum(e => Math.Max(0, e.Length)) > limits.MaxTotalBytes)
+            {
+                AppPaths.Log($"ModPackageReader.Read({zipPath}) refused: package too large " +
+                             $"({zip.Entries.Count} entries, sum {zip.Entries.Sum(e => Math.Max(0, e.Length))} bytes)");
+                return ModPackage.Fail(zipPath, ErrTooLarge);
+            }
 
             // 第一遍：把所有资产条目按（目录, 基名）归类，网格 / 材质 / 链条 / 碰撞落在同一格
             var slots = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
@@ -116,7 +137,7 @@ public static class ModPackageReader
 
             if (items.Count == 0) return ModPackage.Fail(zipPath, "package_has_no_assets");
 
-            var name = ReadPackageName(zip) ?? Path.GetFileNameWithoutExtension(zipPath);
+            var name = ReadPackageName(zip, limits) ?? Path.GetFileNameWithoutExtension(zipPath);
             var parts = items
                 .GroupBy(i => (i.Category, i.Part))
                 .OrderBy(g => Order(g.Key.Category))
@@ -138,18 +159,40 @@ public static class ModPackageReader
         }
     }
 
-    /// <summary>从包里抽一个条目到磁盘（导入时用）。</summary>
-    public static string? Extract(string zipPath, string entryPath, string targetDir)
+    /// <summary>从包里抽一个条目到磁盘（导入时用）。解压后超过 <see cref="ModPackageLimits.MaxEntryBytes"/> 回 null（删半截文件）。</summary>
+    public static string? Extract(string zipPath, string entryPath, string targetDir, ModPackageLimits? limits = null)
     {
+        limits ??= new ModPackageLimits();
         try
         {
             using var zip = ZipFile.OpenRead(zipPath);
             var entry = zip.Entries.FirstOrDefault(e =>
                 string.Equals(e.FullName.Replace('\\', '/'), entryPath, StringComparison.OrdinalIgnoreCase));
             if (entry == null) return null;
+            if (entry.Length > limits.MaxEntryBytes)
+            {
+                AppPaths.Log($"ModPackageReader.Extract({entryPath}) refused: entry too large ({entry.Length} bytes)");
+                return null;
+            }
             Directory.CreateDirectory(targetDir);
             var target = Path.Combine(targetDir, Path.GetFileName(entry.FullName));
-            entry.ExtractToFile(target, overwrite: true);
+            using var source = entry.Open();
+            using var dest = File.Create(target);
+            var buffer = new byte[128 * 1024];
+            long total = 0;
+            int read;
+            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += read;
+                if (total > limits.MaxEntryBytes)
+                {
+                    dest.Dispose();
+                    try { File.Delete(target); } catch { /* 尽力清理 */ }
+                    AppPaths.Log($"ModPackageReader.Extract({entryPath}) aborted: decompressed over limit ({total} bytes)");
+                    return null;
+                }
+                dest.Write(buffer, 0, read);
+            }
             return target;
         }
         catch (Exception e)
@@ -166,16 +209,31 @@ public static class ModPackageReader
         _ => 9,
     };
 
-    /// <summary>包名：优先 modinfo.ini 的 NameAsBundle，其次 Name，再次 zip 文件名。</summary>
-    private static string? ReadPackageName(ZipArchive zip)
+    /// <summary>包名：优先 modinfo.ini 的 NameAsBundle，其次 Name，再次 zip 文件名。只读前 <see cref="ModPackageLimits.MaxModInfoBytes"/> 字节（防超大文件）。</summary>
+    private static string? ReadPackageName(ZipArchive zip, ModPackageLimits limits)
     {
         string? bundle = null, name = null;
         foreach (var entry in zip.Entries)
         {
             if (!entry.FullName.EndsWith("modinfo.ini", StringComparison.OrdinalIgnoreCase)) continue;
-            using var reader = new StreamReader(entry.Open());
-            for (var line = reader.ReadLine(); line != null; line = reader.ReadLine())
+            string text;
+            try
             {
+                using var stream = entry.Open();
+                var buf = new byte[Math.Max(1, (int)Math.Min(limits.MaxModInfoBytes, 16 * 1024 * 1024))];
+                var total = 0;
+                int read;
+                while (total < buf.Length && (read = stream.Read(buf, total, buf.Length - total)) > 0) total += read;
+                text = System.Text.Encoding.UTF8.GetString(buf, 0, total);
+            }
+            catch (Exception e)
+            {
+                AppPaths.Log($"ModPackageReader: modinfo.ini unreadable: {e.Message}");
+                continue;
+            }
+            foreach (var rawLine in text.Split('\n'))
+            {
+                var line = rawLine.TrimEnd('\r');
                 var eq = line.IndexOf('=');
                 if (eq <= 0) continue;
                 var key = line[..eq].Trim().ToLowerInvariant();

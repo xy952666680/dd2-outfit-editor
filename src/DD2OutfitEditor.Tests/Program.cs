@@ -61,6 +61,7 @@ internal static partial class Program
         AssetFingerprints();
         ReplaceRevert();
         ReplaceListAndRevertAll();
+        PackRetargetFailure();
         AssetRoots();
         BundledGzTool();
         WebAssetsDiskMode();

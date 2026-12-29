@@ -511,21 +511,34 @@ public sealed class NpcPresetState : IDisposable
         Changed?.Invoke();
     }
 
-    /// <summary>角色面板「应用」：只把**当前 NPC** 的各套草稿 + 该 NPC 的头发草稿提交进已应用；别的 NPC 草稿不动。清当前 NPC 的步历史。</summary>
+    /// <summary>角色面板「应用」：只把**当前 NPC** 的各套草稿 + 该 NPC 的头发草稿提交进已应用；别的 NPC 草稿不动。清当前 NPC 的步历史。
+    /// 落盘失败时**草稿 / 步历史保留**（内存已应用照旧，顶栏红点 + 重试保存），不报成功。</summary>
     public bool ApplyCurrentNpc()
     {
-        var changed = false;
+        bool changed, hadDraft;
+        uint id;
         lock (_gate)
         {
             if (_selectedId == 0) return false;
-            var id = _selectedId;
+            id = _selectedId;
+            hadDraft = HasDraftLocked(id);
             changed = CommitDraftsLocked(id);
+        }
+        var saved = true;
+        if (changed || (_saveError != null && hadDraft)) saved = SaveApplied();
+        if (!saved)
+        {
+            SyncMannequin();
+            Changed?.Invoke();
+            return false;
+        }
+        lock (_gate)
+        {
             _drafts.Remove(id);
             _hairDrafts.Remove(id);
             _bodyDrafts.Remove(id);
             _history.ClearNpc(id);
         }
-        if (changed) SaveApplied();
         SyncMannequin();
         if (changed) Changed?.Invoke();
         return changed;
@@ -630,8 +643,13 @@ public sealed class NpcPresetState : IDisposable
         return count;
     }
 
-    /// <summary>重试落盘当前已应用改动（顶栏「重试保存」用）；返回是否成功。</summary>
-    public bool RetrySave() => SaveApplied();
+    /// <summary>重试落盘当前已应用改动（顶栏「重试保存」用）；返回是否成功（成功 / 失败都发 Changed 刷新顶栏）。</summary>
+    public bool RetrySave()
+    {
+        var ok = SaveApplied();
+        Changed?.Invoke();
+        return ok;
+    }
 
     /// <summary>把点「应用」后的已应用集合写进 data/npc-edits.json（点应用 / 恢复时立即调用）。</summary>
     private bool SaveApplied()

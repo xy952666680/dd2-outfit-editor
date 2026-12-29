@@ -43,6 +43,7 @@
     "exportPackFailed": "MOD pack export failed: {error}",
     "toggleModsFailed": "Failed to toggle mods: {error}",
     "saveFailed": "Save failed: {0}",
+    "retrySave": "Retry save",
     "exportShort": "Export",
     "mmeDirShort": "MME folder",
     "crossEquipLock": "Lock across outfits"

@@ -137,7 +137,7 @@ public sealed class NewAssetState
     /// <paramref name="origin"/> = <see cref="OriginAuto"/> 时是导出期跨槽生成的副本（<paramref name="from"/> = 原资产名）。
     /// </summary>
     private NewAssetResult ImportCore(string meshPath, string? mdfPath, string? chainPath, string? clspPath, string? name,
-        string? sourceHint, string? origin, string? from, bool notify)
+        string? sourceHint, string? origin, string? from, bool notify, string? expectedMeshFp = null)
     {
         // 先把散文件索引刷成磁盘现状：否则重导同名资产时，索引里还留着上一版的路径，
         // 挑材质表会挑到自己的旧副本（文件已被删 → 读一半就炸）。
@@ -146,40 +146,93 @@ public sealed class NewAssetState
         if (notify) LastError = result.Error;
         if (result.Error != null || result.Name == null) return result;
 
-        lock (_gate)
+        var dir = Path.Combine(RootDir, result.Name);
+        var tmp = Path.Combine(RootDir, ".tmp-" + result.Name + "-" + Guid.NewGuid().ToString("N"));
+        string? bak = null;
+        var committed = false;
+        try
         {
-            var dir = Path.Combine(RootDir, result.Name);
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
-            Directory.CreateDirectory(dir);
-
-            var wrote = new List<string>(result.Files.Count);
-            foreach (var file in result.Files)
+            lock (_gate)
             {
-                var target = Path.Combine(dir, file.Path.Replace('/', Path.DirectorySeparatorChar));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.WriteAllBytes(target, file.Bytes);
-                wrote.Add(file.Path);
+                Directory.CreateDirectory(RootDir);
+                if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+                Directory.CreateDirectory(tmp);
+
+                var wrote = new List<string>(result.Files.Count);
+                foreach (var file in result.Files)
+                {
+                    var target = Path.Combine(tmp, file.Path.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.WriteAllBytes(target, file.Bytes);
+                    wrote.Add(file.Path);
+                }
+
+                // 登记内容特征（先算临时目录里那份）。出包比对、恢复校验、编号占用都靠它。
+                var meshRel = result.Files.FirstOrDefault(f => f.Path.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
+                var fp = meshRel == null
+                    ? ""
+                    : AssetRegistry.FingerprintOf(Path.Combine(tmp, meshRel.Path.Replace('/', Path.DirectorySeparatorChar)));
+                if (expectedMeshFp != null && !string.Equals(fp, expectedMeshFp, StringComparison.OrdinalIgnoreCase))
+                {
+                    // 恢复校验失败：临时目录撤掉；旧目录 / 登记行 / 清单一个字节不动
+                    try { Directory.Delete(tmp, true); } catch { /* 尽力清理 */ }
+                    AppPaths.Log($"import aborted {result.Name}: rebuilt content does not match expected fp");
+                    if (notify) LastError = "restore_fp_mismatch";
+                    return NewAssetResult.Fail("restore_fp_mismatch");
+                }
+
+                // 清单最后写：临时目录里没有 asset.json 就不会被 LoadLocked 当成一件资产
+                var manifest = new NewAssetManifest(
+                    result.Name, result.Id, result.Category ?? "", result.Part, result.Gender,
+                    result.Number, result.Material, result.Note, wrote, result.Gids, ShapeVersion, result.Source,
+                    origin, from);
+                File.WriteAllText(Path.Combine(tmp, "asset.json"),
+                    JsonSerializer.Serialize(manifest, NewAssetManifest.Json));
+
+                // 原子换入：旧目录先挪成 .bak，再把临时目录换到正式名，成功后才删 .bak / 写登记
+                if (Directory.Exists(dir))
+                {
+                    bak = dir + ".bak-" + Guid.NewGuid().ToString("N");
+                    Directory.Move(dir, bak);
+                }
+                try
+                {
+                    Directory.Move(tmp, dir);
+                }
+                catch
+                {
+                    if (bak != null && Directory.Exists(bak) && !Directory.Exists(dir)) Directory.Move(bak, dir);
+                    bak = null;
+                    throw;
+                }
+                committed = true;
+                _manifests = null; // 下次访问重新扫盘
+
+                _host.Assets.Upsert(new AssetRecord(
+                    result.Id, result.Name, result.Number, result.Category ?? "", result.Part, result.Gender,
+                    fp, result.Material, result.Source,
+                    DateTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
+
+                if (bak != null)
+                {
+                    try { Directory.Delete(bak, true); } catch (Exception e) { AppPaths.Log($"import backup cleanup failed {bak}: {e.Message}"); }
+                    bak = null;
+                }
             }
-
-            var manifest = new NewAssetManifest(
-                result.Name, result.Id, result.Category ?? "", result.Part, result.Gender,
-                result.Number, result.Material, result.Note, wrote, result.Gids, ShapeVersion, result.Source,
-                origin, from);
-            File.WriteAllText(Path.Combine(dir, "asset.json"),
-                JsonSerializer.Serialize(manifest, NewAssetManifest.Json));
-
-            _manifests = null; // 下次访问重新扫盘
-
-            // 登记内容特征。出包比对、恢复校验、编号占用都靠这一行；
-            // 没有它，「删了 9004 再导入又拿到 9004」两件事就分不开。
-            var meshRel = result.Files.FirstOrDefault(f => f.Path.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
-            var fp = meshRel == null
-                ? ""
-                : AssetRegistry.FingerprintOf(Path.Combine(dir, meshRel.Path.Replace('/', Path.DirectorySeparatorChar)));
-            _host.Assets.Upsert(new AssetRecord(
-                result.Id, result.Name, result.Number, result.Category ?? "", result.Part, result.Gender,
-                fp, result.Material, result.Source,
-                DateTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+        catch (Exception e)
+        {
+            AppPaths.Log($"import failed {result.Name}: {e.GetType().Name}: {e.Message}");
+            if (!committed)
+            {
+                try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { /* 尽力清理 */ }
+                if (bak != null && Directory.Exists(bak) && !Directory.Exists(dir))
+                {
+                    try { Directory.Move(bak, dir); } catch (Exception me) { AppPaths.Log($"import rollback failed {bak}: {me.Message}"); }
+                }
+            }
+            if (notify) LastError = "io_error";
+            return NewAssetResult.Fail("io_error");
         }
 
         ApplyToHost();
@@ -311,23 +364,19 @@ public sealed class NewAssetState
             return NewAssetResult.Fail("restore_fp_mismatch");
         }
 
-        // 名字必须固定成原来那个：换名字 = 换 id = 旧引用全断，恢复就白做了
-        var result = Import(meshPath, null, null, null, name, row.Source);
-        if (result.Error != null) return result;
-
-        var dir = Path.Combine(RootDir, name);
-        var mesh = Directory.EnumerateFiles(dir, "*.mesh*", SearchOption.AllDirectories).FirstOrDefault();
-        if (mesh == null || !string.Equals(AssetRegistry.FingerprintOf(mesh), row.Fp, StringComparison.OrdinalIgnoreCase))
+        // 名字必须固定成原来那个：换名字 = 换 id = 旧引用全断，恢复就白做了。
+        // 预期 fp 交给 ImportCore 在换入前校验：不符就根本不换入、不改登记行（旧资产原样还在）。
+        var result = ImportCore(meshPath, null, null, null, name, row.Source, null, null, notify: false, expectedMeshFp: row.Fp);
+        if (result.Error != null)
         {
-            try { Directory.Delete(dir, true); } catch { /* 尽力清理，留半截更糟 */ }
-            lock (_gate) { _manifests = null; }
-            ApplyToHost();
-            AppPaths.Log($"restore rolled back {name}: rebuilt content does not match fp");
-            LastError = "restore_fp_mismatch";
-            return NewAssetResult.Fail("restore_fp_mismatch");
+            LastError = result.Error;
+            if (result.Error != "restore_fp_mismatch")
+                AppPaths.Log($"restore failed {name}: {result.Error}");
+            return result;
         }
 
         AppPaths.Log($"New asset restored: {name} (id {row.Id})");
+        Changed?.Invoke();
         return result;
     }
 
@@ -363,7 +412,15 @@ public sealed class NewAssetState
 
         // 跨槽引用（新资产被写进「不是它登记的槽」）：游戏按槽位自己的零件目录查 id，查不到就整部位不渲染。
         // 导出时按目标槽位自动再导出一份（原资产不动），把差异改指向那一份。
-        entryList = RetargetCrossSlot(entryList, list);
+        // 任一需要转槽的件转不出来（源网格丢了 / 取不到目标名 / 写入失败）→ 直接拦导出（不交坏包）。
+        var retarget = RetargetCrossSlot(entryList, list);
+        if (retarget.Error != null)
+        {
+            AppPaths.Log($"pack blocked: {retarget.Error} (cross-slot retarget failed)");
+            LastError = retarget.Error;
+            return new PackResult(null, retarget.Error, 0, 0);
+        }
+        entryList = retarget.Entries;
 
         var usedIds = ExportService.UsedIds(entryList);
 
@@ -467,8 +524,9 @@ public sealed class NewAssetState
     /// `_PantsWlMeshCatalog`…），按它登记的位置查不到这个 id，整个部位不渲染。
     /// 处理：按目标槽位再导出一份（壳 / prefab 登记都落目标槽位），差异改指向这一份；原资产不动。
     /// 同一（资产 → 目标槽）只导一次：上次导出过的那份自动资产直接复用（不一路 9001/9002…）。
+    /// 失败（转不出来）返回错码 `asset_retarget_failed`，调用方阻断打包——不能带着还指向错槽位的差异出包。
     /// </summary>
-    private List<ExportEntry> RetargetCrossSlot(List<ExportEntry> entries, List<NewAssetManifest> list)
+    private (List<ExportEntry> Entries, string? Error) RetargetCrossSlot(List<ExportEntry> entries, List<NewAssetManifest> list)
     {
         var byName = new Dictionary<string, NewAssetManifest>(StringComparer.Ordinal);
         var byId = new Dictionary<string, NewAssetManifest>(StringComparer.Ordinal);
@@ -511,7 +569,13 @@ public sealed class NewAssetState
                 if (!auto.TryGetValue(cacheKey, out var target))
                 {
                     target = CreateRetarget(asset, category, slotPart, taken);
-                    if (target == null) continue;   // 生成失败就保持原样（导出照旧，原因在日志）
+                    if (target == null)
+                    {
+                        // 生成失败就保持原样 = 跨槽坏引用：必须阻断导出（原因在日志里）
+                        AppPaths.Log($"export retarget failed: {entry.Row.Style}|{entry.Row.Gender} {key} " +
+                                     $"{asset.Name} -> {category}|{slotPart ?? "-"}");
+                        return (result, "asset_retarget_failed");
+                    }
                     auto[cacheKey] = target;
                     list.Add(target);
                 }
@@ -526,7 +590,7 @@ public sealed class NewAssetState
             }
             result.Add(copy == null ? entry : new ExportEntry(entry.Row, copy));
         }
-        return result;
+        return (result, null);
     }
 
     private static string RetargetKey(string from, string category, string? part) =>
@@ -868,24 +932,32 @@ public sealed class NewAssetState
         var fixedCount = 0;
         foreach (var manifest in Assets.ToList())
         {
-            var dir = Path.Combine(RootDir, manifest.Name);
-            if (!Directory.Exists(dir)) continue;
-            var prefab = Directory.EnumerateFiles(dir, "*.json", SearchOption.AllDirectories)
-                .FirstOrDefault(f => f.Contains($"{Path.DirectorySeparatorChar}prefabs{Path.DirectorySeparatorChar}"));
-            if (prefab == null) continue;
-            var text = File.ReadAllText(prefab);
-            // 壳形状版本落后就重做（规则一改 +1，比「按文件猜」可靠）
-            if (manifest.Shape >= ShapeVersion) continue;
+            // 每条独立兜底：一件坏（读不到 / 重做失败）不打断后面那些
+            try
+            {
+                var dir = Path.Combine(RootDir, manifest.Name);
+                if (!Directory.Exists(dir)) continue;
+                var prefab = Directory.EnumerateFiles(dir, "*.json", SearchOption.AllDirectories)
+                    .FirstOrDefault(f => f.Contains($"{Path.DirectorySeparatorChar}prefabs{Path.DirectorySeparatorChar}"));
+                if (prefab == null) continue;
+                var text = File.ReadAllText(prefab);
+                // 壳形状版本落后就重做（规则一改 +1，比「按文件猜」可靠）
+                if (manifest.Shape >= ShapeVersion) continue;
 
-            var mesh = Directory.EnumerateFiles(dir, "*.mesh*", SearchOption.AllDirectories).FirstOrDefault();
-            if (mesh == null) continue;
-            var mdf = Directory.EnumerateFiles(dir, "*.mdf2*", SearchOption.AllDirectories).FirstOrDefault();
-            var chain = Directory.EnumerateFiles(dir, "*.chain*", SearchOption.AllDirectories).FirstOrDefault();
-            var clsp = Directory.EnumerateFiles(dir, "*.clsp*", SearchOption.AllDirectories).FirstOrDefault();
-            var result = ImportCore(mesh, mdf, chain, clsp, manifest.Name, manifest.Source,
-                manifest.Origin, manifest.From, notify: true);
-            if (result.Error == null) fixedCount++;
-            else AppPaths.Log($"asset rebuild failed {manifest.Name}: {result.Error}");
+                var mesh = Directory.EnumerateFiles(dir, "*.mesh*", SearchOption.AllDirectories).FirstOrDefault();
+                if (mesh == null) continue;
+                var mdf = Directory.EnumerateFiles(dir, "*.mdf2*", SearchOption.AllDirectories).FirstOrDefault();
+                var chain = Directory.EnumerateFiles(dir, "*.chain*", SearchOption.AllDirectories).FirstOrDefault();
+                var clsp = Directory.EnumerateFiles(dir, "*.clsp*", SearchOption.AllDirectories).FirstOrDefault();
+                var result = ImportCore(mesh, mdf, chain, clsp, manifest.Name, manifest.Source,
+                    manifest.Origin, manifest.From, notify: true);
+                if (result.Error == null) fixedCount++;
+                else AppPaths.Log($"asset rebuild failed {manifest.Name}: {result.Error}");
+            }
+            catch (Exception e)
+            {
+                AppPaths.Log($"asset rebuild failed {manifest.Name}: {e.GetType().Name}: {e.Message}");
+            }
         }
         if (fixedCount > 0) AppPaths.Log($"assets rebuilt (legacy skin_id): {fixedCount}");
     }

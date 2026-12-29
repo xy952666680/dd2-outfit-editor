@@ -42,6 +42,7 @@
     "exportPackFailed": "MOD パッケージ出力に失敗：{error}",
     "toggleModsFailed": "MOD 読み込みの切り替えに失敗：{error}",
     "saveFailed": "保存に失敗: {0}",
+    "retrySave": "保存を再試行",
     "crossEquipLock": "装備またぎロック"
   },
   "cat": {
