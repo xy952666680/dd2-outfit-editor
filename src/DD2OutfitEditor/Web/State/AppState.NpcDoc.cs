@@ -12,7 +12,6 @@ public sealed partial class AppState
 {
     private AppHost _npcHost = null!;
     private NpcEditStore _npcStore = null!;
-    private BodyShapeState _npcBody = null!;
     private volatile bool _pendingNpcManChanged;
 
     private volatile string? _saveError;
@@ -159,7 +158,7 @@ public sealed partial class AppState
             _cloneBodyNpcId = 0;
         }
         if (!hadNpc && !hadBody) return;
-        if (hadBody) _npcBody.RequestPreviewRefresh();
+        if (hadBody) RequestPreviewRefreshFromNpcDoc();
         SyncMannequin();
         PublishNpc();
     }
@@ -218,7 +217,7 @@ public sealed partial class AppState
             if (_cloneBodyNpcId == next) return;
             _cloneBodyNpcId = next;
         }
-        _npcBody.RequestPreviewRefresh();
+        RequestPreviewRefreshFromNpcDoc();
         PublishNpc();
     }
 
@@ -254,7 +253,7 @@ public sealed partial class AppState
             if (!_npcBodyDrafts.TryGetValue(_selectedId, out var byApp)) _npcBodyDrafts[_selectedId] = byApp = new();
             byApp[_appearanceIndex] = CopyBody(sourceUi);
         }
-        _npcBody.ApplyNpcBodyDraft(_selectedId, _appearanceIndex, sourceUi);
+        ApplyNpcBodyDraftFromNpcDoc(_selectedId, _appearanceIndex, sourceUi);
         SyncMannequin();
         PublishNpc();
         return true;
@@ -842,7 +841,7 @@ public sealed partial class AppState
         }
         var selectedId = _selectedId;
         var appearanceIndex = _appearanceIndex;
-        if (restored.Body != null) _npcBody.ApplyNpcBodyDraft(selectedId, appearanceIndex, restored.Body);
+        if (restored.Body != null) ApplyNpcBodyDraftFromNpcDoc(selectedId, appearanceIndex, restored.Body);
         SyncMannequin();
         PublishNpc();
         return true;
@@ -1150,7 +1149,7 @@ public sealed partial class AppState
         }
         // 表换了：体型滑块的同 (npcId, appearance) 缓存要失效（重读当前 NPC 身形 / 空选清掉 NPC 体型）
         NpcPresetView?.NotifyChangesCleared();
-        if (bodyPreviewReset) _npcBody.RequestPreviewRefresh();
+        if (bodyPreviewReset) RequestPreviewRefreshFromNpcDoc();
         SyncMannequin();
         PublishNpc();
     }
@@ -1196,7 +1195,7 @@ public sealed partial class AppState
             _cloneBodyNpcId = 0;
         }
         if (!hadNpc && !hadBody) return;
-        if (hadBody) _npcBody.RequestPreviewRefresh();
+        if (hadBody) RequestPreviewRefreshFromNpcDoc();
         SyncMannequin();
     }
 

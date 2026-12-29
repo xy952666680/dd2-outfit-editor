@@ -231,7 +231,7 @@ internal static partial class Program
         {
             var nh = new AppHost();
             var nw = new WorkspaceState(nh, new EditStore());
-            var napp = new AppState(nw, nh, new NpcEditStore(), new BodyShapeState());
+            var napp = new AppState(nw, nh, new NpcEditStore(), null, null, null);
             var preset = new NpcPresetState(napp);
             var appEvents = 0; var viewEvents = 0; var last = AppChange.None;
             napp.Changed += c => { appEvents++; last = c; };
@@ -260,7 +260,7 @@ internal static partial class Program
             var assets = new NewAssetState(mh, mw);
             var asm = new SceneAssembler(mh, mw);
             var lookup = new MeshLookup(mh);
-            var mapp = new AppState(mw, mh, null, null, assets, asm, lookup);
+            var mapp = new AppState(mw, mh, null, assets, asm, lookup);
             var fe = new FileEditState(mapp);
             var appEvents = 0; var viewEvents = 0; var last = AppChange.None;
             mapp.Changed += c => { appEvents++; last = c; };
@@ -280,6 +280,37 @@ internal static partial class Program
             Eq("meshDoc.show.snapshot", 0, mapp.MeshDoc.HiddenMeshCount);
             fe.Dispose();
             mw.Dispose();
+        }
+
+        // Body 切片（Phase 3C）：拖动只改值 + Revision 不广播；切换型改动一次提交 Body；视图同步通知
+        {
+            var bh = new AppHost();
+            var bw = new WorkspaceState(bh, new EditStore());
+            var bapp = new AppState(bw);
+            var bstate = new BodyShapeState(bapp);
+            var appEvents = 0; var viewEvents = 0; var last = AppChange.None;
+            bapp.Changed += c => { appEvents++; last = c; };
+            bstate.Changed += () => viewEvents++;
+            var slider = BodySliderCatalog.Sliders[0];
+            var rev0 = bstate.Revision;
+
+            bstate.Set(false, "F", slider.Key, slider.Neutral + 1);
+            Check("body.set.revision", bstate.Revision > rev0);
+            Eq("body.set.appEvents", 0, appEvents);
+            Eq("body.set.viewEvents", 0, viewEvents);
+            Eq("body.set.value", slider.Neutral + 1, bstate.Get(false, "F", slider));
+
+            bstate.Copy(false, "F", new Dictionary<string, double> { [slider.Key] = slider.Neutral + 2 });
+            Eq("body.copy.appEvents", 1, appEvents);
+            Eq("body.copy.viewEvents", 1, viewEvents);
+            Check("body.copy.slice", last == AppChange.Body, last.ToString());
+            Eq("body.copy.snapshotRevision", bstate.Revision, bapp.BodyDoc.Revision);
+
+            bstate.RequestPreviewRefresh();
+            Eq("body.refresh.appEvents", 2, appEvents);
+            Eq("body.refresh.viewEvents", 2, viewEvents);
+            Check("body.refresh.slice", last == AppChange.Body, last.ToString());
+            bw.Dispose();
         }
 
         // 假人 NPC 预览：未知性别不能沿用上一性别模型；空选清空预览；清预览不动性别

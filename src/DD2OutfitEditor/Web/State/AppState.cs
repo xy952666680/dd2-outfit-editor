@@ -21,8 +21,17 @@ public enum AppChange
     NpcDoc = 32,
     /// <summary>网格文档会话切片：分组草稿 / 树缓存 / 眼睛 / 步历史 / 几何版本。</summary>
     MeshDoc = 64,
-    All = Nav | Focus | Panel | Man | StyleDoc | NpcDoc | MeshDoc,
+    /// <summary>体型切片：模拟 / NPC编辑 × 男女滑块值、NPC 体型跟踪、Revision。</summary>
+    Body = 128,
+    All = Nav | Focus | Panel | Man | StyleDoc | NpcDoc | MeshDoc | Body,
 }
+
+/// <summary>体型切片的只读快照（Phase 3C）。</summary>
+public sealed record BodyDocSnapshot(
+    long Revision,
+    uint NpcId,
+    int NpcAppearance,
+    string? NpcGender);
 
 /// <summary>网格文档会话切片的只读快照（Phase 3B）。</summary>
 public sealed record MeshDocSnapshot(
@@ -110,6 +119,7 @@ public sealed partial class AppState : IDisposable
     private long _styleVersion;
     private long _npcVersion;
     private long _meshVersion;
+    private long _bodyVersion;
     private bool _disposed;
 
     // 假人切片：模拟 / NPC编辑 各一套记录（每套男女互不共用七槽 + 发型）；显隐共用一份
@@ -144,20 +154,17 @@ public sealed partial class AppState : IDisposable
     internal NpcPresetState? NpcPresetView;
     internal FileEditState? MeshView;
 
-    public AppState(WorkspaceState workspace) : this(workspace, null, null, null, null, null, null) { }
+    public AppState(WorkspaceState workspace) : this(workspace, null, null, null, null, null) { }
 
-    public AppState(WorkspaceState workspace, AppHost? host, NpcEditStore? store, BodyShapeState? body)
-        : this(workspace, host, store, body, null, null, null) { }
-
-    public AppState(WorkspaceState workspace, AppHost? host, NpcEditStore? store, BodyShapeState? body,
+    public AppState(WorkspaceState workspace, AppHost? host, NpcEditStore? store,
         NewAssetState? assets, SceneAssembler? assembler, MeshLookup? lookup)
     {
         _workspace = workspace;
-        if (host != null && store != null && body != null)
+        InitBodyState();
+        if (host != null && store != null)
         {
             _npcHost = host;
             _npcStore = store;
-            _npcBody = body;
             LoadApplied();
             _npcHost.Npcs.Loaded += OnTableLoaded;
         }
@@ -175,6 +182,7 @@ public sealed partial class AppState : IDisposable
     public long StyleVersion { get { lock (_gate) return _styleVersion; } }
     public long NpcVersion { get { lock (_gate) return _npcVersion; } }
     public long MeshVersion { get { lock (_gate) return _meshVersion; } }
+    public long BodyVersion { get { lock (_gate) return _bodyVersion; } }
 
     public LeftListKind LeftList { get { lock (_gate) return _left; } }
     public CenterPage Center { get { lock (_gate) return _batch ? CenterPage.BatchPanel : _center; } }
@@ -934,6 +942,12 @@ public sealed partial class AppState : IDisposable
             manChanged = true;
             _pendingNpcManChanged = false;
         }
+        // NpcDoc 内同步过体型：同一次提交带上 Body 并通知体型视图
+        if ((change & (AppChange.NpcDoc | AppChange.Body)) != 0 && _pendingBodyChanged)
+        {
+            change |= AppChange.Body;
+            _pendingBodyChanged = false;
+        }
         lock (_gate)
         {
             if ((change & AppChange.Nav) != 0) _navVersion++;
@@ -943,6 +957,7 @@ public sealed partial class AppState : IDisposable
             if ((change & AppChange.StyleDoc) != 0) _styleVersion++;
             if ((change & AppChange.NpcDoc) != 0) _npcVersion++;
             if ((change & AppChange.MeshDoc) != 0) _meshVersion++;
+            if ((change & AppChange.Body) != 0) _bodyVersion++;
         }
         // 薄视图事件（旧消费方）与 AppState.Changed 都在最终状态就位后发；每个订阅方只收自己订的那一路
         if (leftChanged) LeftView?.NotifyChanged();
@@ -950,6 +965,7 @@ public sealed partial class AppState : IDisposable
         if (manChanged || panelChanged) MannequinView?.NotifyChanged();
         if ((change & AppChange.NpcDoc) != 0) NpcPresetView?.NotifyChanged();
         if ((change & AppChange.MeshDoc) != 0) MeshView?.NotifyChanged();
+        if ((change & AppChange.Body) != 0) BodyView?.NotifyChanged();
 
         var s = Snapshot;
         AppPaths.Log($"[ctx] {intent} ActiveEdit={s.ActiveEdit} Center={s.Center} Left={s.LeftList} " +
@@ -966,6 +982,7 @@ public sealed partial class AppState : IDisposable
         DisposeMeshDoc();
         NpcPresetView = null;
         MeshView = null;
+        BodyView = null;
         Changed = null;
     }
 }

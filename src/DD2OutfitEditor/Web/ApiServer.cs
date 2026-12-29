@@ -52,7 +52,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<ListState>();
         builder.Services.AddSingleton<MeshListState>();
         builder.Services.AddSingleton<NpcListState>();
-        builder.Services.AddSingleton<BodyShapeState>();
+        builder.Services.AddSingleton<BodyShapeState>(sp => new BodyShapeState(sp.GetRequiredService<AppState>()));
         builder.Services.AddSingleton<FavoritesStore>();
         builder.Services.AddSingleton<EditStore>();
         builder.Services.AddSingleton<WorkspaceState>();
@@ -60,7 +60,6 @@ public sealed partial class ApiServer
             sp.GetRequiredService<WorkspaceState>(),
             sp.GetRequiredService<AppHost>(),
             sp.GetRequiredService<NpcEditStore>(),
-            sp.GetRequiredService<BodyShapeState>(),
             sp.GetRequiredService<NewAssetState>(),
             sp.GetRequiredService<SceneAssembler>(),
             sp.GetRequiredService<MeshLookup>()));

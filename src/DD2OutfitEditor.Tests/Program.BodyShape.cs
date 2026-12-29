@@ -8,7 +8,10 @@ internal static partial class Program
     // ---- 体型真值（Web/BodyShapeState）：模拟/NPC编辑 × 男女 分开存；拖动不发事件；切换型发 Changed ----
     private static void BodyShapeTests()
     {
-        var state = new BodyShapeState();
+        var host = new AppHost();
+        var workspace = new WorkspaceState(host, new EditStore());
+        var app = new AppState(workspace);
+        var state = new BodyShapeState(app);
         var sliders = BodySliderCatalog.Sliders;
         var first = sliders[0];
         var second = sliders[1];
