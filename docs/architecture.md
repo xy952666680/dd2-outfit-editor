@@ -1309,9 +1309,10 @@ src/DD2OutfitEditor/
 │  ├─ three.min.js                （r160 本地，不走 CDN）
 │  └─ data/        body-sliders.json
 
-src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq，不打包；885 条断言：Program.cs 核心 + 13 个领域 partial — Assets/BodySliders/Context/Editing/Export/Favorites/Masks/MeshGroups/NpcPresets/Preview/Replace/Runtime/Storage）
+src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq/Skip，不打包；约 1022 条断言：Program.cs 核心 + 17 个领域 partial — Assets/BodyShape/BodySliders/Context/Editing/Export/Favorites/Masks/MeshGroups/NpcDraftHistory/NpcPresets/Preview/PreviewGateway/Replace/Runtime/Storage/VirtualList；`Main` 把 `AppPaths.DataDir` 指到临时目录（`UseDataDir`）整轮结束删掉，测试不共享落盘状态；依赖本机游戏的断言（`pfb.rsz.rebuild`）缺失时打 `SKIP <名> — <原因>` 并计入末尾 `skipped`，不许静默变绿）
 tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + registry-verify + lang-check + ui-audit（可选）一条命令
 tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
+scripts/check-cycles.mjs       wwwroot/js 循环依赖检查（Tarjan SCC；check.sh 第 3 步里跑；旧的 scripts/check-modules.mjs 与 js-imports 重复已删）
 tools/body-eval-selftest.mjs   体型求值器自检（node 零依赖：默认=rest / 身高 215 / 腰高 ±100 / gain·range 换算 / 步长 / 旋转；check.sh 第 3 步里跑）
 tools/ui-clean.mjs / tools/ui-clean.baseline  UI 清理检查（node 零依赖：wwwroot/ui/*.css 死样式 / 孤儿 .razor / 未用 JS 导出；基线只减不增；check.sh 第 6 步）
 tools/lang-check.py            语言包检查（en 为基准：zh-CN / ja 缺键、多键、空键名、空值一票否决；check.sh 第 9 步）

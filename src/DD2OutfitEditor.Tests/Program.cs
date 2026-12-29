@@ -13,6 +13,7 @@ internal static partial class Program
 {
     private static int _failed;
     private static int _passed;
+    private static int _skipped;
 
     private static void Check(string name, bool ok, string? detail = null)
     {
@@ -28,7 +29,31 @@ internal static partial class Program
     private static void Eq<T>(string name, T expected, T actual) =>
         Check(name, EqualityComparer<T>.Default.Equals(expected, actual), $"expected={expected} actual={actual}");
 
+    /// <summary>跳过一条依赖外部环境的断言（比如本机没装游戏）：必须打印出来并计数，不许静默变绿。</summary>
+    private static void Skip(string name, string reason)
+    {
+        _skipped++;
+        Console.WriteLine($"SKIP {name} — {reason}");
+    }
+
     private static int Main()
+    {
+        // 测试数据一律写临时目录，不碰测试 bin 下的 data/（跨轮残留 / 并发 / 影响后续用例）
+        var dataDir = Path.Combine(Path.GetTempPath(), "dd2-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dataDir);
+        AppPaths.UseDataDir(dataDir);
+        try
+        {
+            return RunAll();
+        }
+        finally
+        {
+            AppPaths.UseDataDir(null);
+            try { Directory.Delete(dataDir, true); } catch { /* 清理失败不算用例失败 */ }
+        }
+    }
+
+    private static int RunAll()
     {
         Masks();
         Visibility();
@@ -85,7 +110,7 @@ internal static partial class Program
         PreviewGatewayTests();
         BodyShapeTests();
 
-        Console.WriteLine($"{_passed} passed, {_failed} failed");
+        Console.WriteLine($"{_passed} passed, {_failed} failed, {_skipped} skipped");
         return _failed == 0 ? 0 : 1;
     }
 

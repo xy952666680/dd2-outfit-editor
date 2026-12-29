@@ -191,10 +191,16 @@ internal static partial class Program
         Check("rsz.library.local", libPath != null && PfbBuilder.LooksValid(libPath), libPath ?? "null");
         Check("rsz.library.sample-shell", libPath != null && PfbBuilder.ParsesSampleShell(libPath));
         Check("rsz.library.reject-missing", !PfbBuilder.LooksValid(Path.Combine(AppPaths.DataDir, "no-such-lib.json")));
-        var gamePfb = Path.Combine(@"D:\Games\steamapps\common\Dragons Dogma 2",
+        var gameDir = Environment.GetEnvironmentVariable("DD2_GAME_DIR");
+        if (string.IsNullOrWhiteSpace(gameDir)) gameDir = @"D:\Games\steamapps\common\Dragons Dogma 2";
+        var gamePfb = Path.Combine(gameDir,
             "natives", "STM", "AppSystem", "CharaEdit", "ch000", "Parts", "pants", "wl", "mesh",
             "pants_001_wl_f.pfb.18");
-        if (PfbBuilder.HasRszLibrary && File.Exists(gamePfb))
+        if (!PfbBuilder.HasRszLibrary || !File.Exists(gamePfb))
+        {
+            Skip("pfb.rsz.rebuild", $"本机没有游戏样壳（设 DD2_GAME_DIR 指向游戏目录后跑）：{gamePfb}");
+        }
+        else
         {
             var vanilla = File.ReadAllBytes(gamePfb);
             const string longer2 = "Character/_kit/_equipment/pants/10001/pants_10001_wl_f.mesh";

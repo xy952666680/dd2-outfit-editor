@@ -8,7 +8,10 @@ public static class AppPaths
     public static string BaseDir => AppContext.BaseDirectory;
     /// <summary>语言包目录（exe 外，可编辑）</summary>
     public static string LangDir => Path.Combine(BaseDir, "Language");
-    public static string DataDir { get { var d = Path.Combine(BaseDir, "data"); Directory.CreateDirectory(d); return d; } }
+    private static string? _dataDirOverride;
+    /// <summary>测试用：把 data 根指到临时目录（null 恢复 exe 同级 data/）——测试不共享落盘状态。</summary>
+    public static void UseDataDir(string? dir) => _dataDirOverride = string.IsNullOrWhiteSpace(dir) ? null : dir;
+    public static string DataDir { get { var d = Path.Combine(_dataDirOverride ?? BaseDir, "data"); Directory.CreateDirectory(d); return d; } }
     public static string LogDir { get { var d = Path.Combine(BaseDir, "logs"); Directory.CreateDirectory(d); return d; } }
     public static string LogFile => Path.Combine(LogDir, "app.log");
     public static string SettingsFile => Path.Combine(BaseDir, "settings.json");

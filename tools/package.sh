@@ -121,7 +121,7 @@ PY
 
 kill "$PID" 2>/dev/null || true
 for i in $(seq 1 20); do kill -0 "$PID" 2>/dev/null || break; sleep 0.3; done
-if kill -0 "$PID" 2>/dev/null; then echo "WARN: 冒烟进程未退出（pid $PID），临时目录留着：$STAGE_TMP"; exit 1; fi
+if kill -0 "$PID" 2>/dev/null; then echo "WARN: 冒烟进程未退出（pid $PID）"; exit 1; fi
 rm -rf "$STAGE_TMP"
 echo "OK: $ZIP"
 ls -la "$ZIP"

@@ -72,7 +72,10 @@ public static class BodySliderCatalog
             var list = new List<BodySliderDef>();
             foreach (var item in arr.EnumerateArray())
             {
-                string Get(string name) => item.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
+                // 一条坏记录不能拖掉整张表：逐条兜底，跳过坏的
+                try
+                {
+                    string Get(string name) => item.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
                     ? v.GetString() ?? "" : "";
                 double Num(string name, double d) => item.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number
                     ? v.GetDouble() : d;
@@ -108,6 +111,11 @@ public static class BodySliderCatalog
                     Num("step", 1), a, b, GainOf("F"), GainOf("M"),
                     Pair("range", "F", false), Pair("range", "F", true),
                     Pair("range", "M", false), Pair("range", "M", true), srcLo, srcHi));
+                }
+                catch (Exception e)
+                {
+                    AppPaths.Log("BodySliderCatalog skip bad slider: " + e.Message);
+                }
             }
             return list;
         }

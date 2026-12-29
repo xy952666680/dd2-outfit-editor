@@ -357,6 +357,9 @@ public sealed partial class GameFiles
             _dupKeys.Clear();
             _shellPaths.Clear();
             _shellMdf.Clear();
+            _versions.Clear();
+            _versions.Add("251211553");
+            _versions.Add("260421070");
             PakPaths = [];
         }
     }

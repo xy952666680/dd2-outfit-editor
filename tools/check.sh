@@ -51,6 +51,8 @@ if command -v node >/dev/null 2>&1; then
   # 语法过了不等于模块图对：路径拼错、具名导入写错名字在语法上都合法，
   # 只会在运行期炸。set -e 会让它的非 0 直接终止整个 check.sh。
   node tools/js-imports.mjs
+  # 循环依赖（wwwroot/js 模块图双向 / 多跳环）：环不影响语法检查，但会让模块初始化顺序变成玄学
+  node scripts/check-cycles.mjs
   # 体型求值器自检（body-eval.js：默认=rest / 身高 215 / 腰高 ±100 / clamp / 旋转）
   node tools/body-eval-selftest.mjs
 else
