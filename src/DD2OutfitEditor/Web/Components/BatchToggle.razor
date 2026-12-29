@@ -39,7 +39,7 @@
         Context.Changed += OnChanged;
         L.Changed += OnChanged;
         // 数据载入完成要重新渲染：按钮的可用状态跟着 CanEnter 变
-        Host.StylesChanged += OnChanged;
+        Host.DataChanged += OnChanged;
     }
 
     private void Toggle()
@@ -64,6 +64,6 @@
         _disposed = true;
         Context.Changed -= OnChanged;
         L.Changed -= OnChanged;
-        Host.StylesChanged -= OnChanged;
+        Host.DataChanged -= OnChanged;
     }
 }

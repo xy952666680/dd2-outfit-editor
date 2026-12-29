@@ -48,7 +48,7 @@
     protected override void OnInitialized()
     {
         Context.Changed += OnContextChanged;
-        Host.StylesChanged += OnChanged;
+        Host.DataChanged += OnChanged;
         NpcPreset.Changed += OnChanged;
         L.Changed += OnChanged;
     }
@@ -157,7 +157,7 @@
     {
         _disposed = true;
         Context.Changed -= OnContextChanged;
-        Host.StylesChanged -= OnChanged;
+        Host.DataChanged -= OnChanged;
         NpcPreset.Changed -= OnChanged;
         L.Changed -= OnChanged;
     }

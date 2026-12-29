@@ -215,7 +215,7 @@
         _ = InvokeAsync(() =>
         {
             if (_disposed) return;
-            // StylesChanged 只在数据定稿时发（Ready / Failed），不会出现「中间的空快照」
+            // DataChanged 只在数据定稿时发（Ready / Failed），不会出现「中间的空快照」
             _snapshot = Feed.Current;
             // 行是重建出来的新实例：按 Style+Gender 重新对上，别用引用比较把选中清掉
             SyncSelectedFromWorkspace();

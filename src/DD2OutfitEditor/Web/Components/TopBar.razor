@@ -197,7 +197,7 @@
 
     protected override void OnInitialized()
     {
-        Host.StylesChanged += OnStylesChanged;
+        Host.DataChanged += OnStylesChanged;
         Workspace.SaveStateChanged += OnSaveStateChanged;
         NpcPreset.Changed += OnSaveStateChanged;
         Context.Changed += OnContextChanged;
@@ -391,7 +391,7 @@
     public void Dispose()
     {
         _disposed = true;
-        Host.StylesChanged -= OnStylesChanged;
+        Host.DataChanged -= OnStylesChanged;
         Workspace.SaveStateChanged -= OnSaveStateChanged;
         NpcPreset.Changed -= OnSaveStateChanged;
         Context.Changed -= OnContextChanged;

@@ -36,7 +36,7 @@ public sealed partial class AppState
         _feAssets = assets;
         _feAssembler = assembler;
         _feLookup = lookup;
-        _feHost.StylesChanged += OnStylesChanged;
+        _feHost.DataChanged += OnStylesChanged;
         _feAssets.MeshReverted += OnMeshReverted;
     }
 
@@ -427,7 +427,7 @@ public sealed partial class AppState
 
     private void DisposeMeshDoc()
     {
-        if (_feHost != null) _feHost.StylesChanged -= OnStylesChanged;
+        if (_feHost != null) _feHost.DataChanged -= OnStylesChanged;
         if (_feAssets != null) _feAssets.MeshReverted -= OnMeshReverted;
     }
 

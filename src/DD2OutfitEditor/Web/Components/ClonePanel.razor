@@ -129,8 +129,7 @@
         _bodySourceNpcId = Preset.CloneBodyNpcId;
         Preset.Changed += OnChanged;
         Favorites.Changed += OnChanged;
-        Host.StylesChanged += OnChanged;
-        Host.Npcs.Loaded += OnChanged;
+        Host.DataChanged += OnChanged;
         L.Changed += OnChanged;
     }
 
@@ -293,8 +292,7 @@
         _disposed = true;
         Preset.Changed -= OnChanged;
         Favorites.Changed -= OnChanged;
-        Host.StylesChanged -= OnChanged;
-        Host.Npcs.Loaded -= OnChanged;
+        Host.DataChanged -= OnChanged;
         L.Changed -= OnChanged;
     }
 }

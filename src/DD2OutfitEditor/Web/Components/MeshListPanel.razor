@@ -110,7 +110,7 @@
     {
         InitGate(Visible);
         _vlist.ScrollTop = View.ScrollTop;
-        Host.StylesChanged += OnChanged;
+        Host.DataChanged += OnChanged;
         Assets.Changed += OnChanged;
         FileEdit.Changed += OnChanged;
         Context.Changed += OnChanged;
@@ -254,7 +254,7 @@
         _disposed = true;
         DetachVirtual(JS, _selfRef, keyboard: false);
         _selfRef = null;
-        Host.StylesChanged -= OnChanged;
+        Host.DataChanged -= OnChanged;
         Assets.Changed -= OnChanged;
         FileEdit.Changed -= OnChanged;
         Context.Changed -= OnChanged;

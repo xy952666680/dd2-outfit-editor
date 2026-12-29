@@ -114,8 +114,7 @@
         InitGate(Visible);
         _vlist.ScrollTop = View.ScrollTop;
         Preset.Changed += OnPresetChanged;
-        Host.Npcs.Loaded += OnNpcsChanged;
-        Host.StylesChanged += OnStylesChanged;
+        Host.DataChanged += OnDataChanged;
         Favorites.Changed += OnFavoritesChanged;
         Context.Changed += OnContextChanged;
         L.Changed += OnLanguageChanged;
@@ -286,19 +285,12 @@
         _ = InvokeAsync(RequestRender);
     }
 
-    private void OnNpcsChanged()
+    private void OnDataChanged()
     {
         if (_disposed) return;
         _total = Host.Npcs.Entries.Sum(e => e.Costumes.Count);
         _allRows = NpcFilter.Rows(Host.Npcs.Entries).ToList();
         Rebuild();
-        RefreshOpen();
-        _ = InvokeAsync(RequestRender);
-    }
-
-    private void OnStylesChanged()
-    {
-        if (_disposed) return;
         RefreshOpen();
         _ = InvokeAsync(RequestRender);
     }
@@ -458,8 +450,7 @@
         DetachVirtual(JS, _selfRef, keyboard: true);
         _selfRef = null;
         Preset.Changed -= OnPresetChanged;
-        Host.Npcs.Loaded -= OnNpcsChanged;
-        Host.StylesChanged -= OnStylesChanged;
+        Host.DataChanged -= OnDataChanged;
         Favorites.Changed -= OnFavoritesChanged;
         Context.Changed -= OnContextChanged;
         L.Changed -= OnLanguageChanged;

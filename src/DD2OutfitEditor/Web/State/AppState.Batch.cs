@@ -18,12 +18,12 @@ public sealed partial class AppState
     {
         _batchLocalizer = localizer;
         _lastGender = Mannequin.Gender ?? "";
-        _feHost.StylesChanged += OnBatchStylesChanged;
+        _feHost.DataChanged += OnBatchStylesChanged;
     }
 
     private void DisposeBatch()
     {
-        if (_feHost != null) _feHost.StylesChanged -= OnBatchStylesChanged;
+        if (_feHost != null) _feHost.DataChanged -= OnBatchStylesChanged;
     }
 
     private bool BatchReady => _feHost != null && _batchLocalizer != null;

@@ -89,7 +89,7 @@ public static class ArchLint
             ["src/DD2OutfitEditor"],
             [".cs"],
             // 只有 AppHost 能发「载入」这一对事件；别处再发就是第二条时序
-            new Regex(@"\b(StylesChanged|LoadStarted)\?\.Invoke\s*\(", RegexOptions.Compiled),
+            new Regex(@"\b(StylesChanged|DataChanged|LoadStarted)\?\.Invoke\s*\(", RegexOptions.Compiled),
             SkipComments: true,
             AllowFiles: ["Core/AppHost.cs"]),
 

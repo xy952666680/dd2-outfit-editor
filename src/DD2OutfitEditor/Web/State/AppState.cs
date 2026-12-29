@@ -169,7 +169,7 @@ public sealed partial class AppState : IDisposable
             _npcHost = host;
             _npcStore = store;
             LoadApplied();
-            _npcHost.Npcs.Loaded += OnTableLoaded;
+            _npcHost.DataChanged += OnTableLoaded;
         }
         if (host != null && assets != null && assembler != null && lookup != null)
             InitializeMeshDoc(host, assets, assembler, lookup);

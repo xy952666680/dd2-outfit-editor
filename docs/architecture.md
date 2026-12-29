@@ -816,7 +816,7 @@ grid-template-columns: 300fr 300fr 300fr 600fr      /* 1500 基准 = 300/300/300
 - 数据（都只列「已修改的项目」）：网格栏 = `NewAssetState.ReplacedNames()`（网格修改落盘的替换件，目录在的）；样式栏 = `Workspace.EditedRows()`（含草稿；行上两枚徽标同左栏 `IsDraft` 编辑中 / `IsSavedEdit` 已修改）；NPC 栏 = `NpcPresetState.EditedIds` 展开成 `NpcFilter.Rows` 外观行（按 `EditedOnly` 筛；行上「编辑中」= `Preset.HasDraft(npc.Id)`）。筛选/搜索：网格栏 `UiFilterBar`（分类/部位/性别）+ 名称搜索、`MeshListing.Filter`；样式栏 `UiFilterBar`（分类/性别）+ 样式/物品名搜索、`StyleFilter.MatchRow`；NPC 栏性别/种族 `UiSelect` + 真名搜索、`NpcFilter.Apply`（只列已修改的 NPC：`NpcQuery` 的 `EditFilter.Edited` + `EditedIds`）。行样式分别复用 `MeshListPanel`（`.ml-row`）/ `ListPanel`（`[编号] 名称 | 已改/MOD | 性别 | 星`）/ `NpcListPanel`（`.np-rowitem`）的 `.lp-row` 结构（列表样式只此一份，在 `ui/lists.css`）。
 - 选择（同网格分组页 `FileEditPanel.ClickRow`）：点行 = 切换选中（Ctrl 式多选，不用按 Ctrl）；Shift+点 = 锚点到这行的范围（替换选区）；锚点 = 最近一次普通点击的行；三栏各自记选区，筛选后选区保留，只剔掉已不存在的项。
 - 操作：`恢复默认` = 只处理三栏选中项（网格 `NewAssetState.RevertReplace`、样式 `Context.ResetRows(rows)`（→ `AppState.ResetStyleRows`；只还原传入的那些行，与编辑器「复原」同口径）、NPC `NpcPresetState.RestoreNpc(id)`（立即落盘 `npc-edits.json`））；`全部恢复` = 三栏全清（`Context.ResetAll()`（→ `AppState.ResetStyleAll`）+ `NpcPresetState.RestoreAll` + `NewAssetState.RevertAllReplaces`，与左栏「恢复默认 (N)」只清样式**不是**同一件事）。**两个按钮都先弹操作确认框**（`.em-cmask` 盖在弹窗上，无标题栏，只有两行正文 + 底部按钮）：`将删除以下 {n} 项的修改信息吗？` / `网格 {m} / 样式 {s} / NPC {p}`，底部危险色按钮写 `恢复默认` 或 `全部恢复` + `取消`；同一个 `editMgr.ask` / `editMgr.byCol` key，只有按钮字和计数不同。确认后弹窗保持打开、列表刷新为空。
-- 订阅 `Context.Changed` / `NpcPresetState.Changed` / `NewAssetState.Changed` / `Host.Npcs.Loaded` / `Host.StylesChanged` / `Favorites.Changed` / `L.Changed`（`Dispose` 成对退订）。
+- 订阅 `Context.Changed` / `NpcPresetState.Changed` / `NewAssetState.Changed` / `Host.DataChanged` / `Favorites.Changed` / `L.Changed`（`Dispose` 成对退订）。
 
 落盘失败、`edits.json` 版本不认这类「数据面出问题」，统一在顶栏 `tb-hint` 一行说，不在 3D 区或弹窗里重复。
 
@@ -982,7 +982,7 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 | `Program.Main` | 工具分支（`--dump-paths` / `--ui-lint` / `--ui-audit`）→ 单实例 → `AppHost` → `ApiServer` → `StartupPipeline.Start` → `MainWindow` |
 | `SingleInstance` | `TryAcquire(out Mutex, headless)` / `ActivateExisting("DD2OutfitEditor")`；第二个实例只把已有窗口拉到前台后退出 |
 | `Shell/MainWindow` | WinForms 宿主：`WebView2`（`AutoScaleMode.None`，边缘 `WM_NCHITTEST` 自己回报缩放热区）；**关窗只清托盘 + `WorkspaceState.Dispose()`**（一切编辑保存即整份落盘）。窗口每次打开都是 **1500×900 DIP 居中**、最小同值（`MinCssW/H` = `DefaultCssW/H`）；**窗口尺寸/位置/最大化不记忆**（`settings.json` 不存窗口矩形；小屏工作区装不下时最小尺寸降级并写 log） |
-| `Core/AppHost` | 领域根：`Settings`、`Files`、`Snapshot`、`Materials`、`LoadState`、`LoadGeneration`、`LastLoadError`、`Startup`、`Phase{Idle,Loading,Ready,Failed}`、`LoadStarted`、`StylesChanged/SettingsChanged`；`RequestLoad(dir)`、`ClearCaches()`、`RebuildProbeData()`、`RebuildDatabase()`、`ProbeState/ReadProbeReport/EnsureProbe/FreezeProbe/PrepareProbe`、`ClearMaterialsAsync` |
+| `Core/AppHost` | 领域根：`Settings`、`Files`、`Snapshot`、`Materials`、`LoadState`、`LoadGeneration`、`LastLoadError`、`Startup`、`Phase{Idle,Loading,Ready,Failed}`、`LoadStarted`、`StylesChanged`、`DataChanged`、`SettingsChanged`；`RequestLoad(dir)`、`ClearCaches()`、`RebuildProbeData()`、`RebuildDatabase()`、`ProbeState/ReadProbeReport/EnsureProbe/FreezeProbe/PrepareProbe`、`ClearMaterialsAsync` |
 | `StartupPipeline` | `Stage{Idle,Probe,Data,Compat,Ready,Failed}` + `Current/Detail/Done/Total` + `Changed`。**界面不订这个 `Changed`**（闸门自己每秒重算，见下）；阶段只当日志指纹用 |
 | `Core/InstallCheck` | 软件完整性：8 件随包文件「在 + 非 0 字节」→ 返回缺哪几件（`InstallItem(Key, Path)`）。**唯一判定处**，闸门第一道就判它；不校验哈希、不解压任何东西 |
 | `Shell/WebViewCache` | WebView2 磁盘缓存：`BrowserArguments()`（`--disk-cache-size` 64 MB 等）、`PruneIfLarge()`、`TotalCacheBytes()`；**不是** 3D 贴图/网格缓存 |
@@ -1005,7 +1005,7 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 **路径清单没有独立阶段**：`GameFiles.Load` 按 `data/dd2.list` → 游戏目录 → 内置 `res/paths/dd2.list.gz` 取一份，
 不联网；清单本身在不在属于第一道闸门（软件完整性）的事。
 
-**闸门按需轮询**：`GateOverlay` 只在不是 `Ok` 时挂 1 秒定时器自己重算「现在能不能用」（过了闸门就停表，不常驻扫描），并订 `Host.SettingsChanged / StylesChanged / LoadStarted` 在换目录 / 载入 / 改设置后重新判一次并重挂表（Dispose 全部退订）。判据按这个顺序落（先命中先落）：
+**闸门按需轮询**：`GateOverlay` 只在不是 `Ok` 时挂 1 秒定时器自己重算「现在能不能用」（过了闸门就停表，不常驻扫描），并订 `Host.SettingsChanged / DataChanged / LoadStarted` 在换目录 / 载入 / 改设置后重新判一次并重挂表（Dispose 全部退订）。判据按这个顺序落（先命中先落）：
 
 | 顺序 | 模式 | 触发 | 按钮 |
 |---|---|---|---|
@@ -1064,7 +1064,7 @@ pak 文件名都没变，签名不会失配，缓存会一直停在被覆盖前�
 
 `--headless` 只起服务不起窗口，`Thread.Sleep(Infinite)` 保活 —— 自动化验证用它。
 
-**一次重载只有一个时序**：`LoadStarted`（数据即将失效，要落盘的在这里做，**不要**重置 UI）→ `StylesChanged`（定稿：Ready 或 Failed，此刻 `Snapshot` 就是最终值，每次载入只发一次）。`Styles` / `Snapshot` / `Meshes` 绑定成一个不可变 `StyleState` 一次性 Volatile 发布（setter 不发事件，中间的空快照不对外——订阅方不需要写「载入中」分支，读方也不会拿到半新半旧的组合）。`RebuildProbeData` 清数据也走同一条：`LoadStarted` → 清 → `StylesChanged(Failed)`，且只能由 `RebuildDatabaseAsync` 在 `_loadGate` 内（顺带自增代次让在途 `LoadGame` 作废）调用。
+**一次重载只有一个时序**：`LoadStarted`（数据即将失效，要落盘的在这里做，**不要**重置 UI）→ `StylesChanged`（数据管线内部：`StyleFeed` / `WorkspaceState` / `MeshLookup` / `AssetRegistry` 登记）→ `DataChanged`（定稿后的唯一界面入口：Ready 或 Failed，此刻 `Snapshot`、NPC 表与 Workspace 重载都已完成，每次载入只发一次）。`Styles` / `Snapshot` / `Meshes` 绑定成一个不可变 `StyleState` 一次性 Volatile 发布（setter 不发事件，中间的空快照不对外——订阅方不需要写「载入中」分支，读方也不会拿到半新半旧的组合）。`RebuildProbeData` 清数据也走同一条：`LoadStarted` → 清 → `StylesChanged(Failed)`，且只能由 `RebuildDatabaseAsync` 在 `_loadGate` 内（顺带自增代次让在途 `LoadGame` 作废）调用。
 
 ### 契约
 
@@ -1641,7 +1641,8 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | 事件 | 发布者 | 何时发 | 典型订阅者 | 线程 |
 |---|---|---|---|---|
 | `AppHost.LoadStarted` | `AppHost.LoadGame` / `RebuildProbeData` | 数据即将失效（每次载入一次） | 闸门 / 顶栏 | 载入线程 |
-| `AppHost.StylesChanged` | `AppHost.LoadGame` / `RebuildProbeData` | 定稿：Ready 或 Failed，每次载入一次；`Snapshot` 是最终值 | `StyleFeed`、`WorkspaceState`、`MeshLookup`、`TopBar`、`MeshListPanel` | 载入线程 |
+| `AppHost.StylesChanged` | `AppHost.LoadGame` / `RebuildProbeData` | 定稿：Ready 或 Failed，每次载入一次；`Snapshot` 是最终值 | 数据管线内部：`StyleFeed`、`WorkspaceState`、`MeshLookup`、`ApiServer`（imports 登记） | 载入线程 |
+| `AppHost.DataChanged` | `AppHost.LoadGame` / `RebuildProbeData`（紧跟 `StylesChanged`） | 后台数据代次定稿：样式快照 + NPC 表 + Workspace 重载都已完成 | UI / AppState 唯一入口：`TopBar` `ListPanel` `MeshListPanel` `NpcListPanel` `MannequinPanel` `FileEditPanel` `EditManagerDialog` `ClonePanel` `GateOverlay` `ViewerPanel` `BatchToggle` `LeftActionBar`；`AppState` Batch / MeshDoc / NpcDoc 切片 | 载入线程 |
 | `AppHost.SettingsChanged` | `Settings.Save` 之后 | 设置改了（语言、路径、开关…） | `PartFields` 等字段面板 | 调用线程 |
 | `WorkspaceState.Changed` | 直接调 `WorkspaceState` 的旧路径（第5批后已无 UI 订阅；`AppState` 所有样式/批量命令均静默它后走 `AppState.Changed` 单广播） | 工作副本变了（非 UI 旧路径） | 无（UI 全部改订 `Context.Changed`，载入/设置改订 `Host.StylesChanged`） | 调用线程（可能是后台） |
 | `FavoritesStore.Changed` | `Toggle` / `ToggleNpcAppearance` / `ToggleMesh` / `ToggleAnim` 切换收藏后 | 收藏集合变了 | `ListPanel`（重筛 + 置顶重排 + 收藏星/名称刷新）`EditorPanel`（名称金色刷新）`NpcListPanel` `MeshListPanel`（同 `ListPanel` 重筛 / 置顶重排 / 星刷新） `MannequinPanel` `FileEditPanel` `AnimationPanel`（动作列表置顶重排 + 星/名称刷新） | 调用线程 |
@@ -1653,7 +1654,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `LeftListState.Changed` | `AppState` 提交（左栏种类真变时） | 左栏列表种类变了（薄视图事件） | `Home` `LeftListBar` | 调用线程 |
 | `StatusHint.Changed` | `StatusHint.Set` / `Clear` | 顶栏提示换了 | `TopBar` | 调用线程 |
 | `FileEditState.Changed` | 拖拽改草稿 / 切眼睛 / 应用成功 | 网格修改页草稿或预览变了 | `FileEditPanel` `ViewerPanel` `MeshListPanel` | 调用线程 |
-| `StyleFeed.Changed` | `AppHost.StylesChanged` 转发 | 快照更新 | `ListPanel` `BatchToggle`（入口可用性）；`AppState` Batch 切片订 `AppHost.StylesChanged`（`DataVersion` 变了 → 补建） | 载入线程 |
+| `StyleFeed.Changed` | `AppHost.StylesChanged` 转发 | 快照更新 | `ListPanel` `BatchToggle`（入口可用性）；`AppState` Batch / MeshDoc / NpcDoc 切片订 `AppHost.DataChanged`（`DataVersion` 变了 → 补建 / 重载） | 载入线程 |
 | `StartupPipeline.Changed` | 启动阶段推进 | Probe/Data/Compat 进度 | **无人订阅**（闸门用 1 秒定时器自己重算；阶段只当日志指纹） | 启动线程 |
 | `Localizer.Changed` | 语言切换 | 换语言 | 各面板组件（`L.Changed +=` / `Dispose` 里 `-=` 成对：`TopBar` `BatchPanel` `BatchToggle` `EditorPanel` `GateOverlay` `ListPanel` `NpcListPanel` `MeshListPanel` `MannequinPanel` `OtherFields` `Home` `NotFound` `PartFields` `TitleBarButtons` `ViewerPanel` `LeftListBar` `LeftActionBar` `ExportDialog`）；**`App.razor` 不订**（静态 SSR，见 §7，换语言只走 JS 侧 `__dd2I18n` / `__dd2SetLanguage`） | 调用线程 |
 | `MotlistCompat.Changed`（static） | 兼容表重建 | `motlist-compat.json` 更新 | `AnimationPanel` | 重建线程 |

@@ -159,7 +159,7 @@
     protected override void OnInitialized()
     {
         _selfRef = DotNetObjectReference.Create(this);
-        Host.StylesChanged += OnChanged;
+        Host.DataChanged += OnChanged;
         FileEdit.Changed += OnChanged;
         Context.Changed += OnChanged;
         Favorites.Changed += OnChanged;
@@ -840,7 +840,7 @@
     public void Dispose()
     {
         _disposed = true;
-        Host.StylesChanged -= OnChanged;
+        Host.DataChanged -= OnChanged;
         FileEdit.Changed -= OnChanged;
         Context.Changed -= OnChanged;
         Favorites.Changed -= OnChanged;

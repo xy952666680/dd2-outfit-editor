@@ -385,7 +385,7 @@
         Preset.NpcChangesCleared += OnNpcChangesCleared;
         PanelMode.Changed += OnPanelModeChanged;
         Context.Changed += OnWorkspaceChanged;
-        Host.StylesChanged += OnWorkspaceChanged;
+        Host.DataChanged += OnWorkspaceChanged;
         Favorites.Changed += OnMannequinChanged;  // 收藏变了：装备下拉跟着重算
         L.Changed += OnLanguageChanged;
         ApplySelectedNpcBody();   // 若进来时已选着 NPC（组件重建）：把它的身形滑块载进来
@@ -668,7 +668,7 @@
         Preset.Changed -= OnPresetChanged;
         Preset.NpcChangesCleared -= OnNpcChangesCleared;
         PanelMode.Changed -= OnPanelModeChanged;
-        Host.StylesChanged -= OnWorkspaceChanged;
+        Host.DataChanged -= OnWorkspaceChanged;
         Context.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnMannequinChanged;
         L.Changed -= OnLanguageChanged;

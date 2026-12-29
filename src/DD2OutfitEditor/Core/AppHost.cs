@@ -111,6 +111,14 @@ public sealed class AppHost
     /// <summary>数据定稿（Ready 或 Failed），每次载入只发一次；此刻 Snapshot 是最终快照。</summary>
     public event Action? StylesChanged;
 
+    /// <summary>
+    /// 后台数据代次变化（第11批统一入口）：在 <see cref="StylesChanged"/> 定稿之后发一次，
+    /// 此时样式快照、材质索引、NPC 表（同一轮载入里先 Load）与 WorkspaceState 重载都已完成。
+    /// UI 组件 / AppState 读「数据代次换了一轮」只订这一路，不再各订 StylesChanged + Npcs.Loaded；
+    /// 数据管线内部（WorkspaceState / StyleFeed / MeshLookup / AssetRegistry 登记）仍订 StylesChanged 以保持原顺序。
+    /// </summary>
+    public event Action? DataChanged;
+
     /// <summary>启动流水线：路径清单 → 等游戏数据 → 动作集兼容表 → 就绪。</summary>
     public StartupPipeline Startup { get; } = new();
 
@@ -419,6 +427,7 @@ public sealed class AppHost
         SetStyles(null);
         Phase = LoadPhase.Failed;
         StylesChanged?.Invoke();
+        DataChanged?.Invoke();
         LoadState = "样式数据已清除，请启动游戏重新导出";
         // 重建数据库＝全清：data/ 里的缓存（路径清单/材质索引/动作集表）一起清，之后按需重建
         ClearCaches();
@@ -608,6 +617,7 @@ public sealed class AppHost
                 var ok = Styles is { error: null } s && s.styles.Count > 0;
                 Phase = ok ? LoadPhase.Ready : LoadPhase.Failed;
                 StylesChanged?.Invoke();
+                DataChanged?.Invoke();
             }
         }
         // LoadState 是给界面看的中文状态；日志里各分支已经写过英文细节，这里不再重复

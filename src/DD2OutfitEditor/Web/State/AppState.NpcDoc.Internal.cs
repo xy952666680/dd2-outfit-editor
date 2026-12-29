@@ -249,7 +249,7 @@ public sealed partial class AppState
 
     private void DisposeNpcDoc()
     {
-        if (_npcHost != null) _npcHost.Npcs.Loaded -= OnTableLoaded;
+        if (_npcHost != null) _npcHost.DataChanged -= OnTableLoaded;
     }
 
     private bool NpcDocReady => _npcHost != null;

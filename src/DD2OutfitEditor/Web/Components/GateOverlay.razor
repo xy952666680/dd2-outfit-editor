@@ -161,7 +161,7 @@
     {
         L.Changed += OnLanguageChanged;
         Host.SettingsChanged += OnHostChanged;
-        Host.StylesChanged += OnHostChanged;
+        Host.DataChanged += OnHostChanged;
         Host.LoadStarted += OnHostChanged;
         RefreshMode();
         ScheduleTimer();
@@ -225,7 +225,7 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    // 闸门用的是 1s 轮询（按需挂表，过了就停；上面 OnHostChanged 订 SettingsChanged / StylesChanged / LoadStarted 重挂）
+    // 闸门用的是 1s 轮询（按需挂表，过了就停；上面 OnHostChanged 订 SettingsChanged / DataChanged / LoadStarted 重挂）
 
     private void RefreshMode()
     {
@@ -354,7 +354,7 @@
         _disposed = true;
         L.Changed -= OnLanguageChanged;
         Host.SettingsChanged -= OnHostChanged;
-        Host.StylesChanged -= OnHostChanged;
+        Host.DataChanged -= OnHostChanged;
         Host.LoadStarted -= OnHostChanged;
         StopTimer();
     }

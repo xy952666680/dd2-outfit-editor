@@ -363,8 +363,7 @@
         Context.Changed += OnDataChanged;
         Preset.Changed += OnDataChanged;
         Assets.Changed += OnDataChanged;
-        Host.Npcs.Loaded += OnDataChanged;
-        Host.StylesChanged += OnDataChanged;
+        Host.DataChanged += OnDataChanged;
         Favorites.Changed += OnDataChanged;
         L.Changed += OnDataChanged;
         RebuildAll();
@@ -620,8 +619,7 @@
         Context.Changed -= OnDataChanged;
         Preset.Changed -= OnDataChanged;
         Assets.Changed -= OnDataChanged;
-        Host.Npcs.Loaded -= OnDataChanged;
-        Host.StylesChanged -= OnDataChanged;
+        Host.DataChanged -= OnDataChanged;
         Favorites.Changed -= OnDataChanged;
         L.Changed -= OnDataChanged;
     }

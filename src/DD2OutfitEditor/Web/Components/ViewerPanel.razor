@@ -81,8 +81,8 @@
             TimeSpan.FromMilliseconds(PushDebounceMs));
         // 预览唯一入口（第5批收口）：AppState 一次提交的 Context.Changed 覆盖 Nav/Focus/Panel/Man/
         // StyleDoc/NpcDoc/MeshDoc/Body/Batch 全部切片（Body/FileEdit/Batch/Mannequin 的提交都走这里）；
-        // 只有后台数据定稿（Host.StylesChanged）与语言切换（L.Changed）是 AppState 之外的来源，单独订。
-        Host.StylesChanged += OnExternalDataChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
+        // 只有后台数据定稿（Host.DataChanged）与语言切换（L.Changed）是 AppState 之外的来源，单独订。
+        Host.DataChanged += OnExternalDataChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
         Context.Changed += OnContextChanged;
         L.Changed += OnLanguageChanged;
     }
@@ -484,7 +484,7 @@
     {
         _disposed = true;
         _gateway?.Dispose();
-        Host.StylesChanged -= OnExternalDataChanged;
+        Host.DataChanged -= OnExternalDataChanged;
         Context.Changed -= OnContextChanged;
         L.Changed -= OnLanguageChanged;
     }
