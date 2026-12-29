@@ -17,8 +17,22 @@ public enum AppChange
     Man = 8,
     /// <summary>样式文档会话切片：选中行 / 部位 / 草稿与落盘 / 步历史 / 对照（值仍由 WorkspaceState 持有，命令经 AppState 提交）。</summary>
     StyleDoc = 16,
-    All = Nav | Focus | Panel | Man | StyleDoc,
+    /// <summary>NPC 文档会话切片：选中 NPC/外观/套、草稿/已应用/头发/体型脸部/步历史/克隆/对照。</summary>
+    NpcDoc = 32,
+    All = Nav | Focus | Panel | Man | StyleDoc | NpcDoc,
 }
+
+/// <summary>NPC 文档会话切片的只读快照（Phase 3A；详细存取仍走 NpcPresetState 薄视图方法）。</summary>
+public sealed record NpcDocSnapshot(
+    uint SelectedId,
+    int AppearanceIndex,
+    int CostumeIndex,
+    int DraftRevision,
+    bool CompareOriginal,
+    bool CurrentNpcHasDraft,
+    bool CurrentNpcHasApplied,
+    int StepCount,
+    string? SaveError);
 
 /// <summary>样式文档会话切片的只读快照（聚合 WorkspaceState 的界面侧读数）。</summary>
 public sealed record StyleDocSnapshot(
@@ -66,7 +80,7 @@ public sealed record AppSnapshot(
 /// </para>
 /// <para>假人装备 / 样式工作副本 / NPC 与网格草稿 / 体型值仍归各自文档 store（Phase 2/3 再迁）。</para>
 /// </summary>
-public sealed class AppState : IDisposable
+public sealed partial class AppState : IDisposable
 {
     private readonly WorkspaceState _workspace;
     private readonly object _gate = new();
@@ -83,6 +97,7 @@ public sealed class AppState : IDisposable
     private long _panelVersion;
     private long _manVersion;
     private long _styleVersion;
+    private long _npcVersion;
     private bool _disposed;
 
     // 假人切片：模拟 / NPC编辑 各一套记录（每套男女互不共用七槽 + 发型）；显隐共用一份
@@ -114,8 +129,22 @@ public sealed class AppState : IDisposable
     internal LeftListState? LeftView;
     internal CharacterPanelModeState? PanelView;
     internal MannequinState? MannequinView;
+    internal NpcPresetState? NpcPresetView;
 
-    public AppState(WorkspaceState workspace) => _workspace = workspace;
+    public AppState(WorkspaceState workspace) : this(workspace, null, null, null) { }
+
+    public AppState(WorkspaceState workspace, AppHost? host, NpcEditStore? store, BodyShapeState? body)
+    {
+        _workspace = workspace;
+        if (host != null && store != null && body != null)
+        {
+            _npcHost = host;
+            _npcStore = store;
+            _npcBody = body;
+            LoadApplied();
+            _npcHost.Npcs.Loaded += OnTableLoaded;
+        }
+    }
 
     /// <summary>一次提交后发一次；参数是本次改动的切片位。</summary>
     public event Action<AppChange>? Changed;
@@ -125,6 +154,7 @@ public sealed class AppState : IDisposable
     public long PanelVersion { get { lock (_gate) return _panelVersion; } }
     public long ManVersion { get { lock (_gate) return _manVersion; } }
     public long StyleVersion { get { lock (_gate) return _styleVersion; } }
+    public long NpcVersion { get { lock (_gate) return _npcVersion; } }
 
     public LeftListKind LeftList { get { lock (_gate) return _left; } }
     public CenterPage Center { get { lock (_gate) return _batch ? CenterPage.BatchPanel : _center; } }
@@ -279,7 +309,13 @@ public sealed class AppState : IDisposable
             }
         }
         using (_workspace.Silence()) _workspace.Select(null);
-        Commit(AppChange.All, nameof(SwitchLeftList), leftChanged, panelChanged);
+        var change = AppChange.All;
+        if (panelChanged && _npcHost != null)
+        {
+            ApplyNpcPanelModeChangeNoPublish();
+            change |= AppChange.NpcDoc;
+        }
+        Commit(change, nameof(SwitchLeftList), leftChanged, panelChanged);
     }
 
     /// <summary>样式列表里点/选装备行：中栏回装备修改页（选中/穿着由调用方做）。</summary>
@@ -416,7 +452,13 @@ public sealed class AppState : IDisposable
             }
         }
         using (_workspace.Silence()) _workspace.Select(row);
-        Commit(AppChange.All, nameof(EditFromMannequin), leftChanged, panelChanged);
+        var change = AppChange.All;
+        if (panelChanged && _npcHost != null)
+        {
+            ApplyNpcPanelModeChangeNoPublish();
+            change |= AppChange.NpcDoc;
+        }
+        Commit(change, nameof(EditFromMannequin), leftChanged, panelChanged);
     }
 
     /// <summary>切角色面板模式（模拟 / NPC编辑 / 动作）。</summary>
@@ -428,7 +470,9 @@ public sealed class AppState : IDisposable
             panelChanged = _panelMode != mode;
             _panelMode = mode;
         }
+        if (panelChanged && _npcHost != null) ApplyNpcPanelModeChangeNoPublish();
         var change = AppChange.Panel | (panelChanged ? AppChange.Man : AppChange.None);
+        if (panelChanged && _npcHost != null) change |= AppChange.NpcDoc;
         Commit(change, nameof(SetPanelMode), panelChanged: panelChanged);
     }
 
@@ -580,6 +624,14 @@ public sealed class AppState : IDisposable
     /// </summary>
     public bool ApplyNpcPreset(string? gender, string? hair, IReadOnlyDictionary<string, string?> slots)
     {
+        var changed = ApplyNpcPresetNoCommit(gender, hair, slots);
+        if (changed) Commit(AppChange.Man, nameof(ApplyNpcPreset), manChanged: true);
+        return changed;
+    }
+
+    /// <summary>同上但不提交（NpcDoc 的 SyncMannequin 用：改动记到 pending，由 NpcDoc 一次提交带上 Man）。</summary>
+    internal bool ApplyNpcPresetNoCommit(string? gender, string? hair, IReadOnlyDictionary<string, string?> slots)
+    {
         var changed = false;
         lock (_gate)
         {
@@ -625,12 +677,16 @@ public sealed class AppState : IDisposable
                 }
             }
         }
-        if (changed) Commit(AppChange.Man, nameof(ApplyNpcPreset), manChanged: true);
         return changed;
     }
 
     /// <summary>清空 NPC 预览那份（两性别的七槽 + 发型），性别保留。</summary>
     public void ClearNpcPreview()
+    {
+        if (ClearNpcPreviewNoCommit()) Commit(AppChange.Man, nameof(ClearNpcPreview), manChanged: true);
+    }
+
+    internal bool ClearNpcPreviewNoCommit()
     {
         lock (_gate)
         {
@@ -645,9 +701,8 @@ public sealed class AppState : IDisposable
                 }
                 if (outfit.Hair != null) { outfit.Hair = null; changed = true; }
             }
-            if (!changed) return;
+            return changed;
         }
-        Commit(AppChange.Man, nameof(ClearNpcPreview), manChanged: true);
     }
 
     // ── StyleDoc 切片命令：静默调 WorkspaceState 做实际改动，改完由 AppState 一次提交 ──
@@ -852,6 +907,13 @@ public sealed class AppState : IDisposable
         bool panelChanged = false, bool manChanged = false)
     {
         if (_disposed) return;
+        // NpcDoc 同步过假人：同一次提交带上 Man 并通知假人视图
+        if ((change & AppChange.NpcDoc) != 0 && _pendingNpcManChanged)
+        {
+            change |= AppChange.Man;
+            manChanged = true;
+            _pendingNpcManChanged = false;
+        }
         lock (_gate)
         {
             if ((change & AppChange.Nav) != 0) _navVersion++;
@@ -859,11 +921,13 @@ public sealed class AppState : IDisposable
             if ((change & AppChange.Panel) != 0) _panelVersion++;
             if ((change & AppChange.Man) != 0) _manVersion++;
             if ((change & AppChange.StyleDoc) != 0) _styleVersion++;
+            if ((change & AppChange.NpcDoc) != 0) _npcVersion++;
         }
         // 薄视图事件（旧消费方）与 AppState.Changed 都在最终状态就位后发；每个订阅方只收自己订的那一路
         if (leftChanged) LeftView?.NotifyChanged();
         if (panelChanged) PanelView?.NotifyChanged();
         if (manChanged || panelChanged) MannequinView?.NotifyChanged();
+        if ((change & AppChange.NpcDoc) != 0) NpcPresetView?.NotifyChanged();
 
         var s = Snapshot;
         AppPaths.Log($"[ctx] {intent} ActiveEdit={s.ActiveEdit} Center={s.Center} Left={s.LeftList} " +
@@ -876,6 +940,8 @@ public sealed class AppState : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        DisposeNpcDoc();
+        NpcPresetView = null;
         Changed = null;
     }
 }

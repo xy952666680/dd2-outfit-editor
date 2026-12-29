@@ -227,6 +227,32 @@ internal static partial class Program
             sw.Dispose();
         }
 
+        // NpcDoc 切片（Phase 3A）：NpcPresetState 改薄视图，命令经 AppState 一次提交 NpcDoc，视图 Changed 同步通知
+        {
+            var nh = new AppHost();
+            var nw = new WorkspaceState(nh, new EditStore());
+            var napp = new AppState(nw, nh, new NpcEditStore(), new BodyShapeState());
+            var preset = new NpcPresetState(napp);
+            var appEvents = 0; var viewEvents = 0; var last = AppChange.None;
+            napp.Changed += c => { appEvents++; last = c; };
+            preset.Changed += () => viewEvents++;
+
+            preset.Select(123);
+            Eq("npcDoc.select.app", 1, appEvents);
+            Eq("npcDoc.select.view", 1, viewEvents);
+            Check("npcDoc.select.slice", (last & AppChange.NpcDoc) != 0, last.ToString());
+            Eq("npcDoc.select.id", (uint)123, napp.NpcDoc.SelectedId);
+            Eq("npcDoc.select.presetId", (uint)123, preset.SelectedId);
+            Check("npcDoc.saveError.null", preset.SaveError == null);
+
+            preset.Select(0);
+            Eq("npcDoc.clear.app", 2, appEvents);
+            Eq("npcDoc.clear.view", 2, viewEvents);
+            Eq("npcDoc.clear.id", (uint)0, napp.NpcDoc.SelectedId);
+            nw.Dispose();
+            preset.Dispose();
+        }
+
         // 假人 NPC 预览：未知性别不能沿用上一性别模型；空选清空预览；清预览不动性别
         {
             var mh = new AppHost();
