@@ -83,7 +83,6 @@
         // 预览网关只订 Context.Changed（覆盖 Nav/Focus/Panel/Man 全部切片），避免同一提交推多轮
         Body.Changed += OnBodyChanged;
         Host.StylesChanged += OnWorkspaceChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
-        Batch.Changed += OnBatchChanged;
         Context.Changed += OnWorkspaceChanged;
         FileEdit.Changed += OnWorkspaceChanged;
         L.Changed += OnLanguageChanged;
@@ -105,11 +104,6 @@
         _gateway?.Schedule();
     }
 
-    private void OnBatchChanged()
-    {
-        if (_disposed) return;
-        _gateway?.Schedule();
-    }
 
     private void OnLanguageChanged()
     {
@@ -531,7 +525,6 @@
         _gateway?.Dispose();
         Body.Changed -= OnBodyChanged;
         Host.StylesChanged -= OnWorkspaceChanged;
-        Batch.Changed -= OnBatchChanged;
         Context.Changed -= OnWorkspaceChanged;
         FileEdit.Changed -= OnWorkspaceChanged;
         L.Changed -= OnLanguageChanged;

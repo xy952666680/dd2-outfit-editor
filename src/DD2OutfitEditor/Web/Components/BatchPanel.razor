@@ -311,11 +311,11 @@ else if (Batch.Active)
     protected override void OnInitialized()
     {
         _lastCrossEquipLock = Host.Settings.CrossEquipLock;
-        Batch.Changed += OnChanged;
+        Context.Changed += OnChanged;
         Favorites.Changed += OnChanged;
         L.Changed += OnChanged;
         Mannequin.Changed += OnChanged;
-        // 跨装备锁定只改设置，不发 Batch.Changed：这里自己接，目标栏的锁才会跟着开关走
+        // 跨装备锁定只改设置，不提交 AppState：这里自己接，目标栏的锁才会跟着开关走
         Host.SettingsChanged += OnSettingsChanged;
     }
 
@@ -594,7 +594,7 @@ else if (Batch.Active)
         _disposed = true;
         try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "batch"); } catch (JSDisconnectedException) { } catch (JSException) { }
         _selfRef?.Dispose();
-        Batch.Changed -= OnChanged;
+        Context.Changed -= OnChanged;
         Favorites.Changed -= OnChanged;
         L.Changed -= OnChanged;
         Mannequin.Changed -= OnChanged;

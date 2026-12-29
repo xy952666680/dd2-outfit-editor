@@ -317,6 +317,35 @@ internal static partial class Program
             mw.Dispose();
         }
 
+        // Batch 切片（第2批）：AppState 持有批量会话，独立 Batch.Changed 删掉，一次提交带 Batch 切片
+        {
+            var bh = new AppHost();
+            var bw = new WorkspaceState(bh, new EditStore());
+            var assets = new NewAssetState(bh, bw);
+            var asm = new SceneAssembler(bh, bw);
+            var lookup = new MeshLookup(bh);
+            var loc = new Localizer(bh);
+            var bapp = new AppState(bw, bh, null, assets, asm, lookup, loc);
+            var batch = new BatchSession(bapp);
+            bapp.SetBatchActive(true);
+            var events = 0; var last = AppChange.None;
+            bapp.Changed += c => { events++; last = c; };
+            var v0 = bapp.BatchVersion;
+
+            batch.HighlightComponent(false);
+            Eq("batch.highlight.events", 1, events);
+            Check("batch.highlight.slice", last == AppChange.Batch, last.ToString());
+            Check("batch.highlight.version", bapp.BatchVersion > v0);
+            Check("batch.active", batch.Active);
+
+            batch.Exit();
+            Eq("batch.exit.events", 2, events);
+            Check("batch.exit.slice", last == (AppChange.Nav | AppChange.Batch), last.ToString());
+            Check("batch.exit.inactive", !batch.Active);
+            Check("batch.exit.center", bapp.Center != CenterPage.BatchPanel);
+            bw.Dispose();
+        }
+
         // Body 切片（Phase 3C）：拖动只改值 + Revision 不广播；切换型改动一次提交 Body；视图同步通知
         {
             var bh = new AppHost();

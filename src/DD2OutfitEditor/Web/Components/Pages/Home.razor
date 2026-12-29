@@ -102,7 +102,6 @@
 
     protected override void OnInitialized()
     {
-        Batch.Changed += OnBatchChanged;
         Context.Changed += OnBatchChanged;
         L.Changed += OnLanguageChanged;
     }
@@ -136,7 +135,6 @@
     public void Dispose()
     {
         _disposed = true;
-        Batch.Changed -= OnBatchChanged;
         Context.Changed -= OnBatchChanged;
         L.Changed -= OnLanguageChanged;
     }

@@ -62,7 +62,8 @@ public sealed partial class ApiServer
             sp.GetRequiredService<NpcEditStore>(),
             sp.GetRequiredService<NewAssetState>(),
             sp.GetRequiredService<SceneAssembler>(),
-            sp.GetRequiredService<MeshLookup>()));
+            sp.GetRequiredService<MeshLookup>(),
+            sp.GetRequiredService<Localizer>()));
         builder.Services.AddSingleton<LeftListState>();
         builder.Services.AddSingleton<MeshLookup>();
         builder.Services.AddSingleton<StyleComponents>();

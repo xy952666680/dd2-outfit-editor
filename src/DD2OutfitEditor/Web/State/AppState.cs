@@ -23,7 +23,9 @@ public enum AppChange
     MeshDoc = 64,
     /// <summary>体型切片：模拟 / NPC编辑 × 男女滑块值、NPC 体型跟踪、Revision。</summary>
     Body = 128,
-    All = Nav | Focus | Panel | Man | StyleDoc | NpcDoc | MeshDoc | Body,
+    /// <summary>批量替换会话切片：激活 / 源目标 / 筛选 / 勾选 / 高亮 / 结果状态。</summary>
+    Batch = 256,
+    All = Nav | Focus | Panel | Man | StyleDoc | NpcDoc | MeshDoc | Body | Batch,
 }
 
 /// <summary>体型切片的只读快照（Phase 3C）。</summary>
@@ -120,6 +122,7 @@ public sealed partial class AppState : IDisposable
     private long _npcVersion;
     private long _meshVersion;
     private long _bodyVersion;
+    private long _batchVersion;
     private bool _disposed;
 
     // 假人切片：模拟 / NPC编辑 各一套记录（每套男女互不共用七槽 + 发型）；显隐共用一份
@@ -154,10 +157,10 @@ public sealed partial class AppState : IDisposable
     internal NpcPresetState? NpcPresetView;
     internal FileEditState? MeshView;
 
-    public AppState(WorkspaceState workspace) : this(workspace, null, null, null, null, null) { }
+    public AppState(WorkspaceState workspace) : this(workspace, null, null, null, null, null, null) { }
 
     public AppState(WorkspaceState workspace, AppHost? host, NpcEditStore? store,
-        NewAssetState? assets, SceneAssembler? assembler, MeshLookup? lookup)
+        NewAssetState? assets, SceneAssembler? assembler, MeshLookup? lookup, Localizer? localizer = null)
     {
         _workspace = workspace;
         InitBodyState();
@@ -170,6 +173,8 @@ public sealed partial class AppState : IDisposable
         }
         if (host != null && assets != null && assembler != null && lookup != null)
             InitializeMeshDoc(host, assets, assembler, lookup);
+        if (host != null && lookup != null && localizer != null)
+            InitializeBatch(localizer);
     }
 
     /// <summary>一次提交后发一次；参数是本次改动的切片位。</summary>
@@ -183,6 +188,7 @@ public sealed partial class AppState : IDisposable
     public long NpcVersion { get { lock (_gate) return _npcVersion; } }
     public long MeshVersion { get { lock (_gate) return _meshVersion; } }
     public long BodyVersion { get { lock (_gate) return _bodyVersion; } }
+    public long BatchVersion { get { lock (_gate) return _batchVersion; } }
 
     public LeftListKind LeftList { get { lock (_gate) return _left; } }
     public CenterPage Center { get { lock (_gate) return _batch ? CenterPage.BatchPanel : _center; } }
@@ -544,8 +550,14 @@ public sealed partial class AppState : IDisposable
     /// </summary>
     public void Wear(StyleRow? row)
     {
-        if (row == null || row.Gender is not ("M" or "F")) return;
-        if (Array.IndexOf(MannequinState.Categories, row.Category) < 0) return;
+        if (WearNoCommit(row)) Commit(AppChange.Man | AppChange.StyleDoc, nameof(Wear), manChanged: true);
+    }
+
+    /// <summary>穿装备但不提交（批量高亮装备用：Man/StyleDoc 与 Batch 同一次提交）。</summary>
+    internal bool WearNoCommit(StyleRow? row)
+    {
+        if (row == null || row.Gender is not ("M" or "F")) return false;
+        if (Array.IndexOf(MannequinState.Categories, row.Category) < 0) return false;
         StyleRow? picked;
         lock (_gate)
         {
@@ -555,7 +567,7 @@ public sealed partial class AppState : IDisposable
             if (picked != null) set.ByGender[set.Gender ?? "F"].Slots[row.Category] = picked.Style;
         }
         if (picked != null) using (_workspace.Silence()) _workspace.Select(picked);
-        Commit(AppChange.Man | AppChange.StyleDoc, nameof(Wear), manChanged: true);
+        return true;
     }
 
     /// <summary>改当前性别那套的一个槽位（空 = 不穿）。样式按当前性别查。</summary>
@@ -955,6 +967,10 @@ public sealed partial class AppState : IDisposable
             change |= AppChange.Body;
             _pendingBodyChanged = false;
         }
+        // 批量页开着时假人性别变了：批量切片跟着搬源组件与勾选，同一次提交带上 Batch
+        if ((change & AppChange.Man) != 0 && (change & AppChange.Batch) == 0 &&
+            BatchReady && BatchActive && OnBatchMannequinChangedNoPublish())
+            change |= AppChange.Batch;
         lock (_gate)
         {
             if ((change & AppChange.Nav) != 0) _navVersion++;
@@ -965,6 +981,7 @@ public sealed partial class AppState : IDisposable
             if ((change & AppChange.NpcDoc) != 0) _npcVersion++;
             if ((change & AppChange.MeshDoc) != 0) _meshVersion++;
             if ((change & AppChange.Body) != 0) _bodyVersion++;
+            if ((change & AppChange.Batch) != 0) _batchVersion++;
         }
         // 薄视图事件（旧消费方）与 AppState.Changed 都在最终状态就位后发；每个订阅方只收自己订的那一路
         if (leftChanged) LeftView?.NotifyChanged();
@@ -987,6 +1004,7 @@ public sealed partial class AppState : IDisposable
         _disposed = true;
         DisposeNpcDoc();
         DisposeMeshDoc();
+        DisposeBatch();
         NpcPresetView = null;
         MeshView = null;
         BodyView = null;
