@@ -104,6 +104,7 @@ public static class MotReader
         var values = kind switch
         {
             "t" => track.translations?.Select(v => new[] { v.X, v.Y, v.Z }).ToArray(),
+            // 实测游戏 4.2.0.0 样本（ch00_000_eve58 等）：scale 轨 TrackType=Vector3、值在 translations（不是 floats）；MotReader 输出 14 条 s 轨
             "s" => track.translations?.Select(v => new[] { v.X, v.Y, v.Z }).ToArray(),
             "r" => track.rotations?.Select(q => new[] { q.X, q.Y, q.Z, q.W }).ToArray(),
             _ => null,

@@ -140,6 +140,32 @@ internal static partial class Program
             Check("ctx.closeNpcEquipAndClear.selected", workspace.Selected == null);
         }
 
+        // 并发装配隔离（M1 回归）：同一 SceneAssembler 并发调 Assemble，各请求的 OverrideParts 不得串
+        {
+            var ch = new AppHost();
+            var cw = new WorkspaceState(ch, new EditStore());
+            var casm = new SceneAssembler(ch, cw);
+            var results = new MannequinPayload?[8];
+            Parallel.For(0, 8, i =>
+            {
+                var over = new Dictionary<string, SceneAssembler.OverridePart>
+                {
+                    ["Tops"] = new($"overlap_mesh_{i}"),
+                };
+                results[i] = casm.Assemble(new SceneAssembler.Request(
+                    "F", new Dictionary<string, string?>(), null, OverrideParts: over));
+            });
+            var isolated = true;
+            for (var i = 0; i < results.Length; i++)
+            {
+                var names = results[i]!.Meshes.Select(m => m.Name).ToList();
+                if (!names.Contains($"overlap_mesh_{i}")) isolated = false;
+                if (names.Any(n => n.StartsWith("overlap_mesh_", StringComparison.Ordinal) && n != $"overlap_mesh_{i}")) isolated = false;
+            }
+            Check("ctx.assembler.concurrent.overrideIsolation", isolated);
+            cw.Dispose();
+        }
+
         // 假人切片（Phase 2A）：显隐 / 模式切换 / 两套记录各在一次提交里广播、互不覆盖
         {
             var ah = new AppHost();
