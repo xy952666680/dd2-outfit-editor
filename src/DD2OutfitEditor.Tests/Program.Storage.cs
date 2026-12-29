@@ -131,6 +131,16 @@ internal static partial class Program
             File.WriteAllText(store.FilePath, "{\"version\":1,\"styles\":{}}");
             var same = store.Load();
             Check("edits.sameVersion", same != null && store.LoadWarning == null && store.LastBackupPath == null);
+
+            // 坏 JSON：不能静默当空表 —— 原文先备份、告警标明 corrupt
+            File.WriteAllText(store.FilePath, "{not json");
+            var bad = store.Load();
+            Check("edits.corrupt",
+                bad == null && store.LoadWarning == "corrupt" &&
+                store.LastBackupPath != null && File.Exists(store.LastBackupPath));
+            Check("edits.corrupt.backupContent",
+                store.LastBackupPath != null && File.ReadAllText(store.LastBackupPath) == "{not json");
+            Eq("edits.corrupt.kept", "{not json", File.ReadAllText(store.FilePath));
         }
         finally
         {

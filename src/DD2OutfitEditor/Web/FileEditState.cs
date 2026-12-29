@@ -393,8 +393,14 @@ public sealed class FileEditState : IDisposable
         // 新建的 gid 要自动把位补进这一部位（主件槽 4 / 子件槽 5）的掩码，否则游戏里新组默认不显示
         var before = new HashSet<int>(tree.Groups.Select(g => g.Gid));
         var created = result.Gids.Where(g => !before.Contains(g)).ToArray();
-        if (created.Length > 0 && sub.HasValue && !string.IsNullOrEmpty(part))
-            _workspace.SetPartMaskBits(part, sub.Value, created, on: true);
+        if (created.Length > 0 && sub.HasValue && !string.IsNullOrEmpty(part) &&
+            _workspace.SetPartMaskBits(part, sub.Value, created, on: true) == false)
+        {
+            // 网格已写盘、掩码已改内存但没落盘：保留草稿不清（不 ForgetMesh），把失败交还界面
+            AppPaths.Log($"file-edit apply mask save failed {mesh}: {_workspace.SaveError}");
+            Changed?.Invoke();
+            return "save_failed";
+        }
 
         ForgetMesh(mesh);
         AppPaths.Log($"file-edit apply ok {mesh}: gids={string.Join(",", result.Gids)} new={string.Join(",", created)} notes={string.Join("; ", result.Notes)}");

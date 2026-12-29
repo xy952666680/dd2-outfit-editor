@@ -171,6 +171,26 @@ internal static partial class Program
             Eq("npcBodyWrite.all.body", "1497737450=190", ReadEntries(rbAll.Bytes!, parser, 1001, 0, NpcTable.BodyEditField).FirstOrDefault() is { } be ? $"{be.Hash}={be.Value}" : "");
         }
 
+        // 重复 key（原表实测有；读侧按最后一条生效）：改值必须改到全部同 hash 条目，不能只改第一条
+        {
+            var dupFixture = TinyNpcTable(parser, duplicateBody: true);
+            var dupBefore = ReadEntries(dupFixture, parser, 1001, 0, NpcTable.BodyEditField);
+            Eq("npcBodyWrite.dupBefore.count", 3, dupBefore.Count);
+            Eq("npcBodyWrite.dupBefore.last", "1497737450=150", $"{dupBefore[2].Hash}={dupBefore[2].Value}");
+            var rdup = NpcPresetEdit.Apply(dupFixture,
+                [new NpcEdit(1001, 1, new Dictionary<string, string?>(), null,
+                    [new NpcAppearanceEdit(0, NpcTable.BodyEditField, [new NpcValueEdit(1497737450u, 200)])])]);
+            Check("npcBodyWrite.dup.ok", rdup.Error == null && rdup.Bytes != null, rdup.Error);
+            Eq("npcBodyWrite.dup.changed", 2, rdup.Changed);
+            Eq("npcBodyWrite.dup.sameLen", dupFixture.Length, rdup.Bytes!.Length);
+            var dupAfter = ReadEntries(rdup.Bytes!, parser, 1001, 0, NpcTable.BodyEditField);
+            Eq("npcBodyWrite.dup.count", 3, dupAfter.Count);
+            Check("npcBodyWrite.dup.allUpdated",
+                dupAfter.All(e => e.Hash != 1497737450u || e.Value == 200),
+                string.Join(",", dupAfter.Select(e => $"{e.Hash}={e.Value}")));
+            Eq("npcBodyWrite.dup.keepOther", "1673052757=73", $"{dupAfter[1].Hash}={dupAfter[1].Value}");
+        }
+
         // 体型读表：`_BodyEdit` 原始条目（顺序原样、不换算）+ 脸部位置（在 `_FaceEdit`，不在 `_BodyEdit`）
         Eq("npcBody.facePositionHash", 3546631858u, BodySliderCatalog.FacePositionHash);
         var bodyUser = NpcTable.ReadTable(fixture, parser);
@@ -341,7 +361,7 @@ internal static partial class Program
     }
 
     /// <summary>离线造一张迷你 EditDataTable_Npc.user.3：NPC 1001（两套）/ 1002（一套），每套填 Tops + Pants。</summary>
-    private static byte[] TinyNpcTable(RszParser parser)
+    private static byte[] TinyNpcTable(RszParser parser, bool duplicateBody = false)
     {
         var option = new RszFileOption(GameName.dd2, parser);
         var user = new UserFile(option, new FileHandler(new MemoryStream(), "tiny.user.3") { FileVersion = 3 });
@@ -383,7 +403,9 @@ internal static partial class Program
             Set(app, "_Species", 2501532887u);
             if (withBody)
             {
-                Set(app, "_BodyEdit", new List<object> { BodyEntry(1497737450u, 170), BodyEntry(1673052757u, 73) });
+                Set(app, "_BodyEdit", duplicateBody
+                    ? new List<object> { BodyEntry(1497737450u, 170), BodyEntry(1673052757u, 73), BodyEntry(1497737450u, 150) }
+                    : new List<object> { BodyEntry(1497737450u, 170), BodyEntry(1673052757u, 73) });
                 Set(app, "_FaceEdit", new List<object> { BodyEntry(3546631858u, -55) });
             }
             Set(data, "_CharacterID", id);

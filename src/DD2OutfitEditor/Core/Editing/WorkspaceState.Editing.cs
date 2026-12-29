@@ -50,7 +50,7 @@ public sealed partial class WorkspaceState
     /// 批量落点：只改命中的 (样式, 性别) 行；锁定的行一律跳过。
     /// 具体要写的值和槽已由 BatchReplace.Plan 算好，这里只负责落盘和通知。
     /// </summary>
-    public int ApplyBatch(IReadOnlyList<BatchSlotChange> changes)
+    public (int Count, bool Saved) ApplyBatch(IReadOnlyList<BatchSlotChange> changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
         var count = 0;
@@ -82,10 +82,11 @@ public sealed partial class WorkspaceState
 
         if (count > 0)
         {
-            SaveNow();
+            var saved = SaveNow();
             Changed?.Invoke();
+            return (count, saved);
         }
-        return count;
+        return (0, true);
     }
 
     private bool UpdateCurrentPart(Func<PartSlots, bool> mutate)

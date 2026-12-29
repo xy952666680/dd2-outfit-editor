@@ -104,6 +104,8 @@
     /// <summary>三张列表常驻（Home 一起挂着，只切显隐）：当前是不是显示的那张。隐藏时不重渲染（ShouldRender）。</summary>
     [Parameter] public bool Visible { get; set; } = true;
     private bool _wasVisible;
+    /// <summary>首轮参数设置不算「父组件驱动的重渲染」：首帧必须放行（否则首屏不产出 DOM）。</summary>
+    private bool _firstParameters = true;
     private bool _needAttach;
     /// <summary>自己的根 class（.lp / .lp.off）要跟着 Visible 变：显隐切换这一帧必须渲染一次。</summary>
     private bool _visibilityRender;
@@ -176,10 +178,11 @@
                 _needAttach = true;
             }
         }
-        else
+        else if (!_firstParameters)
         {
             _parentRender = true;
         }
+        _firstParameters = false;
         _wasVisible = Visible;
     }
 

@@ -16,7 +16,7 @@ public sealed record NpcHairEdit(int AppearanceIndex, string? Style);
 
 /// <summary>一条外观数值改动（体型 / 脸部）：第 <paramref name="AppearanceIndex"/> 份外观（0 起）的
 /// <paramref name="Field"/>（`_BodyEdit` / `_FaceEdit`）的 `EditValueData` 条目（hash → 游戏内部 s16 值）。
-/// 已存在的 hash 改 `_Value`、没有的 hash 按稀疏数组规则**追加**到数组尾（不删条目、不改已有顺序）。</summary>
+/// 已存在的 hash（含重复条目，全部）改 `_Value`、没有的 hash 按稀疏数组规则**追加**到数组尾（不删条目、不改已有顺序）。</summary>
 public sealed record NpcAppearanceEdit(int AppearanceIndex, string Field, IReadOnlyList<NpcValueEdit> Values);
 
 /// <summary>一条体型 / 脸部条目：<paramref name="Hash"/> = `BodyEditID` 哈希（`body-sliders.json` 的 hash），<paramref name="Value"/> = 游戏内部值（s16）。</summary>
@@ -158,15 +158,16 @@ public static class NpcPresetEdit
                 foreach (var v in ae.Values)
                 {
                     var value = (short)Math.Clamp(v.Value, short.MinValue, short.MaxValue);
-                    var at = plan.New.FindIndex(e => e.Hash == v.Hash);
-                    if (at >= 0)
+                    // 同一 hash 可能有重复条目（原表实测有；读取端按最后一条生效）——全部改值，
+                    // 不能只改第一条（否则改的那条被后面的旧值盖掉，静默不生效）。
+                    var matched = false;
+                    for (var i = 0; i < plan.New.Count; i++)
                     {
-                        if (plan.New[at].Value != value) plan.New[at] = new NpcBodyEntry(v.Hash, value);
+                        if (plan.New[i].Hash != v.Hash) continue;
+                        matched = true;
+                        if (plan.New[i].Value != value) plan.New[i] = new NpcBodyEntry(v.Hash, value);
                     }
-                    else
-                    {
-                        plan.New.Add(new NpcBodyEntry(v.Hash, value));   // 稀疏数组：没有的键追加
-                    }
+                    if (!matched) plan.New.Add(new NpcBodyEntry(v.Hash, value));   // 稀疏数组：没有的键追加
                 }
             }
         }

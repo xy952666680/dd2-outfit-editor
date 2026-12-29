@@ -27,6 +27,21 @@ pub_build
 
 echo "== 同步到 $DEST"
 mkdir -p "$DEST"
+DEST_ABS="$(cd "$DEST" && pwd)"
+# 目标目录不能是仓库根、仓库内、或仓库的上级：下面会 rm -rf "$DEST/Language" "$DEST/res"，
+# `bash tools/release.sh .` 曾会删掉仓库自己的 Language/ 与 res/。
+case "$DEST_ABS" in
+  ""|"/"|"$ROOT")
+    echo "FAIL: 发布目录不能是仓库根、仓库内或仓库上级: $DEST_ABS" >&2; exit 1 ;;
+esac
+case "$DEST_ABS/" in
+  "$ROOT"/*)
+    echo "FAIL: 发布目录不能是仓库根、仓库内或仓库上级: $DEST_ABS" >&2; exit 1 ;;
+esac
+case "$ROOT/" in
+  "$DEST_ABS"/*)
+    echo "FAIL: 发布目录不能是仓库根、仓库内或仓库上级: $DEST_ABS" >&2; exit 1 ;;
+esac
 cp -f "publish/DD2OutfitEditor.exe" "publish/DirectXTex.dll" publish/LICENSE publish/THIRD-PARTY-NOTICES.md "$DEST/"
 rm -rf "${DEST:?}/Language" "${DEST:?}/res"
 cp -r "publish/Language" "publish/res" "$DEST/"

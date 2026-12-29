@@ -196,9 +196,11 @@
         // 落盘的新增资产在启动时登记进候选目录（与「加载MOD」无关）
         NewAssets.RegisterImported();
 
-        // edits.json 来自更新版本：已备份、本次没载入，得让用户看见
+        // edits.json 来自更新版本 / 损坏：已备份，得让用户看见
         if (Workspace.EditsWarning == "newer_version")
             SetHint("action.editsNewer", Workspace.EditsBackupPath ?? "");
+        else if (Workspace.EditsWarning == "corrupt")
+            SetHint("action.editsCorrupt", Workspace.EditsBackupPath ?? "");
     }
 
     /// <summary>落盘失败/恢复（edits.json 或 npc-edits.json）：失败写进顶栏提示文字（唯一渲染点），恢复时收掉。</summary>

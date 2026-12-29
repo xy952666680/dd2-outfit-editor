@@ -474,7 +474,8 @@ public sealed partial class BatchSession
 
         var styleCount = plan.StyleCount;
         var refCount = plan.RefCount;
-        var written = _workspace.ApplyBatch(plan.Changes);
+        // 批量页读完计划后再看保存结果：落盘失败不能报「已应用」（StatusKey 据此区分）。
+        var (written, saved) = _workspace.ApplyBatch(plan.Changes);
 
         _scan = BatchReplace.Scan(_workspace.WorkingRows, _host.Meshes);
 
@@ -484,7 +485,7 @@ public sealed partial class BatchSession
         BuildItemsFromSource();
         SetHighlight(BatchFocus.Target);
         OpenIndex = -1;
-        StatusKey = written > 0 ? "batch.applied" : "batch.noChanges";
+        StatusKey = written == 0 ? "batch.noChanges" : saved ? "batch.applied" : "batch.saveFailed";
         StatusStyleCount = styleCount;
         StatusRefCount = refCount;
         Changed?.Invoke();

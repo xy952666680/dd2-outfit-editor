@@ -100,19 +100,20 @@ public sealed partial class WorkspaceState
     /// 给当前选中这一行的某个部位（主件 / 子件）掩码补位 / 清位 —— 「文件修改」页分组手术新建 gid 自动置位用。
     /// 语义与 <see cref="SetMaskBits"/> 同一套（<see cref="TryParseMask"/> + <see cref="MaskBit"/>），
     /// 只是不吃当前 UI 的 `_part`（树里点的可能是另一部位的组）。
+    /// 返回：null = 没改动；true = 已改且已落盘；false = 已改但落盘失败（原因见 <see cref="SaveError"/>）。
     /// </summary>
-    public bool SetPartMaskBits(string part, bool sub, IEnumerable<int> gids, bool on)
+    public bool? SetPartMaskBits(string part, bool sub, IEnumerable<int> gids, bool on)
     {
         var bits = new List<int>();
         foreach (var gid in gids)
             if (gid is >= 0 and <= 63) bits.Add(gid);
-        if (bits.Count == 0 || string.IsNullOrEmpty(part) || part == "other") return false;
+        if (bits.Count == 0 || string.IsNullOrEmpty(part) || part == "other") return null;
 
         var changed = false;
         lock (_gate)
         {
             if (_selected == null || IsLocked(_selected) || !_selected.Parts.TryGetValue(part, out var slots))
-                return false;
+                return null;
 
             var slot = sub ? 5 : 4;
             var had = TryParseMask(slots[slot], out var before) ? before : 0UL;
@@ -122,7 +123,7 @@ public sealed partial class WorkspaceState
                 var bit = MaskBit(gid);
                 mask = on ? (mask | bit) : (mask & ~bit);
             }
-            if (mask == had) return false;
+            if (mask == had) return null;
 
             slots[slot] = MaskStored(mask);
             // 网格手术补位走自己的即时落盘：把这一部位同步进已落盘那份（只这一行）
@@ -136,10 +137,11 @@ public sealed partial class WorkspaceState
         }
         if (changed)
         {
-            SaveNow();
+            var saved = SaveNow();
             Changed?.Invoke();
+            return saved;
         }
-        return changed;
+        return null;
     }
 
     public void ResetMask(bool sub)

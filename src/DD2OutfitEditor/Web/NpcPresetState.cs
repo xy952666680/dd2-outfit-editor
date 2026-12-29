@@ -741,8 +741,11 @@ public sealed class NpcPresetState : IDisposable
                 var original = HairBaselineLocked(id, app, withApplied: false);
                 if (string.Equals(value, original, StringComparison.Ordinal))
                 {
-                    if (_hairApplied.TryGetValue(id, out var applied) && applied.Remove(app) && applied.Count == 0)
-                        _hairApplied.Remove(id);
+                    if (_hairApplied.TryGetValue(id, out var applied) && applied.Remove(app))
+                    {
+                        changed = true;
+                        if (applied.Count == 0) _hairApplied.Remove(id);
+                    }
                 }
                 else
                 {
@@ -763,8 +766,11 @@ public sealed class NpcPresetState : IDisposable
                 var original = BodyBaselineLocked(id, app, withApplied: false);
                 if (BodyEqual(draft, original))
                 {
-                    if (_bodyApplied.TryGetValue(id, out var applied) && applied.Remove(app) && applied.Count == 0)
-                        _bodyApplied.Remove(id);
+                    if (_bodyApplied.TryGetValue(id, out var applied) && applied.Remove(app))
+                    {
+                        changed = true;
+                        if (applied.Count == 0) _bodyApplied.Remove(id);
+                    }
                 }
                 else
                 {

@@ -24,10 +24,10 @@ public sealed class EditStore
     /// <summary>最近一次写盘的失败原因；成功后清空。UI 靠它告诉用户「改动还没落盘」。</summary>
     public string? LastError { get; private set; }
 
-    /// <summary>最近一次读盘被判定为「来自更新版本 / 已迁移」时的备份路径；正常为 null。</summary>
+    /// <summary>最近一次读盘被判定为「来自更新版本 / 已迁移 / 损坏」时的备份路径；正常为 null。</summary>
     public string? LastBackupPath { get; private set; }
 
-    /// <summary>读盘告警：`newer_version`（未载入，只留备份）/ `migrated`（已升级）/ null。</summary>
+    /// <summary>读盘告警：`newer_version`（未载入，只留备份）/ `corrupt`（解析失败，已备份原文当空表）/ `migrated`（已升级）/ null。</summary>
     public string? LoadWarning { get; private set; }
 
     public string? ReadRaw()
@@ -54,11 +54,19 @@ public sealed class EditStore
     {
         LastBackupPath = null;
         LoadWarning = null;
+        string? raw;
         try
         {
-            var raw = ReadRaw();
-            if (raw == null) return null;
-
+            raw = ReadRaw();
+        }
+        catch (Exception e)
+        {
+            AppPaths.Log("Reading edits.json failed: " + e.Message);
+            return null;
+        }
+        if (raw == null) return null;
+        try
+        {
             var payload = JsonSerializer.Deserialize<EditsPayload>(raw, JsonStyle.Compact);
             if (payload == null) return null;
 
@@ -83,8 +91,12 @@ public sealed class EditStore
             payload.Styles ??= new Dictionary<string, Dictionary<string, JsonElement>>();
             return payload;
         }
-        catch
+        catch (Exception e)
         {
+            // 坏 JSON 不能静默当空表：先原样留一份备份再按空表继续（否则下次保存会把用户改动盖掉）
+            LastBackupPath = Backup(raw, "corrupt");
+            LoadWarning = "corrupt";
+            AppPaths.Log($"edits.json unreadable ({e.GetType().Name}: {e.Message}); backup={LastBackupPath}");
             return null;
         }
     }
