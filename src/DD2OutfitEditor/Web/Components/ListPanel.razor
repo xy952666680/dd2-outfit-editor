@@ -122,7 +122,7 @@
         Feed.Changed += OnFeedChanged;
         Workspace.Changed += OnWorkspaceChanged;
         Favorites.Changed += OnFavoritesChanged;
-        Context.Changed += OnModesChanged;
+        Context.Changed += OnContextChanged;
         Assets.Changed += OnModesChanged;
         FileEdit.Changed += OnFileEditChanged;
         L.Changed += OnLanguageChanged;
@@ -156,6 +156,12 @@
         if (!string.Equals(t.Style, row.Style, StringComparison.Ordinal) ||
             !string.Equals(t.Gender, row.Gender, StringComparison.Ordinal)) return null;
         return t.Mesh;
+    }
+
+    private void OnContextChanged()
+    {
+        OnModesChanged();
+        OnWorkspaceChanged();
     }
 
     private void OnModesChanged()
@@ -442,9 +448,9 @@
     /// <summary>点装备行 = 置当前焦点 + 展开（选中即展开，没有折叠态）+ 编辑栏回装备修改页；高亮回到装备行。</summary>
     private void Select(StyleRow row)
     {
-        SelectCore(row);
+        _selected = row;
+        Context.OpenStyleRow(row);   // 选中 + 穿假人 + 打开装备修改页 = 一次提交
         RefreshComponents();
-        Context.OpenStyleEdit(row);
     }
 
     /// <summary>点展开区的网格行 = 网格修改页绑定这张网格（不绑定装备）并切到网格修改页；高亮跟着落到这一行。</summary>
@@ -458,9 +464,8 @@
     private void SelectCore(StyleRow row)
     {
         _selected = row;
-        Workspace.Select(row);
-        // 假人模式：点左边列表 = 把这件穿到对应槽位（统一入口，和批量一致）
-        Mannequin.Wear(row);
+        // 选中 + 穿假人 = 一次 AppState 提交（静默 Workspace，单次广播）
+        Context.SelectStyleRow(row);
     }
 
     /// <summary>展开区组件列表跟着选中行重取（工作副本现取）。</summary>
@@ -544,7 +549,7 @@
         Feed.Changed -= OnFeedChanged;
         Workspace.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnFavoritesChanged;
-        Context.Changed -= OnModesChanged;
+        Context.Changed -= OnContextChanged;
         Assets.Changed -= OnModesChanged;
         FileEdit.Changed -= OnFileEditChanged;
         L.Changed -= OnLanguageChanged;

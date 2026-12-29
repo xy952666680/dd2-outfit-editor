@@ -236,7 +236,7 @@ public sealed partial class WorkspaceState
             BumpDraftLocked();
             changed = true;
         }
-        if (changed) Changed?.Invoke();
+        if (changed) NotifyChanged();
         return changed;
     }
 
@@ -264,7 +264,7 @@ public sealed partial class WorkspaceState
         }
 
         SaveNow();
-        Changed?.Invoke();
+        NotifyChanged();
         return true;
     }
 
@@ -293,7 +293,7 @@ public sealed partial class WorkspaceState
             if (ShowOriginal && StyleDiff.Diff(_selected, OriginalOfLocked(_selected), NameOf, IsLocked(_selected)) == null)
                 Volatile.Write(ref _showOriginal, false);
         }
-        Changed?.Invoke();
+        NotifyChanged();
         return true;
     }
 

@@ -38,7 +38,7 @@ public sealed partial class WorkspaceState
             Volatile.Write(ref _names, names);
             Volatile.Write(ref _ids, ids);
         }
-        Changed?.Invoke();
+        NotifyChanged();
     }
 
     /// <summary>
@@ -63,7 +63,7 @@ public sealed partial class WorkspaceState
             Volatile.Write(ref _names, names);
             Volatile.Write(ref _ids, ids);
         }
-        Changed?.Invoke();
+        NotifyChanged();
     }
 
     public IReadOnlyList<string> MeshCandidates(string part, string? category = null)

@@ -76,7 +76,7 @@ public sealed partial class WorkspaceState
         }
 
         SaveNow();
-        Changed?.Invoke();
+        NotifyChanged();
         return count;
     }
 }

@@ -73,6 +73,7 @@ public sealed class EditorContext : IDisposable
     public bool IsNpcEquipOpen => _app.IsNpcEquipOpen;
     public StyleRow? NpcEquipTarget => _app.NpcEquipTarget;
     public bool IsNpcEquip(StyleRow row) => _app.IsNpcEquip(row);
+    public StyleDocSnapshot StyleDoc => _app.StyleDoc;
 
     // ── 意图（全部转发 AppState；只有假人显隐在这里配合 MannequinState）──
     public void SwitchLeftList(LeftListKind kind) => _app.SwitchLeftList(kind);
@@ -89,6 +90,32 @@ public sealed class EditorContext : IDisposable
 
     /// <summary>开/关假人（显示矩阵的另一半输入）：状态在 AppState 假人切片，一次提交广播。</summary>
     public void ToggleMannequin() => _app.ToggleMannequin();
+
+    // ── StyleDoc 命令（Phase 2B）：静默调 WorkspaceState，由 AppState 一次提交广播 ──
+    public void SelectStyleRow(StyleRow row) => _app.SelectStyleRow(row);
+    public void OpenStyleRow(StyleRow row) => _app.OpenStyleRow(row);
+    public void ClearStyleSelection() => _app.ClearStyleSelection();
+    public void SelectPart(string part) => _app.SelectStylePart(part);
+    public void ToggleOriginal() => _app.ToggleStyleOriginal();
+    public void UndoDraft() => _app.UndoStyleDraft();
+    public void RedoDraft() => _app.RedoStyleDraft();
+    public void CommitDraft() => _app.CommitStyleDraft();
+    public void CancelDraft() => _app.CancelStyleDraft();
+    public void ResetSelected() => _app.ResetStyleSelected();
+    public void ResetRows(IEnumerable<StyleRow> rows) => _app.ResetStyleRows(rows);
+    public bool SetSlot(string part, int slot, string? value) => _app.SetStyleSlot(part, slot, value);
+    public bool SetMask(bool sub, ulong value) => _app.SetStyleMask(sub, value);
+    public void SetMaskBits(IEnumerable<int> gids, bool on, bool sub) => _app.SetStyleMaskBits(gids, on, sub);
+    public void ToggleMaskBit(int gid, bool on, bool sub) => _app.ToggleStyleMaskBit(gid, on, sub);
+    public void ResetMask(bool sub) => _app.ResetStyleMask(sub);
+    public void UnhidePart() => _app.UnhideStylePart();
+    public void HideWholePart() => _app.HideStylePart();
+    public bool SetExtra(string key, string? value) => _app.SetStyleExtra(key, value);
+    public bool SetExtraMask(string key, ulong value) => _app.SetStyleExtraMask(key, value);
+    public bool SetExtraEnum(string key, int value) => _app.SetStyleExtraEnum(key, value);
+    public bool SetExtraBitHidden(ExtraField field, int gid, bool hidden) => _app.SetStyleExtraBitHidden(field, gid, hidden);
+    public bool SetExtraMaskBits(ExtraField field, IEnumerable<int> gids, bool hidden) => _app.SetStyleExtraMaskBits(field, gids, hidden);
+    public bool ResetExtra(string key) => _app.ResetStyleExtra(key);
 
     public void Dispose()
     {

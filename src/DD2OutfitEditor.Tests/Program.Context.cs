@@ -176,6 +176,57 @@ internal static partial class Program
             aw.Dispose();
         }
 
+        // StyleDoc 切片（Phase 2B）：样式会话命令静默 WorkspaceState → AppState 一次提交；直接 Workspace 调用仍发自己的事件
+        {
+            var sh = new AppHost();
+            var sw = new WorkspaceState(sh, new EditStore());
+            var sa = new AppState(sw);
+            var sasm = new SceneAssembler(sh, sw);
+            var sm = new MannequinState(sa, sh, sw, sasm);
+            var wsEvents = 0; var appEvents = 0; var last = AppChange.None;
+            sw.Changed += () => wsEvents++;
+            sa.Changed += c => { appEvents++; last = c; };
+            var srow = new StyleRow { Style = "tops_9001", Category = "Tops", Gender = "F", Number = 1 };
+            srow.Parts["am"] = new PartSlots { MeshId = "1", SkinId = "2" };
+
+            sa.SelectStyleRow(srow);   // 选中 + 穿假人 = 一次提交
+            Eq("style.select.app", 1, appEvents);
+            Eq("style.select.ws", 0, wsEvents);
+            Check("style.select.slice", last == (AppChange.StyleDoc | AppChange.Man), last.ToString());
+            Eq("style.select.selected", "tops_9001", sw.Selected?.Style ?? "(null)");
+            Eq("style.select.worn", "tops_9001", sm.Slots["Tops"] ?? "(null)");
+
+            Eq("style.slot.ok", true, sa.SetStyleSlot("am", 0, "999"));
+            Eq("style.slot.app", 2, appEvents);
+            Eq("style.slot.ws", 0, wsEvents);
+            sa.SelectStylePart("am");
+            Eq("style.part.app", 3, appEvents);
+            Eq("style.part.ws", 0, wsEvents);
+
+            sa.OpenStyleRow(srow);     // 选中 + 穿 + 打开编辑页 = 一次提交
+            Eq("style.open.app", 4, appEvents);
+            Eq("style.open.ws", 0, wsEvents);
+            Check("style.open.slice",
+                last == (AppChange.StyleDoc | AppChange.Man | AppChange.Focus), last.ToString());
+            Eq("style.open.center", CenterPage.StyleEditor, sa.Center);
+
+            // 直接调 Workspace 仍是旧行为（单事件）；Silence(flush) 合并一次补发，Silence(false) 不发
+            sw.Select(null);
+            Eq("style.direct.ws", 1, wsEvents);
+            using (sw.Silence(flushOnDispose: true))
+            {
+                sw.Select(srow);
+                sw.SelectPart("am");
+            }
+            Eq("style.silence.flush", 2, wsEvents);
+            using (sw.Silence(flushOnDispose: false))
+            {
+                sw.Select(null);
+            }
+            Eq("style.silence.suppressed", 2, wsEvents);
+            sw.Dispose();
+        }
+
         // 假人 NPC 预览：未知性别不能沿用上一性别模型；空选清空预览；清预览不动性别
         {
             var mh = new AppHost();

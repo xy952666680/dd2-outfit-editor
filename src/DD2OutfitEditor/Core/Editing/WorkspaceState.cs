@@ -80,7 +80,7 @@ public sealed partial class WorkspaceState : IDisposable
         {
             if (Volatile.Read(ref _showOriginal) == value) return;
             Volatile.Write(ref _showOriginal, value);
-            Changed?.Invoke();
+            NotifyChanged();
         }
     }
 
@@ -88,6 +88,65 @@ public sealed partial class WorkspaceState : IDisposable
     public void ToggleOriginal() => ShowOriginal = !ShowOriginal;
 
     public event Action? Changed;
+
+    private int _notifyDepth;
+    private bool _notifyPending;
+
+    /// <summary>
+    /// 静默通知作用域：作用域内 <see cref="NotifyChanged"/> 只记 pending、不立刻发事件。
+    /// 释放时按 flushOnDispose 决定是否补发一次（AppState 命令用 false：改完由 AppState 一次提交统一广播）。
+    /// </summary>
+    public IDisposable Silence(bool flushOnDispose = false)
+    {
+        lock (_gate) _notifyDepth++;
+        return new NotifyScope(this, flushOnDispose);
+    }
+
+    private sealed class NotifyScope : IDisposable
+    {
+        private WorkspaceState? _owner;
+        private readonly bool _flush;
+
+        public NotifyScope(WorkspaceState owner, bool flush)
+        {
+            _owner = owner;
+            _flush = flush;
+        }
+
+        public void Dispose()
+        {
+            var owner = Interlocked.Exchange(ref _owner, null);
+            owner?.EndSilence(_flush);
+        }
+    }
+
+    private void EndSilence(bool flush)
+    {
+        var fire = false;
+        lock (_gate)
+        {
+            if (_notifyDepth > 0) _notifyDepth--;
+            if (_notifyDepth == 0)
+            {
+                fire = _notifyPending && flush;
+                _notifyPending = false;
+            }
+        }
+        if (fire) Changed?.Invoke();
+    }
+
+    private void NotifyChanged()
+    {
+        lock (_gate)
+        {
+            if (_notifyDepth > 0)
+            {
+                _notifyPending = true;
+                return;
+            }
+        }
+        Changed?.Invoke();
+    }
 
     /// <summary>落盘失败 / 恢复正常时触发（可能在后台线程）；订阅方自行 InvokeAsync。</summary>
     public event Action? SaveStateChanged;
@@ -127,7 +186,7 @@ public sealed partial class WorkspaceState : IDisposable
             }
         }
 
-        Changed?.Invoke();
+        NotifyChanged();
     }
 
     private static bool PartHasMesh(PartSlots? slots) =>
@@ -145,7 +204,7 @@ public sealed partial class WorkspaceState : IDisposable
                 _extraPart = part;
             _part = part;
         }
-        Changed?.Invoke();
+        NotifyChanged();
     }
 
     /// <summary>批量替换扫描用的工作区快照；返回数组后不再随编辑原地变化。</summary>
@@ -212,7 +271,7 @@ public sealed partial class WorkspaceState : IDisposable
         }
 
         SaveNow();
-        Changed?.Invoke();
+        NotifyChanged();
     }
 
     private void OnStylesChanged() => Reload(notify: true);
@@ -276,7 +335,7 @@ public sealed partial class WorkspaceState : IDisposable
             _dataVersion++;
         }
 
-        if (notify) Changed?.Invoke();
+        if (notify) NotifyChanged();
     }
 
     /// <summary>edits.json 只写「已应用」那份（草稿在 working 里，不落盘）。</summary>

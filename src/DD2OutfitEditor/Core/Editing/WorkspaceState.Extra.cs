@@ -17,7 +17,7 @@ public sealed partial class WorkspaceState
             RecordDraftStepLocked(draftBefore);
         }
 
-        Changed?.Invoke();
+        NotifyChanged();
         return true;
     }
 
@@ -126,7 +126,7 @@ public sealed partial class WorkspaceState
             RecordDraftStepLocked(draftBefore);
         }
 
-        Changed?.Invoke();
+        NotifyChanged();
         return true;
     }
 }

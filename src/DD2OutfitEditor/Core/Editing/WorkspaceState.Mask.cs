@@ -155,12 +155,12 @@ public sealed partial class WorkspaceState
                     SyncAppliedPartLocked(k, part, cur);
                     _editedCount = null;
                 }
-                Changed?.Invoke();
+                NotifyChanged();
             };
         }
 
         var saved = SaveNow();
-        Changed?.Invoke();
+        NotifyChanged();
         return new(true, saved, saved ? null : revert);
     }
 
@@ -183,7 +183,7 @@ public sealed partial class WorkspaceState
             _editedCount = null;
         }
 
-        Changed?.Invoke();
+        NotifyChanged();
     }
 
     private bool ResetMaskLocked(StyleRow row, bool sub)

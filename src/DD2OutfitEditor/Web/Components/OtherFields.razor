@@ -1,5 +1,6 @@
 @using System.Globalization
 @inject WorkspaceState Workspace
+@inject EditorContext Context
 @inject Localizer L
 @implements IDisposable
 
@@ -253,7 +254,7 @@
                                     <button type="button" disabled="@(groups.Count == 0)"
                                             @onclick="() => OnSetAll(field, false)">@L.T("btn.allOff")</button>
                                     <button type="button"
-                                            @onclick="() => Workspace.ResetExtra(field.Key)">@L.T("btn.default")</button>
+                                            @onclick="() => Context.ResetExtra(field.Key)">@L.T("btn.default")</button>
                                 </div>
                                 <button type="button" class="xf-caretbtn" data-tip="@L.T("group.group")"
                                         @onclick="() => ToggleFold(field.Key)">
@@ -300,6 +301,7 @@
     protected override void OnInitialized()
     {
         Workspace.Changed += OnWorkspaceChanged;
+        Context.Changed += OnWorkspaceChanged;
         L.Changed += OnLanguageChanged;
     }
 
@@ -335,7 +337,7 @@
         }
 
         _errors.Remove(field.Key);
-        Workspace.SetExtraMask(field.Key, value);
+        Context.SetExtraMask(field.Key, value);
     }
 
     private void OnEnumChanged(ExtraField field, string? value)
@@ -343,15 +345,15 @@
         if (int.TryParse(value, NumberStyles.Integer,
                 CultureInfo.InvariantCulture, out var parsed))
         {
-            Workspace.SetExtraEnum(field.Key, parsed);
+            Context.SetExtraEnum(field.Key, parsed);
         }
     }
 
     private void ToggleGroup(ExtraField field, int gid) =>
-        Workspace.SetExtraBitHidden(field, gid, !Workspace.ExtraBitChecked(field, gid));
+        Context.SetExtraBitHidden(field, gid, !Workspace.ExtraBitChecked(field, gid));
 
     private void OnSetAll(ExtraField field, bool hidden) =>
-        Workspace.SetExtraMaskBits(field, Workspace.ExtraGroups(field).Select(group => group.Bit), hidden);
+        Context.SetExtraMaskBits(field, Workspace.ExtraGroups(field).Select(group => group.Bit), hidden);
 
     private static bool TryEnumValue(string raw, out int value) =>
         int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
@@ -380,6 +382,7 @@
     {
         _disposed = true;
         Workspace.Changed -= OnWorkspaceChanged;
+        Context.Changed -= OnWorkspaceChanged;
         L.Changed -= OnLanguageChanged;
     }
 }

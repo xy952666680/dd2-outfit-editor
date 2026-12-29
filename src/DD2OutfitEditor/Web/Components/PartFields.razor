@@ -227,11 +227,11 @@
                 <span class="pf-gsub">@L.T("group.part")</span>
                 @if (IsPartHidden)
                 {
-                    <button type="button" class="ui-btn pf-gedit" data-kind="danger" @onclick="() => Workspace.UnhidePart()">@L.T("btn.unhide")</button>
+                    <button type="button" class="ui-btn pf-gedit" data-kind="danger" @onclick="() => Context.UnhidePart()">@L.T("btn.unhide")</button>
                 }
                 else
                 {
-                    <button type="button" class="ui-btn danger pf-gedit" @onclick="() => Workspace.HideWholePart()">@L.T("btn.hidePart")</button>
+                    <button type="button" class="ui-btn danger pf-gedit" @onclick="() => Context.HideWholePart()">@L.T("btn.hidePart")</button>
                 }
             </div>
 
@@ -245,10 +245,10 @@
                 <div class="pf-gtrow">
                     <div class="ui-seg">
                         <button type="button" disabled="@(_gids.Length == 0)"
-                                @onclick="() => Workspace.SetMaskBits(_gids, true, false)">@L.T("btn.allOn")</button>
+                                @onclick="() => Context.SetMaskBits(_gids, true, false)">@L.T("btn.allOn")</button>
                         <button type="button" disabled="@(_gids.Length == 0)"
-                                @onclick="() => Workspace.SetMaskBits(_gids, false, false)">@L.T("btn.allOff")</button>
-                        <button type="button" @onclick="() => Workspace.ResetMask(false)">@L.T("btn.default")</button>
+                                @onclick="() => Context.SetMaskBits(_gids, false, false)">@L.T("btn.allOff")</button>
+                        <button type="button" @onclick="() => Context.ResetMask(false)">@L.T("btn.default")</button>
                     </div>
                     <button type="button" class="ui-btn pf-gedit"
                             disabled="@(string.IsNullOrEmpty(mainMesh))"
@@ -287,10 +287,10 @@
                 <div class="pf-gtrow">
                     <div class="ui-seg">
                         <button type="button" disabled="@(_subGids.Length == 0)"
-                                @onclick="() => Workspace.SetMaskBits(_subGids, true, true)">@L.T("btn.allOn")</button>
+                                @onclick="() => Context.SetMaskBits(_subGids, true, true)">@L.T("btn.allOn")</button>
                         <button type="button" disabled="@(_subGids.Length == 0)"
-                                @onclick="() => Workspace.SetMaskBits(_subGids, false, true)">@L.T("btn.allOff")</button>
-                        <button type="button" @onclick="() => Workspace.ResetMask(true)">@L.T("btn.default")</button>
+                                @onclick="() => Context.SetMaskBits(_subGids, false, true)">@L.T("btn.allOff")</button>
+                        <button type="button" @onclick="() => Context.ResetMask(true)">@L.T("btn.default")</button>
                     </div>
                     <button type="button" class="ui-btn pf-gedit"
                             disabled="@(string.IsNullOrEmpty(subMesh))"
@@ -382,6 +382,7 @@
     {
         Host.SettingsChanged += OnSettingsChanged;
         Workspace.Changed += OnWorkspaceChanged;
+        Context.Changed += OnWorkspaceChanged;
         Assets.Changed += OnAssetsChanged;   // 导入/删除资产后重算候选：删除时不重绘，下拉里还留着已删的名字
         Favorites.Changed += OnFavoritesChanged;   // 网格收藏变了：下拉候选要重排序 / 换金色
         L.Changed += OnLanguageChanged;
@@ -740,7 +741,7 @@
         var part = Workspace.Part;
         var name = args.Value?.ToString()?.Trim() ?? "";
         var id = name.Length == 0 ? "0" : Workspace.IdOf(name) ?? "0";
-        Workspace.SetSlot(part, meshSlot, id);
+        Context.SetSlot(part, meshSlot, id);
         if (name.Length == 0) return;
 
         var candidates = await LoadMaterialsAsync(name);
@@ -761,20 +762,20 @@
         var best = candidates.FirstOrDefault(candidate => MeshMaterials.IsFullCoverage(candidate.Hit, candidate.Total))?.Mdf2
                    ?? candidates.FirstOrDefault(candidate => candidate.Hit > 0)?.Mdf2;
         if (best != null)
-            Workspace.SetSlot(part, materialSlot, Workspace.IdOf(best) ?? "0");
+            Context.SetSlot(part, materialSlot, Workspace.IdOf(best) ?? "0");
     }
 
     private void OnSlotChanged(int slot, ChangeEventArgs args)
     {
         var name = args.Value?.ToString()?.Trim() ?? "";
-        Workspace.SetSlot(Workspace.Part, slot, name.Length == 0 ? "0" : Workspace.IdOf(name) ?? "0");
+        Context.SetSlot(Workspace.Part, slot, name.Length == 0 ? "0" : Workspace.IdOf(name) ?? "0");
     }
 
     /* 整行可点：点文字/色块/位值都切换 */
-    private void ToggleBitAt(int gid, bool sub) => Workspace.ToggleMaskBit(gid, !IsBitOn(gid, sub), sub);
+    private void ToggleBitAt(int gid, bool sub) => Context.ToggleMaskBit(gid, !IsBitOn(gid, sub), sub);
 
     private void SetSwitchSlot(int slot) =>
-        Workspace.SetSlot(Workspace.Part, slot, IsSwitchOn(slot) ? "0" : "1");
+        Context.SetSlot(Workspace.Part, slot, IsSwitchOn(slot) ? "0" : "1");
 
     private string SwitchText(SwitchDef item)
     {
@@ -903,6 +904,7 @@
     {
         _disposed = true;
         Workspace.Changed -= OnWorkspaceChanged;
+        Context.Changed -= OnWorkspaceChanged;
         Host.SettingsChanged -= OnSettingsChanged;
         Assets.Changed -= OnAssetsChanged;
         Favorites.Changed -= OnFavoritesChanged;

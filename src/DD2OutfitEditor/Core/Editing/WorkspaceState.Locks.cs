@@ -35,7 +35,7 @@ public sealed partial class WorkspaceState
             RefreshLocks();
             _editedCount = null;
         }
-        Changed?.Invoke();
+        NotifyChanged();
     }
 
     /// <summary>按「样式名|性别」判锁定，供批量替换等不持有 StyleRow 的调用方使用。</summary>

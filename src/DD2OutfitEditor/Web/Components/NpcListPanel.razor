@@ -372,8 +372,8 @@
     private void Pick(NpcRow row)
     {
         Preset.Select(row.Npc.Id, row.Appearance.Index);
-        Workspace.Select(null);     // 中栏清空当前装备
-        Context.CloseNpcEquip();    // 点 NPC 行 = 中栏置空（若中栏正在改某件装备则关掉编辑态）
+        // 中栏清空当前装备 + 关编辑态 = 一次提交
+        Context.CloseNpcEquipAndClear();
     }
 
     /// <summary>展开区：选中 NPC 的每一套 → 该套可列出的装备（固定分类顺序；空套也保留「套N」标题）。</summary>

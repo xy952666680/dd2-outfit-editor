@@ -15,8 +15,25 @@ public enum AppChange
     Panel = 4,
     /// <summary>假人切片：显隐 / 性别 / 两套穿戴记录（模拟 / NPC预览）/ 发型 / 槽位。</summary>
     Man = 8,
-    All = Nav | Focus | Panel | Man,
+    /// <summary>样式文档会话切片：选中行 / 部位 / 草稿与落盘 / 步历史 / 对照（值仍由 WorkspaceState 持有，命令经 AppState 提交）。</summary>
+    StyleDoc = 16,
+    All = Nav | Focus | Panel | Man | StyleDoc,
 }
+
+/// <summary>样式文档会话切片的只读快照（聚合 WorkspaceState 的界面侧读数）。</summary>
+public sealed record StyleDocSnapshot(
+    StyleRow? Selected,
+    string Part,
+    string ExtraPart,
+    bool ShowOriginal,
+    bool HasDraft,
+    bool HasAppliedEdit,
+    int DraftStepCount,
+    bool CanUndoDraft,
+    bool CanRedoDraft,
+    int DraftVersion,
+    long DataVersion,
+    bool Locked);
 
 /// <summary>假人切片的只读快照（当前激活那份记录：NPC编辑 = NPC预览，模拟 / 动作 = 模拟）。</summary>
 public sealed record MannequinSnapshot(
@@ -36,7 +53,8 @@ public sealed record AppSnapshot(
     string? Part,
     bool BatchActive,
     StyleRow? NpcEquipTarget,
-    MannequinSnapshot Mannequin);
+    MannequinSnapshot Mannequin,
+    StyleDocSnapshot Style);
 
 /// <summary>
 /// 界面状态机（Phase 1）：统一持有 **Nav（左栏列表 / 中栏页 / 批量）+ Focus（网格绑定 / NPC 装备行）+ Panel（角色面板模式）**。
@@ -64,6 +82,7 @@ public sealed class AppState : IDisposable
     private long _focusVersion;
     private long _panelVersion;
     private long _manVersion;
+    private long _styleVersion;
     private bool _disposed;
 
     // 假人切片：模拟 / NPC编辑 各一套记录（每套男女互不共用七槽 + 发型）；显隐共用一份
@@ -105,6 +124,7 @@ public sealed class AppState : IDisposable
     public long FocusVersion { get { lock (_gate) return _focusVersion; } }
     public long PanelVersion { get { lock (_gate) return _panelVersion; } }
     public long ManVersion { get { lock (_gate) return _manVersion; } }
+    public long StyleVersion { get { lock (_gate) return _styleVersion; } }
 
     public LeftListKind LeftList { get { lock (_gate) return _left; } }
     public CenterPage Center { get { lock (_gate) return _batch ? CenterPage.BatchPanel : _center; } }
@@ -158,6 +178,32 @@ public sealed class AppState : IDisposable
             new Dictionary<string, string?>(outfit.Slots, StringComparer.Ordinal));
     }
 
+    public StyleDocSnapshot StyleDoc
+    {
+        get
+        {
+            lock (_gate) return StyleDocNoLock();
+        }
+    }
+
+    private StyleDocSnapshot StyleDocNoLock()
+    {
+        var selected = _workspace.Selected;
+        return new StyleDocSnapshot(
+            selected,
+            _workspace.Part,
+            _workspace.ExtraPart,
+            _workspace.ShowOriginal,
+            _workspace.HasDraft,
+            _workspace.HasAppliedEdit,
+            _workspace.DraftStepCount,
+            _workspace.CanUndoDraft,
+            _workspace.CanRedoDraft,
+            _workspace.DraftVersion,
+            _workspace.DataVersion,
+            selected != null && _workspace.IsLocked(selected));
+    }
+
     public AppSnapshot Snapshot
     {
         get
@@ -173,7 +219,8 @@ public sealed class AppState : IDisposable
                     _workspace.Part,
                     _batch,
                     _npcEquip,
-                    MannequinNoLock());
+                    MannequinNoLock(),
+                    StyleDocNoLock());
         }
     }
 
@@ -231,7 +278,7 @@ public sealed class AppState : IDisposable
                     break;
             }
         }
-        _workspace.Select(null);
+        using (_workspace.Silence()) _workspace.Select(null);
         Commit(AppChange.All, nameof(SwitchLeftList), leftChanged, panelChanged);
     }
 
@@ -269,8 +316,8 @@ public sealed class AppState : IDisposable
             _npcEquip = row;
             _center = CenterPage.StyleEditor;
         }
-        _workspace.Select(row);
-        Commit(AppChange.Focus, nameof(OpenNpcEquipFor));
+        using (_workspace.Silence()) _workspace.Select(row);
+        Commit(AppChange.Focus | AppChange.StyleDoc, nameof(OpenNpcEquipFor));
     }
 
     /// <summary>回 NPC 套装页（点 NPC 行）：关掉装备编辑态，中栏回空。</summary>
@@ -295,8 +342,8 @@ public sealed class AppState : IDisposable
             _npcEquip = null;
             if (_left == LeftListKind.Npc) _center = CenterPage.None;
         }
-        _workspace.Select(null);
-        Commit(AppChange.Focus, nameof(CloseNpcEquipAndClear));
+        using (_workspace.Silence()) _workspace.Select(null);
+        Commit(AppChange.Focus | AppChange.StyleDoc, nameof(CloseNpcEquipAndClear));
     }
 
     /// <summary>进网格修改页并绑定这张网格：显式关掉 NPC 装备页，不再依赖模式变化事件。</summary>
@@ -368,7 +415,7 @@ public sealed class AppState : IDisposable
                 _panelMode = CharacterPanelMode.Simulate;
             }
         }
-        _workspace.Select(row);
+        using (_workspace.Silence()) _workspace.Select(row);
         Commit(AppChange.All, nameof(EditFromMannequin), leftChanged, panelChanged);
     }
 
@@ -435,8 +482,8 @@ public sealed class AppState : IDisposable
             picked = FindStyle(row.Category, row.Style, row.Gender);
             if (picked != null) set.ByGender[set.Gender ?? "F"].Slots[row.Category] = picked.Style;
         }
-        if (picked != null) _workspace.Select(picked);
-        Commit(AppChange.Man, nameof(Wear), manChanged: true);
+        if (picked != null) using (_workspace.Silence()) _workspace.Select(picked);
+        Commit(AppChange.Man | AppChange.StyleDoc, nameof(Wear), manChanged: true);
     }
 
     /// <summary>改当前性别那套的一个槽位（空 = 不穿）。样式按当前性别查。</summary>
@@ -456,8 +503,8 @@ public sealed class AppState : IDisposable
             }
             set.ByGender[gender].Slots[category] = picked?.Style;
         }
-        if (picked != null) _workspace.Select(picked);
-        Commit(AppChange.Man, nameof(SetMannequinSlot), manChanged: true);
+        if (picked != null) using (_workspace.Silence()) _workspace.Select(picked);
+        Commit(AppChange.Man | AppChange.StyleDoc, nameof(SetMannequinSlot), manChanged: true);
     }
 
     /// <summary>改当前性别那套的发型。</summary>
@@ -603,6 +650,190 @@ public sealed class AppState : IDisposable
         Commit(AppChange.Man, nameof(ClearNpcPreview), manChanged: true);
     }
 
+    // ── StyleDoc 切片命令：静默调 WorkspaceState 做实际改动，改完由 AppState 一次提交 ──
+
+    /// <summary>点样式列表装备行（不含打开编辑页）：选中行 + 假人穿上，一次提交。</summary>
+    public void SelectStyleRow(StyleRow row)
+    {
+        using (_workspace.Silence()) _workspace.Select(row);
+        WearRowNoCommit(row);
+        Commit(AppChange.StyleDoc | AppChange.Man, nameof(SelectStyleRow), manChanged: true);
+    }
+
+    /// <summary>点样式列表装备行并打开中栏装备修改页：选中 + 穿假人 + 焦点一次提交。</summary>
+    public void OpenStyleRow(StyleRow row)
+    {
+        using (_workspace.Silence()) _workspace.Select(row);
+        WearRowNoCommit(row);
+        lock (_gate)
+        {
+            _mesh = null;
+            _npcEquip = null;
+            _center = CenterPage.StyleEditor;
+        }
+        Commit(AppChange.StyleDoc | AppChange.Man | AppChange.Focus, nameof(OpenStyleRow), manChanged: true);
+    }
+
+    private void WearRowNoCommit(StyleRow row)
+    {
+        if (row.Gender is not ("M" or "F")) return;
+        if (Array.IndexOf(MannequinState.Categories, row.Category) < 0) return;
+        lock (_gate)
+        {
+            var set = ActiveOutfitLocked();
+            set.Gender = row.Gender;
+            set.ByGender[row.Gender].Slots[row.Category] = row.Style;
+        }
+    }
+
+    public void ClearStyleSelection()
+    {
+        using (_workspace.Silence()) _workspace.Select(null);
+        Commit(AppChange.StyleDoc, nameof(ClearStyleSelection));
+    }
+
+    public void SelectStylePart(string part)
+    {
+        using (_workspace.Silence()) _workspace.SelectPart(part);
+        Commit(AppChange.StyleDoc, nameof(SelectStylePart));
+    }
+
+    public void ToggleStyleOriginal()
+    {
+        using (_workspace.Silence()) _workspace.ToggleOriginal();
+        Commit(AppChange.StyleDoc, nameof(ToggleStyleOriginal));
+    }
+
+    public void UndoStyleDraft()
+    {
+        using (_workspace.Silence()) _workspace.UndoDraft();
+        Commit(AppChange.StyleDoc, nameof(UndoStyleDraft));
+    }
+
+    public void RedoStyleDraft()
+    {
+        using (_workspace.Silence()) _workspace.RedoDraft();
+        Commit(AppChange.StyleDoc, nameof(RedoStyleDraft));
+    }
+
+    public void CommitStyleDraft()
+    {
+        using (_workspace.Silence()) _workspace.CommitDraft();
+        Commit(AppChange.StyleDoc, nameof(CommitStyleDraft));
+    }
+
+    public void CancelStyleDraft()
+    {
+        using (_workspace.Silence()) _workspace.CancelDraft();
+        Commit(AppChange.StyleDoc, nameof(CancelStyleDraft));
+    }
+
+    public void ResetStyleSelected()
+    {
+        using (_workspace.Silence()) _workspace.ResetSelected();
+        Commit(AppChange.StyleDoc, nameof(ResetStyleSelected));
+    }
+
+    public void ResetStyleRows(IEnumerable<StyleRow> rows)
+    {
+        using (_workspace.Silence()) _workspace.ResetRows(rows);
+        Commit(AppChange.StyleDoc, nameof(ResetStyleRows));
+    }
+
+    public bool SetStyleSlot(string part, int slot, string? value)
+    {
+        bool changed;
+        using (_workspace.Silence()) changed = _workspace.SetSlot(part, slot, value);
+        if (changed) Commit(AppChange.StyleDoc, nameof(SetStyleSlot));
+        return changed;
+    }
+
+    public bool SetStyleMask(bool sub, ulong value)
+    {
+        bool changed;
+        using (_workspace.Silence()) changed = _workspace.SetMask(sub, value);
+        if (changed) Commit(AppChange.StyleDoc, nameof(SetStyleMask));
+        return changed;
+    }
+
+    public void SetStyleMaskBits(IEnumerable<int> gids, bool on, bool sub)
+    {
+        using (_workspace.Silence()) _workspace.SetMaskBits(gids, on, sub);
+        Commit(AppChange.StyleDoc, nameof(SetStyleMaskBits));
+    }
+
+    public void ToggleStyleMaskBit(int gid, bool on, bool sub)
+    {
+        using (_workspace.Silence()) _workspace.ToggleMaskBit(gid, on, sub);
+        Commit(AppChange.StyleDoc, nameof(ToggleStyleMaskBit));
+    }
+
+    public void ResetStyleMask(bool sub)
+    {
+        using (_workspace.Silence()) _workspace.ResetMask(sub);
+        Commit(AppChange.StyleDoc, nameof(ResetStyleMask));
+    }
+
+    public void UnhideStylePart()
+    {
+        using (_workspace.Silence()) _workspace.UnhidePart();
+        Commit(AppChange.StyleDoc, nameof(UnhideStylePart));
+    }
+
+    public void HideStylePart()
+    {
+        using (_workspace.Silence()) _workspace.HideWholePart();
+        Commit(AppChange.StyleDoc, nameof(HideStylePart));
+    }
+
+    public bool SetStyleExtra(string key, string? value)
+    {
+        bool changed;
+        using (_workspace.Silence()) changed = _workspace.SetExtra(key, value);
+        if (changed) Commit(AppChange.StyleDoc, nameof(SetStyleExtra));
+        return changed;
+    }
+
+    public bool SetStyleExtraMask(string key, ulong value)
+    {
+        bool changed;
+        using (_workspace.Silence()) changed = _workspace.SetExtraMask(key, value);
+        if (changed) Commit(AppChange.StyleDoc, nameof(SetStyleExtraMask));
+        return changed;
+    }
+
+    public bool SetStyleExtraEnum(string key, int value)
+    {
+        bool changed;
+        using (_workspace.Silence()) changed = _workspace.SetExtraEnum(key, value);
+        if (changed) Commit(AppChange.StyleDoc, nameof(SetStyleExtraEnum));
+        return changed;
+    }
+
+    public bool SetStyleExtraBitHidden(ExtraField field, int gid, bool hidden)
+    {
+        bool changed;
+        using (_workspace.Silence()) changed = _workspace.SetExtraBitHidden(field, gid, hidden);
+        if (changed) Commit(AppChange.StyleDoc, nameof(SetStyleExtraBitHidden));
+        return changed;
+    }
+
+    public bool SetStyleExtraMaskBits(ExtraField field, IEnumerable<int> gids, bool hidden)
+    {
+        bool changed;
+        using (_workspace.Silence()) changed = _workspace.SetExtraMaskBits(field, gids, hidden);
+        if (changed) Commit(AppChange.StyleDoc, nameof(SetStyleExtraMaskBits));
+        return changed;
+    }
+
+    public bool ResetStyleExtra(string key)
+    {
+        bool changed;
+        using (_workspace.Silence()) changed = _workspace.ResetExtra(key);
+        if (changed) Commit(AppChange.StyleDoc, nameof(ResetStyleExtra));
+        return changed;
+    }
+
     private OutfitSet ActiveOutfitLocked() => _panelMode == CharacterPanelMode.NpcEdit ? _npcPreview : _sim;
 
     private Outfit CurrentOutfitLocked()
@@ -627,6 +858,7 @@ public sealed class AppState : IDisposable
             if ((change & AppChange.Focus) != 0) _focusVersion++;
             if ((change & AppChange.Panel) != 0) _panelVersion++;
             if ((change & AppChange.Man) != 0) _manVersion++;
+            if ((change & AppChange.StyleDoc) != 0) _styleVersion++;
         }
         // 薄视图事件（旧消费方）与 AppState.Changed 都在最终状态就位后发；每个订阅方只收自己订的那一路
         if (leftChanged) LeftView?.NotifyChanged();

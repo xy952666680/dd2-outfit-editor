@@ -21,7 +21,7 @@ public sealed partial class WorkspaceState
             _editedCount = null;
         }
 
-        Changed?.Invoke();
+        NotifyChanged();
         return true;
     }
 
@@ -83,7 +83,7 @@ public sealed partial class WorkspaceState
         if (count > 0)
         {
             var saved = SaveNow();
-            Changed?.Invoke();
+            NotifyChanged();
             return (count, saved);
         }
         return (0, true);
@@ -106,7 +106,7 @@ public sealed partial class WorkspaceState
             _editedCount = null;
         }
 
-        Changed?.Invoke();
+        NotifyChanged();
         return true;
     }
 
@@ -137,6 +137,6 @@ public sealed partial class WorkspaceState
         }
 
         SaveNow();
-        Changed?.Invoke();
+        NotifyChanged();
     }
 }

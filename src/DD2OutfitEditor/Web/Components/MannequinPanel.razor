@@ -385,6 +385,7 @@
         Preset.NpcChangesCleared += OnNpcChangesCleared;
         PanelMode.Changed += OnPanelModeChanged;
         Workspace.Changed += OnWorkspaceChanged;
+        Context.Changed += OnWorkspaceChanged;
         Batch.Changed += OnWorkspaceChanged;      // 进/出批量页：「编辑」按钮的禁用状态要跟着变
         Favorites.Changed += OnMannequinChanged;  // 收藏变了：装备下拉跟着重算
         L.Changed += OnLanguageChanged;
@@ -668,6 +669,7 @@
         PanelMode.Changed -= OnPanelModeChanged;
         Batch.Changed -= OnWorkspaceChanged;
         Workspace.Changed -= OnWorkspaceChanged;
+        Context.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnMannequinChanged;
         L.Changed -= OnLanguageChanged;
     }

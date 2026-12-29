@@ -1,4 +1,5 @@
 @inject WorkspaceState Workspace
+@inject EditorContext Context
 @inject FavoritesStore Favorites
 @inject Localizer L
 @implements IDisposable
@@ -153,7 +154,7 @@
             @foreach (var part in row.Parts.Keys)
             {
                 <button type="button" class="ui-tog @(Workspace.Part == part ? "on" : "")"
-                        @onclick="() => Workspace.SelectPart(part)">@PartText(part)</button>
+                        @onclick="() => Context.SelectPart(part)">@PartText(part)</button>
             }
             <button type="button" class="ui-tog @(IsOtherSelected ? "on" : "")"
                     @onclick="SelectOther">@L.T("btn.other")</button>
@@ -187,9 +188,9 @@
     <footer class="fe-bar">
         <span class="fe-bar-text">@L.T("fileEdit.steps", Workspace.DraftStepCount)</span>
         <button type="button" class="ui-btn" disabled="@(!Workspace.CanUndoDraft)"
-                @onclick="() => Workspace.UndoDraft()">@L.T("fileEdit.undo")</button>
+                @onclick="() => Context.UndoDraft()">@L.T("fileEdit.undo")</button>
         <button type="button" class="ui-btn" disabled="@(!Workspace.CanRedoDraft)"
-                @onclick="() => Workspace.RedoDraft()">@L.T("fileEdit.redo")</button>
+                @onclick="() => Context.RedoDraft()">@L.T("fileEdit.redo")</button>
     </footer>
 </section>
 
@@ -201,6 +202,7 @@
     protected override void OnInitialized()
     {
         Workspace.Changed += OnWorkspaceChanged;
+        Context.Changed += OnWorkspaceChanged;
         Favorites.Changed += OnFavoritesChanged;
         L.Changed += OnLanguageChanged;
     }
@@ -221,10 +223,10 @@
     private void ToggleFavorite(StyleRow row) => Favorites.Toggle(row);
 
     /// <summary>应用 = 当前这件草稿写进 edits.json 落盘（同网格修改页 Apply）；取消 = 草稿回到上次应用后；恢复 = 删落盘数据回原件；对照 = 3D 切原件外观。</summary>
-    private void ApplyDraft() => Workspace.CommitDraft();
-    private void CancelDraft() => Workspace.CancelDraft();
-    private void RestoreDefault() => Workspace.ResetSelected();
-    private void ToggleOriginal() => Workspace.ToggleOriginal();
+    private void ApplyDraft() => Context.CommitDraft();
+    private void CancelDraft() => Context.CancelDraft();
+    private void RestoreDefault() => Context.ResetSelected();
+    private void ToggleOriginal() => Context.ToggleOriginal();
     private bool HasCurrentDiff => Workspace.CurrentDiff != null;
 
     private void OnLanguageChanged()
@@ -239,7 +241,7 @@
     private string GenderText(string gender) =>
         L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
 
-    private void SelectOther() => Workspace.SelectPart("other");
+    private void SelectOther() => Context.SelectPart("other");
 
     private static string PartText(string part) => StyleTerms.Part(part);
 
@@ -247,6 +249,7 @@
     {
         _disposed = true;
         Workspace.Changed -= OnWorkspaceChanged;
+        Context.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnFavoritesChanged;
         L.Changed -= OnLanguageChanged;
     }

@@ -1,4 +1,5 @@
 @inject AppHost Host
+@inject AppState App
 @inject WorkspaceState Workspace
 @inject NpcPresetState NpcPreset
 @inject NewAssetState NewAssets
@@ -47,9 +48,12 @@
     protected override void OnInitialized()
     {
         Workspace.Changed += OnChanged;
+        App.Changed += OnAppChanged;
         NpcPreset.Changed += OnChanged;
         L.Changed += OnChanged;
     }
+
+    private void OnAppChanged(AppChange _) => OnChanged();
 
     private void OnChanged()
     {
@@ -153,6 +157,7 @@
     {
         _disposed = true;
         Workspace.Changed -= OnChanged;
+        App.Changed -= OnAppChanged;
         NpcPreset.Changed -= OnChanged;
         L.Changed -= OnChanged;
     }
