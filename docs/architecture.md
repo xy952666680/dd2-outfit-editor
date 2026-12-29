@@ -1095,7 +1095,7 @@ pak 文件名都没变，签名不会失配，缓存会一直停在被覆盖前�
 | 类型 | 干什么 |
 |---|---|
 | `ExportEntry(Row, Diff)` | 一条待导出：哪行 + 差了什么 |
-| `ExportGrouping.Build(entries)` | 把条目摆成导出弹窗的行：**每（样式, 性别）一行，男女分两条写、不合并**（用户口径：「男女分两条写 不要合并到一条 还是按照这个格式 只是后边性别那里 男是男 女是女」）。`ExportRow(Key, Number, Label, HasItem, Genders, Entries)`，`Key` = `样式|性别`、`Genders` 只有本行那一个性别 |
+| `ExportGrouping.Build(entries)` | 把条目摆成导出弹窗的行：**每（样式, 性别）一行，男女分两条写、不合并**（用户口径：「男女分两条写 不要合并到一条 还是按照这个格式 只是后边性别那里 男是男 女是女」）。`ExportRow(Key, Number, Label, HasItem, Genders, Entries)`，`Key` = `样式|性别`、`Genders` 只有本行那一个性别；`Label` = 显示名（同 `StyleRow.DisplayName`：**有物品名显示物品名，没物品名退回样式名**；编号只在分类内唯一——`Tops_3060` / `Pants_3060` / `Mantle_3060` 同号，没物品名的行靠样式名分；无物品名的行 `HasItem=false` 走 `.ex-name.noitem`） |
 | `ExportService` | `SerializeDiff`（唯一序列化口径）、`DefaultJsonName`、`JsonPathOf`、`FolderOf`、`ModInfo`、`BuildPackFiles`（每样式先 `modinfo.ini` 再 database JSON）、`PackFmm` |
 | `Packer` | `Pack(modsDir, name, files)` → **先整批校验条目名（`IsSafeEntryName`，坏名字直接回 `bad_entry_name`、不建临时文件）** → 写同目录临时文件（`AtomicFile.TempPathOf`），整包成功后 `AtomicFile.Commit` 改名（失败 `Discard`），重名自动 `_2`；`FolderOf(cat,no,gender)` = `{cat}.{no:000}.{gender}`；`ModInfo(folder, style, gender, changed)`；`PackFile(folder, path, content)` |
 | `FmmBundle` | 包形状：`Build(scripts, assets, modName)` → `PackBinFile[]`——`a0.Scripts/` + `a1.<条目>/`、`b0.Assets/` + `b1.<条目>/`；**没有根条目文件夹**（不要套 `DD2OE/` 这类根目录），全部平铺在 zip 根，每条 `modinfo.ini` 带 `NameAsBundle=<MOD名>`（FMM 按它归成一个 bundle）、不写 `AddonFor`；文件夹名 = `Name=`，顺序靠 `a0. < a1. < b0. < b1.` 前缀压；默认名 `FmmBundle.DefaultName`（`DD2OE`），zip 包名同 MOD 名；第四个可选参数 `npcTable` 给了就在最后加一条 `C0.NpcPresets`（顶层文件夹：`modinfo.ini` + `npcTable` 写到 `NpcTable.TablePath`）——全空才回空列表 |

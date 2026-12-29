@@ -41,6 +41,11 @@ internal static partial class Program
         Eq("exportRows.split.num", 1, split[0].Number);
         Check("exportRows.split.label", split[0].HasItem && split[0].Label == "守卫下装", split[0].Label);
 
+        // 没有物品名：显示名退回样式名（编号只在分类内唯一，同号不同分类靠这一列分）
+        var noItem = ExportGrouping.Build([Entry("Pants_3060", "F", 3060, "")]);
+        Check("exportRows.noItem.label", !noItem[0].HasItem && noItem[0].Label == "Pants_3060", noItem[0].Label);
+        Eq("exportRows.noItem.key", "Pants_3060|F", noItem[0].Key);
+
         Eq("exportRows.empty", 0, ExportGrouping.Build([]).Count);
     }
 

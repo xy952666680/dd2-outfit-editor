@@ -2,6 +2,8 @@ namespace DD2OutfitEditor.Core;
 
 /// <summary>
 /// 导出弹窗里的一行。<see cref="Key"/> 是选中的键：「样式|性别」（男女各占一行，不合并）。
+/// <see cref="Label"/> = 显示名（同 <see cref="StyleRow.DisplayName"/>）：**有物品名显示物品名，没物品名退回样式名**
+/// —— 编号只在分类内唯一（`Tops_3060` / `Pants_3060` / `Mantle_3060` 同号），没物品名的行必须把样式名写出来才分得清。
 /// </summary>
 public sealed record ExportRow(
     string Key,
@@ -30,8 +32,8 @@ public static class ExportGrouping
             rows.Add(new ExportRow(
                 row.Style + "|" + row.Gender,
                 row.Number,
-                row.Item,
-                !string.IsNullOrEmpty(row.Item),
+                row.DisplayName,
+                row.HasItem,
                 [row.Gender],
                 [entry]));
         }
