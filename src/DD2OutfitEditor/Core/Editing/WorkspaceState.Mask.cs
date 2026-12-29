@@ -102,46 +102,66 @@ public sealed partial class WorkspaceState
     /// 只是不吃当前 UI 的 `_part`（树里点的可能是另一部位的组）。
     /// 返回：null = 没改动；true = 已改且已落盘；false = 已改但落盘失败（原因见 <see cref="SaveError"/>）。
     /// </summary>
-    public bool? SetPartMaskBits(string part, bool sub, IEnumerable<int> gids, bool on)
+    public bool? SetPartMaskBits(string part, bool sub, IEnumerable<int> gids, bool on) =>
+        ApplyPartMaskBitsAndSave(part, sub, gids, on) is { } outcome
+            ? (outcome.Changed == true ? outcome.Saved : outcome.Changed)
+            : null;
+
+    /// <summary>一次掩码补位的结果：Changed=null 没改动；Saved=false 时 Revert 可撤销内存里的改动（不写盘）。</summary>
+    public sealed record MaskEditOutcome(bool? Changed, bool Saved, Action? Revert);
+
+    /// <summary>
+    /// 掩码补位 + `SaveNow()` 一步完成，并带回滚：落盘失败时调用方可以 <see cref="MaskEditOutcome.Revert"/>
+    /// 把内存里的掩码改动恢复到改前（`edits.json` 写入失败时磁盘本来就是旧内容）。
+    /// </summary>
+    public MaskEditOutcome ApplyPartMaskBitsAndSave(string part, bool sub, IEnumerable<int> gids, bool on)
     {
         var bits = new List<int>();
         foreach (var gid in gids)
             if (gid is >= 0 and <= 63) bits.Add(gid);
-        if (bits.Count == 0 || string.IsNullOrEmpty(part) || part == "other") return null;
+        if (bits.Count == 0 || string.IsNullOrEmpty(part) || part == "other")
+            return new(null, true, null);
 
-        var changed = false;
+        Action? revert = null;
         lock (_gate)
         {
             if (_selected == null || IsLocked(_selected) || !_selected.Parts.TryGetValue(part, out var slots))
-                return null;
+                return new(null, true, null);
 
             var slot = sub ? 5 : 4;
-            var had = TryParseMask(slots[slot], out var before) ? before : 0UL;
+            var prev = slots[slot];
+            var had = TryParseMask(prev, out var before) ? before : 0UL;
             var mask = had;
             foreach (var gid in bits)
             {
                 var bit = MaskBit(gid);
                 mask = on ? (mask | bit) : (mask & ~bit);
             }
-            if (mask == had) return null;
+            if (mask == had) return new(null, true, null);
 
             slots[slot] = MaskStored(mask);
             // 网格手术补位走自己的即时落盘：把这一部位同步进已落盘那份（只这一行）
-            if (_selected != null)
-            {
-                var key = _selectedKey ?? KeyOf(_selected);
-                SyncAppliedPartLocked(key, part, slots);
-            }
+            var key = _selectedKey ?? KeyOf(_selected);
+            SyncAppliedPartLocked(key, part, slots);
             _editedCount = null;
-            changed = true;
+
+            revert = () =>
+            {
+                lock (_gate)
+                {
+                    if (_selected == null || !_selected.Parts.TryGetValue(part, out var cur)) return;
+                    cur[slot] = prev;
+                    var k = _selectedKey ?? KeyOf(_selected);
+                    SyncAppliedPartLocked(k, part, cur);
+                    _editedCount = null;
+                }
+                Changed?.Invoke();
+            };
         }
-        if (changed)
-        {
-            var saved = SaveNow();
-            Changed?.Invoke();
-            return saved;
-        }
-        return null;
+
+        var saved = SaveNow();
+        Changed?.Invoke();
+        return new(true, saved, saved ? null : revert);
     }
 
     public void ResetMask(bool sub)

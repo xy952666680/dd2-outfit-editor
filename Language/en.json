@@ -398,6 +398,7 @@
     "eyeTip": "Show / hide (preview only)",
     "err.mesh_not_found": "Mesh file not found",
     "err.mesh_no_data": "Mesh has no usable data",
+    "err.io_error": "File operation failed (see log)",
     "err.mesh_write_failed": "Failed to write mesh",
     "err.mesh_verify_failed": "Verification failed after write (aborted, nothing written)",
     "err.mesh_surgery_failed": "Group surgery failed",

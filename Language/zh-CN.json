@@ -398,6 +398,7 @@
     "eyeTip": "显示 / 隐藏（仅预览）",
     "err.mesh_not_found": "找不到网格文件",
     "err.mesh_no_data": "网格没有可用数据",
+    "err.io_error": "文件操作失败（详见日志）",
     "err.mesh_write_failed": "网格写回失败",
     "err.mesh_verify_failed": "写回后校验不通过（已中止，未落盘）",
     "err.mesh_surgery_failed": "分组手术异常",

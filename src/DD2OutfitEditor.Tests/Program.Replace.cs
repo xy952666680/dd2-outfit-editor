@@ -47,6 +47,12 @@ internal static partial class Program
             Eq("replace.revert.ok", "(null)", state.RevertReplace(drop) ?? "(null)");
             Check("replace.revert.dir-gone", !Directory.Exists(dropDir), "导入库那一件没删掉");
             Check("replace.revert.gone-from-list", state.Assets.All(a => a.Name != drop), "还原后还在清单里");
+            Eq("replace.revert.registry-gone", null, host.Assets.FindByName(drop));
+            // 还原先挪到导入库外备份区、成功后才删：备份区不留残留、也不会被当成一件资产再扫回来
+            var revertBackups = Path.Combine(AppPaths.DataDir, "backups", "mesh-revert");
+            Check("replace.revert.backup-cleaned",
+                !Directory.Exists(revertBackups) ||
+                Directory.GetDirectories(revertBackups).All(d => !Path.GetFileName(d).StartsWith(drop, StringComparison.Ordinal)));
 
             Eq("replace.revert.again", "not_replacement", state.RevertReplace(drop) ?? "(null)");
             Eq("replace.revert.bad-name", "bad_name", state.RevertReplace("../pants_9002_wl_f") ?? "(null)");

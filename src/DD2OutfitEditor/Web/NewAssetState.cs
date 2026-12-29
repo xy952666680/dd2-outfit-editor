@@ -342,8 +342,48 @@ public sealed class NewAssetState
         lock (_gate)
         {
             var dir = Path.Combine(RootDir, manifest.Name);
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
-            _host.Assets.Remove(manifest.Name);
+            var hadDir = Directory.Exists(dir);
+            // 先把目录挪到导入库外（备份区不归 LoadLocked 扫描）：删登记失败可原样挪回，成功后再删
+            var backupRoot = Path.Combine(AppPaths.DataDir, "backups", "mesh-revert");
+            var backup = Path.Combine(backupRoot, manifest.Name + "-" + Guid.NewGuid().ToString("N"));
+            if (hadDir)
+            {
+                try
+                {
+                    Directory.CreateDirectory(backupRoot);
+                    Directory.Move(dir, backup);
+                }
+                catch (Exception e)
+                {
+                    AppPaths.Log($"Mesh replacement revert failed {manifest.Name}: move dir: {e.Message}");
+                    LastError = "io_error";
+                    return "io_error";
+                }
+            }
+
+            var hadRow = _host.Assets.FindByName(manifest.Name) != null;
+            var removed = !hadRow || _host.Assets.Remove(manifest.Name);
+            if (!removed)
+            {
+                if (hadDir && Directory.Exists(backup) && !Directory.Exists(dir))
+                {
+                    try { Directory.Move(backup, dir); }
+                    catch (Exception e) { AppPaths.Log($"Mesh replacement revert rollback move failed {manifest.Name}: {e.Message}"); }
+                }
+                AppPaths.Log($"Mesh replacement revert failed {manifest.Name}: registry remove");
+                LastError = "io_error";
+                return "io_error";
+            }
+
+            try
+            {
+                if (hadDir && Directory.Exists(backup)) Directory.Delete(backup, true);
+            }
+            catch (Exception e)
+            {
+                // 备份区不在导入库扫描范围：删不掉只留垃圾，不影响还原结果
+                AppPaths.Log($"Mesh replacement revert backup cleanup failed {backup}: {e.Message}");
+            }
             _manifests = null;
             ApplyToHost();   // 索引里别留着已删掉的网格
         }
@@ -738,6 +778,117 @@ public sealed class NewAssetState
     }
 
     /// <summary>
+    /// 网格手术写盘前预检（只读）：名字安全 / 网格为空 / 已有清单的网格相对路径 / 原版条目路径可解析且落在 natives/。
+    /// 返回 null = 可以写；否则错误码（与 <see cref="WriteMesh"/> 一致）。
+    /// </summary>
+    public string? ValidateMeshWrite(string meshName)
+    {
+        if (!IsSafeAssetName(meshName)) return "bad_name";
+        Refresh();
+        lock (_gate)
+        {
+            var tail = ResolveWriteTargetLocked(meshName, requireEmptyBytes: false);
+            return tail.Error;
+        }
+    }
+
+    /// <summary>网格写盘前的回滚点：原 mesh 字节 / asset.json 原文 / 登记行 / 目录是否原本存在。</summary>
+    public sealed record MeshWriteBackup(
+        bool DirExisted, string Dir, string MeshPath, byte[]? MeshBytes,
+        string ManifestPath, string? ManifestJson, AssetRecord? RegistryRow, string AssetName);
+
+    /// <summary>写盘前拍一份回滚点（只读；解析失败返回 null）。</summary>
+    public MeshWriteBackup? CaptureMeshWriteBackup(string meshName)
+    {
+        if (!IsSafeAssetName(meshName)) return null;
+        Refresh();
+        lock (_gate)
+        {
+            var target = ResolveWriteTargetLocked(meshName, requireEmptyBytes: false);
+            if (target.Error != null) return null;
+            var meshPath = Path.Combine(target.Dir, target.Rel.Replace('/', Path.DirectorySeparatorChar));
+            var manifestPath = Path.Combine(target.Dir, "asset.json");
+            return new MeshWriteBackup(
+                Directory.Exists(target.Dir),
+                target.Dir,
+                meshPath,
+                File.Exists(meshPath) ? File.ReadAllBytes(meshPath) : null,
+                manifestPath,
+                File.Exists(manifestPath) ? File.ReadAllText(manifestPath) : null,
+                _host.Assets.FindByName(target.Manifest?.Name ?? meshName),
+                target.Manifest?.Name ?? meshName);
+        }
+    }
+
+    /// <summary>回滚 <see cref="WriteMesh"/>：恢复旧 mesh / asset.json / 登记行（新替换件则整目录删掉），刷索引。</summary>
+    public void RollbackMeshWrite(MeshWriteBackup backup)
+    {
+        lock (_gate)
+        {
+            try
+            {
+                if (!backup.DirExisted)
+                {
+                    if (Directory.Exists(backup.Dir)) Directory.Delete(backup.Dir, true);
+                }
+                else
+                {
+                    if (backup.MeshBytes != null) AtomicFile.WriteBytes(backup.MeshPath, backup.MeshBytes);
+                    else if (File.Exists(backup.MeshPath)) File.Delete(backup.MeshPath);
+                    if (backup.ManifestJson != null) AtomicFile.WriteText(backup.ManifestPath, backup.ManifestJson);
+                    else if (File.Exists(backup.ManifestPath)) File.Delete(backup.ManifestPath);
+                }
+            }
+            catch (Exception e)
+            {
+                AppPaths.Log($"mesh write rollback files failed {backup.AssetName}: {e.Message}");
+            }
+            try
+            {
+                if (backup.RegistryRow != null) _host.Assets.Upsert(backup.RegistryRow);
+                else _host.Assets.Remove(backup.AssetName);
+            }
+            catch (Exception e)
+            {
+                AppPaths.Log($"mesh write rollback registry failed {backup.AssetName}: {e.Message}");
+            }
+            _manifests = null;
+            ApplyToHost();
+        }
+        AppPaths.Log($"mesh write rollback: {backup.AssetName}");
+    }
+
+    /// <summary>解析一件网格的写入目标（目录 / 相对路径 / 已有清单 / 错误码）；只读，不建目录。</summary>
+    private (string Dir, string Rel, NewAssetManifest? Manifest, string? Error) ResolveWriteTargetLocked(
+        string meshName, bool requireEmptyBytes)
+    {
+        var list = LoadLocked();
+        var manifest = list.FirstOrDefault(m => !m.Missing &&
+            string.Equals(m.Name, meshName, StringComparison.OrdinalIgnoreCase));
+        var dir = Path.Combine(RootDir, manifest?.Name ?? meshName);
+        string rel;
+        if (manifest != null)
+        {
+            var meshRel = manifest.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
+            if (meshRel == null) return (dir, "", manifest, "mesh_file_missing");
+            rel = meshRel;
+        }
+        else
+        {
+            // 原版：沿用它在游戏里的条目路径（带版本后缀）当松散覆盖路径
+            var entryPath = _host.Files.PathOf(meshName, "mesh");
+            if (string.IsNullOrWhiteSpace(entryPath)) return (dir, "", null, "mesh_not_found");
+            rel = entryPath.Replace('\\', '/');
+            if (rel.StartsWith("natives/", StringComparison.OrdinalIgnoreCase) == false)
+            {
+                AppPaths.Log($"mesh write refused {meshName}: entry path not under natives/ ({rel})");
+                return (dir, rel, null, "mesh_path_unsupported");
+            }
+        }
+        return (dir, rel, manifest, null);
+    }
+
+    /// <summary>
     /// 「文件修改」页分组手术的落盘：把改后的网格字节写进导入库。
     /// <list type="bullet">
     /// <item>已是导入资产（含已有替换件）：原地覆盖它的网格文件 + 同步 asset.json 的 Gids / 登记表 fp；</item>
@@ -825,7 +976,7 @@ public sealed class NewAssetState
                     meshName, StylesBuilder.HashName(meshName), category, part, gender, number,
                     null, "replace", [rel], gids, ShapeVersion, meshName, null, null, Replace: true);
             }
-            File.WriteAllText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(next, NewAssetManifest.Json));
+            AtomicFile.WriteText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(next, NewAssetManifest.Json));
 
             var fp = AssetRegistry.FingerprintOf(target);
             _host.Assets.Upsert(new AssetRecord(
@@ -892,7 +1043,7 @@ public sealed class NewAssetState
             var next = manifest with { Files = [.. manifest.Files, .. missing] };
             try
             {
-                File.WriteAllText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(next, NewAssetManifest.Json));
+                AtomicFile.WriteText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(next, NewAssetManifest.Json));
                 healed++;
                 AppPaths.Log($"asset manifest files healed: {manifest.Name} +{missing.Count} [{string.Join(", ", missing)}]");
             }

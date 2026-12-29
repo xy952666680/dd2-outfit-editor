@@ -398,6 +398,7 @@
     "eyeTip": "表示 / 非表示（プレビューのみ）",
     "err.mesh_not_found": "メッシュファイルが見つかりません",
     "err.mesh_no_data": "メッシュに使えるデータがありません",
+    "err.io_error": "ファイル操作に失敗しました（ログ参照）",
     "err.mesh_write_failed": "メッシュの書き戻しに失敗しました",
     "err.mesh_verify_failed": "書き戻し後の検証に失敗しました（中止、書き込みなし）",
     "err.mesh_surgery_failed": "グループ処理で例外",

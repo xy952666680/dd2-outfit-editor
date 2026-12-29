@@ -91,6 +91,7 @@ internal static partial class Program
         ReplaceListAndRevertAll();
         PackRetargetFailure();
         ExportPlannerPlan();
+        MeshSurgeryTxTests();
         AssetRoots();
         BundledGzTool();
         WebAssetsDiskMode();
