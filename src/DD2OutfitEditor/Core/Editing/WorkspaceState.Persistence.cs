@@ -7,6 +7,7 @@ public sealed partial class WorkspaceState
     private readonly object _writeGate = new();
 
     private volatile string? _saveError;
+    private string? _notifiedSaveError;
 
     /// <summary>最近一次落盘失败的原因；null = 最新改动已在磁盘上。</summary>
     public string? SaveError => _saveError;
@@ -37,13 +38,22 @@ public sealed partial class WorkspaceState
         {
             AppPaths.Log("Saving edits failed: " + e.Message);
             _saveError = e.Message;
-            SaveStateChanged?.Invoke();
+            NotifySaveErrorIfChanged();
             return false;
         }
 
         _saveError = ok ? null : (_edits.LastError ?? "save_failed");
         if (!ok) AppPaths.Log("Saving edits failed: " + _saveError);
-        SaveStateChanged?.Invoke();
+        NotifySaveErrorIfChanged();
         return ok;
+    }
+
+    /// <summary>落盘错误状态变了才发 `SaveStateChanged`（成功且没报错的重复保存不刷顶栏）。</summary>
+    private void NotifySaveErrorIfChanged()
+    {
+        var next = _saveError;
+        if (string.Equals(_notifiedSaveError, next, StringComparison.Ordinal)) return;
+        _notifiedSaveError = next;
+        SaveStateChanged?.Invoke();
     }
 }

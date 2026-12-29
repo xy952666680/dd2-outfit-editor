@@ -364,8 +364,6 @@ public sealed class SceneAssembler
         string? Hair,
         string? OnlyStyle = null,
         string? OnlyCategory = null,
-        string? OverrideMdf = null,
-        string? OverrideMask = null,
         // 「当前装备」按部位覆盖：part → (网格/材质/掩码/子件)。假人身上就是把这份清单原样套上去，
         // 不再走「整类别换成一个网格」那条老路（那条会让假人和单件长得不一样）。
         IReadOnlyDictionary<string, OverridePart>? OverrideParts = null,

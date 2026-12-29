@@ -1,4 +1,6 @@
 @using DD2OutfitEditor.Core
+@using DD2OutfitEditor.Web
+@inherits ListPanelGate
 @using System.Globalization
 @inject AppHost Host
 @inject MeshListState View
@@ -96,23 +98,13 @@
     private readonly VirtualListState _vlist = new();
     private int _total;
     private int _editedCount;
-    private CancellationTokenSource? _searchDebounceCts;
+    private readonly ListSearchDebounce _searchDebounce = new();
     private ElementReference _listRef;
     private DotNetObjectReference<MeshListPanel>? _selfRef;
-    private bool _disposed;
 
-    /// <summary>三张列表常驻（Home 一起挂着，只切显隐）：当前是不是显示的那张。隐藏时不重渲染（ShouldRender）。</summary>
+    /// <summary>三张列表常驻（Home 一起挂着，只切显隐）：当前是不是显示的那张。隐藏时不重渲染（ShouldRender，基类 ListPanelGate）。</summary>
     [Parameter] public bool Visible { get; set; } = true;
-    private bool _wasVisible;
-    /// <summary>首轮参数设置不算「父组件驱动的重渲染」：首帧必须放行（否则首屏不产出 DOM）。</summary>
-    private bool _firstParameters = true;
-    private bool _needAttach;
-    /// <summary>自己的根 class（.lp / .lp.off）要跟着 Visible 变：显隐切换这一帧必须渲染一次。</summary>
-    private bool _visibilityRender;
-    /// <summary>本面板自己要求的重渲染（RequestRender 置位）。</summary>
-    private bool _selfRender;
-    /// <summary>父组件（Home）驱动的一次重渲染：参数没变时跳过掉。</summary>
-    private bool _parentRender;
+    protected override bool GateVisible => Visible;
 
     private FilterScope Scope =>
         FilterScope.ForBatchSource(View.Category, View.Part, View.Gender, _categories, _parts);
@@ -131,8 +123,7 @@
 
     protected override void OnInitialized()
     {
-        _wasVisible = Visible;
-        _needAttach = Visible;
+        InitGate(Visible);
         _vlist.ScrollTop = View.ScrollTop;
         Host.StylesChanged += OnChanged;
         Assets.Changed += OnChanged;
@@ -167,59 +158,12 @@
 
     protected override void OnParametersSet()
     {
-        if (Visible != _wasVisible)
+        BeginParametersSet(Visible, () =>
         {
-            _visibilityRender = true;   // 显隐切换：根的 class 要改一次
             // 从隐藏切回显示：隐藏期间数据可能变过（StateHasChanged 被 ShouldRender 挡掉），重筛一次并接管滚动监听
-            if (Visible)
-            {
-                _vlist.ScrollTop = View.ScrollTop;
-                Rebuild();
-                _needAttach = true;
-            }
-        }
-        else if (!_firstParameters)
-        {
-            _parentRender = true;
-        }
-        _firstParameters = false;
-        _wasVisible = Visible;
-    }
-
-    /// <summary>本面板自己要求的一次重渲染（事件回调 / 数据变化）；和父组件驱动的渲染分开记，别被吞掉。</summary>
-    private void RequestRender()
-    {
-        _selfRender = true;
-        StateHasChanged();
-    }
-
-    protected override bool ShouldRender()
-    {
-        if (_visibilityRender)
-        {
-            _visibilityRender = false;
-            _selfRender = false;
-            _parentRender = false;
-            return true;      // 显隐切换这一帧必须画（根的 .off class 要变）
-        }
-        if (!Visible)
-        {
-            _selfRender = false;
-            _parentRender = false;
-            return false;
-        }
-        if (_selfRender)
-        {
-            _selfRender = false;
-            _parentRender = false;
-            return true;
-        }
-        if (_parentRender)
-        {
-            _parentRender = false;
-            return false;
-        }
-        return true;          // 框架（事件回调结束后的自动渲染）只走这里
+            _vlist.ScrollTop = View.ScrollTop;
+            Rebuild();
+        });
     }
 
     private void OnFavoritesChanged()
@@ -288,52 +232,16 @@
 
     private void CommitSearch()
     {
-        CancelSearchDebounce();
+        _searchDebounce.Cancel();
         Rebuild();
     }
 
-    private void RestartSearchDebounce()
+    private void RestartSearchDebounce() => _searchDebounce.Restart(() => InvokeAsync(() =>
     {
-        var previous = _searchDebounceCts;
-        var cts = new CancellationTokenSource();
-        _searchDebounceCts = cts;
-        if (previous != null)
-        {
-            previous.Cancel();
-            previous.Dispose();
-        }
-        _ = DebounceSearchAsync(cts);
-    }
-
-    private async Task DebounceSearchAsync(CancellationTokenSource cts)
-    {
-        try
-        {
-            await Task.Delay(250, cts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        await InvokeAsync(() =>
-        {
-            if (_disposed || !ReferenceEquals(_searchDebounceCts, cts)) return;
-            _searchDebounceCts = null;
-            cts.Dispose();
-            Rebuild();
-            RequestRender();
-        });
-    }
-
-    private void CancelSearchDebounce()
-    {
-        var cts = _searchDebounceCts;
-        _searchDebounceCts = null;
-        if (cts == null) return;
-        cts.Cancel();
-        cts.Dispose();
-    }
+        if (_disposed) return;
+        Rebuild();
+        RequestRender();
+    }));
 
     /// <summary>点一行 = 网格修改页绑定这张网格（部位 / 性别从网格名解析；主 / 子件与样式语境不带）。</summary>
     private void OpenMesh(string mesh, MeshNameParts info)
@@ -384,7 +292,7 @@
     public void Dispose()
     {
         _disposed = true;
-        CancelSearchDebounce();
+        _searchDebounce.Dispose();
         try { _ = JS.InvokeVoidAsync("__dd2VList.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
         _selfRef?.Dispose();
         Host.StylesChanged -= OnChanged;

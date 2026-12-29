@@ -143,14 +143,16 @@ public sealed class NpcTable
             return [];
         }
 
-        var names = CharacterIdNames(files.GameDir);          // 兜底：ch300000 这种枚举名
+        // 游戏根 Enums_Internal.hpp 整个 Read 只读一次（之前 CharacterID / HairStyle / Gender / Species 各读一遍）
+        var hpp = ReadEnumsHpp(files.GameDir);
+        var names = hpp == null ? new Dictionary<uint, string>() : ParseEnumNames(hpp, "CharacterID"); // 兜底：ch300000 这种枚举名
         var display = ProbeNames(files.GameDir);              // 正解：探针抓的游戏内名字，id → 外观下标 → 名字（跟着游戏语言）
-        var hairNames = HairStyleNames(files.GameDir);         // app.HairStyle 取值 → 发型网格名
+        var hairNames = hpp == null ? new Dictionary<uint, string>() : ParseHairStyleNames(hpp);      // app.HairStyle 取值 → 发型网格名
         // 性别 / 种族：`app.Gender` / `app.Species` 的值是**名字哈希**（不是 0/1 下标），
         // 实测 Male=2776536455 / Female=1910070090、Human=2501532887 / Beastman=3666037007，
         // 所以只能拿枚举表比对。表来自游戏根 `Enums_Internal.hpp`，缺文件就留空。
-        var genderNames = EnumNames(files.GameDir, "Gender");
-        var speciesNames = EnumNames(files.GameDir, "Species");
+        var genderNames = hpp == null ? new Dictionary<uint, string>() : ParseEnumNames(hpp, "Gender");
+        var speciesNames = hpp == null ? new Dictionary<uint, string>() : ParseEnumNames(hpp, "Species");
         var mixedGender = 0;
         var hairMeshes = files.MeshNames
             .Where(n => n.StartsWith("hair_", StringComparison.OrdinalIgnoreCase))
@@ -381,17 +383,24 @@ public sealed class NpcTable
         return map;
     }
 
-    private static Dictionary<uint, string> HairStyleNames(string? gameDir)
+    /// <summary>整个 Read 里只用一次：`Enums_Internal.hpp` 原始文本（缺文件 / 读失败 → null）。</summary>
+    private static string? ReadEnumsHpp(string? gameDir)
     {
-        if (string.IsNullOrEmpty(gameDir)) return [];
+        if (string.IsNullOrEmpty(gameDir)) return null;
         var path = Path.Combine(gameDir, "Enums_Internal.hpp");
-        if (!File.Exists(path)) return [];
-        try { return ParseHairStyleNames(File.ReadAllText(path)); }
+        if (!File.Exists(path)) return null;
+        try { return File.ReadAllText(path); }
         catch (Exception e)
         {
-            AppPaths.Log($"npc: 读 HairStyle 名字表失败（{e.GetType().Name}）");
-            return [];
+            AppPaths.Log($"npc: 读 Enums_Internal.hpp 失败（{e.GetType().Name}）");
+            return null;
         }
+    }
+
+    private static Dictionary<uint, string> HairStyleNames(string? gameDir)
+    {
+        var hpp = ReadEnumsHpp(gameDir);
+        return hpp == null ? [] : ParseHairStyleNames(hpp);
     }
 
     private static IReadOnlyList<NpcCostume> ReadCostumes(System.Collections.IList rows)
@@ -480,34 +489,6 @@ public sealed class NpcTable
             AppPaths.Log($"npc: 解析探针名字失败（{e.GetType().Name}）");
         }
         return map;
-    }
-
-    /// <summary>
-    /// `app.CharacterID` 的枚举名（`ch300000` 这种）：游戏根目录的 `Enums_Internal.hpp` 是最省事的来源。
-    /// 没有这份文件的机器 → 返回空表，界面显示数字 id（不猜名字）。
-    /// </summary>
-    private static Dictionary<uint, string> CharacterIdNames(string? gameDir) => EnumNames(gameDir, "CharacterID");
-
-    /// <summary>
-    /// 从游戏根 `Enums_Internal.hpp` 读 `enum <Name> { A = 1, B = 2 }` 的「值 → 名字」表。
-    /// 这些枚举的值是**名字的哈希**（`app.Gender`：None=0 / Male=2776536455 / Female=1910070090；
-    /// `app.Species`：Human=2501532887 / Beastman=3666037007），所以「0=男、1=女」这种猜法一律是错的。
-    /// 文件不在 / 解析失败就回空表，调用方按「读不到」处理（留空，不写占位符）。
-    /// </summary>
-    private static Dictionary<uint, string> EnumNames(string? gameDir, string enumName)
-    {
-        if (string.IsNullOrEmpty(gameDir)) return new Dictionary<uint, string>();
-        var path = Path.Combine(gameDir, "Enums_Internal.hpp");
-        if (!File.Exists(path)) return new Dictionary<uint, string>();
-        try
-        {
-            return ParseEnumNames(File.ReadAllText(path), enumName);
-        }
-        catch (Exception e)
-        {
-            AppPaths.Log($"npc: 读 {enumName} 名字表失败（{e.GetType().Name}）");
-            return new Dictionary<uint, string>();
-        }
     }
 
     /// <summary>

@@ -176,6 +176,8 @@ public sealed partial class WorkspaceState : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
+            // 静态引用不能在 Dispose 后还指着已销毁的工作区（下一个实例/测试会拿到旧对象）
+            if (ReferenceEquals(Active, this)) Active = null;
         }
 
         _host.StylesChanged -= OnStylesChanged;

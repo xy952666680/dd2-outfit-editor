@@ -25,7 +25,7 @@ internal static partial class Program
         Check("allow.on", MaskView.Allows("2", 1));
         Check("allow.off", !MaskView.Allows("2", 0));
 
-        var visible = MaskView.Compute("5", [0, 1, 2], "main");
+        var visible = MaskView.Compute("5", [0, 1, 2]);
         Eq("compute.count", 3, visible.Count);
         Eq("compute.gid0", true, visible[0]);
         Eq("compute.gid1", false, visible[1]);

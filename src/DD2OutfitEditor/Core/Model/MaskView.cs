@@ -21,13 +21,9 @@ public static class MaskView
 
     /// <summary>
     /// 当前掩码 + 网格 gid 列表 → 每个 gid 是否可见。
-    /// <paramref name="mode"/> 为 "main"/"sub"：gids 应是该模式下实际显示网格的 gid；
-    /// 主件模式下追加的子件网格由岛按 userData.sub 强制可见，不放进本字典。
     /// </summary>
-    public static Dictionary<int, bool> Compute(string? raw, IEnumerable<int>? gids, string? mode)
+    public static Dictionary<int, bool> Compute(string? raw, IEnumerable<int>? gids)
     {
-        // 主/子模式对“本网格的 gid 掩码”判定一致；mode 仅说明调用上下文。
-        _ = mode;
         var visible = new Dictionary<int, bool>();
         if (gids == null) return visible;
         foreach (var gid in gids)

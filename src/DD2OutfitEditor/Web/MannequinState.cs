@@ -56,9 +56,6 @@ public sealed class MannequinState
     private readonly OutfitSet _npcPreview = new();
     /// <summary>假人本体（头身发 + 7 槽件）是否显示。骨树恒在，开关只切显隐（显隐两套共用一份）。</summary>
     private bool _visible = true;
-    // 状态1（组件）：这个槽位整件换成指定的网格
-    private string? _previewMdf;
-    private string? _previewMask;
 
     public MannequinState(AppHost host, WorkspaceState workspace, SceneAssembler assembler, CharacterPanelModeState modes)
     {
@@ -411,7 +408,7 @@ public sealed class MannequinState
     {
         string? gender, hair;
         Dictionary<string, string?> slots;
-        string? previewMdf, previewMask, previewFocus;
+        string? previewFocus;
         IReadOnlyDictionary<string, SceneAssembler.OverridePart>? previewParts;
         lock (_gate)
         {
@@ -420,15 +417,13 @@ public sealed class MannequinState
             gender = set.Gender;
             hair = outfit.Hair;
             slots = new Dictionary<string, string?>(outfit.Slots, StringComparer.Ordinal);
-            previewMdf = _previewMdf;
-            previewMask = _previewMask;
             previewParts = _previewParts;
             previewFocus = _previewFocus;
         }
 
         return _assembler.Assemble(new SceneAssembler.Request(
             gender, slots, hair,
-            OverrideMdf: previewMdf, OverrideMask: previewMask, OverrideParts: previewParts,
+            OverrideParts: previewParts,
             Visible: Visible, FocusPart: previewFocus));
     }
 
