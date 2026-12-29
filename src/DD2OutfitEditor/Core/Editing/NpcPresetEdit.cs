@@ -84,24 +84,17 @@ public static class NpcPresetEdit
         var table = TryRead(original, parser);
         if (table == null) return Fail(ErrReadFailed);
 
-        var npcInstances = new Dictionary<uint, RszInstance>();
-        foreach (var inst in table.RSZ.InstanceList)
-        {
-            if (inst.RszClass?.name != NpcTable.DataClassName) continue;
-            var id = NpcTable.UIntField(inst, "_CharacterID");
-            if (id != 0) npcInstances.TryAdd(id, inst);
-        }
-        var before = Snapshot(table);
+        // 整表只扫一遍建快照（实例 / 每套槽值 / 头发 / 体型脸部）：之前三份快照各扫一遍
+        var before = SnapshotAll(table);
         var hairCells = new Dictionary<(int Inst, int Field), HairCell>();
-        var hairBefore = HairSnapshot(table);
-        var appBefore = AppearanceSnapshot(table);
         var appPlans = new Dictionary<(int Inst, int Field), AppearancePlan>();
 
         // edits → 计划格（按目标实例下标 + 字段下标去重，后写的赢）
         var cells = new Dictionary<(int Inst, int Field), Cell>();
         foreach (var edit in editList)
         {
-            if (!npcInstances.TryGetValue(edit.NpcId, out var npc)) return Fail(ErrNpcNotFound);
+            if (!before.TryGetValue(edit.NpcId, out var snap)) return Fail(ErrNpcNotFound);
+            var npc = snap.Inst;
             var rows = CostumeRows(npc);
             if (edit.CostumeIndex < 1 || edit.CostumeIndex > rows.Count) return Fail(ErrCostumeOutOfRange);
             var row = rows[edit.CostumeIndex - 1];
@@ -114,27 +107,27 @@ public static class NpcPresetEdit
                 if (fieldIndex < 0) return Fail(ErrFieldNotFound);
                 var name = styleName?.Trim();
                 var newValue = string.IsNullOrEmpty(name) ? 0u : StylesBuilder.HashName(name);
-                var oldValue = before[edit.NpcId][edit.CostumeIndex - 1][slot];
+                var oldValue = snap.Costumes[edit.CostumeIndex - 1][slot];
                 if (newValue == oldValue) continue;
                 cells[(row.Index, fieldIndex)] = new Cell(slot, edit.NpcId, edit.CostumeIndex, row.Index, fieldIndex, oldValue, newValue);
             }
             if (edit.Hairs != null)
             {
-            var apps = AppearanceRows(npc);
-            foreach (var hair in edit.Hairs)
-            {
-                if (hair.AppearanceIndex < 0 || hair.AppearanceIndex >= apps.Count) return Fail(ErrAppearanceOutOfRange);
-                var appRow = apps[hair.AppearanceIndex];
-                var hairField = Array.FindIndex(appRow.Fields, f => f.name == NpcTable.HairStyleField);
-                if (hairField < 0) return Fail(ErrFieldNotFound);
-                var hairName = string.IsNullOrWhiteSpace(hair.Style) ? null : hair.Style!.Trim();
-                uint newHair;
-                if (hairName == null) newHair = 0;
-                else if (hairValues == null || !hairValues.TryGetValue(hairName, out newHair)) return Fail(ErrUnknownHair);
-                var oldHair = NpcTable.UIntField(appRow, NpcTable.HairStyleField);
-                if (newHair == oldHair) continue;
-                hairCells[(appRow.Index, hairField)] = new HairCell(edit.NpcId, hair.AppearanceIndex, appRow.Index, hairField, oldHair, newHair);
-            }
+                var apps = AppearanceRows(npc);
+                foreach (var hair in edit.Hairs)
+                {
+                    if (hair.AppearanceIndex < 0 || hair.AppearanceIndex >= apps.Count) return Fail(ErrAppearanceOutOfRange);
+                    var appRow = apps[hair.AppearanceIndex];
+                    var hairField = Array.FindIndex(appRow.Fields, f => f.name == NpcTable.HairStyleField);
+                    if (hairField < 0) return Fail(ErrFieldNotFound);
+                    var hairName = string.IsNullOrWhiteSpace(hair.Style) ? null : hair.Style!.Trim();
+                    uint newHair;
+                    if (hairName == null) newHair = 0;
+                    else if (hairValues == null || !hairValues.TryGetValue(hairName, out newHair)) return Fail(ErrUnknownHair);
+                    var oldHair = snap.Hair[hair.AppearanceIndex];
+                    if (newHair == oldHair) continue;
+                    hairCells[(appRow.Index, hairField)] = new HairCell(edit.NpcId, hair.AppearanceIndex, appRow.Index, hairField, oldHair, newHair);
+                }
             }
             if (edit.Appearances == null) continue;
             var bodyApps = AppearanceRows(npc);
@@ -147,7 +140,8 @@ public static class NpcPresetEdit
                 if (fieldIdx < 0) return Fail(ErrFieldNotFound);
                 if (!appPlans.TryGetValue((appRow.Index, fieldIdx), out var plan))
                 {
-                    var oldEntries = NpcTable.FieldEntries(appRow, ae.Field).ToList();
+                    var (bodyEntries, faceEntries) = snap.Apps[ae.AppearanceIndex];
+                    var oldEntries = (ae.Field == NpcTable.BodyEditField ? bodyEntries : faceEntries).ToList();
                     plan = new AppearancePlan
                     {
                         NpcId = edit.NpcId, AppearanceIndex = ae.AppearanceIndex, Field = ae.Field,
@@ -235,40 +229,13 @@ public static class NpcPresetEdit
             patched = next;
         }
 
-        // 读回自证：所有格（含没改的）逐值等于「原值 + 计划改动」
+        // 读回自证：整表只扫一遍；每格都必须等于「原值 + 计划改动」（除计划格外逐值相同）
         var back = TryRead(patched, parser);
         if (back == null) return Fail(ErrVerifyFailed);
-        var after = Snapshot(back);
-        var expected = before.ToDictionary(kv => kv.Key, kv => kv.Value.Select(a => (uint[])a.Clone()).ToList());
-        foreach (var cell in cells.Values) expected[cell.NpcId][cell.CostumeIndex - 1][cell.Slot] = cell.NewValue;
-        if (!SameValues(expected, after))
+        var after = SnapshotAll(back);
+        if (!SameAfterPlan(before, after, cells, hairCells, appPlans))
         {
             AppPaths.Log("npc preset: 读回与原表不一致（拒写）");
-            return Fail(ErrVerifyFailed);
-        }
-        var hairAfter = HairSnapshot(back);
-        var hairExpected = hairBefore.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray());
-        foreach (var cell in hairCells.Values) hairExpected[cell.NpcId][cell.AppearanceIndex] = cell.NewValue;
-        if (!SameHair(hairExpected, hairAfter))
-        {
-            AppPaths.Log("npc preset: 读回的头发与原表不一致（拒写）");
-            return Fail(ErrVerifyFailed);
-        }
-        var appAfter = AppearanceSnapshot(back);
-        var appExpected = appBefore.ToDictionary(kv => kv.Key,
-            kv => kv.Value.Select(a => (Body: a.Body.ToList(), Face: a.Face.ToList())).ToList());
-        foreach (var plan in appPlans.Values)
-        {
-            if (!appExpected.TryGetValue(plan.NpcId, out var appsOfNpc) ||
-                plan.AppearanceIndex < 0 || plan.AppearanceIndex >= appsOfNpc.Count)
-                return Fail(ErrVerifyFailed);
-            appsOfNpc[plan.AppearanceIndex] = plan.Field == NpcTable.BodyEditField
-                ? (plan.New.ToList(), appsOfNpc[plan.AppearanceIndex].Face)
-                : (appsOfNpc[plan.AppearanceIndex].Body, plan.New.ToList());
-        }
-        if (!SameAppearance(appExpected, appAfter))
-        {
-            AppPaths.Log("npc preset: 读回的体型 / 脸部与原表不一致（拒写）");
             return Fail(ErrVerifyFailed);
         }
 
@@ -319,40 +286,38 @@ public static class NpcPresetEdit
         return list;
     }
 
-    /// <summary>全表头发快照：npcId → 每份外观的 `_HairStyle` 枚举值（0 起）。</summary>
-    private static Dictionary<uint, uint[]> HairSnapshot(UserFile table)
+    private sealed record NpcSnap(
+        RszInstance Inst,
+        List<uint[]> Costumes,
+        uint[] Hair,
+        List<(List<NpcBodyEntry> Body, List<NpcBodyEntry> Face)> Apps);
+
+    /// <summary>整表一遍扫完：npcId → 实例 / 每套槽值 / 每外观发型 / 每外观体型脸部条目（重复 id 第一条为准）。</summary>
+    private static Dictionary<uint, NpcSnap> SnapshotAll(UserFile table)
     {
-        var map = new Dictionary<uint, uint[]>();
+        var map = new Dictionary<uint, NpcSnap>();
         foreach (var inst in table.RSZ.InstanceList)
         {
             if (inst.RszClass?.name != NpcTable.DataClassName) continue;
             var id = NpcTable.UIntField(inst, "_CharacterID");
             if (id == 0 || map.ContainsKey(id)) continue;
-            var apps = AppearanceRows(inst);
-            var values = new uint[apps.Count];
-            for (var i = 0; i < values.Length; i++) values[i] = NpcTable.UIntField(apps[i], NpcTable.HairStyleField);
-            map[id] = values;
-        }
-        return map;
-    }
-
-    /// <summary>一份外观的体型 / 脸部原始条目（`_BodyEdit` + `_FaceEdit`）。</summary>
-    private static (List<NpcBodyEntry> Body, List<NpcBodyEntry> Face) AppearanceEntries(RszInstance appRow) =>
-        (NpcTable.FieldEntries(appRow, NpcTable.BodyEditField).ToList(),
-         NpcTable.FieldEntries(appRow, NpcTable.FaceEditField).ToList());
-
-    /// <summary>全表体型 / 脸部快照：npcId → 每份外观的 (`_BodyEdit` 条目, `_FaceEdit` 条目)。</summary>
-    private static Dictionary<uint, List<(List<NpcBodyEntry> Body, List<NpcBodyEntry> Face)>> AppearanceSnapshot(UserFile table)
-    {
-        var map = new Dictionary<uint, List<(List<NpcBodyEntry>, List<NpcBodyEntry>)>>();
-        foreach (var inst in table.RSZ.InstanceList)
-        {
-            if (inst.RszClass?.name != NpcTable.DataClassName) continue;
-            var id = NpcTable.UIntField(inst, "_CharacterID");
-            if (id == 0 || map.ContainsKey(id)) continue;
-            var list = new List<(List<NpcBodyEntry>, List<NpcBodyEntry>)>();
-            foreach (var appRow in AppearanceRows(inst)) list.Add(AppearanceEntries(appRow));
-            map[id] = list;
+            var costumes = new List<uint[]>();
+            foreach (var row in CostumeRows(inst))
+            {
+                var values = new uint[NpcTable.SlotFields.Length];
+                for (var i = 0; i < values.Length; i++) values[i] = NpcTable.UIntField(row, NpcTable.SlotFields[i].Field);
+                costumes.Add(values);
+            }
+            var appRows = AppearanceRows(inst);
+            var hair = new uint[appRows.Count];
+            var apps = new List<(List<NpcBodyEntry>, List<NpcBodyEntry>)>(appRows.Count);
+            for (var i = 0; i < appRows.Count; i++)
+            {
+                hair[i] = NpcTable.UIntField(appRows[i], NpcTable.HairStyleField);
+                apps.Add((NpcTable.FieldEntries(appRows[i], NpcTable.BodyEditField).ToList(),
+                          NpcTable.FieldEntries(appRows[i], NpcTable.FaceEditField).ToList()));
+            }
+            map[id] = new NpcSnap(inst, costumes, hair, apps);
         }
         return map;
     }
@@ -365,16 +330,40 @@ public static class NpcPresetEdit
         return true;
     }
 
-    private static bool SameAppearance(
-        Dictionary<uint, List<(List<NpcBodyEntry> Body, List<NpcBodyEntry> Face)>> a,
-        Dictionary<uint, List<(List<NpcBodyEntry> Body, List<NpcBodyEntry> Face)>> b)
+    /// <summary>读回对账：NPC 数 / 套数 / 外观数一致，除计划格外逐值等于原表，计划格等于新值（不复制整份期望表）。</summary>
+    private static bool SameAfterPlan(
+        Dictionary<uint, NpcSnap> before, Dictionary<uint, NpcSnap> after,
+        Dictionary<(int Inst, int Field), Cell> cells,
+        Dictionary<(int Inst, int Field), HairCell> hairCells,
+        Dictionary<(int Inst, int Field), AppearancePlan> appPlans)
     {
-        if (a.Count != b.Count) return false;
-        foreach (var (id, xs) in a)
+        if (before.Count != after.Count) return false;
+        var cellBy = cells.Values.ToDictionary(c => (c.NpcId, c.CostumeIndex, c.Slot), c => c.NewValue);
+        var hairBy = hairCells.Values.ToDictionary(h => (h.NpcId, h.AppearanceIndex), h => h.NewValue);
+        var planBy = appPlans.Values.ToDictionary(p => (p.NpcId, p.AppearanceIndex, p.Field), p => p.New);
+        foreach (var (id, b) in before)
         {
-            if (!b.TryGetValue(id, out var ys) || ys.Count != xs.Count) return false;
-            for (var i = 0; i < xs.Count; i++)
-                if (!SameEntries(xs[i].Body, ys[i].Body) || !SameEntries(xs[i].Face, ys[i].Face)) return false;
+            if (!after.TryGetValue(id, out var a)) return false;
+            if (b.Costumes.Count != a.Costumes.Count || b.Hair.Length != a.Hair.Length || b.Apps.Count != a.Apps.Count) return false;
+            for (var c = 0; c < b.Costumes.Count; c++)
+            {
+                for (var slot = 0; slot < NpcTable.SlotFields.Length; slot++)
+                {
+                    var expected = cellBy.TryGetValue((id, c + 1, slot), out var nv) ? nv : b.Costumes[c][slot];
+                    if (a.Costumes[c][slot] != expected) return false;
+                }
+            }
+            for (var i = 0; i < b.Hair.Length; i++)
+            {
+                var expected = hairBy.TryGetValue((id, i), out var nv) ? nv : b.Hair[i];
+                if (a.Hair[i] != expected) return false;
+            }
+            for (var i = 0; i < b.Apps.Count; i++)
+            {
+                var expectedBody = planBy.TryGetValue((id, i, NpcTable.BodyEditField), out var nb) ? nb : b.Apps[i].Body;
+                var expectedFace = planBy.TryGetValue((id, i, NpcTable.FaceEditField), out var nf) ? nf : b.Apps[i].Face;
+                if (!SameEntries(a.Apps[i].Body, expectedBody) || !SameEntries(a.Apps[i].Face, expectedFace)) return false;
+            }
         }
         return true;
     }
@@ -390,55 +379,6 @@ public static class NpcPresetEdit
         }
         for (var i = oldEntries.Count; i < newEntries.Count; i++) changed++;
         return changed;
-    }
-
-    private static bool SameHair(Dictionary<uint, uint[]> a, Dictionary<uint, uint[]> b)
-    {
-        if (a.Count != b.Count) return false;
-        foreach (var (id, xs) in a)
-        {
-            if (!b.TryGetValue(id, out var ys) || ys.Length != xs.Length) return false;
-            for (var i = 0; i < xs.Length; i++) if (xs[i] != ys[i]) return false;
-        }
-        return true;
-    }
-
-    /// <summary>全表快照：npcId → 每套的 7 个样式哈希（按 <see cref="NpcTable.SlotFields"/> 顺序）。</summary>
-    private static Dictionary<uint, List<uint[]>> Snapshot(UserFile table)
-    {
-        var map = new Dictionary<uint, List<uint[]>>();
-        foreach (var inst in table.RSZ.InstanceList)
-        {
-            if (inst.RszClass?.name != NpcTable.DataClassName) continue;
-            var id = NpcTable.UIntField(inst, "_CharacterID");
-            if (id == 0 || map.ContainsKey(id)) continue;
-            var costumes = new List<uint[]>();
-            foreach (var row in CostumeRows(inst))
-            {
-                var values = new uint[NpcTable.SlotFields.Length];
-                for (var i = 0; i < values.Length; i++) values[i] = NpcTable.UIntField(row, NpcTable.SlotFields[i].Field);
-                costumes.Add(values);
-            }
-            map[id] = costumes;
-        }
-        return map;
-    }
-
-    private static bool SameValues(Dictionary<uint, List<uint[]>> a, Dictionary<uint, List<uint[]>> b)
-    {
-        if (a.Count != b.Count) return false;
-        foreach (var (id, costumes) in a)
-        {
-            if (!b.TryGetValue(id, out var other) || other.Count != costumes.Count) return false;
-            for (var c = 0; c < costumes.Count; c++)
-            {
-                var x = costumes[c];
-                var y = other[c];
-                if (x.Length != y.Length) return false;
-                for (var i = 0; i < x.Length; i++) if (x[i] != y[i]) return false;
-            }
-        }
-        return true;
     }
 
     /// <summary>
