@@ -79,7 +79,6 @@
         // 网关回调切回 UI 线程（InvokeAsync）：事件可能来自后台线程，推送里的 StateHasChanged / JS interop 都要在 circuit 上下文里跑
         _gateway = new PreviewGateway(version => InvokeAsync(() => PushOnceAsync(version)),
             TimeSpan.FromMilliseconds(PushDebounceMs));
-        Workspace.Changed += OnWorkspaceChanged;
         // AppState 一次提交会同时触发 Context.Changed / Mannequin.Changed / PanelMode.Changed：
         // 预览网关只订 Context.Changed（覆盖 Nav/Focus/Panel/Man 全部切片），避免同一提交推多轮
         Body.Changed += OnBodyChanged;
@@ -530,7 +529,6 @@
     {
         _disposed = true;
         _gateway?.Dispose();
-        Workspace.Changed -= OnWorkspaceChanged;
         Body.Changed -= OnBodyChanged;
         Host.StylesChanged -= OnWorkspaceChanged;
         Batch.Changed -= OnBatchChanged;

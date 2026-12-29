@@ -103,6 +103,7 @@ public sealed class EditorContext : IDisposable
     public void CancelDraft() => _app.CancelStyleDraft();
     public void ResetSelected() => _app.ResetStyleSelected();
     public void ResetRows(IEnumerable<StyleRow> rows) => _app.ResetStyleRows(rows);
+    public void ResetAll() => _app.ResetStyleAll();
     public bool SetSlot(string part, int slot, string? value) => _app.SetStyleSlot(part, slot, value);
     public bool SetMask(bool sub, ulong value) => _app.SetStyleMask(sub, value);
     public void SetMaskBits(IEnumerable<int> gids, bool on, bool sub) => _app.SetStyleMaskBits(gids, on, sub);

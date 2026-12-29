@@ -1,5 +1,6 @@
 @inject AppHost Host
 @inject WorkspaceState Workspace
+@inject EditorContext Context
 @inject NpcPresetState Preset
 @inject NewAssetState Assets
 @inject FavoritesStore Favorites
@@ -359,7 +360,7 @@
 
     protected override void OnInitialized()
     {
-        Workspace.Changed += OnDataChanged;
+        Context.Changed += OnDataChanged;
         Preset.Changed += OnDataChanged;
         Assets.Changed += OnDataChanged;
         Host.Npcs.Loaded += OnDataChanged;
@@ -553,7 +554,7 @@
         if (_styleSel.Count > 0)
         {
             var rows = _styleAll.Where(r => _styleSel.Contains(StyleKey(r))).ToList();
-            if (rows.Count > 0) Workspace.ResetRows(rows);
+            if (rows.Count > 0) Context.ResetRows(rows);
         }
         if (_npcSel.Count > 0)
         {
@@ -572,7 +573,7 @@
 
     private void RestoreAll()
     {
-        if (_styleAll.Count > 0) Workspace.ResetAll();
+        if (_styleAll.Count > 0) Context.ResetAll();
         if (_npcAllIds.Count > 0) Preset.RestoreAll();
         if (_meshAll.Count > 0) Assets.RevertAllReplaces();
         ClearSelections();
@@ -616,7 +617,7 @@
     public void Dispose()
     {
         _disposed = true;
-        Workspace.Changed -= OnDataChanged;
+        Context.Changed -= OnDataChanged;
         Preset.Changed -= OnDataChanged;
         Assets.Changed -= OnDataChanged;
         Host.Npcs.Loaded -= OnDataChanged;

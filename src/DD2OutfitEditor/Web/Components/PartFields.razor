@@ -381,7 +381,6 @@
     protected override void OnInitialized()
     {
         Host.SettingsChanged += OnSettingsChanged;
-        Workspace.Changed += OnWorkspaceChanged;
         Context.Changed += OnWorkspaceChanged;
         Assets.Changed += OnAssetsChanged;   // 导入/删除资产后重算候选：删除时不重绘，下拉里还留着已删的名字
         Favorites.Changed += OnFavoritesChanged;   // 网格收藏变了：下拉候选要重排序 / 换金色
@@ -903,7 +902,6 @@
     public void Dispose()
     {
         _disposed = true;
-        Workspace.Changed -= OnWorkspaceChanged;
         Context.Changed -= OnWorkspaceChanged;
         Host.SettingsChanged -= OnSettingsChanged;
         Assets.Changed -= OnAssetsChanged;

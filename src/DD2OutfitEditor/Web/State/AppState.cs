@@ -823,6 +823,13 @@ public sealed partial class AppState : IDisposable
         Commit(AppChange.StyleDoc, nameof(ResetStyleRows));
     }
 
+    /// <summary>全部样式复原到原件（批量页「复原」/ 修改管理「全部还原」）：静默改 Workspace → 一次 StyleDoc 提交。</summary>
+    public void ResetStyleAll()
+    {
+        using (_workspace.Silence()) _workspace.ResetAll();
+        Commit(AppChange.StyleDoc, nameof(ResetStyleAll));
+    }
+
     public bool SetStyleSlot(string part, int slot, string? value)
     {
         bool changed;

@@ -237,6 +237,15 @@ internal static partial class Program
             Eq("style.open.center", CenterPage.StyleEditor, sa.Center);
 
             // 直接调 Workspace 仍是旧行为（单事件）；Silence(flush) 合并一次补发，Silence(false) 不发
+            // ResetAll 走 AppState StyleDoc：Workspace 发 0 次 Changed，AppState 一次 StyleDoc 提交
+            var resetAppBefore = appEvents;
+            var resetWsBefore = wsEvents;
+            sa.ResetStyleAll();
+            Eq("style.resetAll.app", resetAppBefore + 1, appEvents);
+            Eq("style.resetAll.ws", resetWsBefore, wsEvents);
+            Check("style.resetAll.slice", last == AppChange.StyleDoc, last.ToString());
+            Eq("style.resetAll.edited", 0, sw.EditedCount);
+
             sw.Select(null);
             Eq("style.direct.ws", 1, wsEvents);
             using (sw.Silence(flushOnDispose: true))

@@ -1,6 +1,7 @@
 @using System.Globalization
 @using DD2OutfitEditor.Core
 @inject BatchSession Batch
+@inject EditorContext Context
 @inject WorkspaceState Workspace
 @inject MannequinState Mannequin
 @inject FavoritesStore Favorites
@@ -361,11 +362,11 @@ else if (Batch.Active)
     private async Task ToggleOpenAsync(int index) =>
         await Batch.ToggleOpenAsync(index);
 
-    /// <summary>还原：把所有样式恢复为原始值（Workspace 的 ResetAll），然后退出批量。</summary>
+    /// <summary>还原：把所有样式恢复为原始值（经 EditorContext → AppState StyleDoc 提交），然后退出批量。</summary>
     private void DoResetAll()
     {
         _confirmingReset = false;
-        Workspace.ResetAll();
+        Context.ResetAll();
         Batch.Exit();
     }
 

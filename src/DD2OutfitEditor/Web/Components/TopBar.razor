@@ -1,5 +1,5 @@
 @inject AppHost Host
-@inject AppState App
+@inject EditorContext Context
 @inject WorkspaceState Workspace
 @inject NpcPresetState NpcPreset
 @inject NewAssetState NewAssets
@@ -201,7 +201,7 @@
         Workspace.SaveStateChanged += OnSaveStateChanged;
         NpcPreset.Changed += OnSaveStateChanged;
         Workspace.Changed += OnStylesChanged;
-        App.Changed += OnAppChanged;
+        Context.Changed += OnContextChanged;
         Hint.Changed += OnStylesChanged;
         L.Changed += OnLanguageChanged;
 
@@ -230,7 +230,7 @@
         });
     }
 
-    private void OnAppChanged(AppChange _) => OnStylesChanged();
+    private void OnContextChanged() => OnStylesChanged();
 
     private void OnStylesChanged()
     {
@@ -396,7 +396,7 @@
         Workspace.SaveStateChanged -= OnSaveStateChanged;
         NpcPreset.Changed -= OnSaveStateChanged;
         Workspace.Changed -= OnStylesChanged;
-        App.Changed -= OnAppChanged;
+        Context.Changed -= OnContextChanged;
         Hint.Changed -= OnStylesChanged;
         L.Changed -= OnLanguageChanged;
     }

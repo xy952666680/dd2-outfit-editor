@@ -201,7 +201,6 @@
 
     protected override void OnInitialized()
     {
-        Workspace.Changed += OnWorkspaceChanged;
         Context.Changed += OnWorkspaceChanged;
         Favorites.Changed += OnFavoritesChanged;
         L.Changed += OnLanguageChanged;
@@ -248,7 +247,6 @@
     public void Dispose()
     {
         _disposed = true;
-        Workspace.Changed -= OnWorkspaceChanged;
         Context.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnFavoritesChanged;
         L.Changed -= OnLanguageChanged;
