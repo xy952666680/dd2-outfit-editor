@@ -915,11 +915,11 @@ public sealed class NpcPresetState : IDisposable
                 if (_applied.TryGetValue(entry.Id, out var bySet) && bySet.Count > 0)
                 {
                     foreach (var idx in bySet.Keys.OrderBy(k => k))
-                        list.Add(new NpcExportRow(entry.Id, idx, entry.Name, gender));
+                        list.Add(new NpcExportRow(entry.Id, idx, entry.Name, gender, entry.AllAppearances.Count));
                 }
                 else if (_hairApplied.ContainsKey(entry.Id) || _bodyApplied.ContainsKey(entry.Id))
                 {
-                    list.Add(new NpcExportRow(entry.Id, 0, entry.Name, gender));
+                    list.Add(new NpcExportRow(entry.Id, 0, entry.Name, gender, entry.AllAppearances.Count));
                 }
             }
             return list;
@@ -1204,5 +1204,5 @@ public sealed class NpcPresetState : IDisposable
     }
 }
 
-/// <summary>导出弹窗 NPC 列的一行：某个已修改 NPC 的某一套（<see cref="GenderCode"/> 是假人性别码 "F"/"M"/null，用于男女筛选）。</summary>
-public sealed record NpcExportRow(uint NpcId, int CostumeIndex, string Name, string? GenderCode);
+/// <summary>导出弹窗 NPC 列的一行：某个已修改 NPC 的某一套（<see cref="GenderCode"/> 是假人性别码 "F"/"M"/null，用于男女筛选）；<see cref="AppearanceCount"/> = 该 NPC 外观数（收藏画金用，随行带过来不在渲染里查表）。</summary>
+public sealed record NpcExportRow(uint NpcId, int CostumeIndex, string Name, string? GenderCode, int AppearanceCount = 1);

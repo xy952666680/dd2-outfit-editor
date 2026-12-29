@@ -223,7 +223,7 @@
                         var key = NpcKey(row);
                         var on = _npcSelected.Contains(key);
                         <div class="ex-row np-npcrow @(on ? "sel" : "")" @onclick="() => ToggleNpc(key)">
-                            <span class="ex-name @(Favorites.IsFavoriteAnyAppearance(row.NpcId, Host.Npcs.Entries.FirstOrDefault(e => e.Id == row.NpcId)?.AllAppearances.Count ?? 1) ? "fav" : "")">@row.Name · @L.T("npcPreset.setN", row.CostumeIndex + 1)</span>
+                            <span class="ex-name @(Favorites.IsFavoriteAnyAppearance(row.NpcId, row.AppearanceCount) ? "fav" : "")">@row.Name · @L.T("npcPreset.setN", row.CostumeIndex + 1)</span>
                             <span class="ex-g">
                                 @if (!string.IsNullOrEmpty(row.GenderCode))
                                 {
@@ -323,6 +323,13 @@
             : Host.Settings.ModName!.Trim();
         _dir = Host.Settings.ModsDir ?? "";
         Favorites.Changed += OnFavoritesChanged;
+        L.Changed += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_busy) return;
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnFavoritesChanged()
@@ -457,6 +464,7 @@
     public void Dispose()
     {
         Favorites.Changed -= OnFavoritesChanged;
+        L.Changed -= OnLanguageChanged;
         _selected.Clear();
         _npcSelected.Clear();
     }

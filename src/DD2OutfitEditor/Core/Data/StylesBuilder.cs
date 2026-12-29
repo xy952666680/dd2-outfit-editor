@@ -54,8 +54,9 @@ public sealed class StylesBuilder
         var probeJson = Path.Combine(dbDir, "dd2_outfit_probe.json");
         if (!File.Exists(probeJson))
             return new DataPayload([], new(), [], new(), "probe_files_missing");
-        var p12 = probeJson;
-        var p13 = probeJson;
+        // 同一份探针 JSON 只读 / 解析一次：part_flags 与 styles（上装下装 + 其它分类）共用这个 root
+        using var probeDoc = JsonDocument.Parse(File.ReadAllText(probeJson));
+        var probeRoot = probeDoc.RootElement;
 
         // ---- 资源表：pak 索引里的 mesh / mdf2 ----
         var res = new List<object[]>();
@@ -69,7 +70,7 @@ public sealed class StylesBuilder
         // ---- 位表 ----
         // 优先用探针导出的 part_flags（仓库里就一份文件都不用留）；
         // 探针没带（旧版探针 / 还没在游戏里跑过）才退回 res/partflags.json。
-        var flags = ReadProbePartFlags(p12, p13) ?? new Dictionary<string, object[][]>();
+        var flags = ReadProbePartFlags(probeRoot) ?? new Dictionary<string, object[][]>();
         foreach (var f in flags.Count > 0 ? [] : PartFlagFiles())
         {
             if (!File.Exists(f)) continue;
@@ -88,11 +89,9 @@ public sealed class StylesBuilder
         var styles = new List<StyleRow>();
         var present = new Dictionary<string, int[]>();
 
-        // ---- 上装 / 下装（probe12）----
-        if (File.Exists(p12))
+        // ---- 上装 / 下装 ----
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(p12));
-            if (doc.RootElement.TryGetProperty("styles", out var st) && st.ValueKind == JsonValueKind.Object)
+            if (probeRoot.TryGetProperty("styles", out var st) && st.ValueKind == JsonValueKind.Object)
             {
                 foreach (var kv in st.EnumerateObject())
                 {
@@ -150,11 +149,9 @@ public sealed class StylesBuilder
             }
         }
 
-        // ---- 头盔 / 披风 / 面饰 / 内衣 / 背包（probe13）----
-        if (File.Exists(p13))
+        // ---- 头盔 / 披风 / 面饰 / 内衣 / 背包 ----
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(p13));
-            if (doc.RootElement.TryGetProperty("styles", out var st) && st.ValueKind == JsonValueKind.Object)
+            if (probeRoot.TryGetProperty("styles", out var st) && st.ValueKind == JsonValueKind.Object)
             {
                 foreach (var kv in st.EnumerateObject())
                 {
@@ -239,43 +236,38 @@ public sealed class StylesBuilder
     /// 64 位常量在 Lua 里会失真，所以探针按字符串导出，这里用 long 解析；
     /// ALL 一律按「其它位全部或起来」重算，避免上游给的合计值不准。
     /// </summary>
-    private static Dictionary<string, object[][]>? ReadProbePartFlags(params string?[] probeFiles)
+    private static Dictionary<string, object[][]>? ReadProbePartFlags(JsonElement root)
     {
         var result = new Dictionary<string, object[][]>();
-        foreach (var file in probeFiles)
+        try
         {
-            if (string.IsNullOrWhiteSpace(file) || !File.Exists(file)) continue;
-            try
+            if (!root.TryGetProperty("part_flags", out var pf) || pf.ValueKind != JsonValueKind.Object) return null;
+
+            foreach (var grp in pf.EnumerateObject())
             {
-                using var doc = JsonDocument.Parse(File.ReadAllText(file!));
-                if (!doc.RootElement.TryGetProperty("part_flags", out var pf) || pf.ValueKind != JsonValueKind.Object) continue;
-
-                foreach (var grp in pf.EnumerateObject())
+                if (grp.Value.ValueKind != JsonValueKind.Object) continue;
+                var list = new List<(string Name, long Value)>();
+                foreach (var e in grp.Value.EnumerateObject())
                 {
-                    if (grp.Value.ValueKind != JsonValueKind.Object) continue;
-                    var list = new List<(string Name, long Value)>();
-                    foreach (var e in grp.Value.EnumerateObject())
-                    {
-                        long v;
-                        if (e.Value.ValueKind == JsonValueKind.String) long.TryParse(e.Value.GetString(), out v);
-                        else if (e.Value.TryGetInt64(out var l)) v = l;
-                        else continue;
-                        if (e.Name == "value__") continue;
-                        list.Add((e.Name, v));
-                    }
-                    if (list.Count == 0) continue;
-
-                    var single = list.Where(x => x.Name != "ALL" && x.Value != 0).Aggregate(0L, (acc, x) => acc | x.Value);
-                    var arr = list
-                        .Where(x => x.Name != "ALL")
-                        .Select(x => new object[] { x.Name, x.Value.ToString() })
-                        .ToList();
-                    if (single != 0) arr.Add(["ALL", single.ToString()]);
-                    result[grp.Name] = arr.ToArray();
+                    long v;
+                    if (e.Value.ValueKind == JsonValueKind.String) long.TryParse(e.Value.GetString(), out v);
+                    else if (e.Value.TryGetInt64(out var l)) v = l;
+                    else continue;
+                    if (e.Name == "value__") continue;
+                    list.Add((e.Name, v));
                 }
+                if (list.Count == 0) continue;
+
+                var single = list.Where(x => x.Name != "ALL" && x.Value != 0).Aggregate(0L, (acc, x) => acc | x.Value);
+                var arr = list
+                    .Where(x => x.Name != "ALL")
+                    .Select(x => new object[] { x.Name, x.Value.ToString() })
+                    .ToList();
+                if (single != 0) arr.Add(["ALL", single.ToString()]);
+                result[grp.Name] = arr.ToArray();
             }
-            catch { /* 探针 JSON 坏了就当没有，走 res/partflags.json */ }
         }
+        catch { /* 探针里的 part_flags 坏了就当没有，走 res/partflags.json */ }
         return result.Count > 0 ? result : null;
     }
 

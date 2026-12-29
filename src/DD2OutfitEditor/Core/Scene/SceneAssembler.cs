@@ -48,15 +48,12 @@ public sealed class SceneAssembler
         _workspace = workspace;
     }
 
-    /// <summary>一次请求 → 一份网格清单。</summary>
-    /// <summary>本次装配的按部位覆盖（来自「当前装备」的 parts），AddStyleMeshes 用。</summary>
-    private IReadOnlyDictionary<string, OverridePart>? _overrideParts;
-
+    /// <summary>一次请求 → 一份网格清单。覆盖清单（`request.OverrideParts`）只作参数传递（不是实例字段——单例下两次并发装配会互相串）。</summary>
     public MannequinPayload Assemble(Request request)
     {
         var gender = request.Gender;
         var hair = request.Hair;
-        _overrideParts = request.OverrideParts;
+        var overrides = request.OverrideParts;
         var slots = new Dictionary<string, string?>(request.Slots, StringComparer.Ordinal);
         foreach (var category in Categories) slots.TryAdd(category, null);
 
@@ -65,7 +62,7 @@ public sealed class SceneAssembler
         {
             var only = FindStyle(request.OnlyCategory!, request.OnlyStyle!, gender ?? "F");
             var onlyParts = new List<BuildMesh>();
-            if (only != null) AddStyleMeshes(onlyParts, only, request.OnlyCategory!);
+            if (only != null) AddStyleMeshes(onlyParts, only, request.OnlyCategory!, overrides);
             return new MannequinPayload(gender, null, request.Visible, [], request.FocusPart, ToPayload(onlyParts));
         }
 
@@ -90,14 +87,14 @@ public sealed class SceneAssembler
                 var style = FindStyle(category, slots[category]!, gender);
                 if (style == null) continue;
                 worn.Add(style);
-                AddStyleMeshes(parts, style, category, handledParts);
+                AddStyleMeshes(parts, style, category, overrides, handledParts);
             }
 
             // 「当前装备」的两条路径里的一条：覆盖部位 = 该槽位空着，这里把它放进去。
             // `handledParts` 只收「没被覆盖」的槽件，所以条件反过来：覆盖过的不在这里重复加。
-            if (_overrideParts != null)
+            if (overrides != null)
             {
-                foreach (var (key, over) in _overrideParts)
+                foreach (var (key, over) in overrides)
                 {
                     // 主件为空只跳过**主件这一条**，子件照画：早退会把「主件没网格、子件有」的件一起吞掉
                     // （用户报：主件空着，子件也不显示）。两件都空才是真的「什么都没有」——
@@ -125,10 +122,10 @@ public sealed class SceneAssembler
             if (!string.IsNullOrWhiteSpace(hair))
                 AddMesh(parts, hair, hair, "hair", null, null, false, [hair], null, true);
 
-            ApplyHides(parts, worn, UnderwearRule.HiddenMask(slots, OverriddenCategories(_overrideParts)));
+            ApplyHides(parts, worn, UnderwearRule.HiddenMask(slots, OverriddenCategories(overrides)));
         }
 
-        return new MannequinPayload(gender, hair, request.Visible, PartTable(_overrideParts, request.Visible), request.FocusPart, ToPayload(parts));
+        return new MannequinPayload(gender, hair, request.Visible, PartTable(overrides, request.Visible), request.FocusPart, ToPayload(parts));
     }
 
     private List<MannequinMeshPayload> ToPayload(List<BuildMesh> parts)
@@ -226,7 +223,8 @@ public sealed class SceneAssembler
             string.Equals(row.Style, styleName, StringComparison.Ordinal) &&
             string.Equals(row.Gender, gender, StringComparison.Ordinal));
 
-    private void AddStyleMeshes(List<BuildMesh> parts, StyleRow style, string category, HashSet<string>? handled = null)
+    private void AddStyleMeshes(List<BuildMesh> parts, StyleRow style, string category,
+        IReadOnlyDictionary<string, OverridePart>? overrides, HashSet<string>? handled = null)
     {
         if (!PartsByCategory.TryGetValue(category, out var categoryParts)) return;
         foreach (var part in categoryParts)
@@ -236,7 +234,7 @@ public sealed class SceneAssembler
             // 「当前装备」按部位覆盖：覆盖了就等于这个槽位**空着**——槽件一条都不放
             // （同名也不放），由覆盖件那条路径放进去。两条路径，不是「同名就复用槽件」。
             // 覆盖键是 `分类|部位`：`one` 被四个分类共用，只按部位跳过会连带把披风/面饰/内衣的头盔槽件也删掉。
-            if (_overrideParts != null && _overrideParts.ContainsKey(OverrideKeys.For(category, part))) continue;
+            if (overrides != null && overrides.ContainsKey(OverrideKeys.For(category, part))) continue;
             handled?.Add(part);
 
             var mainName = _workspace.NameOf(slots.MeshId);

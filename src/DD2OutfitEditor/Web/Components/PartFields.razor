@@ -756,7 +756,10 @@
             return;
         }
 
-        var best = MeshLookup.PickMaterial(name, candidates);
+        // 材质默认值只按服务端候选顺序（MeshMaterials.Resolve：配对次数多的在前）：第一条全覆盖的，
+        // 没有就第一条 Hit>0 的——不再按名字前缀猜（与 JS 侧材质挑选同一口径）
+        var best = candidates.FirstOrDefault(candidate => MeshMaterials.IsFullCoverage(candidate.Hit, candidate.Total))?.Mdf2
+                   ?? candidates.FirstOrDefault(candidate => candidate.Hit > 0)?.Mdf2;
         if (best != null)
             Workspace.SetSlot(part, materialSlot, Workspace.IdOf(best) ?? "0");
     }

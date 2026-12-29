@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace DD2OutfitEditor.Core;
 
@@ -11,10 +10,6 @@ public sealed record MaterialCandidate(string Mdf2, int Hit, int Total);
 /// <summary>通过本机 HTTP 面读取网格伴随信息；只读，并按网格名缓存。</summary>
 public sealed class MeshLookup : IDisposable
 {
-    private static readonly Regex MeshBasePattern =
-        new(@"(?:_(?:am|bd|bt|wb|lg|wl))?_?[fm]$", RegexOptions.Compiled);
-    private static readonly Regex MeshGenderPattern = new(@"_([fm])$", RegexOptions.Compiled);
-
     private readonly AppHost _host;
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
     private readonly ConcurrentDictionary<string, Lazy<Task<int[]?>>> _gids = new(StringComparer.Ordinal);
@@ -152,34 +147,6 @@ public sealed class MeshLookup : IDisposable
         {
             AppPaths.Log("Opening MME folder failed: " + e.Message);
             return false;
-        }
-    }
-
-    public static string? PickMaterial(string mesh, IReadOnlyList<MaterialCandidate> candidates)
-    {
-        if (string.IsNullOrWhiteSpace(mesh) || candidates == null || candidates.Count == 0) return null;
-
-        var full = candidates.Where(c => c.Hit == c.Total).ToList();
-        var pool = full.Count > 0 ? full : candidates;
-        var baseName = MeshBasePattern.Replace(mesh, "");
-        var gender = MeshGenderPattern.Match(mesh) is { Success: true } match ? match.Groups[1].Value : "";
-        var other = gender == "f" ? "m" : "f";
-
-        var best = pool
-            .Select(candidate => (candidate, score: Score(candidate)))
-            .OrderByDescending(item => item.score)
-            .ThenBy(item => item.candidate.Mdf2, StringComparer.Ordinal)
-            .FirstOrDefault();
-        return best.candidate?.Mdf2;
-
-        int Score(MaterialCandidate candidate)
-        {
-            var score = 0;
-            if (candidate.Mdf2 == mesh) score += 100;
-            if (candidate.Mdf2.StartsWith(baseName, StringComparison.Ordinal)) score += 20;
-            if (gender.Length > 0 && candidate.Mdf2.EndsWith("_" + gender, StringComparison.Ordinal)) score += 10;
-            if (gender.Length > 0 && candidate.Mdf2.EndsWith("_" + other, StringComparison.Ordinal)) score -= 2;
-            return score;
         }
     }
 

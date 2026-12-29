@@ -106,13 +106,12 @@
 </style>
 
 @{
-    // 「MOD N 件」= MME JSON 与散文件影响到的样式，按「样式|性别」去重；与加载开关无关，始终显示真实数量
-    var modCount = ModIndex.Count(Host.Settings.GameDir);
+    // MOD 计数与提示只在初始化 / 状态变化时算一次（带 15s 缓存，不放在渲染表达式里每次重画都扫）
 }
 
 <div class="tb">
     <div class="ui-seg mme-seg @(Host.Settings.LoadMods ? "on" : "")">
-        <button type="button" data-tip="@BadgeTip" @onclick="OpenMmeDirAsync">@L.T("status.mmeBadge", modCount)</button>
+        <button type="button" data-tip="@_badgeTip" @onclick="OpenMmeDirAsync">@L.T("status.mmeBadge", _modCount)</button>
         <button type="button" disabled="@_busy" data-tip="@L.T("action.loadModsTip")"
                 @onclick="OnLoadModsToggleAsync">@L.T(Host.Settings.LoadMods ? "action.unloadMods" : "action.loadModsShort")</button>
     </div>
@@ -174,14 +173,21 @@
 
     /// <summary>提示文字（<see cref="StatusHint"/> 的唯一渲染点；顶栏自己与左栏操作条都写那一份）。</summary>
     private string HintText => Hint.Key.Length == 0 ? "" : L.T(Hint.Key, Hint.Args);
-    private string BadgeTip
+    private int _modCount;
+    private string _badgeTip = "";
+
+    /// <summary>顶栏 MOD 徽标（计数 + 提示）：只在初始化 / 状态变化时算一次，不在渲染表达式里调 ModIndex。</summary>
+    private void RefreshModBadge()
     {
-        get
+        var dir = Host.Settings.GameDir;
+        _modCount = ModIndex.Count(dir);
+        if (!Host.Settings.LoadMods)
         {
-            if (!Host.Settings.LoadMods) return "";
-            var detail = ModIndex.Breakdown(Host.Settings.GameDir);
-            return L.T("status.mmeBadgeTip", detail.Tex, detail.Struct);
+            _badgeTip = "";
+            return;
         }
+        var detail = ModIndex.Breakdown(dir);
+        _badgeTip = L.T("status.mmeBadgeTip", detail.Tex, detail.Struct);
     }
 
     private void SetHint(string key, params object?[] args) => Hint.Set(key, args);
@@ -199,6 +205,7 @@
 
         // 落盘的新增资产在启动时登记进候选目录（与「加载MOD」无关）
         NewAssets.RegisterImported();
+        RefreshModBadge();
 
         // edits.json 来自更新版本 / 损坏：已备份，得让用户看见
         if (Workspace.EditsWarning == "newer_version")
@@ -224,7 +231,12 @@
     private void OnStylesChanged()
     {
         if (_disposed) return;
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            RefreshModBadge();
+            StateHasChanged();
+        });
     }
 
     private void OnLanguageChanged()

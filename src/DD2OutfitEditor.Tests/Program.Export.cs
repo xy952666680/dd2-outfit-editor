@@ -90,6 +90,13 @@ internal static partial class Program
 
             Eq("pack.empty", "nothing_to_pack", Packer.Pack(root, "x", []).error);
             Eq("pack.missingDir", "mods_dir_not_found", Packer.Pack(Path.Combine(root, "nope"), "x", files).error);
+
+            // 坏条目名要早退且不留 .tmp（校验在建临时文件之前）
+            var badDir = Path.Combine(root, "bad");
+            Directory.CreateDirectory(badDir);
+            var bad = Packer.Pack(badDir, "Bad", [new PackFile("", "../evil.txt", "x")]);
+            Eq("pack.badEntry", "bad_entry_name", bad.error ?? "(null)");
+            Eq("pack.badEntry.noTemp", 0, Directory.GetFiles(badDir).Length);
         }
         finally
         {

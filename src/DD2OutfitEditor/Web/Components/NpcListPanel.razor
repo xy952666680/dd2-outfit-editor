@@ -37,7 +37,8 @@
                   Placeholder="@L.T("npc.sortTitle")" Tip="@L.T("npc.sortTitle")" />
         <input class="ui-input lp-search" type="search" placeholder="@L.T("npc.search")"
                data-tip="@L.T("npc.searchTip")"
-               value="@_search" @oninput="OnSearchInput" spellcheck="false" />
+               value="@_search" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDown"
+               @onchange="OnSearchCommitted" @onblur="OnSearchBlur" spellcheck="false" />
         <UiEditFilter Value="_editFilter" ValueChanged="OnEditFilter" />
     </div>
 
@@ -89,6 +90,7 @@
 
 @code {
     private bool _disposed;
+    private CancellationTokenSource? _searchDebounceCts;
     private ElementReference _listRef;
     private DotNetObjectReference<NpcListPanel>? _selfRef;
     /// <summary>键盘 ↑/↓ 选完 NPC 后，渲染完把选中行拉回屏中（`__dd2List.revealSel`）。</summary>
@@ -522,7 +524,66 @@
     private void OnSearchInput(ChangeEventArgs e)
     {
         _search = e.Value?.ToString() ?? "";
+        RestartSearchDebounce();
+    }
+
+    private void OnSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter") CommitSearch();
+    }
+
+    private void OnSearchCommitted(ChangeEventArgs e) => CommitSearch();
+
+    private void OnSearchBlur(FocusEventArgs args) => CommitSearch();
+
+    private void CommitSearch()
+    {
+        CancelSearchDebounce();
         Rebuild();
+        RequestRender();
+    }
+
+    private void RestartSearchDebounce()
+    {
+        var previous = _searchDebounceCts;
+        var cts = new CancellationTokenSource();
+        _searchDebounceCts = cts;
+        if (previous != null)
+        {
+            previous.Cancel();
+            previous.Dispose();
+        }
+        _ = DebounceSearchAsync(cts);
+    }
+
+    private async Task DebounceSearchAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(250, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await InvokeAsync(() =>
+        {
+            if (_disposed || !ReferenceEquals(_searchDebounceCts, cts)) return;
+            _searchDebounceCts = null;
+            cts.Dispose();
+            Rebuild();
+            RequestRender();
+        });
+    }
+
+    private void CancelSearchDebounce()
+    {
+        var cts = _searchDebounceCts;
+        _searchDebounceCts = null;
+        if (cts == null) return;
+        cts.Cancel();
+        cts.Dispose();
     }
 
     /// <summary>性别候选：空值项不填内容（框里显示灰色占位字「性别」，见 UiSelect 的 Placeholder）。</summary>
@@ -544,6 +605,7 @@
     public void Dispose()
     {
         _disposed = true;
+        CancelSearchDebounce();
         try { _ = JS.InvokeVoidAsync("__dd2VList.detach"); } catch (JSDisconnectedException) { } catch (JSException) { }
         try { _ = JS.InvokeVoidAsync("__dd2Keys.detach", "list"); } catch (JSDisconnectedException) { } catch (JSException) { }
         _selfRef?.Dispose();

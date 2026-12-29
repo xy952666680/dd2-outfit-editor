@@ -42,6 +42,7 @@ internal static partial class Program
         Persistence();
         AtomicWrites();
         EditsVersion();
+        ModIndexCaching();
         NpcEditsPersistence();
         SlotTable();
         ListNavSteps();

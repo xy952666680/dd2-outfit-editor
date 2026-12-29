@@ -33,6 +33,17 @@ public static class Packer
             var list = files.ToList();
             if (list.Count == 0) return new PackResult(null, "nothing_to_pack", 0, 0);
 
+            // zip-slip 防御：条目名只许相对、单段不空（不许 .. / 绝对路径 / 盘符）——FMM 解包器会照写盘。
+            // 先整批校验再建临时文件：早退不能留下 .tmp（用户口径：不产半截包也不留垃圾）
+            var named = new List<(string Entry, byte[] Content)>(list.Count);
+            foreach (var f in list)
+            {
+                var entryName = (string.IsNullOrEmpty(f.folder) ? f.path : f.folder + "/" + f.path)
+                    .Replace('\\', '/');
+                if (!IsSafeEntryName(entryName)) return new PackResult(null, "bad_entry_name", 0, 0);
+                named.Add((entryName, f.content));
+            }
+
             var safe = string.Join("_", name.Split(Path.GetInvalidFileNameChars()));
             var zipPath = Path.Combine(modsDir, safe + ".zip");
             for (int i = 2; File.Exists(zipPath); i++)
@@ -44,15 +55,11 @@ public static class Packer
             using (var fs = File.Create(part))
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Create, false, Encoding.UTF8))
             {
-                foreach (var f in list)
+                foreach (var (entryName, content) in named)
                 {
-                    var entryName = (string.IsNullOrEmpty(f.folder) ? f.path : f.folder + "/" + f.path)
-                        .Replace('\\', '/');
-                    // zip-slip 防御：条目名只许相对、单段不空（不许 .. / 绝对路径 / 盘符）——FMM 解包器会照写盘
-                    if (!IsSafeEntryName(entryName)) return new PackResult(null, "bad_entry_name", 0, 0);
                     var e = zip.CreateEntry(entryName, CompressionLevel.Optimal);
                     using var s = e.Open();
-                    s.Write(f.content, 0, f.content.Length);
+                    s.Write(content, 0, content.Length);
                 }
             }
 

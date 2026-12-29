@@ -160,7 +160,34 @@
     protected override void OnInitialized()
     {
         L.Changed += OnLanguageChanged;
+        Host.SettingsChanged += OnHostChanged;
+        Host.StylesChanged += OnHostChanged;
+        Host.LoadStarted += OnHostChanged;
         RefreshMode();
+        ScheduleTimer();
+    }
+
+    /// <summary>外部状态变了（换目录 / 数据载入 / 设置改）：闸门要重新判一次并重新挂表。</summary>
+    private void OnHostChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            RefreshMode();
+            ScheduleTimer();
+            StateHasChanged();
+        });
+    }
+
+    private void ScheduleTimer()
+    {
+        if (_disposed || _mode == GateMode.Ok)
+        {
+            StopTimer();
+            return;
+        }
+        if (_timer != null) return;
         _timer = new System.Threading.Timer(_ =>
         {
             if (_disposed) return;
@@ -170,6 +197,12 @@
                 {
                     if (_disposed) return;
                     RefreshMode();
+                    if (_mode == GateMode.Ok)
+                    {
+                        StopTimer();     // 过了闸门就停表，不再每秒常驻扫描
+                        StateHasChanged();
+                        return;
+                    }
                     StateHasChanged();
                 });
             }
@@ -179,11 +212,20 @@
         }, null, 1000, 1000);
     }
 
+    private void StopTimer()
+    {
+        var timer = _timer;
+        _timer = null;
+        timer?.Dispose();
+    }
+
     private void OnLanguageChanged()
     {
         if (_disposed) return;
         _ = InvokeAsync(StateHasChanged);
     }
+
+    // 闸门用的是 1s 轮询（按需挂表，过了就停；上面 OnHostChanged 订 SettingsChanged / StylesChanged / LoadStarted 重挂）
 
     private void RefreshMode()
     {
@@ -243,6 +285,7 @@
         AppHost.FreezeProbe(dir, AppPaths.Log);
         _ = Host.RequestLoad(dir);
         RefreshMode();
+        ScheduleTimer();
         StateHasChanged();
     }
 
@@ -271,6 +314,7 @@
         }
 
         RefreshMode();
+        ScheduleTimer();
         StateHasChanged();
         await Task.CompletedTask;
     }
@@ -309,7 +353,10 @@
     {
         _disposed = true;
         L.Changed -= OnLanguageChanged;
-        _timer?.Dispose();
+        Host.SettingsChanged -= OnHostChanged;
+        Host.StylesChanged -= OnHostChanged;
+        Host.LoadStarted -= OnHostChanged;
+        StopTimer();
     }
 
     private enum GateMode

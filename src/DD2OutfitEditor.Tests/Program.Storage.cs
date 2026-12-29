@@ -148,6 +148,36 @@ internal static partial class Program
         }
     }
 
+    // ---- MOD 影响统计：Count / Breakdown 共用一份 15s 缓存；Invalidate 立刻重算 ----
+    private static void ModIndexCaching()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dd2-modidx-" + Guid.NewGuid().ToString("N"));
+        var natives = Path.Combine(root, "natives");
+        Directory.CreateDirectory(natives);
+        try
+        {
+            File.WriteAllText(Path.Combine(natives, "tops_001_am_f_mskm.tex"), "x");
+            ModIndex.Invalidate();
+            Eq("modIndex.count", 1, ModIndex.Count(root));
+            var b1 = ModIndex.Breakdown(root);
+            Check("modIndex.breakdown", b1.Tex == 1 && b1.Struct == 0 && b1.Total == 1, $"{b1}");
+
+            // 缓存期内不重扫
+            File.WriteAllText(Path.Combine(natives, "tops_002_am_f.mesh.1"), "x");
+            Eq("modIndex.cached", 1, ModIndex.Count(root));
+
+            ModIndex.Invalidate();
+            Eq("modIndex.invalidated", 2, ModIndex.Count(root));
+            var b2 = ModIndex.Breakdown(root);
+            Check("modIndex.breakdown2", b2.Tex == 1 && b2.Struct == 1 && b2.Total == 2, $"{b2}");
+        }
+        finally
+        {
+            ModIndex.Invalidate();
+            try { Directory.Delete(root, true); } catch { /* 清理失败不影响断言 */ }
+        }
+    }
+
     // ---- npc-edits.json：应用即落盘的形状（null 槽位 / 无发型也保真）+ 高版本只读 + 写失败不装作成功 ----
     private static void NpcEditsPersistence()
     {

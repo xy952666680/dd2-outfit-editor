@@ -23,7 +23,7 @@ public static class ModIndex
     private static readonly Regex LooseGender = new(
         @"_(f|m)(?=[_.])", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    private static readonly Dictionary<string, (DateTime At, int Count)> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, CacheEntry> Cache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly object Gate = new();
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(15);
 
@@ -40,27 +40,33 @@ public static class ModIndex
     public static int Count(string? gameDir)
     {
         if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir)) return 0;
-        lock (Gate)
-        {
-            if (Cache.TryGetValue(gameDir, out var hit) && DateTime.UtcNow - hit.At < Ttl) return hit.Count;
-        }
-
-        var count = Keys(gameDir).Count;
-
-        lock (Gate) Cache[gameDir] = (DateTime.UtcNow, count);
-        return count;
+        return Get(gameDir).Count;
     }
 
-    /// <summary>详细拆分：(贴图件数, 结构件数, JSON 件数, 去重合计)。</summary>
+    /// <summary>详细拆分：(贴图件数, 结构件数, JSON 件数, 去重合计)。与 <see cref="Count"/> 共用同一份 15s 缓存。</summary>
     public static (int Tex, int Struct, int Json, int Total) Breakdown(string? gameDir)
     {
         if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir)) return (0, 0, 0, 0);
+        return Get(gameDir).Breakdown;
+    }
+
+    private sealed record CacheEntry(DateTime At, int Count, (int Tex, int Struct, int Json, int Total) Breakdown);
+
+    private static CacheEntry Get(string gameDir)
+    {
+        lock (Gate)
+        {
+            if (Cache.TryGetValue(gameDir, out var hit) && DateTime.UtcNow - hit.At < Ttl) return hit;
+        }
+
         var json = MinecraftKeys(gameDir);
         var (tex, structKeys) = LooseSplit(gameDir);
         var union = new HashSet<string>(json, StringComparer.Ordinal);
         union.UnionWith(tex);
         union.UnionWith(structKeys);
-        return (tex.Count, structKeys.Count, json.Count, union.Count);
+        var entry = new CacheEntry(DateTime.UtcNow, union.Count, (tex.Count, structKeys.Count, json.Count, union.Count));
+        lock (Gate) Cache[gameDir] = entry;
+        return entry;
     }
 
     /// <summary>锁定用的集合：MME JSON + 结构文件替换（贴图不锁）。</summary>
