@@ -78,9 +78,14 @@ internal static partial class Program
             // 资产目录里没有实际网格文件 → 跨槽转一份必失败（CreateRetarget Find(".mesh") == null）
             var row = new StyleRow { Style = "tops_001", Category = "Tops", Gender = "F", Number = 1 };
             var entry = new ExportEntry(row, new Dictionary<string, object?> { ["_WbMeshID"] = name });
+            var rowsBefore = host.Assets.Rows.Count;
+            var dirCountBefore = Directory.GetDirectories(NewAssetState.RootDir).Length;
             var packed = state.Pack(outDir, [entry], "RetargetFail");
             Eq("retarget.packBlocked", "asset_retarget_failed", packed.error ?? "(null)");
             Check("retarget.packNoZip", Directory.Exists(outDir) && Directory.GetFiles(outDir).Length == 0);
+            // 计划阶段就拦：不新建自动资产目录、不改登记表
+            Eq("retarget.packNoNewDir", dirCountBefore, Directory.GetDirectories(NewAssetState.RootDir).Length);
+            Eq("retarget.packRegistryUnchanged", rowsBefore, host.Assets.Rows.Count);
 
             // 恢复：登记指纹与实际文件不符 → 拒、旧目录原样（不先删后建）
             var rowRec = new AssetRecord(manifest.Id, name, 9099, "pants", "wl", "F", "deadbeef", null, null, "now");

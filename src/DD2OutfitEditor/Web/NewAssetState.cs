@@ -407,12 +407,16 @@ public sealed class NewAssetState
     /// 顶层开关项——先是<b>脚本</b>（本次改动的样式差异 JSON，按样式编号排）+ 后是<b>模型</b>（新增网格，按资产编号排）。
     /// 资产文件从磁盘读（data/imports/&lt;名字&gt;/），脚本来自 <see cref="WorkspaceState.ExportEntries"/>。
     /// </summary>
-    public PackResult Pack(string modsDir, IEnumerable<ExportEntry> scripts, string? modName = null, byte[]? npcTable = null)
-    {
-        modName = FmmBundle.NormalizeName(modName);
-        // 包名不合法就直接拦（非 ASCII 会进 NameAsBundle / zip 名 → 游戏与 FMM 都读不了）；不替用户改
-        if (!FmmBundle.IsValidName(modName)) return new PackResult(null, "bad_mod_name", 0, 0);
+    /// <summary>导出准备结果：计划（改写后的条目 + 待生成转槽资产 + 入包资产名）或错误码；本阶段零写盘。</summary>
+    public sealed record ExportPrepared(IReadOnlyList<ExportEntry> Entries, IReadOnlyList<ExportRetargetPlan> Retargets, IReadOnlyList<string> PickedNames);
 
+    /// <summary>
+    /// 导出第 1 步（只读）：按磁盘现状对账、算跨槽转槽计划、查悬空引用、选入包资产（含替换件）、校验指纹未过期。
+    /// 失败直接返回错误码，<b>不创建任何自动资产、不写登记表</b>。
+    /// </summary>
+    public ExportPrepared? PlanExport(IEnumerable<ExportEntry> scripts, out string? error)
+    {
+        error = null;
         // 打包前先按磁盘现状对一次账：外部删掉/换过的资产必须在这一刻被发现，
         // 否则候选名单和索引还停在旧状态（悬空检测也会漏）。
         Refresh();
@@ -420,77 +424,152 @@ public sealed class NewAssetState
         List<NewAssetManifest> list;
         lock (_gate) list = LoadLocked().ToList();
         var entryList = scripts.ToList();
+        var usable = list.Where(m => !m.Missing).ToList();
+        var refs = usable.Select(m => new ExportAssetRef(m.Name, m.Id, m.Category, m.Part, m.Auto, m.From)).ToList();
 
-        // 跨槽引用（新资产被写进「不是它登记的槽」）：游戏按槽位自己的零件目录查 id，查不到就整部位不渲染。
-        // 导出时按目标槽位自动再导出一份（原资产不动），把差异改指向那一份。
-        // 任一需要转槽的件转不出来（源网格丢了 / 取不到目标名 / 写入失败）→ 直接拦导出（不交坏包）。
-        var retarget = RetargetCrossSlot(entryList, list);
-        if (retarget.Error != null)
+        var taken = new HashSet<string>(_host.Files.MeshNames, StringComparer.OrdinalIgnoreCase);
+        foreach (var m in list) taken.Add(m.Name);
+        foreach (var row in _host.Assets.Rows) taken.Add(row.Name);
+
+        bool HasSourceMesh(ExportAssetRef asset)
         {
-            AppPaths.Log($"pack blocked: {retarget.Error} (cross-slot retarget failed)");
-            LastError = retarget.Error;
-            return new PackResult(null, retarget.Error, 0, 0);
+            var manifest = usable.FirstOrDefault(m => m.Name == asset.Name);
+            if (manifest == null) return false;
+            var rel = manifest.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
+            if (rel == null) return false;
+            var path = Path.Combine(RootDir, manifest.Name, rel.Replace('/', Path.DirectorySeparatorChar));
+            return File.Exists(path);
         }
-        entryList = retarget.Entries;
+
+        var plan = ExportPlanner.Build(entryList, refs, taken, _workspace.IsKnownAssetValue, HasSourceMesh, AppPaths.Log);
+        if (plan.Error != null)
+        {
+            if (plan.Error == "asset_retarget_failed") AppPaths.Log("pack blocked: asset_retarget_failed (cross-slot retarget failed)");
+            else AppPaths.Log($"pack blocked: {plan.Error}");
+            LastError = plan.Error;
+            error = plan.Error;
+            return null;
+        }
+        entryList = plan.Entries.ToList();
 
         var usedIds = ExportService.UsedIds(entryList);
-
-        // 悬空引用：差异里点名的网格 id，既不是原版、也不在正常导入的名单里
-        // → 包里会有一个指向不存在资产的 JSON（游戏里就是棋盘格或整件不渲染）。
-        // 只认 *MeshID 键：材质名/皮肤名不参与，避免误报。
-        var dangling = new List<string>();
-        foreach (var entry in entryList)
-        {
-            foreach (var (key, value) in entry.Diff)
-            {
-                if (!key.EndsWith("MeshID", StringComparison.Ordinal)) continue;
-                var text = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)?.Trim();
-                if (string.IsNullOrEmpty(text) || text is "0" or "U") continue;
-                if (_workspace.IsKnownAssetValue(text)) continue;
-                dangling.Add($"{entry.Row.Style}|{entry.Row.Gender}:{text}");
-            }
-        }
-        if (dangling.Count > 0)
-        {
-            AppPaths.Log($"pack blocked: {dangling.Count} dangling ref(s) [{string.Join(", ", dangling.Take(8))}]");
-            LastError = "asset_missing";
-            return new PackResult(null, "asset_missing", 0, 0);
-        }
-
         var picked = SelectUsed(list, usedIds);
+        var pickedNames = picked.Select(m => m.Name).ToList();
+
+        // 计划里的转槽目标还没落盘：按跨槽计划顺序补进入包清单（与原先 CreateRetarget 后 list.Add 的顺序一致）
+        foreach (var retarget in plan.Retargets)
+            if (!pickedNames.Contains(retarget.NewName, StringComparer.Ordinal)) pickedNames.Add(retarget.NewName);
 
         // 替换件（原版网格被「文件修改」页改过）：被本次导出的样式行用到就随包带上——
         // 差异里只有掩码之类的改动时不会点名这个网格，但它必须进包，否则游戏里还是原版网格。
         foreach (var manifest in list)
         {
-            if (!manifest.Replace || picked.Contains(manifest)) continue;
+            if (!manifest.Replace || pickedNames.Contains(manifest.Name, StringComparer.Ordinal)) continue;
             if (!ReferencedByExport(manifest, entryList)) continue;
-            picked.Add(manifest);
+            pickedNames.Add(manifest.Name);
             AppPaths.Log($"pack: replacement {manifest.Name} included (mesh used by exported row)");
         }
 
         // 内容被换过：登记表记的 fp 和磁盘上现在这份不一致 → 这个 id 已经不是当初选的那件东西。
         // 只在有登记行时判（本次改动前导入的老资产没有 fp，交给 BackfillRegistry 补）。
-        foreach (var manifest in picked)
+        foreach (var name in pickedNames)
         {
+            var manifest = list.FirstOrDefault(m => m.Name == name);
+            if (manifest == null) continue;   // 待生成的转槽资产：写盘后由 Build/ImportCore 生成
             var row = _host.Assets.FindById(manifest.Id);
             if (row == null || string.IsNullOrEmpty(row.Fp)) continue;
             var meshRel = manifest.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
             if (meshRel == null) continue;
             var meshPath = Path.Combine(RootDir, manifest.Name, meshRel.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(meshPath)) continue;   // 缺文件由下面那段统一报 import_file_missing
+            if (!File.Exists(meshPath)) continue;   // 缺文件由打包阶段统一报 import_file_missing
             if (string.Equals(AssetRegistry.FingerprintOf(meshPath), row.Fp, StringComparison.OrdinalIgnoreCase)) continue;
             AppPaths.Log($"pack blocked: {manifest.Name} content changed since import (id {manifest.Id})");
             LastError = "asset_stale";
-            return new PackResult(null, "asset_stale", 0, 0);
+            error = "asset_stale";
+            return null;
         }
 
         AppPaths.Log($"pack: entries {entryList.Count} used={string.Join(",", usedIds.Take(12))} " +
-                     $"assets {picked.Count}/{list.Count} [{string.Join(",", picked.Select(m => m.Name))}]");
+                     $"assets {pickedNames.Count}/{list.Count} [{string.Join(",", pickedNames)}]");
+        return new ExportPrepared(entryList, plan.Retargets, pickedNames);
+    }
+
+    /// <summary>
+    /// 导出第 2 步（写盘）：提交计划里的转槽资产（只建本次新建的）→ 拼包写 zip。
+    /// 任一转槽失败或 zip 写失败：回滚<b>本次新建</b>的自动资产（删目录 + 撤销登记行 + 刷新索引），已存在的复用资产不动。
+    /// </summary>
+    public PackResult ExecuteExport(ExportPrepared plan, string modsDir, string modName, byte[]? npcTable = null)
+    {
+        var created = new List<string>();
+        void Fail(string error)
+        {
+            RollbackCreatedRetargets(created);
+        }
+
+        if (plan.Retargets.Count > 0)
+        {
+            lock (_gate)
+            {
+                foreach (var spec in plan.Retargets)
+                {
+                    var source = LoadLocked().FirstOrDefault(m => m.Name == spec.SourceName && !m.Missing);
+                    if (source == null)
+                    {
+                        AppPaths.Log($"export retarget failed: source {spec.SourceName} missing for {spec.NewName}");
+                        Fail("asset_retarget_failed");
+                        LastError = "asset_retarget_failed";
+                        return new PackResult(null, "asset_retarget_failed", 0, 0);
+                    }
+                    var dir = Path.Combine(RootDir, source.Name);
+                    string? Find(string ext)
+                    {
+                        var rel = source.Files.FirstOrDefault(f => f.Contains(ext, StringComparison.OrdinalIgnoreCase));
+                        if (rel == null) return null;
+                        var path = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+                        return File.Exists(path) ? path : null;
+                    }
+                    var mesh = Find(".mesh");
+                    if (mesh == null)
+                    {
+                        AppPaths.Log($"export retarget skipped: {source.Name} mesh file missing");
+                        Fail("asset_retarget_failed");
+                        LastError = "asset_retarget_failed";
+                        return new PackResult(null, "asset_retarget_failed", 0, 0);
+                    }
+                    var result = ImportCore(mesh, Find(".mdf2"), Find(".chain"), Find(".clsp"), spec.NewName, source.Source,
+                        OriginAuto, spec.SourceName, notify: false);
+                    if (result.Error != null || result.Name == null || result.Name != spec.NewName)
+                    {
+                        AppPaths.Log($"export retarget failed: {source.Name} -> {spec.Category}|{spec.Part ?? "-"}: {result.Error}");
+                        Fail("asset_retarget_failed");
+                        LastError = "asset_retarget_failed";
+                        return new PackResult(null, "asset_retarget_failed", 0, 0);
+                    }
+                    created.Add(result.Name);
+                    AppPaths.Log($"export retarget asset: {result.Name} (id {result.Id}) from {spec.SourceName} for slot {spec.Category}|{spec.Part ?? "-"}");
+                }
+            }
+        }
+
+        List<NewAssetManifest> all;
+        lock (_gate) all = LoadLocked().ToList();
+        var byName = new Dictionary<string, NewAssetManifest>(StringComparer.Ordinal);
+        foreach (var m in all) if (!m.Missing) byName[m.Name] = m;
+        var picked = new List<NewAssetManifest>(plan.PickedNames.Count);
+        foreach (var name in plan.PickedNames)
+        {
+            if (!byName.TryGetValue(name, out var manifest))
+            {
+                Fail("import_file_missing");
+                LastError = "import_file_missing";
+                return new PackResult(null, "import_file_missing", 0, 0);
+            }
+            picked.Add(manifest);
+        }
 
         var scriptItems = new List<FmmBundle.BundleItem>();
         var importedById = picked.ToDictionary(m => m.Name, m => m, StringComparer.Ordinal);
-        foreach (var entry in entryList)
+        foreach (var entry in plan.Entries)
         {
             var diff = AlignSkinIds(entry.Diff, importedById);
             var json = ExportService.JsonTextOf(new ExportEntry(entry.Row, diff));
@@ -502,9 +581,13 @@ public sealed class NewAssetState
                 [(ExportService.JsonPathOf(entry.Row), System.Text.Encoding.UTF8.GetBytes(json))]));
         }
 
-        if (picked.Count == 0 && scriptItems.Count == 0 && npcTable is not { Length: > 0 }) return new PackResult(null, "nothing_to_pack", 0, 0);
+        if (picked.Count == 0 && scriptItems.Count == 0 && npcTable is not { Length: > 0 })
+        {
+            Fail("nothing_to_pack");
+            return new PackResult(null, "nothing_to_pack", 0, 0);
+        }
 
-        var items = new List<FmmBundle.BundleItem>(list.Count);
+        var items = new List<FmmBundle.BundleItem>(picked.Count);
         foreach (var manifest in picked)
         {
             var dir = Path.Combine(RootDir, manifest.Name);
@@ -512,7 +595,12 @@ public sealed class NewAssetState
             foreach (var rel in manifest.Files)
             {
                 var path = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
-                if (!File.Exists(path)) return new PackResult(null, "import_file_missing", 0, 0);
+                if (!File.Exists(path))
+                {
+                    Fail("import_file_missing");
+                    LastError = "import_file_missing";
+                    return new PackResult(null, "import_file_missing", 0, 0);
+                }
                 files.Add((rel, File.ReadAllBytes(path)));
             }
             items.Add(new FmmBundle.BundleItem(
@@ -526,132 +614,49 @@ public sealed class NewAssetState
                 files));
         }
 
-        return Packer.PackBinary(modsDir, modName, FmmBundle.Build(scriptItems, items, modName, npcTable));
+        var result2 = Packer.PackBinary(modsDir, modName, FmmBundle.Build(scriptItems, items, modName, npcTable));
+        if (result2.error != null) Fail(result2.error!);
+        return result2;
     }
 
     /// <summary>
-    /// 跨槽引用：差异里某个槽位的值指向一件导入资产，但那个槽位不是它登记的位置（例：`tops_9000_wb_f`
-    /// 被写进 `Pants_003` 的 `_Wl*`）—— 游戏的每个槽位各有一套零件目录（`_TopsWbMeshCatalog` /
-    /// `_PantsWlMeshCatalog`…），按它登记的位置查不到这个 id，整个部位不渲染。
-    /// 处理：按目标槽位再导出一份（壳 / prefab 登记都落目标槽位），差异改指向这一份；原资产不动。
-    /// 同一（资产 → 目标槽）只导一次：上次导出过的那份自动资产直接复用（不一路 9001/9002…）。
-    /// 失败（转不出来）返回错码 `asset_retarget_failed`，调用方阻断打包——不能带着还指向错槽位的差异出包。
+    /// 打成一个 FMM 包（薄壳）：校验名 → <see cref="PlanExport"/>（只读计划）→ <see cref="ExecuteExport"/>（提交 + 写 zip，失败回滚）。
+    /// 包名 = MOD 名（<paramref name="modName"/>，写进每条 modinfo.ini 的 NameAsBundle + zip 文件名），
+    /// 顶层开关项——先是<b>脚本</b>（本次改动的样式差异 JSON，按样式编号排）+ 后是<b>模型</b>（新增网格，按资产编号排）。
+    /// 资产文件从磁盘读（data/imports/&lt;名字&gt;/），脚本来自 <see cref="WorkspaceState.ExportEntries"/>。
     /// </summary>
-    private (List<ExportEntry> Entries, string? Error) RetargetCrossSlot(List<ExportEntry> entries, List<NewAssetManifest> list)
+    public PackResult Pack(string modsDir, IEnumerable<ExportEntry> scripts, string? modName = null, byte[]? npcTable = null)
     {
-        var byName = new Dictionary<string, NewAssetManifest>(StringComparer.Ordinal);
-        var byId = new Dictionary<string, NewAssetManifest>(StringComparer.Ordinal);
-        var auto = new Dictionary<string, NewAssetManifest>(StringComparer.Ordinal);
-        foreach (var m in list)
-        {
-            if (m.Missing) continue;
-            byName[m.Name] = m;
-            byId[m.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)] = m;
-            if (m.Auto && !string.IsNullOrEmpty(m.From)) auto[RetargetKey(m.From, m.Category, m.Part)] = m;
-        }
+        modName = FmmBundle.NormalizeName(modName);
+        // 包名不合法就直接拦（非 ASCII 会进 NameAsBundle / zip 名 → 游戏与 FMM 都读不了）；不替用户改
+        if (!FmmBundle.IsValidName(modName)) return new PackResult(null, "bad_mod_name", 0, 0);
 
-        // 编号占用 = 散文件索引 ∪ 登记表 ∪ 本次清单（含目录缺失的）
-        var taken = new HashSet<string>(_host.Files.MeshNames, StringComparer.OrdinalIgnoreCase);
-        foreach (var m in list) taken.Add(m.Name);
-        foreach (var row in _host.Assets.Rows) taken.Add(row.Name);
-
-        var result = new List<ExportEntry>(entries.Count);
-        foreach (var entry in entries)
-        {
-            var category = NewAssetService.AssetCategoryOf(entry.Row?.Category);
-            if (entry.Row == null || category == null || entry.Diff.Count == 0)
-            {
-                result.Add(entry);
-                continue;
-            }
-
-            Dictionary<string, object?>? copy = null;
-            foreach (var key in entry.Diff.Keys.ToList())
-            {
-                if (!NewAssetService.TrySlotPart(key, out var slotPart)) continue;
-                var text = Convert.ToString(entry.Diff[key], System.Globalization.CultureInfo.InvariantCulture)?.Trim();
-                if (string.IsNullOrEmpty(text)) continue;
-                var asset = byName.TryGetValue(text, out var byNameHit) ? byNameHit
-                    : byId.TryGetValue(text, out var byIdHit) ? byIdHit : null;
-                if (asset == null) continue;   // 原版 / 不认识的：交给后面的悬空检查
-                if (NewAssetService.SameSlot(asset.Category, asset.Part, category, slotPart)) continue;
-
-                var cacheKey = RetargetKey(asset.Name, category, slotPart);
-                if (!auto.TryGetValue(cacheKey, out var target))
-                {
-                    target = CreateRetarget(asset, category, slotPart, taken);
-                    if (target == null)
-                    {
-                        // 生成失败就保持原样 = 跨槽坏引用：必须阻断导出（原因在日志里）
-                        AppPaths.Log($"export retarget failed: {entry.Row.Style}|{entry.Row.Gender} {key} " +
-                                     $"{asset.Name} -> {category}|{slotPart ?? "-"}");
-                        return (result, "asset_retarget_failed");
-                    }
-                    auto[cacheKey] = target;
-                    list.Add(target);
-                }
-
-                copy ??= new Dictionary<string, object?>(entry.Diff, StringComparer.Ordinal);
-                copy[key] = target.Name;
-                var skinKey = key[..^"MeshID".Length] + "SkinID";
-                if (copy.TryGetValue(skinKey, out var skinValue) && IsAssetValue(skinValue, asset))
-                    copy[skinKey] = target.Name;
-                AppPaths.Log($"export retarget: {entry.Row.Style}|{entry.Row.Gender} {key} {asset.Name} -> {target.Name} " +
-                             $"({target.Category}|{target.Part ?? "-"})");
-            }
-            result.Add(copy == null ? entry : new ExportEntry(entry.Row, copy));
-        }
-        return (result, null);
+        var plan = PlanExport(scripts, out var planError);
+        if (plan == null) return new PackResult(null, planError ?? "pack_failed", 0, 0);
+        if (plan.PickedNames.Count == 0 && plan.Entries.Count == 0 && npcTable is not { Length: > 0 })
+            return new PackResult(null, "nothing_to_pack", 0, 0);
+        return ExecuteExport(plan, modsDir, modName, npcTable);
     }
 
-    private static string RetargetKey(string from, string category, string? part) =>
-        $"{from}|{category}|{part ?? ""}";
-
-    private static bool IsAssetValue(object? value, NewAssetManifest asset)
+    /// <summary>回滚本次导出发中新建的转槽资产：删目录 + 撤登记行 + 刷索引（复用已有资产不在名单里）。</summary>
+    private void RollbackCreatedRetargets(List<string> names)
     {
-        var text = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)?.Trim();
-        if (string.IsNullOrEmpty(text)) return false;
-        return text == asset.Name ||
-               text == asset.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>按目标槽位再导一份（壳 / prefab 落目标槽位、Origin=auto、From=原资产名）。失败只记日志、返回 null。</summary>
-    private NewAssetManifest? CreateRetarget(NewAssetManifest asset, string category, string? part, HashSet<string> taken)
-    {
-        var dir = Path.Combine(RootDir, asset.Name);
-        string? Find(string ext)
+        if (names.Count == 0) return;
+        lock (_gate)
         {
-            var rel = asset.Files.FirstOrDefault(f => f.Contains(ext, StringComparison.OrdinalIgnoreCase));
-            if (rel == null) return null;
-            var path = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
-            return File.Exists(path) ? path : null;
+            foreach (var name in names)
+            {
+                var dir = Path.Combine(RootDir, name);
+                try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+                catch (Exception e) { AppPaths.Log($"export rollback delete failed {name}: {e.Message}"); }
+                try { _host.Assets.Remove(name); }
+                catch (Exception e) { AppPaths.Log($"export rollback registry failed {name}: {e.Message}"); }
+            }
+            _manifests = null;
+            ApplyToHost();
         }
-
-        var mesh = Find(".mesh");
-        if (mesh == null)
-        {
-            AppPaths.Log($"export retarget skipped: {asset.Name} mesh file missing");
-            return null;
-        }
-        var name = NewAssetService.RetargetName(asset.Name, category, part, taken);
-        if (name == null)
-        {
-            AppPaths.Log($"export retarget skipped: {asset.Name} no name for slot {category}|{part ?? "-"}");
-            return null;
-        }
-
-        var result = ImportCore(mesh, Find(".mdf2"), Find(".chain"), Find(".clsp"), name, asset.Source,
-            OriginAuto, asset.Name, notify: false);
-        if (result.Error != null || result.Name == null)
-        {
-            AppPaths.Log($"export retarget failed: {asset.Name} -> {category}|{part ?? "-"}: {result.Error}");
-            return null;
-        }
-        var manifest = Assets.FirstOrDefault(m => m.Name == result.Name);
-        if (manifest == null) return null;
-        taken.Add(manifest.Name);
-        AppPaths.Log($"export retarget asset: {manifest.Name} (id {manifest.Id}) from {asset.Name} for slot {category}|{part ?? "-"}");
-        return manifest;
+        AppPaths.Log($"export rollback: removed {names.Count} newly generated retarget asset(s) [{string.Join(",", names)}]");
+        Changed?.Invoke();
     }
 
     /// <summary>gid 列表 → PartsEnable 位图（与 <c>MaskView</c> 同一套语义，写成 long 让 JSON 出数字）。</summary>

@@ -90,6 +90,7 @@ internal static partial class Program
         ReplaceRevert();
         ReplaceListAndRevertAll();
         PackRetargetFailure();
+        ExportPlannerPlan();
         AssetRoots();
         BundledGzTool();
         WebAssetsDiskMode();

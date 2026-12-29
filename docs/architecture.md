@@ -1127,8 +1127,11 @@ ExportGrouping.Build(entries)   ← 弹窗只负责挑，不负责算（每 样�
         ▼
 ExportDialog（底部填 MOD 包名 / 选导出目录）→ ExportRequest(entries, npcRows, modName, dir)
         ▼
-LeftActionBar.ExportPackAsync → NewAssetState.Pack(dir, entries, modName)
-        ├─ RetargetCrossSlot（跨槽引用自动转出新资产；转不出来 → asset_retarget_failed 阻断）+ 悬空引用 / 资产 fp 两道闸（不过闸不产包）
+LeftActionBar.ExportPackAsync → NewAssetState.Pack(dir, entries, modName)（薄壳 = PlanExport + ExecuteExport）
+        ├─ PlanExport（只读）：Refresh 对账 → ExportPlanner.Build（纯计划：跨槽转槽计划 + 悬空引用检查）
+        │      + SelectUsed / 替换件纳入 / 资产 fp 过期校验（asset_stale）——失败直接回错码、零写盘
+        ├─ ExecuteExport（写盘）：按计划提交转槽资产（ImportCore，只建本次新建的）→ 拼包写 zip；
+        │      任一转槽失败或 zip 写失败 → RollbackCreatedRetargets（删本次新建目录 + 撤登记行 + 刷索引），复用资产不动
         ├─ FmmBundle.Build(scripts, assets, modName) → a0.Scripts/ + a1.<条目>/ + b0.Assets/ + b1.<条目>/
         │      每条 modinfo.ini：Name / Version / Author / NameAsBundle=<MOD名> / Description（无 AddonFor）
         └─ Packer.PackBinary(dir, modName, files) → <dir>/<MOD名>.zip（同名加 _2；UTF8 / Optimal；IsSafeEntryName 白名单）
@@ -1200,7 +1203,7 @@ id = `HashName(名字)`，而名字和编号都会被复用 —— 「注销 900
    读树（LOD0 组 → submesh → 连通块）+ 计划校验 + 整段缓冲重排（多 LOD 同规则；LODk 的 submesh 先按组 + 几何配到 LOD0、
    再按质心最近三角形投票把连通块映射回 LOD0 连通块；写完读回验三角形位置签名）。外部改了 `.mesh` 必须同步 `asset.json` 的 `Gids` 与 `index.json`
    的 `fp`（否则打包回 `asset_stale`），并重启编辑器才看到新 gid。
-6. **跨槽引用在导出时自动转出新资产**（`NewAssetState.RetargetCrossSlot`，在 `Pack` 最前面）：
+6. **跨槽引用在导出时自动转出新资产**（纯计划在 `Core/Export/ExportPlanner.Build`，入口 `NewAssetState.PlanExport` / `ExecuteExport`）：
    差异里某个 `*MeshID` 槽位的值指向一件导入资产、但那个槽位不是它登记的位置（例：`tops_9000_wb_f` 被写进
    `Pants_003` 的 `_Wl*`）——游戏每个槽位各有一套零件目录（`_TopsWbMeshCatalog` / `_PantsWlMeshCatalog`…，
    prefab json 落在 `prefabs/<CatalogKey>/` 才进那一套），按登记位置查不到这个 id → **整个部位不渲染**（「进游戏
@@ -1211,7 +1214,9 @@ id = `HashName(名字)`，而名字和编号都会被复用 —— 「注销 900
    纯函数在 `NewAssetService`（`TrySlotPart` / `AssetCategoryOf` / `CatalogKeyOf` / `SameSlot` / `RetargetName`），
    断言 `retarget.*`。日志指纹：`export retarget: <样式>|<性别> <键> <旧名> -> <新名> (<分类>|<部位>)`。
    同部位的新资产不改名、照旧（`SameSlot` 为真就直接走 `AlignSkinIds`）。
-   **失败即阻断**：需要转槽位的件转不出来（`CreateRetarget` 回 null）→ `RetargetCrossSlot` 返回 `asset_retarget_failed`，`Pack` 直接回该错码、不产 zip（断言 `retarget.packBlocked`）。
+   **失败即阻断且零写盘**：`ExportPlanner.Build` 在计划阶段就判源网格 / 目标名 / 悬空引用，失败返回 `asset_retarget_failed` 或 `asset_missing`，此前不调 `ImportCore`、不建目录、不改登记表（断言 `retarget.packBlocked` / `retarget.packNoNewDir` / `retarget.packRegistryUnchanged`）；
+   `ExecuteExport` 里转槽落盘失败或 zip 写失败都走 `RollbackCreatedRetargets`，只删本次新建的自动资产并撤销其登记行。
+   纯计划断言 `exportPlan.*`（同槽 / 跨槽 / 同目标复用 / 撞号 / 已有 Auto 复用 / 无源 / 悬空）。
 
 清单界面（`NewAssetDialog` 的已添加列表）**分三段、顺序固定**：手动导入（N）→ 网格修改（N）→ 导出时自动生成（N）
 （按 `NewAssetManifest.Replace` / `Auto` 分；哪段为空就不显示哪段；自动那段每行多一行「来自 <from>」）。
