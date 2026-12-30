@@ -12,13 +12,16 @@
     「修改管理」弹窗（900×900）：顶 = 标题行（标题 + 已修改 / 编辑中 分段开关）；中 = 三栏（网格 / 样式 / NPC），
     每栏上部固定（筛选 + 搜索）、下部滚动列表；底 = 左 已选计数器、右对齐按钮。
     两页布局相同，只有数据与按钮不同（默认进已修改）：
-      已修改 = 已落盘的项目（网格 = NewAssetState.ReplacedNames，样式 = Workspace.EditedRows，NPC = NpcPresetState.EditedIds）；
-      编辑中 = 所有草稿（走 IDraftSource 三份适配器：FileEdit 网格草稿 / Context 样式行草稿 / Preset NPC 草稿），
+      已修改 = 已落盘的项目（网格 = NewAssetState.ReplacedNames，样式 = Workspace.EditedRows，
+              NPC = NpcPresetState.AppliedEditGroups() 的 NPC 编辑树：编号父行 + 只列有改动的叶子 `外观 · …` / `防具 · 套装 N`）；
+      编辑中 = 所有草稿（网格 / 样式走 IDraftSource 两份适配器，NPC = NpcPresetState.DraftEditGroups() 同一棵编辑树），
                保存 = 提交进已落盘（网格手术 / edits.json / npc-edits.json），恢复 = 丢弃草稿回已落盘那份（不删已落盘改动）。
-      已修改页：恢复（只处理选中项）/ 全部恢复（清三栏三份：RevertReplace / ResetRows / RestoreNpc）；
-      编辑中页：保存 / 全部保存 / 恢复（丢弃选中草稿）/ 全部恢复（丢弃全部草稿）。
+      三栏行上都不画「已修改」「编辑中」徽标（样式栏的 MOD 锁标记保留）。
+      已修改页：恢复（只处理选中项，NPC 按选中叶子 RestoreNpcLeaves）/ 全部恢复（清三栏三份：RevertReplace / ResetAll / RestoreAll）；
+      编辑中页：保存 / 全部保存 / 恢复（NPC 按选中叶子 ApplyNpcDraftLeaves / CancelNpcDraftLeaves）/ 全部恢复（丢弃全部草稿）。
     四个动作都先弹确认框（无标题栏；同一个计数卡，只有问句 / 按钮字 / 按钮色不同），确认后才动手。
     选择 = 网格分组页那套：点行切换选中（Ctrl 式多选，不用按 Ctrl）、Shift+点 = 锚点到这行的范围（替换选区）；
+    NPC 栏走 NpcEditTree 的选中模型（父行全选 / 全不选它叶子、子行单叶切换；计数按叶子数）；
     两页各自记选区（切页不清另一边），失效选区自动剪掉。
 *@
 <style>
@@ -163,16 +166,7 @@
                         <div class="lp-row ml-row @(on ? "sel" : "") @(Favorites.IsFavoriteMesh(name) ? "fav" : "")" @key="name"
                              @onclick="e => ClickMesh(name, i, e)">
                             <span class="lp-name" data-tip="@name">@name</span>
-                            <div class="lp-badges">
-                                @if (_page == Page.Draft)
-                                {
-                                    <span class="lp-draft">@L.T("list.draftBadge")</span>
-                                }
-                                @if (Assets.IsReplaced(name))
-                                {
-                                    <span class="lp-edited">@L.T("list.editedBadge")</span>
-                                }
-                            </div>
+                            <div class="lp-badges"></div>
                             <span class="lp-gender">@(string.IsNullOrEmpty(info.Part) ? "" : info.Part.ToUpperInvariant())</span>
                             <span class="lp-gender @(info.Gender == "F" ? "f" : info.Gender == "M" ? "m" : "")">@GenderText(info.Gender)</span>
                             <button type="button" class="lp-star @(Favorites.IsFavoriteMesh(name) ? "on" : "")"
@@ -215,14 +209,6 @@
                             <span class="lp-num">[@row.Number.ToString("D3")]</span>
                             <span class="lp-name @(row.HasItem ? "" : "noitem")" data-tip="@row.DisplayTip">@row.DisplayName</span>
                             <div class="lp-badges">
-                                @if (Workspace.IsDraft(row))
-                                {
-                                    <span class="lp-draft">@L.T("list.draftBadge")</span>
-                                }
-                                @if (Workspace.IsSavedEdit(row))
-                                {
-                                    <span class="lp-edited">@L.T("list.editedBadge")</span>
-                                }
                                 @if (locked)
                                 {
                                     <span class="lp-lock" data-tip="@L.T("list.lockTip")">MOD</span>
@@ -261,31 +247,11 @@
                     </div>
                 </div>
                 <div class="lp-list">
-                    @for (var i = 0; i < _npcView.Count; i++)
+                    @if (_npcView.Count > 0)
                     {
-                        var row = _npcView[i];
-                        var npc = row.Npc;
-                        var on = Sel.Npc.Contains(npc.Id);
-                        <div class="lp-row np-rowitem @(on ? "sel" : "") @(Favorites.IsFavoriteNpcAppearance(row) ? "fav" : "")" @key="@(NpcDraftSource.KeyOf(npc.Id) + "|" + row.Appearance.Index)"
-                             @onclick="e => ClickNpc(row, i, e)">
-                            <span class="lp-name @(row.HasName ? "" : "noitem")" data-tip="@row.DisplayName">@RowLabel(row)</span>
-                            <div class="lp-badges">
-                                @if (Preset.HasDraft(npc.Id))
-                                {
-                                    <span class="lp-draft">@L.T("list.draftBadge")</span>
-                                }
-                                @if (Preset.IsEdited(npc.Id))
-                                {
-                                    <span class="lp-edited">@L.T("list.editedBadge")</span>
-                                }
-                            </div>
-                            <span class="lp-gender @(row.Appearance.Gender == "Female" ? "f" : row.Appearance.Gender == "Male" ? "m" : "")">@NpcGenderText(row)</span>
-                            <button type="button" class="lp-star @(Favorites.IsFavoriteNpcAppearance(row) ? "on" : "")"
-                                    data-tip="@(Favorites.IsFavoriteNpcAppearance(row) ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
-                                    @onclick="() => Favorites.ToggleNpcAppearance(row)" @onclick:stopPropagation="true"></button>
-                        </div>
+                        <NpcEditTree Groups="_npcView" Selected="Sel.Npc" ShowStar="true" OnChanged="OnNpcTreeChanged" />
                     }
-                    @if (_npcView.Count == 0)
+                    else
                     {
                         <div class="em-empty">@L.T(_page == Page.Draft ? "editMgr.emptyDraft" : "editMgr.empty")</div>
                     }
@@ -357,10 +323,10 @@
     {
         public readonly HashSet<string> Mesh = new(StringComparer.Ordinal);
         public readonly HashSet<string> Style = new(StringComparer.Ordinal);
-        public readonly HashSet<uint> Npc = [];
+        /// <summary>NPC 编辑树的选中叶子键（<see cref="NpcLeafKeys.Of"/>）。</summary>
+        public readonly HashSet<string> Npc = new(StringComparer.Ordinal);
         public int MeshAnchor = -1;
         public int StyleAnchor = -1;
-        public int NpcAnchor = -1;
 
         public void Clear()
         {
@@ -369,7 +335,6 @@
             Npc.Clear();
             MeshAnchor = -1;
             StyleAnchor = -1;
-            NpcAnchor = -1;
         }
     }
 
@@ -394,10 +359,9 @@
     private string _styleSearch = "";
     private readonly List<string> _styleCats = [];
 
-    private List<NpcRow> _npcAllRows = [];
-    private List<uint> _npcAllIds = [];
-    private List<NpcRow> _npcView = [];
-    private List<uint> _npcViewIds = [];
+    private List<NpcEditGroup> _npcAllGroups = [];
+    private List<NpcEditGroup> _npcView = [];
+    private List<NpcLeafRef> _npcAllLeaves = [];
     private string? _npcGender;
     private string? _npcSpecies;
     private string _npcSearch = "";
@@ -406,12 +370,12 @@
     private FilterScope StyleScope => FilterScope.ForRows(_styleCategory, _styleGender, _styleCats);
 
     private int SelectedTotal => Sel.Mesh.Count + Sel.Style.Count + Sel.Npc.Count;
-    private int AllTotal => _meshAll.Count + _styleAll.Count + _npcAllIds.Count;
+    private int AllTotal => _meshAll.Count + _styleAll.Count + _npcAllLeaves.Count;
 
     private bool AskAll => _confirm is ConfirmKind.RestoreAll or ConfirmKind.SaveAll or ConfirmKind.DiscardAll;
     private int AskMesh => AskAll ? _meshAll.Count : Sel.Mesh.Count;
     private int AskStyle => AskAll ? _styleAll.Count : Sel.Style.Count;
-    private int AskNpc => AskAll ? _npcAllIds.Count : Sel.Npc.Count;
+    private int AskNpc => AskAll ? _npcAllLeaves.Count : Sel.Npc.Count;
     private int AskTotal => AskMesh + AskStyle + AskNpc;
 
     private string AskKey => _confirm switch
@@ -511,16 +475,27 @@
 
     private void RebuildNpcs()
     {
-        var edited = Preset.EditedIds;
-        var drafts = Preset.DraftIds;
-        var editFilter = _page == Page.Edited ? EditFilter.Edited : EditFilter.Editing;
-        _npcAllRows = NpcFilter.Apply(NpcFilter.Rows(Host.Npcs.Entries),
-            new NpcQuery(null, null, "", NpcSort.Default, Edit: editFilter), L.CurrentLanguage, edited, drafts).ToList();
-        _npcAllIds = _npcAllRows.Select(r => r.Id).Distinct().ToList();
-        _npcView = Favorites.PinRows(NpcFilter.Apply(_npcAllRows,
-            new NpcQuery(_npcGender, _npcSpecies, _npcSearch, NpcSort.Default), L.CurrentLanguage, edited, drafts));
-        _npcViewIds = _npcView.Select(r => r.Id).ToList();
+        var groups = _page == Page.Edited ? Preset.AppliedEditGroups() : Preset.DraftEditGroups();
+        _npcAllGroups = groups.ToList();
+        _npcAllLeaves = groups.SelectMany(g => g.Leaves).Select(l => l.Ref).ToList();
+        // 性别 / 种族 / 搜索按「任一份外观命中即显示整组」（走 NpcFilter 的行判定，组内叶子不裁剪）
+        var matched = NpcFilter.Apply(NpcFilter.Rows(Host.Npcs.Entries),
+            new NpcQuery(_npcGender, _npcSpecies, _npcSearch, NpcSort.Default), L.CurrentLanguage).Select(r => r.Id).ToHashSet();
+        _npcView = PinNpcGroups(_npcAllGroups.Where(g => matched.Contains(g.NpcId)));
     }
+
+    /// <summary>收藏置顶：任一外观被收藏的组排前面，其余保持原顺序（同左栏列表的 PinRows 口径）。</summary>
+    private List<NpcEditGroup> PinNpcGroups(IEnumerable<NpcEditGroup> groups)
+    {
+        var fav = new List<NpcEditGroup>();
+        var rest = new List<NpcEditGroup>();
+        foreach (var g in groups) (Favorites.IsFavoriteAnyAppearance(g.NpcId, g.AppearanceCount) ? fav : rest).Add(g);
+        fav.AddRange(rest);
+        return fav;
+    }
+
+    /// <summary>NPC 编辑树改完选区：重画（选区本身是 <see cref="PageSel.Npc"/> 那个集合，树直接改）。</summary>
+    private void OnNpcTreeChanged() => StateHasChanged();
 
     /// <summary>数据变了 / 切了页：当前页选区里已经不存在的项（被恢复 / 被保存 / 被外面删掉）剔掉，锚点一起收掉。</summary>
     private void PruneSelections()
@@ -534,9 +509,8 @@
         sel.Style.RemoveWhere(k => !styleAll.Contains(k));
         if (_styleView.Count == 0) sel.StyleAnchor = -1;
 
-        var npcAll = new HashSet<uint>(_npcAllIds);
-        sel.Npc.RemoveWhere(id => !npcAll.Contains(id));
-        if (_npcView.Count == 0) sel.NpcAnchor = -1;
+        var npcAll = new HashSet<string>(_npcAllLeaves.Select(NpcLeafKeys.Of), StringComparer.Ordinal);
+        sel.Npc.RemoveWhere(k => !npcAll.Contains(k));
     }
 
     // ---- 筛选 / 搜索 ----
@@ -584,21 +558,18 @@
     {
         _npcGender = string.IsNullOrEmpty(value) ? null : value;
         RebuildNpcs();
-        Sel.NpcAnchor = -1;
     }
 
     private void OnNpcSpecies(string? value)
     {
         _npcSpecies = string.IsNullOrEmpty(value) ? null : value;
         RebuildNpcs();
-        Sel.NpcAnchor = -1;
     }
 
     private void OnNpcSearch(ChangeEventArgs e)
     {
         _npcSearch = e.Value?.ToString() ?? "";
         RebuildNpcs();
-        Sel.NpcAnchor = -1;
     }
 
     // ---- 多选（点 = 切换；Shift+点 = 锚点到这行的范围，替换选区；锚点 = 最近一次普通点击） ----
@@ -628,12 +599,6 @@
         ClickSelect(sel.Style, _styleView.Select(StyleKey).ToList(), index, StyleKey(row), e, ref sel.StyleAnchor);
     }
 
-    private void ClickNpc(NpcRow row, int index, MouseEventArgs e)
-    {
-        var sel = Sel;
-        ClickSelect(sel.Npc, _npcViewIds, index, row.Npc.Id, e, ref sel.NpcAnchor);
-    }
-
     // ---- 动作（全部先弹确认框；确认后执行） ----
 
     private void ConfirmAction()
@@ -653,7 +618,7 @@
         StateHasChanged();
     }
 
-    /// <summary>已修改页「恢复」：只处理当前页选中项（样式 ResetRows / NPC RestoreNpc / 网格 RevertReplace）。</summary>
+    /// <summary>已修改页「恢复」：只处理当前页选中项（样式 ResetRows / NPC 按叶子 RestoreNpcLeaves / 网格 RevertReplace）。</summary>
     private void RestoreSelected()
     {
         var sel = Sel;
@@ -664,7 +629,7 @@
         sel.Clear();
 
         if (styleRows.Count > 0) Context.ResetRows(styleRows);
-        foreach (var id in npcSel) Preset.RestoreNpc(id);
+        foreach (var grp in NpcEditTreeLogic.ByNpc(npcSel)) Preset.RestoreNpcLeaves(grp.Key, grp);
         foreach (var name in meshSel)
         {
             var error = Assets.RevertReplace(name);
@@ -676,7 +641,7 @@
     private void RestoreAll()
     {
         var styleAny = _styleAll.Count > 0;
-        var npcAny = _npcAllIds.Count > 0;
+        var npcAny = _npcAllGroups.Count > 0;
         var meshAny = _meshAll.Count > 0;
         Sel.Clear();
 
@@ -685,18 +650,18 @@
         if (meshAny) Assets.RevertAllReplaces();
     }
 
-    /// <summary>编辑中页「保存」：当前页选中项各自的草稿提交进已落盘（只经 IDraftSource）。</summary>
+    /// <summary>编辑中页「保存」：当前页选中项各自的草稿提交进已落盘（网格 / 样式经 IDraftSource；NPC 按叶子提交）。</summary>
     private void SaveSelected()
     {
         var sel = Sel;
         var meshKeys = sel.Mesh.ToArray();
         var styleKeys = sel.Style.ToArray();
-        var npcKeys = sel.Npc.Select(NpcDraftSource.KeyOf).ToArray();
+        var npcKeys = sel.Npc.ToArray();
         sel.Clear();
 
         _meshDrafts.Save(meshKeys);
         _styleDrafts.Save(styleKeys);
-        _npcDrafts.Save(npcKeys);
+        foreach (var grp in NpcEditTreeLogic.ByNpc(npcKeys)) Preset.ApplyNpcDraftLeaves(grp.Key, grp);
     }
 
     /// <summary>编辑中页「全部保存」：三栏全部草稿提交进已落盘。</summary>
@@ -718,12 +683,12 @@
         var sel = Sel;
         var meshKeys = sel.Mesh.ToArray();
         var styleKeys = sel.Style.ToArray();
-        var npcKeys = sel.Npc.Select(NpcDraftSource.KeyOf).ToArray();
+        var npcKeys = sel.Npc.ToArray();
         sel.Clear();
 
         _meshDrafts.Discard(meshKeys);
         _styleDrafts.Discard(styleKeys);
-        _npcDrafts.Discard(npcKeys);
+        foreach (var grp in NpcEditTreeLogic.ByNpc(npcKeys)) Preset.CancelNpcDraftLeaves(grp.Key, grp);
     }
 
     /// <summary>编辑中页「全部恢复」= 丢弃三栏全部草稿。</summary>
@@ -743,12 +708,6 @@
 
     private string GenderText(string gender) =>
         gender.Length == 0 ? "" : L.Has("gender." + gender) ? L.T("gender." + gender) : gender;
-
-    private string NpcGenderText(NpcRow row) =>
-        string.IsNullOrEmpty(row.Appearance.Gender) ? "" : L.T("npc.gender." + row.Appearance.Gender);
-
-    private static string RowLabel(NpcRow row) =>
-        row.Npc.Costumes.Count > 1 ? $"{row.DisplayName} ({row.Npc.Costumes.Count})" : row.DisplayName;
 
     private IReadOnlyList<SelectOption> GenderOptions() =>
     [

@@ -29,6 +29,9 @@ public sealed record NpcEntry(
 
     /// <summary>外观没真名时用的代号（`ch3xxxx`；没填 `CodeName` 的旧构造退 `Name`）。</summary>
     public string CodeLabel => string.IsNullOrEmpty(CodeName) ? Name : CodeName!;
+
+    /// <summary>NPC 编号（编辑树 / 导出列父行显示用）：枚举代号 `chxxxxxx`（没代号退数字 `_CharacterID`）——名字挂在外观上，NPC 行只显示编号。</summary>
+    public string IdLabel => string.IsNullOrEmpty(CodeName) ? Id.ToString(System.Globalization.CultureInfo.InvariantCulture) : CodeName!;
 }
 
 /// <summary>体型条目（`_BodyEdit` / `_FaceEdit` 的一项）：`BodyEditID` 哈希（= `body-sliders.json` 的 `hash`）+ 游戏内部值（s16）。</summary>
@@ -125,6 +128,13 @@ public sealed class NpcTable
         lock (_gate) _entries = entries;
         Loaded?.Invoke();
         return entries.Count > 0;
+    }
+
+    /// <summary>测试注入口：直接换掉内存里的 NPC 表（同 <see cref="Load"/> 一样发 <see cref="Loaded"/>；只在单测里用）。</summary>
+    internal void UseEntries(IReadOnlyList<NpcEntry> entries)
+    {
+        lock (_gate) _entries = entries;
+        Loaded?.Invoke();
     }
 
     private static IReadOnlyList<NpcEntry> Read(GameFiles files)

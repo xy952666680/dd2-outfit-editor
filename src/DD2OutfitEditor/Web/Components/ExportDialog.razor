@@ -105,8 +105,6 @@
     }
     .ex-row:hover { background: var(--bg-hover); }
     .ex-row.sel { background: var(--accent-bg); }
-    /* NPC 行没有编号列：名称 | 性别 */
-    .ex-row.np-npcrow { grid-template-columns: minmax(0, 1fr) auto; }
     .ex-num { color: var(--fg-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .ex-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     /* 收藏的装备 / NPC：名称金色（同左栏 .lp-row.fav 口径） */
@@ -165,7 +163,7 @@
 <div class="ex-mask">
     <div class="ex-dlg" role="dialog" aria-label="@L.T("export.title")">
         <div class="ex-head">
-            <span class="ex-title">@L.T("export.title")<span class="ex-sub">@L.T("export.count", _rows.Count + _npcRows.Count)</span></span>
+            <span class="ex-title">@L.T("export.title")<span class="ex-sub">@L.T("export.count", _rows.Count + _npcGroups.Count)</span></span>
         </div>
 
         <div class="ex-cols">
@@ -218,21 +216,11 @@
                     </span>
                 </div>
                 <div class="ex-list">
-                    @foreach (var row in _npcView)
+                    @if (_npcView.Count > 0)
                     {
-                        var key = NpcKey(row);
-                        var on = _npcSelected.Contains(key);
-                        <div class="ex-row np-npcrow @(on ? "sel" : "")" @onclick="() => ToggleNpc(key)">
-                            <span class="ex-name @(Favorites.IsFavoriteAnyAppearance(row.NpcId, row.AppearanceCount) ? "fav" : "")">@row.Name · @L.T("npcPreset.setN", row.CostumeIndex + 1)</span>
-                            <span class="ex-g">
-                                @if (!string.IsNullOrEmpty(row.GenderCode))
-                                {
-                                    <span class="@(row.GenderCode == "F" ? "f" : "m")">@L.T(row.GenderCode == "F" ? "gender.F" : "gender.M")</span>
-                                }
-                            </span>
-                        </div>
+                        <NpcEditTree Groups="_npcView" Selected="_npcSelected" OnChanged="OnNpcTreeChanged" />
                     }
-                    @if (_npcView.Count == 0)
+                    else
                     {
                         <div class="ex-npc-empty">@L.T("export.noNpc")</div>
                     }
@@ -265,7 +253,7 @@
                             data-tip="@_blockTip"
                             @onclick="ExportSelectedAsync">@L.T("export.exportN", SelectedCount)</button>
                     <button type="button" class="ui-btn"
-                            disabled="@((_rows.Count == 0 && _npcRows.Count == 0) || _busy || _dirMissing || _nameBad)"
+                            disabled="@((_rows.Count == 0 && _npcGroups.Count == 0) || _busy || _dirMissing || _nameBad)"
                             data-tip="@_blockTip"
                             @onclick="ExportAllAsync">@L.T("export.all")</button>
                     <button type="button" class="ui-btn" data-kind="cancel" disabled="@_busy" @onclick="Cancel">@L.T("common.cancel")</button>
@@ -276,16 +264,16 @@
 </div>
 
 @code {
-    /// <summary>弹窗交回去的一份导出请求：选中的样式条目 + 选中的 NPC 套行（(NPC, 套) 各一行）+ 弹窗里填的 MOD 名（= 包名 / NameAsBundle）+ 导出目录。</summary>
-    public sealed record ExportRequest(IReadOnlyList<ExportEntry> Entries, IReadOnlyList<NpcExportRow> NpcRows, string ModName, string Dir);
+    /// <summary>弹窗交回去的一份导出请求：选中的样式条目 + 选中的 NPC 叶子（外观 / 套，`NpcLeafRef`）+ 弹窗里填的 MOD 名（= 包名 / NameAsBundle）+ 导出目录。</summary>
+    public sealed record ExportRequest(IReadOnlyList<ExportEntry> Entries, IReadOnlyList<NpcLeafRef> NpcPicks, string ModName, string Dir);
 
     /// <summary>全部有改动的样式（`WorkspaceState.ExportEntries()` 的结果）。</summary>
     [Parameter, EditorRequired] public IReadOnlyList<ExportEntry> Entries { get; set; } = [];
 
-    /// <summary>全部有已应用改动的 (NPC, 套) 行（`NpcPresetState.ExportRows()` 的结果）——NPC 列的行，按套列出。</summary>
-    [Parameter] public IReadOnlyList<NpcExportRow> NpcRows { get; set; } = [];
+    /// <summary>全部有已应用改动的 NPC 编辑树（`NpcPresetState.AppliedEditGroups()` 的结果）——NPC 列的组，按 NPC 列。</summary>
+    [Parameter] public IReadOnlyList<NpcEditGroup> NpcGroups { get; set; } = [];
 
-    /// <summary>点导出：把选中的条目 / NPC + MOD 名 + 目录交回去（落盘逻辑在调用方）。</summary>
+    /// <summary>点导出：把选中的条目 / NPC 叶子 + MOD 名 + 目录交回去（落盘逻辑在调用方）。</summary>
     [Parameter] public EventCallback<ExportRequest> OnExport { get; set; }
 
     [Parameter] public EventCallback OnCancel { get; set; }
@@ -297,11 +285,10 @@
     private IReadOnlyList<ExportRow> _view = [];
     private string _gender = "";
 
-    // 右列（NPC 套）：选中键（NPC id + 套下标）+ 男女筛选（口径与左列完全一致）
-    private readonly HashSet<string> _npcSelected = [];
-    private static string NpcKey(NpcExportRow row) => row.NpcId.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + row.CostumeIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
-    private IReadOnlyList<NpcExportRow> _npcRows = [];
-    private IReadOnlyList<NpcExportRow> _npcView = [];
+    // 右列（NPC 编辑树）：选中 = 叶子键（NpcLeafKeys.Of）+ 男女筛选（按 NPC 行的性别码，口径与左列一致）
+    private readonly HashSet<string> _npcSelected = new(StringComparer.Ordinal);
+    private IReadOnlyList<NpcEditGroup> _npcGroups = [];
+    private IReadOnlyList<NpcEditGroup> _npcView = [];
     private string _npcGender = "";
 
     private bool _busy;
@@ -348,13 +335,14 @@
             if (previous.Contains(row.Key)) _selected.Add(row.Key);
 
         var previousNpc = new HashSet<string>(_npcSelected, StringComparer.Ordinal);
-        _npcRows = NpcRows;
+        _npcGroups = NpcGroups;
         _npcSelected.Clear();
-        foreach (var row in _npcRows)
-        {
-            var key = NpcKey(row);
-            if (previousNpc.Contains(key)) _npcSelected.Add(key);
-        }
+        foreach (var group in _npcGroups)
+            foreach (var leaf in group.Leaves)
+            {
+                var key = NpcLeafKeys.Of(leaf.Ref);
+                if (previousNpc.Contains(key)) _npcSelected.Add(key);
+            }
 
         RebuildView();
         RebuildNpcView();
@@ -364,7 +352,7 @@
         _view = _gender.Length == 0 ? _rows : _rows.Where(r => r.Genders.Contains(_gender)).ToList();
 
     private void RebuildNpcView() =>
-        _npcView = _npcGender.Length == 0 ? _npcRows : _npcRows.Where(r => r.GenderCode == _npcGender).ToList();
+        _npcView = _npcGender.Length == 0 ? _npcGroups : _npcGroups.Where(g => g.GenderCode == _npcGender).ToList();
 
     /// <summary>切换男女筛选（只影响列表显示与「全选」的作用范围，不动已勾选的东西）。</summary>
     private void SetGender(string gender)
@@ -384,23 +372,22 @@
     /// <summary>当前筛选下整列都选中了 → 按钮变成「全不选」。</summary>
     private bool AllSelected => _view.Count > 0 && _view.All(r => _selected.Contains(r.Key));
 
-    private bool NpcAllSelected => _npcView.Count > 0 && _npcView.All(r => _npcSelected.Contains(NpcKey(r)));
+    private bool NpcAllSelected =>
+        _npcView.Count > 0 && _npcView.SelectMany(NpcEditTreeLogic.KeysOf).All(_npcSelected.Contains);
 
     private void Toggle(string key)
     {
         if (!_selected.Remove(key)) _selected.Add(key);
     }
 
-    private void ToggleNpc(string key)
-    {
-        if (!_npcSelected.Remove(key)) _npcSelected.Add(key);
-    }
+    /// <summary>NPC 编辑树改完选区：重画（选区本身是 <see cref="_npcSelected"/>，树直接改）。</summary>
+    private void OnNpcTreeChanged() => StateHasChanged();
 
     /// <summary>
     /// 全选 / 全不选。全选只作用于当前筛选后的可见项（用户口径：「全选只筛选后的所有项」）；
     /// 全不选则清掉**全部**已选（包括被筛掉、看不见的那些）——
     /// 否则「全部下全选 16 项 → 切到男 → 全不选」后女的 8 项还勾着、又看不见、取消不掉（用户反馈的就是这个）。
-    /// NPC 列同一套口径（<see cref="ToggleAllNpc"/>）。
+    /// NPC 列同一套口径（<see cref="ToggleAllNpc"/>，按可见组的全部叶子）。
     /// </summary>
     private void ToggleAll()
     {
@@ -415,7 +402,7 @@
         if (NpcAllSelected)
             _npcSelected.Clear();
         else
-            foreach (var row in _npcView) _npcSelected.Add(NpcKey(row));
+            foreach (var key in _npcView.SelectMany(NpcEditTreeLogic.KeysOf)) _npcSelected.Add(key);
     }
 
     /// <summary>选导出目录：走宿主的原生「选择文件夹」对话框（纯浏览器里没有 → 保持原值）。</summary>
@@ -438,20 +425,24 @@
         var picked = _rows.Where(row => _selected.Contains(row.Key))
             .SelectMany(row => row.Entries)
             .ToArray();
-        var npcs = _npcRows.Where(row => _npcSelected.Contains(NpcKey(row))).ToArray();
+        var npcs = _npcGroups.SelectMany(g => g.Leaves)
+            .Where(leaf => _npcSelected.Contains(NpcLeafKeys.Of(leaf.Ref)))
+            .Select(leaf => leaf.Ref)
+            .ToArray();
         return DispatchAsync(picked, npcs);
     }
 
-    private Task ExportAllAsync() => DispatchAsync(Entries.ToArray(), _npcRows.ToArray());
+    private Task ExportAllAsync() =>
+        DispatchAsync(Entries.ToArray(), _npcGroups.SelectMany(g => g.Leaves).Select(leaf => leaf.Ref).ToArray());
 
-    private async Task DispatchAsync(IReadOnlyList<ExportEntry> entries, IReadOnlyList<NpcExportRow> npcRows)
+    private async Task DispatchAsync(IReadOnlyList<ExportEntry> entries, IReadOnlyList<NpcLeafRef> npcPicks)
     {
-        if ((entries.Count == 0 && npcRows.Count == 0) || _busy) return;
+        if ((entries.Count == 0 && npcPicks.Count == 0) || _busy) return;
         _busy = true;
         try
         {
             if (_nameBad) return;   // 按钮已禁用；这里再挡一次（Enter 之类）
-            await OnExport.InvokeAsync(new ExportRequest(entries, npcRows, _modName.Trim(), _dir.Trim()));
+            await OnExport.InvokeAsync(new ExportRequest(entries, npcPicks, _modName.Trim(), _dir.Trim()));
         }
         finally
         {

@@ -124,6 +124,7 @@
 | 批量展开区 `.bp-acc` | 随内容 | 左右各让 12（右由 `.bp-list` 的 `margin-right` 给）；内层行/组让 6 | 行→材质 6、材质→组 6、组间 6；组列表最多 5 行（`calc(5*30px-6px)` = 144） | `ui/batch.css` |
 | 组件候选弹层 `.bp-cand` | 24 | `gap 8`、`padding: 0 8`；弹层 `max-height: min(520px, 62vh)` | 行间以 `border-bottom 1px` 分隔 | 同上（**例外**：仍是裸 px，见 §9） |
 | NPC 列表 `.mq-npc-row` | 24 | `padding: 0 6`、`gap 6`，ID 左 / 元信息右 | 浮层最多 10 行（`calc(24*10 + 6)`），内边 3 | `ui/controls.css` |
+| NPC 编辑树 `.np-tree-row`（修改管理 NPC 栏 + 导出弹窗 NPC 列共用 `NpcEditTree`） | 24 | 父行 `编号 1fr ｜ 性别 auto`、`gap 12`、`padding: 0 6`、`margin: 0 12`；子行 `文字 1fr ｜ 收藏星 auto`、**缩进 12**（`padding-left: 6 + 12`）、灰字 `--fg-dim`、文字格式 `- 外观 · 科洛维丝` / `- 外观 · p2` / `- 防具 · 套装 N`；父行选中 = 底色 `--accent-bg`（修改管理 `.lp-list` 内另加 1px `--accent` 内描边）、部分选中 `.part` 只底色 | **父行与子行 0、子行之间 0、NPC 组之间 6**（`--sp-2`）；组末 0 | `ui/npc-edit-tree.css` |
 
 **滚动条策略：全站浮层、一律不预留布局宽度。** 原生滚动条隐藏（`*::-webkit-scrollbar` 0 + `scrollbar-width: none`），
 越界时内容**不挤压**；thumb 宽 `--w-sb: 12`，浮在容器右边界内侧 6px（占 6~18 带），
@@ -173,7 +174,7 @@
 |---|---|---|---|
 | `UiModal`（确认弹窗，默认） | `min(460, 100vw - 40)` | 头 40（标题 + ✕）+ 体（滚动，padding 12）+ 底（上 6 / 左右 12） | `ui/controls.css` |
 | 设置弹窗（`UiModal` `Size="sm"` + `CloseText`，无底栏） | `--w-dlg-sm` **300**（最高 600 / 76vh） | 标题行 `12|行盒24|12|1px` = 49，右上是 `.ui-btn`「关闭」代替 ✕；体 顶 18 / 底 12 / 左 12 + `margin-right 6` 让滚动槽；分类间 18、分类字盒 12、行间 6、行盒 24 | `tokens.css` + `ui/controls.css` + `SettingsDialog.razor` |
-| 导出弹窗 | 两列 = `--w-dlg` × 2 = **600**（最高 600） | 头 `--h-dlg-head` 40 + 两列（各带 40 高列头：列名 / 计数 / 全选 / 全部·女·男）+ 列表 `--h-dlg-list` **306**（固定 10 行，不满也留位；左 = 装备行、右 = NPC 行）+ 底部选项两行（包名 / 目录，行盒间隔 12、左 18 右 12）+ 底行（已选 N 项 + 三键） | `tokens.css` + `architecture.md` §9 |
+| 导出弹窗 | 两列 = `--w-dlg` × 2 = **600**（最高 600） | 头 `--h-dlg-head` 40 + 两列（各带 40 高列头：列名 / 计数 / 全选 / 全部·女·男）+ 列表 `--h-dlg-list` **306**（固定 10 行，不满也留位；左 = 装备行、右 = NPC 编辑树 `NpcEditTree`：编号父行 + 有改动的叶子，组间 6）+ 底部选项两行（包名 / 目录，行盒间隔 12、左 18 右 12）+ 底行（已选 N 项 + 三键） | `tokens.css` + `architecture.md` §9 |
 | NPC 套装页 | 四栏同主界面 | 左栏 `NpcListPanel`（`.lp` 骨架：筛选行三段均分间距 12、底部 NPC 统计 + 修改计数）；中栏空着（`NpcPresetPanel` 已删），点展开区装备行才换成 `EditorPanel`；样式在 `wwwroot/ui/npc-preset.css`（`.np` 骨架 / 头三行已删，只剩左栏筛选行与角色面板克隆页签那套 `.np-row` / `.np-cfilters` / `.np-pick` / `.np-label`） | `npc-preset.css` + `architecture.md` §7 |
 | 新增网格弹窗 | `--w-dlg-wide` **450** | 最高 600 | `tokens.css` |
 | 网格修改·分组管理弹窗 | `--w-dlg-group` **300** | 最高 600 | `tokens.css` |

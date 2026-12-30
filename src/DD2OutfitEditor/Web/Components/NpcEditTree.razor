@@ -1,0 +1,115 @@
+@using DD2OutfitEditor.Core
+@inject Localizer L
+@inject FavoritesStore Favorites
+
+@*
+    NPC 编辑树（修改管理 NPC 栏 + 导出弹窗 NPC 列共用）：每组一只改过的 NPC
+      父行 = 编号（NpcEntry.IdLabel，不显示名称——名字挂在外观上）+ 性别（+ 收藏星在外观叶子行）
+      子行 = 只列有改动的那几项：`- 外观 · 科洛维丝`（有真名）/ `- 外观 · p2`（没真名）、`- 防具 · 套装 1`
+    行距：父行与子行 0、NPC 组之间 6（ui/npc-edit-tree.css）；缩进 / 灰字 / 选中三态都在那份样式里。
+    选中逻辑在 NpcEditTreeLogic（纯逻辑）：父行 = 全选 / 全不选它的叶子，子行 = 单叶切换，Shift+点 = 平铺行范围选。
+*@
+<div>
+    @for (var s = 0; s < _sections.Count; s++)
+    {
+        var section = _sections[s];
+        var group = section.Group;
+        var state = NpcEditTreeLogic.CheckOf(Selected, group);
+        <div class="np-tree-group" @key="@("g:" + group.NpcId)">
+            <div class="np-tree-row np-tree-parent @(state == NpcGroupCheck.All ? "sel" : state == NpcGroupCheck.Partial ? "part" : "")"
+                 @onclick="e => Click(section.Start, e)">
+                <span class="np-tree-name" data-tip="@group.Label">@group.Label</span>
+                <span class="lp-gender @GenderClass(group.GenderCode)">@GenderText(group.GenderCode)</span>
+            </div>
+            @for (var i = 0; i < group.Leaves.Count; i++)
+            {
+                var leaf = group.Leaves[i];
+                var index = section.Start + 1 + i;
+                var key = NpcLeafKeys.Of(leaf.Ref);
+                var on = Selected.Contains(key);
+                var star = ShowStar && leaf.Ref.Kind == NpcLeafKind.Appearance;
+                var fav = star && Favorites.IsFavoriteNpcAppearance(group.NpcId, leaf.Ref.Index);
+                <div class="np-tree-row np-tree-leaf @(on ? "sel" : "")"
+                     @key="key" @onclick="e => Click(index, e)">
+                    <span class="np-tree-leaftext">- @LeafLabel(leaf)</span>
+                    @if (star)
+                    {
+                        <button type="button" class="lp-star @(fav ? "on" : "")"
+                                data-tip="@(fav ? L.T("npcPreset.favOnTip") : L.T("npcPreset.favTip"))"
+                                @onclick="() => ToggleStar(group, leaf)" @onclick:stopPropagation="true"></button>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>树的组（顺序即显示顺序：改过的 NPC 按整表顺序，组内先外观再防具）。</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<NpcEditGroup> Groups { get; set; } = [];
+
+    /// <summary>选中集（父组件持有的 HashSet 引用，组件直接改、改完回调 <see cref="OnChanged"/>）。</summary>
+    [Parameter] public HashSet<string> Selected { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>选中变了（父组件据此 StateHasChanged 重画）。</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    /// <summary>外观叶子行末尾画收藏星（修改管理）；导出弹窗不画。</summary>
+    [Parameter] public bool ShowStar { get; set; }
+
+    /// <summary>一组 + 它父行在平铺行里的下标（范围选 / 点击落点用）。</summary>
+    private readonly record struct Section(NpcEditGroup Group, int Start);
+
+    private IReadOnlyList<NpcTreeRow> _rows = [];
+    private List<Section> _sections = [];
+    private IReadOnlyList<NpcEditGroup>? _rowsOf;
+    private int _anchor = -1;
+
+    protected override void OnParametersSet()
+    {
+        // 组列表换了一代（数据变了 / 筛选了）：平铺行重算，范围选锚点收掉
+        if (ReferenceEquals(_rowsOf, Groups)) return;
+        _rowsOf = Groups;
+        _rows = NpcEditTreeLogic.Flatten(Groups);
+        _sections = [];
+        var start = 0;
+        foreach (var group in Groups)
+        {
+            _sections.Add(new Section(group, start));
+            start += 1 + group.Leaves.Count;
+        }
+        _anchor = -1;
+    }
+
+    private void Click(int index, MouseEventArgs e)
+    {
+        if (index < 0 || index >= _rows.Count) return;
+        if (e.ShiftKey && _anchor >= 0 && _anchor < _rows.Count)
+        {
+            NpcEditTreeLogic.SelectRange(Selected, _rows, _anchor, index);
+            _ = OnChanged.InvokeAsync();
+            return;
+        }
+        var row = _rows[index];
+        if (row.IsGroup) NpcEditTreeLogic.ToggleGroup(Selected, row.Group);
+        else NpcEditTreeLogic.ToggleLeaf(Selected, row.Leaf!.Ref);
+        _anchor = index;
+        _ = OnChanged.InvokeAsync();
+    }
+
+    private void ToggleStar(NpcEditGroup group, NpcEditLeaf leaf)
+    {
+        Favorites.ToggleNpcAppearance(group.NpcId, leaf.Ref.Index);
+        _ = OnChanged.InvokeAsync();
+    }
+
+    private string LeafLabel(NpcEditLeaf leaf) => leaf.Ref.Kind == NpcLeafKind.Appearance
+        ? $"{L.T("npcEditTree.appearance")} · {NpcEditTreeLogic.AppearanceText(leaf)}"
+        : $"{L.T("npcEditTree.armor")} · {L.T("npcPreset.setN", leaf.Ref.Index + 1)}";
+
+    private static string GenderClass(string? gender) =>
+        gender == "F" ? "f" : gender == "M" ? "m" : "";
+
+    private string GenderText(string? gender) =>
+        gender == "F" ? L.T("gender.F") : gender == "M" ? L.T("gender.M") : "";
+}

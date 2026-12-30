@@ -528,6 +528,10 @@
     "err.locate_mismatch": "フィールド位置の特定に失敗しました（中止、書き込みなし）",
     "err.verify_failed": "書き戻し後の検証に失敗しました（中止、書き込みなし）"
   },
+  "npcEditTree": {
+    "appearance": "外見",
+    "armor": "防具"
+  },
   "select": {
     "search": "検索…",
     "noMatch": "一致する項目がありません"

@@ -528,6 +528,10 @@
     "err.locate_mismatch": "定位字段偏移失败（已中止，未写出）",
     "err.verify_failed": "写回后校验不通过（已中止，未写出）"
   },
+  "npcEditTree": {
+    "appearance": "外观",
+    "armor": "防具"
+  },
   "select": {
     "search": "搜索…",
     "noMatch": "没有匹配项"

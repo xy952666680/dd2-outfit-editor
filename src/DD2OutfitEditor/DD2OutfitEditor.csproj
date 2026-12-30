@@ -32,6 +32,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 单测工程要换 NPC 表（NpcTable.UseEntries）验编辑树 / 按叶子命令 -->
+    <InternalsVisibleTo Include="DD2OutfitEditor.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Razor SDK 默认把 wwwroot 当静态资源复制到输出；本项目继续全部内嵌进 exe -->
     <Content Remove="wwwroot\**\*" />
   </ItemGroup>

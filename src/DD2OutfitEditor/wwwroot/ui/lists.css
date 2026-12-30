@@ -85,15 +85,15 @@
         line-height: 1;        /* 字盒 = 12，字到字才是 6+6+6 = 18 */
     }
     /* 不要分割线：行块之间纯 12 间距 */
-    /* 最后一块到分界线只留 6（块内 6 → 文字距线 12）；
-       Virtualize 末尾挂着一个占位 div，所以「最后一行」要用 :nth-last-child(2) 才认得到 */
+    /* 最后一块到分界线只留 6（块内 6 → 文字距线 12）。只认真·最后一个 child：
+       左栏三张列表是 .lp-list.vlist（末尾还跟着 spacer div，最后一行不是 :last-child），由下面 vlist 那条还回行距；
+       修改管理弹窗的三栏是普通 .lp-list（没有末尾占位），以前这里多写的 :nth-last-child(2) 会把倒数第二行的行距吃掉
+       （症状：最后一行和上一行没有间距）。错误示范：把 `:nth-last-child(2)` 加回基规则。 */
     .lp-row:last-child,
-    .lp-list > .lp-row:nth-last-child(2) { margin-bottom: 0; }
     .lp-list > .lp-acc:last-child { margin-bottom: 0; }
-    /* 统一虚拟列表（三张左栏列表共用）：行块高度恒为 行高 + margin，末行也不被上面两条清零
+    /* 统一虚拟列表（三张左栏列表共用）：行块高度恒为 行高 + margin，末行也不被上面那条清零
        （底部还跟着 spacer div，清零会让行距模型和实际 DOM 差 6px）；spacer 本身不参与 flex 伸缩。 */
     .lp-list.vlist > .lp-row:last-child,
-    .lp-list.vlist > .lp-row:nth-last-child(2),
     .lp-list.vlist > .lp-acc:last-child { margin-bottom: var(--sp-2); }
     .lp-list.vlist > .vlist-sp { flex: none; }
 

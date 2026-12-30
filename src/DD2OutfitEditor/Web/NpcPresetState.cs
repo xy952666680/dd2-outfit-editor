@@ -69,6 +69,9 @@ public sealed class NpcPresetState : IDisposable
     public bool ApplyNpc(uint id) => _app.ApplyNpc(id);
     public bool CancelNpc(uint id) => _app.CancelNpc(id);
     public bool RestoreNpc(uint id) => _app.RestoreNpc(id);
+    public bool RestoreNpcLeaves(uint id, IEnumerable<NpcLeafRef> leaves) => _app.RestoreNpcLeaves(id, leaves);
+    public bool ApplyNpcDraftLeaves(uint id, IEnumerable<NpcLeafRef> leaves) => _app.ApplyNpcDraftLeaves(id, leaves);
+    public bool CancelNpcDraftLeaves(uint id, IEnumerable<NpcLeafRef> leaves) => _app.CancelNpcDraftLeaves(id, leaves);
     public int RestoreAll() => _app.RestoreAll();
     public bool RetrySave() => _app.RetrySave();
 
@@ -83,8 +86,9 @@ public sealed class NpcPresetState : IDisposable
     public int EditedCount => _app.EditedCount;
     public bool IsEdited(uint npcId) => _app.IsEdited(npcId);
     public IReadOnlySet<uint> EditedIds => _app.EditedIds;
-    public IReadOnlyList<NpcExportRow> ExportRows() => _app.ExportRows();
-    public IReadOnlyList<NpcEdit> EditsFor(IEnumerable<NpcExportRow> picks) => _app.EditsFor(picks);
+    public IReadOnlyList<NpcEditGroup> AppliedEditGroups() => _app.AppliedEditGroups();
+    public IReadOnlyList<NpcEditGroup> DraftEditGroups() => _app.DraftEditGroups();
+    public IReadOnlyList<NpcEdit> EditsFor(IEnumerable<NpcLeafRef> picks) => _app.EditsFor(picks);
 
     public void Dispose()
     {
@@ -93,6 +97,3 @@ public sealed class NpcPresetState : IDisposable
         if (ReferenceEquals(_app.NpcPresetView, this)) _app.NpcPresetView = null;
     }
 }
-
-/// <summary>导出弹窗 NPC 列的一行：某个已修改 NPC 的某一套（<see cref="GenderCode"/> 是假人性别码 "F"/"M"/null，用于男女筛选）；<see cref="AppearanceCount"/> = 该 NPC 外观数（收藏画金用，随行带过来不在渲染里查表）。</summary>
-public sealed record NpcExportRow(uint NpcId, int CostumeIndex, string Name, string? GenderCode, int AppearanceCount = 1);

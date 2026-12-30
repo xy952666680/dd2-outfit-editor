@@ -689,83 +689,92 @@ public sealed partial class AppState
         AppPaths.Log($"npc-edits.json loaded: {_applied.Count} npc costumes / {_hairApplied.Count} hair / {_npcBodyApplied.Count} body");
     }
 
-    /// <summary>把某个 NPC 的草稿（各套槽位 + 头发）提交进已应用；返回是否真的有变化。调用方须持锁。</summary>
+    /// <summary>把某个 NPC 的草稿（各套槽位 + 头发 + 体型）提交进已应用；返回是否真的有变化。调用方须持锁。</summary>
     private bool CommitDraftsLocked(uint id)
     {
         var changed = false;
         if (_drafts.TryGetValue(id, out var byDraft))
-        {
             foreach (var idx in byDraft.Keys.ToArray())
-            {
-                var draft = byDraft[idx];
-                var original = Baseline(id, idx, withApplied: false);
-                if (!_applied.TryGetValue(id, out var bySet)) _applied[id] = bySet = new();
-                if (!bySet.TryGetValue(idx, out var over)) bySet[idx] = over = new(StringComparer.Ordinal);
-                foreach (var c in MannequinState.NpcPresetCategories)
-                {
-                    var value = draft.GetValueOrDefault(c);
-                    if (string.Equals(value, original.GetValueOrDefault(c), StringComparison.Ordinal))
-                    {
-                        if (over.Remove(c)) changed = true;
-                    }
-                    else if (!over.TryGetValue(c, out var cur) || !string.Equals(cur, value, StringComparison.Ordinal))
-                    {
-                        over[c] = value;
-                        changed = true;
-                    }
-                }
-                if (over.Count == 0) bySet.Remove(idx);
-                if (bySet.Count == 0) _applied.Remove(id);
-            }
-        }
+                changed |= CommitCostumeDraftLocked(id, idx, byDraft[idx]);
         if (_hairDrafts.TryGetValue(id, out var hairByApp))
-        {
             foreach (var app in hairByApp.Keys.ToArray())
+                changed |= CommitHairDraftLocked(id, app, hairByApp[app]);
+        if (_npcBodyDrafts.TryGetValue(id, out var bodyByApp))
+            foreach (var app in bodyByApp.Keys.ToArray())
+                changed |= CommitBodyDraftLocked(id, app, bodyByApp[app]);
+        return changed;
+    }
+
+    /// <summary>一套槽位草稿 → 已应用（只留与原表不同的格；空套 / 空 NPC 收掉）；返回是否真的有变化。调用方须持锁。</summary>
+    private bool CommitCostumeDraftLocked(uint id, int idx, Dictionary<string, string?> draft)
+    {
+        var changed = false;
+        var original = Baseline(id, idx, withApplied: false);
+        if (!_applied.TryGetValue(id, out var bySet)) _applied[id] = bySet = new();
+        if (!bySet.TryGetValue(idx, out var over)) bySet[idx] = over = new(StringComparer.Ordinal);
+        foreach (var c in MannequinState.NpcPresetCategories)
+        {
+            var value = draft.GetValueOrDefault(c);
+            if (string.Equals(value, original.GetValueOrDefault(c), StringComparison.Ordinal))
             {
-                var value = hairByApp[app];
-                var original = HairBaselineLocked(id, app, withApplied: false);
-                if (string.Equals(value, original, StringComparison.Ordinal))
-                {
-                    if (_hairApplied.TryGetValue(id, out var applied) && applied.Remove(app))
-                    {
-                        changed = true;
-                        if (applied.Count == 0) _hairApplied.Remove(id);
-                    }
-                }
-                else
-                {
-                    if (!_hairApplied.TryGetValue(id, out var applied)) _hairApplied[id] = applied = new();
-                    if (!applied.TryGetValue(app, out var cur) || !string.Equals(cur, value, StringComparison.Ordinal))
-                    {
-                        applied[app] = value;
-                        changed = true;
-                    }
-                }
+                if (over.Remove(c)) changed = true;
+            }
+            else if (!over.TryGetValue(c, out var cur) || !string.Equals(cur, value, StringComparison.Ordinal))
+            {
+                over[c] = value;
+                changed = true;
             }
         }
-        if (_npcBodyDrafts.TryGetValue(id, out var bodyByApp))
+        if (over.Count == 0) bySet.Remove(idx);
+        if (bySet.Count == 0) _applied.Remove(id);
+        return changed;
+    }
+
+    /// <summary>一份外观的头发草稿 → 已应用（等于原表就删已应用键）；返回是否真的有变化。调用方须持锁。</summary>
+    private bool CommitHairDraftLocked(uint id, int app, string? value)
+    {
+        var changed = false;
+        var original = HairBaselineLocked(id, app, withApplied: false);
+        if (string.Equals(value, original, StringComparison.Ordinal))
         {
-            foreach (var app in bodyByApp.Keys.ToArray())
+            if (_hairApplied.TryGetValue(id, out var applied) && applied.Remove(app))
             {
-                var draft = bodyByApp[app];
-                var original = BodyBaselineLocked(id, app, withApplied: false);
-                if (BodyEqual(draft, original))
-                {
-                    if (_npcBodyApplied.TryGetValue(id, out var applied) && applied.Remove(app))
-                    {
-                        changed = true;
-                        if (applied.Count == 0) _npcBodyApplied.Remove(id);
-                    }
-                }
-                else
-                {
-                    if (!_npcBodyApplied.TryGetValue(id, out var applied)) _npcBodyApplied[id] = applied = new();
-                    if (!applied.TryGetValue(app, out var cur) || !BodyEqual(cur, draft))
-                    {
-                        applied[app] = CopyBody(draft);
-                        changed = true;
-                    }
-                }
+                changed = true;
+                if (applied.Count == 0) _hairApplied.Remove(id);
+            }
+        }
+        else
+        {
+            if (!_hairApplied.TryGetValue(id, out var applied)) _hairApplied[id] = applied = new();
+            if (!applied.TryGetValue(app, out var cur) || !string.Equals(cur, value, StringComparison.Ordinal))
+            {
+                applied[app] = value;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>一份外观的体型 / 脸部草稿 → 已应用（等于原表就删已应用键）；返回是否真的有变化。调用方须持锁。</summary>
+    private bool CommitBodyDraftLocked(uint id, int app, Dictionary<string, double> draft)
+    {
+        var changed = false;
+        var original = BodyBaselineLocked(id, app, withApplied: false);
+        if (BodyEqual(draft, original))
+        {
+            if (_npcBodyApplied.TryGetValue(id, out var applied) && applied.Remove(app))
+            {
+                changed = true;
+                if (applied.Count == 0) _npcBodyApplied.Remove(id);
+            }
+        }
+        else
+        {
+            if (!_npcBodyApplied.TryGetValue(id, out var applied)) _npcBodyApplied[id] = applied = new();
+            if (!applied.TryGetValue(app, out var cur) || !BodyEqual(cur, draft))
+            {
+                applied[app] = CopyBody(draft);
+                changed = true;
             }
         }
         return changed;
@@ -871,89 +880,177 @@ public sealed partial class AppState
     /// <summary>已改的 NPC id 集合（左栏「已改」开关筛选用，喂 NpcFilter.Apply 的 editedIds）。</summary>
     public IReadOnlySet<uint> EditedIds { get { lock (_gate) return _applied.Keys.Concat(_hairApplied.Keys).Concat(_npcBodyApplied.Keys).ToHashSet(); } }
 
-    /// <summary>导出弹窗 NPC 列的候选行（每个已应用改动的 (NPC, 套) 一行，按整表顺序 + 套号；只有头发改动（外观级）的 NPC 补一行 套1）。</summary>
-    public IReadOnlyList<NpcExportRow> ExportRows()
+    /// <summary>
+    /// 已修改页 = 导出弹窗 NPC 列的数据：改过的 NPC 一组（按整表顺序），组内叶子只列真有已应用改动的那几项
+    /// —— 外观叶 = `_hairApplied` / `_npcBodyApplied` 里有键的外观下标（下标升序），防具叶 = `_applied` 里有键的套下标（升序）。
+    /// 一项都没有的 NPC 不出现。
+    /// </summary>
+    public IReadOnlyList<NpcEditGroup> AppliedEditGroups()
     {
         lock (_gate)
         {
             if (_applied.Count == 0 && _hairApplied.Count == 0 && _npcBodyApplied.Count == 0) return [];
-            var list = new List<NpcExportRow>();
+            var list = new List<NpcEditGroup>();
             foreach (var entry in _npcHost.Npcs.Entries)
             {
-                var gender = MannequinState.GenderCode(entry.Gender);
-                if (_applied.TryGetValue(entry.Id, out var bySet) && bySet.Count > 0)
-                {
-                    foreach (var idx in bySet.Keys.OrderBy(k => k))
-                        list.Add(new NpcExportRow(entry.Id, idx, entry.Name, gender, entry.AllAppearances.Count));
-                }
-                else if (_hairApplied.ContainsKey(entry.Id) || _npcBodyApplied.ContainsKey(entry.Id))
-                {
-                    list.Add(new NpcExportRow(entry.Id, 0, entry.Name, gender, entry.AllAppearances.Count));
-                }
+                var apps = new SortedSet<int>();
+                if (_hairApplied.TryGetValue(entry.Id, out var hairByApp))
+                    foreach (var app in hairByApp.Keys) if (app >= 0) apps.Add(app);
+                if (_npcBodyApplied.TryGetValue(entry.Id, out var bodyByApp))
+                    foreach (var app in bodyByApp.Keys) if (app >= 0) apps.Add(app);
+                IEnumerable<int> costumes = _applied.TryGetValue(entry.Id, out var bySet)
+                    ? bySet.Keys.Where(idx => idx >= 0 && bySet[idx].Count > 0).OrderBy(idx => idx)
+                    : [];
+                var leaves = BuildLeaves(entry, apps, costumes);
+                if (leaves.Count > 0) list.Add(BuildGroup(entry, leaves));
             }
             return list;
         }
     }
 
-    /// <summary>把导出弹窗里勾选的 (NPC, 套) 行走翻成 <see cref="NpcPresetEdit.Apply"/> 吃的改动表（套号 1 起；带该 NPC 的已应用头发改动）。</summary>
-    public IReadOnlyList<NpcEdit> EditsFor(IEnumerable<NpcExportRow> picks)
+    /// <summary>
+    /// 编辑中页 = 草稿那一份树：只收真偏离「已应用那份」的草稿（与 <see cref="HasDraftLocked"/> 同一口径 ——
+    /// 点选中行时 <c>DraftLocked</c> 按基线建的空草稿不算改动）。外观叶 = 头发 / 体型草稿有偏离的外观下标，防具叶 = 槽位草稿有偏离的套下标。
+    /// </summary>
+    public IReadOnlyList<NpcEditGroup> DraftEditGroups()
+    {
+        lock (_gate)
+        {
+            if (_drafts.Count == 0 && _hairDrafts.Count == 0 && _npcBodyDrafts.Count == 0) return [];
+            var list = new List<NpcEditGroup>();
+            foreach (var entry in _npcHost.Npcs.Entries)
+            {
+                var apps = new SortedSet<int>();
+                if (_hairDrafts.TryGetValue(entry.Id, out var hairByApp))
+                {
+                    foreach (var (app, value) in hairByApp)
+                        if (app >= 0 && !string.Equals(value, HairBaselineLocked(entry.Id, app, withApplied: true), StringComparison.Ordinal))
+                            apps.Add(app);
+                }
+                if (_npcBodyDrafts.TryGetValue(entry.Id, out var bodyByApp))
+                {
+                    foreach (var (app, draft) in bodyByApp)
+                        if (app >= 0 && !BodyEqual(draft, BodyBaselineLocked(entry.Id, app, withApplied: true)))
+                            apps.Add(app);
+                }
+                var costumes = new List<int>();
+                if (_drafts.TryGetValue(entry.Id, out var byDraft))
+                {
+                    foreach (var (idx, draft) in byDraft.OrderBy(kv => kv.Key))
+                    {
+                        if (idx < 0) continue;
+                        var baseline = Baseline(entry.Id, idx, withApplied: true);
+                        var changed = false;
+                        foreach (var c in MannequinState.NpcPresetCategories)
+                        {
+                            if (string.Equals(draft.GetValueOrDefault(c), baseline.GetValueOrDefault(c), StringComparison.Ordinal)) continue;
+                            changed = true;
+                            break;
+                        }
+                        if (changed) costumes.Add(idx);
+                    }
+                }
+                var leaves = BuildLeaves(entry, apps, costumes);
+                if (leaves.Count > 0) list.Add(BuildGroup(entry, leaves));
+            }
+            return list;
+        }
+    }
+
+    /// <summary>一组叶子的顺序固定：先外观（下标升序）再防具（套号升序）。外观叶带该外观的真名（没真名 null）。</summary>
+    private static List<NpcEditLeaf> BuildLeaves(NpcEntry entry, IEnumerable<int> appearances, IEnumerable<int> costumes)
+    {
+        var leaves = new List<NpcEditLeaf>();
+        var apps = entry.AllAppearances;
+        foreach (var app in appearances)
+        {
+            var name = app >= 0 && app < apps.Count ? apps[app].Name : null;
+            leaves.Add(new NpcEditLeaf(new NpcLeafRef(entry.Id, NpcLeafKind.Appearance, app), name));
+        }
+        foreach (var idx in costumes)
+            leaves.Add(new NpcEditLeaf(new NpcLeafRef(entry.Id, NpcLeafKind.Costume, idx), null));
+        return leaves;
+    }
+
+    /// <summary>组头：编号（<see cref="NpcEntry.IdLabel"/>）+ 第一份外观的性别码 + 外观数（收藏画金用）。</summary>
+    private static NpcEditGroup BuildGroup(NpcEntry entry, IReadOnlyList<NpcEditLeaf> leaves) =>
+        new(entry.Id, entry.IdLabel, MannequinState.GenderCode(entry.Gender), entry.AllAppearances.Count, leaves);
+
+    /// <summary>
+    /// 把导出弹窗里勾中的叶子翻成 <see cref="NpcPresetEdit.Apply"/> 吃的改动表（套号 1 起）：
+    /// 防具叶 = 该套槽位覆盖（每选中套一条 <see cref="NpcEdit"/>）；外观叶 = 只带该外观的头发（`_hairApplied`）与体型 / 脸部（`_npcBodyApplied`），
+    /// 挂在这只 NPC 的第一条 <see cref="NpcEdit"/> 上；只选了外观叶（没有防具叶）时用兜底 `CostumeIndex = 1` + 空 `Styles`。
+    /// </summary>
+    public IReadOnlyList<NpcEdit> EditsFor(IEnumerable<NpcLeafRef> picks)
     {
         var list = new List<NpcEdit>();
         lock (_gate)
         {
-            foreach (var pick in picks.Distinct())
+            foreach (var grp in picks.GroupBy(p => p.NpcId))
             {
-                IReadOnlyDictionary<string, string?>? over = null;
-                if (_applied.TryGetValue(pick.NpcId, out var bySet) && bySet.TryGetValue(pick.CostumeIndex, out var found) && found.Count > 0)
-                    over = found;
+                var id = grp.Key;
+                var costumes = grp.Where(p => p.Kind == NpcLeafKind.Costume).Select(p => p.Index).Distinct().OrderBy(i => i).ToList();
+                var apps = grp.Where(p => p.Kind == NpcLeafKind.Appearance).Select(p => p.Index).Distinct().OrderBy(i => i).ToList();
+
                 List<NpcHairEdit>? hairs = null;
-                if (_hairApplied.TryGetValue(pick.NpcId, out var byApp) && byApp.Count > 0)
+                if (apps.Count > 0 && _hairApplied.TryGetValue(id, out var hairByApp))
                 {
                     hairs = new List<NpcHairEdit>();
-                    foreach (var app in byApp.Keys.OrderBy(k => k)) hairs.Add(new NpcHairEdit(app, byApp[app]));
+                    foreach (var app in apps)
+                        if (hairByApp.TryGetValue(app, out var hair)) hairs.Add(new NpcHairEdit(app, hair));
+                    if (hairs.Count == 0) hairs = null;
                 }
-                List<NpcAppearanceEdit>? appEdits = null;
-                if (_npcBodyApplied.TryGetValue(pick.NpcId, out var bodyByApp) && bodyByApp.Count > 0)
+                var appEdits = AppearanceEditsLocked(id, apps);
+
+                var first = true;
+                foreach (var idx in costumes)
                 {
-                    var npc = _npcHost.Npcs.Entries.FirstOrDefault(e => e.Id == pick.NpcId);
-                    if (npc != null)
-                    {
-                        appEdits = new List<NpcAppearanceEdit>();
-                        foreach (var app in bodyByApp.Keys.OrderBy(k => k))
-                        {
-                            if (app < 0 || app >= npc.AllAppearances.Count) continue;
-                            var appData = npc.AllAppearances[app];
-                            var gender = MannequinState.GenderCode(appData.Gender);
-                            if (gender == null) continue;
-                            var baseUi = NpcBodyValues.ToUi(appData, gender, BodySliderCatalog.Sliders);
-                            var curUi = bodyByApp[app];
-                            var bodyVals = new Dictionary<uint, int>();
-                            var faceVals = new Dictionary<uint, int>();
-                            foreach (var s in BodySliderCatalog.Sliders)
-                            {
-                                if (s.Hash == 0) continue;
-                                var baseV = baseUi.TryGetValue(s.Key, out var bv) ? bv : s.Neutral;
-                                var curV = curUi.TryGetValue(s.Key, out var cv) ? cv : s.Neutral;
-                                if (Math.Abs(curV - baseV) <= 1e-6) continue;
-                                var internalVal = (int)Math.Round(BodySliderMath.UiToInternal(s, gender, curV));
-                                if (s.Hash == BodySliderCatalog.FacePositionHash) faceVals[s.Hash] = internalVal;
-                                else bodyVals[s.Hash] = internalVal;
-                            }
-                            if (bodyVals.Count > 0)
-                                appEdits.Add(new NpcAppearanceEdit(app, NpcTable.BodyEditField, bodyVals.Select(kv => new NpcValueEdit(kv.Key, kv.Value)).ToList()));
-                            if (faceVals.Count > 0)
-                                appEdits.Add(new NpcAppearanceEdit(app, NpcTable.FaceEditField, faceVals.Select(kv => new NpcValueEdit(kv.Key, kv.Value)).ToList()));
-                        }
-                        if (appEdits.Count == 0) appEdits = null;
-                    }
+                    if (!_applied.TryGetValue(id, out var bySet) || !bySet.TryGetValue(idx, out var found) || found.Count == 0) continue;
+                    list.Add(new NpcEdit(
+                        id, idx + 1,
+                        found.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+                        first ? hairs : null, first ? appEdits : null));
+                    first = false;
                 }
-                if (over == null && hairs == null && appEdits == null) continue;
-                list.Add(new NpcEdit(
-                    pick.NpcId, pick.CostumeIndex + 1,
-                    over?.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal) ?? new Dictionary<string, string?>(),
-                    hairs, appEdits));
+                if (first && (hairs != null || appEdits != null))
+                    list.Add(new NpcEdit(id, 1, new Dictionary<string, string?>(), hairs, appEdits));
             }
         }
         return list;
+    }
+
+    /// <summary>选中外观的体型 / 脸部已应用改动 → <see cref="NpcAppearanceEdit"/> 列表（UI 值换算成游戏内部 s16；只算和原表不同的键）。调用方须持锁。</summary>
+    private List<NpcAppearanceEdit>? AppearanceEditsLocked(uint npcId, IReadOnlyList<int> apps)
+    {
+        if (apps.Count == 0 || !_npcBodyApplied.TryGetValue(npcId, out var bodyByApp) || bodyByApp.Count == 0) return null;
+        var npc = _npcHost.Npcs.Entries.FirstOrDefault(e => e.Id == npcId);
+        if (npc == null) return null;
+        var appEdits = new List<NpcAppearanceEdit>();
+        foreach (var app in apps)
+        {
+            if (app < 0 || app >= npc.AllAppearances.Count) continue;
+            if (!bodyByApp.TryGetValue(app, out var curUi) || curUi.Count == 0) continue;
+            var appData = npc.AllAppearances[app];
+            var gender = MannequinState.GenderCode(appData.Gender);
+            if (gender == null) continue;
+            var baseUi = NpcBodyValues.ToUi(appData, gender, BodySliderCatalog.Sliders);
+            var bodyVals = new Dictionary<uint, int>();
+            var faceVals = new Dictionary<uint, int>();
+            foreach (var s in BodySliderCatalog.Sliders)
+            {
+                if (s.Hash == 0) continue;
+                var baseV = baseUi.TryGetValue(s.Key, out var bv) ? bv : s.Neutral;
+                var curV = curUi.TryGetValue(s.Key, out var cv) ? cv : s.Neutral;
+                if (Math.Abs(curV - baseV) <= 1e-6) continue;
+                var internalVal = (int)Math.Round(BodySliderMath.UiToInternal(s, gender, curV));
+                if (s.Hash == BodySliderCatalog.FacePositionHash) faceVals[s.Hash] = internalVal;
+                else bodyVals[s.Hash] = internalVal;
+            }
+            if (bodyVals.Count > 0)
+                appEdits.Add(new NpcAppearanceEdit(app, NpcTable.BodyEditField, bodyVals.Select(kv => new NpcValueEdit(kv.Key, kv.Value)).ToList()));
+            if (faceVals.Count > 0)
+                appEdits.Add(new NpcAppearanceEdit(app, NpcTable.FaceEditField, faceVals.Select(kv => new NpcValueEdit(kv.Key, kv.Value)).ToList()));
+        }
+        return appEdits.Count > 0 ? appEdits : null;
     }
 }

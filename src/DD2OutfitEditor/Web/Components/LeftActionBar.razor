@@ -22,7 +22,7 @@
 
 @if (_exportOpen)
 {
-    <ExportDialog Entries="_exportEntries" NpcRows="_exportNpcRows"
+    <ExportDialog Entries="_exportEntries" NpcGroups="_exportNpcGroups"
                   OnExport="ExportPackAsync" OnCancel="CloseExportDialog" />
 }
 
@@ -43,7 +43,7 @@
     private bool _managerOpen;
     private bool _newAssetOpen;
     private IReadOnlyList<ExportEntry> _exportEntries = [];
-    private IReadOnlyList<NpcExportRow> _exportNpcRows = [];
+    private IReadOnlyList<NpcEditGroup> _exportNpcGroups = [];
 
     protected override void OnInitialized()
     {
@@ -65,8 +65,8 @@
     private void OpenExportDialog()
     {
         _exportEntries = Workspace.ExportEntries();
-        _exportNpcRows = NpcPreset.ExportRows();
-        if (_exportEntries.Count == 0 && _exportNpcRows.Count == 0)
+        _exportNpcGroups = NpcPreset.AppliedEditGroups();
+        if (_exportEntries.Count == 0 && _exportNpcGroups.Count == 0)
         {
             Hint.Set("action.noChanges");
             return;
@@ -91,11 +91,11 @@
         StateHasChanged();
     }
 
-    /// <summary>导出弹窗交过来的：选中的样式条目 + 选中的 (NPC, 套) 行 + MOD 名 + 导出目录。NPC 的表补丁在后台线程里打。</summary>
+    /// <summary>导出弹窗交过来的：选中的样式条目 + 选中的 NPC 叶子 + MOD 名 + 导出目录。NPC 的表补丁在后台线程里打。</summary>
     private async Task ExportPackAsync(ExportDialog.ExportRequest req)
     {
         if (_exporting) return;
-        if (req.Entries.Count == 0 && req.NpcRows.Count == 0)
+        if (req.Entries.Count == 0 && req.NpcPicks.Count == 0)
         {
             Hint.Set("action.noChanges");
             return;
@@ -120,11 +120,11 @@
             var result = await Task.Run(() =>
             {
                 byte[]? npcTable = null;
-                if (req.NpcRows.Count > 0)
+                if (req.NpcPicks.Count > 0)
                 {
                     var source = Host.Files.ProbePath(NpcTable.TablePath)?.data;
                     if (source == null) return new PackResult(null, "npc_table_missing", 0, 0);
-                    var applied = NpcPresetEdit.Apply(source, NpcPreset.EditsFor(req.NpcRows), NpcTable.HairStyleValues(Host.Settings.GameDir));
+                    var applied = NpcPresetEdit.Apply(source, NpcPreset.EditsFor(req.NpcPicks), NpcTable.HairStyleValues(Host.Settings.GameDir));
                     if (applied.Error != null || applied.Bytes == null)
                         return new PackResult(null, applied.Error ?? "npc_apply_failed", 0, 0);
                     npcTable = applied.Bytes;
@@ -140,7 +140,7 @@
             }
 
             Host.UpdateSettings(s => { s.ModsDir = dir; s.ModName = name; });
-            Hint.Set("action.exportedPack", req.Entries.Count + req.NpcRows.Count, result.path);
+            Hint.Set("action.exportedPack", req.Entries.Count + req.NpcPicks.Count, result.path);
             _exportOpen = false;
         }
         catch (Exception e)

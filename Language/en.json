@@ -528,6 +528,10 @@
     "err.locate_mismatch": "Failed to locate the field (aborted, nothing written)",
     "err.verify_failed": "Read-back verification failed (aborted, nothing written)"
   },
+  "npcEditTree": {
+    "appearance": "Appearance",
+    "armor": "Armor"
+  },
   "select": {
     "search": "Search…",
     "noMatch": "No matches"
