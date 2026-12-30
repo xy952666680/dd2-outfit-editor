@@ -1,6 +1,8 @@
--- MME 编辑探针: 一次导出全部装备样式（上衣/裤子/头盔/披风/背包/面饰/内衣）
--- 输出：reframework/data/dd2_outfit_probe.json（状态：dd2_outfit_probe_state.json）
---       reframework/data/dd2_npc_probe.json —— NPC 名字/在场清单（独立文件，样式表那份不受影响）
+-- MME 编辑探针: 一次导出全部装备样式（上衣/裤子/头盔/披风/背包/面饰/内衣）+ NPC 名字/在场清单
+-- 输出只有一份：reframework/data/dd2_outfit_probe.json
+--   complete = true  → 整轮跑完、样式表 + npc 段都填好了
+--   complete = false → 没跑完/失败（stage / missing 说明卡在哪一步，如 missing_enum / no_edit_manager / timeout）
+-- 编辑器只看这一份文件的 complete 判「数据完整不完整」，不再有第二份 json 或状态文件。
 -- 说明：原来的 probe12 + probe13 合并成这一份；分类靠 key 前缀（Tops|Tops_205|Female），
 --       编辑器按前缀分流，所以单文件即可。
 local function enum_table(tn)
@@ -17,12 +19,12 @@ local function enum_table(tn)
 	return fwd, rev
 end
 
--- 失败上报：编辑器读这个文件判断「探针跑没跑起来、卡在哪一步」，
--- 成功时改写 ok=true，编辑器确认载入后自己删掉。
+-- 失败上报：写进同一份 dd2_outfit_probe.json，complete=false + stage/missing。
+-- 编辑器读 complete 判数据是否完整；后面若跑成功会整份改写为 complete=true。
 local function report(stage, missing)
 	pcall(function()
-		json.dump_file("dd2_outfit_probe_state.json", {
-			ok = false,
+		json.dump_file("dd2_outfit_probe.json", {
+			complete = false,
 			stage = stage,
 			missing = missing or {},
 			at = os.date("%Y-%m-%d %H:%M:%S"),
@@ -308,7 +310,6 @@ re.on_application_entry("UpdateBehavior", function()
 				end
 			end)
 		end
-		pcall(function() json.dump_file("dd2_npc_probe.json", npc) end)
 		print("[dd2_outfit_probe] npc names=" .. tostring(npc.name_count or 0) ..
 			(npc.error and (" error=" .. npc.error) or ""))
 		if not ok_npc then
@@ -326,13 +327,13 @@ re.on_application_entry("UpdateBehavior", function()
 
 	if ok and res.db_ok then
 		done = true
+		res.complete = true
 		json.dump_file("dd2_outfit_probe.json", res)
-		pcall(function()
-			json.dump_file("dd2_outfit_probe_state.json", { ok = true, stage = "ok", count = res.count, at = os.date("%Y-%m-%d %H:%M:%S") })
-		end)
 		print("[dd2_outfit_probe] ok styles=" .. tostring(res.count) .. " named=" .. tostring(res.named))
 	elseif ticks > 14400 then
 		done = true
+		res.complete = false
+		res.stage = "timeout"
 		json.dump_file("dd2_outfit_probe.json", res)
 		print("[dd2_outfit_probe] timeout, partial=" .. tostring(res.count))
 	else

@@ -11,17 +11,20 @@ res/probe/
 ├─ autorun/     装进游戏 reframework/autorun/ 后自动加载的**现役**探针（只有 2 个）
 │  ├─ dd2_probe.lua          捏人侧全量抓取（体型 / 脸部 / 姿势 / 骨架 / 对象），F 键手动
 │  └─ dd2_outfit_probe.lua   装备样式表（编辑器唯一数据源）+ NPC 名字/in-scene 清单，自动跑一次
-│       产出 dd2_npc_probe.json（NPC 那份单独落盘，不碰样式表文件）
+│       产出唯一一份 reframework/data/dd2_outfit_probe.json（样式表 + 顶层 npc 段 + complete 标记）
 
-**一个脚本两个数据**：`dd2_outfit_probe.lua` 一次落两份 —— `dd2_outfit_probe.json`（样式表 + 顶层 `npc`）和 `dd2_npc_probe.json`（NPC 那份）。
-编辑器把「两个 json 都在」当数据就位的判据：缺一个 → 清掉两个 json（+ state）并保证脚本在，进游戏重抓；两个都在才删脚本冻结、才加载。
+**一个脚本一份数据（带 complete 标记）**：`dd2_outfit_probe.lua` 只写 `dd2_outfit_probe.json` ——
+整轮跑完（样式表 + `npc` 段都填好）才落盘 `complete = true`；失败/超时也写同一份，`complete = false` + `stage`/`missing`
+（`missing_enum` / `no_edit_manager` / `timeout`）。编辑器只看这份文件的 `complete` 判数据完整不完整：
+`complete != true`（或读不出来）＝ 当没数据，清掉并保证脚本在，进游戏重抓；完整才删脚本冻结、才加载。
+不再有第二份 `dd2_npc_probe.json` 或 `dd2_outfit_probe_state.json`（老版本遗留的会被 `ClearProbeData` 清掉）。
 
 **NPC 名字的坑**：名字来自 `app.NPCManager.get_CharacterDataDict()` → `entry:get_Normal()` → `record:get_Name()`。
 `entry:get_Normal()` 是集合（不是能用 `get_elements()` 一把取的数组）：照 Transmogify 用 `GetEnumerator()` → `MoveNext` → `get_Current`，
 拿不到再退 `get_elements()` / `get_Count` + `get_Item(System.Int32)`；只用 `get_elements()` 会被 pcall 吞错、`records` 全变 `null`（b1f1be5 踩过）。
 探针在捏人界面里跑时 `get_Normal()` 可能是空的 → `npc.names[].records` 全为 `null`（编辑器只能退回枚举名 `ch3xxxx`）。
 探针现在会记 `npc.named`；**本次一个名字都没抓到**（`named==0`）时读旧的 `dd2_outfit_probe.json` 保留上一份 `npc` 段（`npc.kept_old=true`），不再一跑空就把好名字覆盖掉；
-编辑器侧 `ProbeNames` 也会在主 dump 为空时退读 `dd2_npc_probe.json`，还空就写日志说明。
+编辑器侧 `ProbeNames` 读主 dump 的 `npc.names`，空就写日志说明（名字抓空要重抓只能重建 DB）。
 NPC 表和样式表走**同一条载入逻辑**：`LoadGame` 成功时在 `Phase=Ready` 之前同步 `NpcTable.Load(Files)`（不再有「面板首帧按需读一次」的路径）——界面解锁时两张表都是这一轮的数据。
 已经空跑覆盖过（`records` 全 null）就只能重抓：程序里「重建 DB」→ 进游戏（进到世界里再开捏人/角色编辑界面）→ 回程序「Recheck」。
 **NPC 体型数据也在 `EditDataTable_Npc.user.3` 里，不用探针**：每个外观（`app.charaedit.ch000.AppearanceData`）有

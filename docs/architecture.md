@@ -999,8 +999,10 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 ### 启动流程（串行）
 
 ```
-1/3 probe      探针 = 一个脚本两个数据（lua + dd2_outfit_probe.json + dd2_npc_probe.json）：两个 json 都在 = 数据就位；
-               缺一个 → ClearProbeData 清掉旧数据（两个 json + state）再保证 lua 在；都没有且没 lua → 装 lua（判据只在 AppHost.PrepareProbe）
+1/3 probe      探针 = 一个脚本 + 一份数据（lua + dd2_outfit_probe.json）：数据文件自带 complete 标记；
+               complete==true = 数据就位；有文件但 complete!=true（失败/超时/读不出来）= 当没数据：
+               ClearProbeData 清掉（含老版本遗留的 dd2_npc_probe.json / dd2_outfit_probe_state.json）再保证 lua 在；
+               没数据且没 lua → 装 lua（判据只在 AppHost.PrepareProbe）
 2/3 data       等游戏数据（GameFiles + StylesBuilder + Materials.Build）→ host.Styles / Snapshot
 3/3 compat     motlist 兼容表
     → Ready     UI 解禁（GateOverlay 收起）
@@ -1020,20 +1022,26 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 | 1 | `Install` | `InstallCheck.Check()` 非空（8 件随包文件缺任一） | 打开程序目录 / 退出 |
 | 2 | `Pick` | 没游戏目录 / 目录不存在 | 选择 DD2.exe / 退出 |
 | 3 | `NoRef` | 游戏目录里没有 `reframework/` | GitHub / 打开目录 / 重新检测 / 退出 |
-| 4 | `FetchFail` | `ReadProbeReport` 报 `Ok:false` | 重新检测 / 重建数据库 / 退出 |
+| 4 | `FetchFail` | `ReadProbeReport` 报 `Ok:false`（`dd2_outfit_probe.json` 的 `complete != true`；`stage` 带失败步骤） | 重新检测 / 重建数据库 / 退出 |
 | 5 | `Ok` | **`Host.Usable`** = `Phase == Ready` 且样式表非空（`LoadGame` 定稿，含材质索引）。**不是** `Styles != null`——那个值在材质索引还在扫时就非空了 | — |
 | 6 | `Importing` | `Phase` 还是 `Idle` / `Loading` | 退出（读完自动收起，不用点） |
 | 7 | `Bad` | `Files.Error != null`（目录选错 / 没有 pak） | 选择 DD2.exe / 退出 |
-| 8 | `Waiting` | 两个数据缺一个（`probe.json` 或 `npcJson` 不在；缺了就被 `1/3 probe` 清空并补装 lua） | 重新检测 / 重建数据库 / 退出 |
+| 8 | `Waiting` | 数据文件不在（`probe.json` 不在；没数据时由 `1/3 probe` 补装 lua） | 重新检测 / 重建数据库 / 退出 |
 | 9 | `FetchFail` | 数据在但 `LastLoadError` 非空（损坏 / 旧格式 / 空表） | 重新检测 / 重建数据库 / 退出 |
 
 `Importing` / `Waiting` 是同一个面板的两种文案：前者「正在导入数据表，请稍后」盖住界面、数据到位自动消失；
 后者「进游戏跑一次，30 秒后回来点重新检测」。探针的装 / 删各只有一处：装 = `AppHost.PrepareProbe`，
 删 = `AppHost.FreezeProbe`（导入**成功**之后才删，导入失败要留着探针以便重新导出）。
-**一个脚本两个数据（用户口径）**：`ProbeState` 查三样（lua / `dd2_outfit_probe.json` / `dd2_npc_probe.json`）；
-两个数据都在才算就位 → `FreezeProbe` 才删 lua（且要求 json 比 lua 新）；缺任何一个 → `PrepareProbe` 走 `stale_cleared`：
-`ClearProbeData` 删两个 json + state，保证 lua 在，等进游戏重抓。`RebuildProbeData` 同样用 `ClearProbeData`。
-闸门 `Waiting` 条件 = `!probe.json || !probe.npcJson`；`/api/status` 多回一个 `probeNpcJson`。
+**一个脚本一份数据（带 complete 标记）**：`ProbeState` 查两样（lua / `dd2_outfit_probe.json`）；
+`ReadProbeReport` 读同一份 json 的 `complete`（true → Ok；false / 缺字段 / 读不出来 → Ok:false + `stage`/`missing`，
+读不出来固定 `stage="unreadable"`），`ProbeDataComplete` 就取它（文件不在 = 没数据）。
+数据完整才算就位 → `FreezeProbe` 才删 lua（且要求 json 比 lua 新）；有文件但 `complete!=true` → `PrepareProbe` 走
+`stale_cleared`：`ClearProbeData` 清掉（主 json + 老版本遗留的 `dd2_npc_probe.json`、`dd2_outfit_probe_state.json`），
+保证 lua 在，等进游戏重抓。`RebuildProbeData` 同样用 `ClearProbeData`。
+闸门 `Waiting` 条件 = `!probe.json`；`/api/status` 回 `probeComplete`。
+错误示范：探针曾把 NPC 名字单独写 `dd2_npc_probe.json`、失败状态写 `dd2_outfit_probe_state.json`，判据要求「两个 json 都在」——
+npc 那份先落盘、样式表后落盘，中间态点重新检测就被当成「不完整」清掉，陷入「正在导入数据表 → 获取样式数据表」死循环；
+现在合并成一份 + `complete`，没有中途态。
 **闸门等到「列表真的能用了」才解禁**：判据是 `AppHost.Usable`（`Phase == Ready` 且样式表非空），
 即 `LoadGame` 跑完（pak 索引 + `StylesBuilder` + `Materials.Build`），不是 `Styles != null`、也不是 `FileCount > 0`。
 两个错的判据各有实测读数：`Styles` 是在 `Materials.Build` **之前**赋值的，按它解锁会早 **3.68 秒**

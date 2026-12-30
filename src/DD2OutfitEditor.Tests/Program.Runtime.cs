@@ -211,40 +211,52 @@ internal static partial class Program
         }
         finally { try { Directory.Delete(root, true); } catch { } }
 
-        // ④ 探针判据只有一处（AppHost.PrepareProbe）：没有 REF 不装、数据在不动、已装不重写
+        // ④ 探针判据只有一处（AppHost.PrepareProbe）：没有 REF 不装、数据完整不动、不完整当没数据清掉、已装不重写
         var game = Path.Combine(Path.GetTempPath(), "dd2oe-game-" + Guid.NewGuid().ToString("N"));
         try
         {
             var refDir = Path.Combine(game, "reframework");
             var json = Path.Combine(refDir, "data", "dd2_outfit_probe.json");
             var npc = Path.Combine(refDir, "data", "dd2_npc_probe.json");
+            var state = Path.Combine(refDir, "data", "dd2_outfit_probe_state.json");
             var lua = Path.Combine(refDir, "autorun", "dd2_outfit_probe.lua");
 
             Eq("probe.noDir", "no_ref", AppHost.PrepareProbe(null).Reason);
             Eq("probe.noRef", "no_ref", AppHost.PrepareProbe(game).Reason);   // 目录都不存在
 
-            // 一个脚本两个数据：只有样式表、缺 npc → 不算就位，旧数据被清掉
+            // 一份数据自带 complete：complete!=true → 不完整，当没数据清掉（连带老版本遗留的 npc / state 两份）
             Directory.CreateDirectory(Path.GetDirectoryName(json)!);
-            File.WriteAllBytes(json, [1]);
-            Eq("probe.partialCleared", "stale_cleared", AppHost.PrepareProbe(game).Reason);
-            Check("probe.partialDeleted", !File.Exists(json), "缺 npc 时应把不完整的 json 清掉");
+            File.WriteAllText(json, "{\"complete\":false,\"stage\":\"missing_enum\"}");
+            File.WriteAllText(npc, "{}");
+            File.WriteAllText(state, "{\"ok\":false}");
+            Eq("probe.incompleteReport", false, AppHost.ProbeDataComplete(game));
+            Eq("probe.incompleteStage", "missing_enum", AppHost.ReadProbeReport(game)?.Stage);
+            Eq("probe.incompleteCleared", "stale_cleared", AppHost.PrepareProbe(game).Reason);
+            Check("probe.incompleteDeleted", !File.Exists(json) && !File.Exists(npc) && !File.Exists(state),
+                "不完整的数据应被清掉（含遗留的 npc / state）");
 
-            // 两个数据都在 → 数据就位
-            File.WriteAllBytes(json, [1]);
-            File.WriteAllBytes(npc, [1]);
+            // 读不出来也算不完整
+            File.WriteAllBytes(json, [1, 2, 3]);
+            Eq("probe.unreadableStage", "unreadable", AppHost.ReadProbeReport(game)?.Stage);
+            Eq("probe.unreadableCleared", "stale_cleared", AppHost.PrepareProbe(game).Reason);
+            Check("probe.unreadableDeleted", !File.Exists(json), "读不出来的数据应被清掉");
+
+            // complete=true → 数据就位
+            File.WriteAllText(json, "{\"complete\":true,\"styles\":{}}");
+            Eq("probe.dataComplete", true, AppHost.ProbeDataComplete(game));
             Eq("probe.dataPresent", "data_present", AppHost.PrepareProbe(game).Reason);
 
-            // 冻结（删脚本）：缺 npc 不冻；两个都在、且数据比脚本新才删 lua
+            // 冻结（删脚本）：数据不完整不冻；完整且数据比脚本新才删 lua
             Directory.CreateDirectory(Path.GetDirectoryName(lua)!);
             File.WriteAllBytes(lua, [1]);
+            File.WriteAllText(json, "{\"complete\":false}");
             File.SetLastWriteTimeUtc(json, DateTime.UtcNow.AddSeconds(5));
-            File.Delete(npc);
-            Check("probe.freezeNeedsBoth", !AppHost.FreezeProbe(game, null) && File.Exists(lua), "缺 npc 不该冻结");
-            File.WriteAllBytes(npc, [1]);
-            Check("probe.freezeOk", AppHost.FreezeProbe(game, null) && !File.Exists(lua), "两个数据都在才删 lua");
+            Check("probe.freezeNeedsComplete", !AppHost.FreezeProbe(game, null) && File.Exists(lua), "数据不完整不该冻结");
+            File.WriteAllText(json, "{\"complete\":true}");
+            File.SetLastWriteTimeUtc(json, DateTime.UtcNow.AddSeconds(5));
+            Check("probe.freezeOk", AppHost.FreezeProbe(game, null) && !File.Exists(lua), "数据完整才删 lua");
 
             File.Delete(json);
-            File.Delete(npc);
             File.WriteAllBytes(lua, [1]);
             Eq("probe.alreadyInstalled", "already_installed", AppHost.PrepareProbe(game).Reason);
         }
