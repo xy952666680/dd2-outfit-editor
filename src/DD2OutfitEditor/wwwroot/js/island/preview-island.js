@@ -238,11 +238,13 @@ function frameIfDisplayChanged(payload) {
   const bodyToggled = framedBody !== null && framedBody !== body;
   const contentKey = body ? null : hiddenContentKey(payload);
   const hiddenContentChanged = !body && framedContent !== contentKey;
+  if (!newScene && !bodyToggled && !hiddenContentChanged) return false;
+  // 框成了才记账：空场景 / 全隐藏时 frameAll 返回 false，这时记上「已框过」，
+  // 之后真实内容进来就不再触发 → 首次启动（数据没就绪先空推一次）假人停在未取景的默认机位。
+  if (!frameAll(true)) return false;
   framedKind = S.sceneKind;
   framedBody = body;
   framedContent = contentKey;
-  if (!newScene && !bodyToggled && !hiddenContentChanged) return false;
-  frameAll(true);
   return true;
 }
 
@@ -595,10 +597,11 @@ async function showMannequin(payload, bodyValues = null, bodyVersion = null) {
       reconcileScene('mannequin', { add, remove });
       registerGroups([...mannequinGroups.values()].map(v => v.group));
       applyBodyVisibility(payload);
-      frameIfDisplayChanged(payload);  // 只有「显示开关 / 新场景」才回中；编辑数据不动镜头
       body.applyTo(root);                 // 体型重放到现有骨（新 mesh 共享同一批骨）
       chain.attach(root, chainData);      // 链组重算；不动 mixer（签名没变 → attachRoot no-op）
       anim.attachRoot(characterNow.root, animState, characterNow.generation);
+      root.updateMatrixWorld(true);
+      frameIfDisplayChanged(payload);  // 只有「显示开关 / 新场景」才回中；编辑数据不动镜头（体型 / 链 / 动画之后才取景）
 
       const stats = currentStats();
       const meshes = visibleMeshCount();
@@ -640,9 +643,10 @@ async function showMannequin(payload, bodyValues = null, bodyVersion = null) {
       if (o.isSkinnedMesh) { o.boundingBox = null; o.boundingSphere = null; }
     });
     registerGroups(groups);
-    frameIfDisplayChanged(payload);     // 整场重建：显示开关 / 第一次有内容 / 隐藏态内容变化才装框
-    body.applyTo(root);
+    body.applyTo(root);                 // 体型先落地再取景：反过来的话包围盒 / 距离按没应用体型的骨算
     chain.attach(root, chainData);
+    root.updateMatrixWorld(true);
+    frameIfDisplayChanged(payload);     // 整场重建：显示开关 / 第一次有内容 / 隐藏态内容变化才装框
 
     const stats = currentStats();
     return { ok: true, triangles: stats.triangles, meshes: visibleMeshCount(), vertices: stats.vertices, missing };
@@ -711,6 +715,12 @@ function clearCaches() {
   mannequinGroups.clear();
   maskByGid = null;
   if (initialized) showScene('edit', []);
+  // 切成了空 edit 场景：这一次取景的记账整份作废（不然后面同类型的 mannequin 重建
+  // 会被 frameIfDisplayChanged 判成「同场景、不重框」，root.position 又被 edit 清回原点
+  // → 脚底落在镜头中心、身体从中间往上长，只剩腿在视口上半）
+  framedKind = null;
+  framedBody = null;
+  framedContent = null;
   chain.clear();
   currentGroup = null;
   lastError = null;

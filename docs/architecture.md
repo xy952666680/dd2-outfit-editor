@@ -711,10 +711,16 @@ C# push（ViewerPanel.PushOnceAsync）→ __dd2Island.show / showMannequin / set
   另外还有一次自动取景：这一类场景（`S.sceneKind`）**第一次真的画出东西**（首次装配 / 清屏后又有内容）。
   实现在 `preview-island.js` 的 `frameIfDisplayChanged(payload)`：`sceneKind` 变了、`payload.visible`（本体开关）
   翻转、或隐藏态下可见单件签名（`hiddenContentKey` = `focus` + 可见 `current` 网格名/部位/主子；掩码与材质不在其中）
-  变了才 `frameAll(true)`；`framedKind` / `framedBody` / `framedContent` 在清屏 / 空场景 / `clearMannequin` 置空。
+  变了才 `frameAll(true)`；**`frameAll` 返回是否真的框成**（没 `root` 子节点 / 包围盒空 → `false`，不动镜头），
+  `framedKind` / `framedBody` / `framedContent` **只在框成之后才记**；清屏 / 空场景 / `clearMannequin` / **`clearCaches`** 置空。
+  **取景例外的坑**：`clearCaches` 会 `showScene('edit', [])` 切到空编辑场景（`root.position` 被 `show` 清回原点、`pan=0`），
+  以前它不动 `framedKind`（还是 `'mannequin'`）→ 数据就绪后同类型重建被判成「同场景、不重框」→ `root` 停在原点、脚底正好
+  落在镜头目标上，只剩腿在视口上半（首次启动数据没就绪先空推一次，点加载样式走 `clearCaches` 后必现）。错误示范：
+  在 `showScene` 切场景时不作废 `framed*`、或在 `frameAll` 返回 `false` 时照样记账。
   **可见性必须在取景之前应用**：整场重建路径先 `applyBodyVisibility(payload)` 再 `showScene('mannequin', groups)`，
   `scene.show` 自己不再给假人自动 `frameAll()`（之前先按整只假人框、隐藏态之后又没状态变化触发重框 →
-  单件停在假人位置 / 要复位一次）。
+  单件停在假人位置 / 要复位一次）。**体型 / 链组 / 动画也要在取景之前落地**：两条路径都是
+  `body.applyTo(root)` → `chain.attach(...)` → `anim.attachRoot(...)` → `root.updateMatrixWorld(true)` → `frameIfDisplayChanged(payload)`。
   以前两次踩坑：① 增量换装那条路无条件 `frameAll()`；② 按「内容签名（含网格集合）」判断，换装备仍会命中——
   两次都是因为 `frameAll` 会 `pan=0`、`userZoom=false` 时重算 `dist`，视角被拽回去（显示态下仍不按内容签名重框）。
   读数（`inspectCamera()`）：显示态调过视角（`az -0.2 / elv 0.52 / dist 4.5839 / pan [-0.3716,0.2427,0.1697]`）后
@@ -1626,6 +1632,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | 主件模式下看不到子件的组 | ⑤ 掩码面板 × ② 子掩码（槽位 5） | 只读列出 `_subGids`，勾选读 `MaskRaw("sub")`，不给点击/悬停。判据：`Pants_007` 9 行、只勾 `G33` |
 | 换装备 / 勾部件组后镜头自己回位（还以为被「重置」了） | ④ `preview-island.js` 的 `frameIfDisplayChanged` × ⑤ 掩码/数据入口 | 显示态下编辑数据与相机解耦：只有「显示开关（本体开/关）」「隐藏态内容变化」「第一次有内容」「复位」才取景。判据：显示态调过视角后换装备、勾组 → `inspectCamera()` 逐位相同；关本体 / 隐藏态换件 → `pan` 归零、`dist` 按单件重算、角度不变 |
 | 隐藏态下换装备停在假人位置 / 隐藏后单件不在屏中要复位一次 | ④ `preview-island.js` 整场重建顺序 × `scene.show` 的自动 `frameAll` | 可见性先于取景：整场重建先 `applyBodyVisibility(payload)` 再 `showScene('mannequin', groups)`，`scene.show` 不再给假人自动 `frameAll()`；隐藏态可见单件签名变化 → `frameAll(true)` |
+| 首次启动 / 点加载样式后假人只剩腿在视口上半、脚在镜头中心 | ④ `preview-island.js` `clearCaches` 切的空 edit 场景 × `frameIfDisplayChanged` 没框成也记账 | `clearCaches` 同时把 `framedKind/framedBody/framedContent` 置空；`frameAll` 返回是否框成（无子节点 / 空包围盒 `false`），`frameIfDisplayChanged` 只在框成后记账；判据：`clearCaches()` 后 `show(同 payload)` → `inspectCamera().dist` 与装框后一致（3.087）、全身居中 |
 | 默认 3D 框里模型偏小 | ④ `scene.js:fitDistance` | 按可见顶点采样投影 + `FILL = 0.8` 算距离（不是包围球半径 + `min(vFov,hFov)`，也不是包围盒空角）；竖长画布下限制维是高度，角色实测占 79.7% 高 |
 | 换网格后镜头自己跳 / 复位按钮没反应 | ④ `show` / `clearScene` × ⑤ 复位按钮 | 相机状态只在**换场景类型**时重置（`show(kind)` 里 `sceneKind` 变了才清 `userZoom`/`pan`）；复位 = `resetOrbit()` + `frameAll(true)` |
 | 鼠标滑过分组列表，中栏自己乱滚 | ④ `highlight.js` 的 `scrollIntoView` × ⑤ 行悬停入口 | 只有 3D 指着模型那一路 `scroll=true`。判据：行悬停 `scrollTop` 不变；3D 拾取会滚到那一行且 `.ho` 落上 |

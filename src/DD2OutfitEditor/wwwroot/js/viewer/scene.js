@@ -389,14 +389,14 @@ export function setTextures(on) {
 }
 
 export function frameAll(force = false) {
-  if (!root.children.length) return;
+  if (!root.children.length) return false;   // 没内容：没框成，false（调用方别把「框过了」记上）
   if (force) S.userZoom = false;     // 内容变了就重新装框（用户手动缩放过也重新框）
   pan.set(0, 0, 0);
   root.position.set(0, 0, 0);
   root.updateMatrixWorld(true);      // 关键：不算世界矩阵，包围盒会沿用上一次的偏移 → 模型越换越偏
   const box = new THREE.Box3();
   for (const m of root.children) expandVisibleBox(box, m, m.visible !== false);
-  if (box.isEmpty()) return;         // 全被藏掉（掩码全关 / 假人关且无装备）：不动镜头
+  if (box.isEmpty()) return false;   // 全被藏掉（掩码全关 / 假人关且无装备）：不动镜头，也不算框过
   const c = box.getCenter(new THREE.Vector3());
   const sz = box.getSize(new THREE.Vector3());
   root.position.set(-c.x, -c.y, -c.z);
@@ -408,6 +408,7 @@ export function frameAll(force = false) {
   else setFitBox(sz.x / 2, sz.y / 2, sz.z / 2);
   if (!S.userZoom) fitDistance();
   updateCamera();
+  return true;
 }
 
 /* 只算可见网格：假人本体（头身发 + 槽件）隐藏后，包围盒自然缩到「当前装备」上。 */
