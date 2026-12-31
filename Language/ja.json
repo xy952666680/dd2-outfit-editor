@@ -21,9 +21,9 @@
     "exportedPack": "{n} 件を {path} に出力しました",
     "exportPackFailed": "MOD パッケージ出力に失敗：{error}",
     "toggleModsFailed": "MOD 読み込みの切り替えに失敗：{error}",
-    "saveFailed": "保存に失敗: {0}",
+    "saveFailed": "保存失敗：{0}",
     "retrySave": "保存を再試行",
-    "exportShort": "書き出し",
+    "exportShort": "エクスポート",
     "crossEquipLock": "装備間ロック"
   },
   "cat": {
@@ -165,7 +165,7 @@
     "hairDisp2": "髪を隠す（帽子）",
     "earDisp": "耳表示",
     "earDisp0": "表示",
-    "earDisp1": "隠す"
+    "earDisp1": "非表示"
   },
   "filter": {
     "slot": "装備枠",
@@ -443,7 +443,7 @@
     "fullOnlyTip": "オンの時、マテリアル欄にはこのメッシュが必要とするマテリアル名を全て含む mdf2 のみを表示します（欠けなし）。オフにすると全候補を表示し、不足分は (一致/合計) と表示します。",
     "tray": "タスクトレイに最小化",
     "exportLogs": "診断ログ",
-    "exportLogsRun": "書き出す",
+    "exportLogsRun": "エクスポート",
     "exporting": "書き出し中…",
     "exportLogsOk": "デスクトップに {0} を書き出しました",
     "exportLogsFail": "書き出しに失敗：{0}"

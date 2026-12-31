@@ -47,7 +47,7 @@
     "wb": "下擺",
     "lg": "腿部",
     "wl": "腰部",
-    "one": "主體"
+    "one": "主件"
   },
   "field": {
     "mesh": "網格",
@@ -381,8 +381,8 @@
     "dlgSubs": "子網格：{0}",
     "dlgNoSubs": "沒有子網格",
     "dlgLocked": "含子網格，無法關閉",
-    "togOn": "開啟",
-    "togOff": "關閉",
+    "togOn": "開",
+    "togOff": "關",
     "dlgEmpty": "（沒有群組）",
     "err.group_edit_failed": "無效的變更（含子網格的群組無法關閉；群組編號不可重複，範圍 0–63）",
     "err.save_failed": "無法儲存變更（請見頂部列）",

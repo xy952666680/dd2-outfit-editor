@@ -44,7 +44,7 @@
     "am": "Braccia",
     "bd": "Corpo",
     "bt": "Cintura",
-    "wb": "Vita",
+    "wb": "Orlo",
     "lg": "Gambe",
     "wl": "Vita",
     "one": "Principale"
@@ -60,7 +60,7 @@
     "main": "Maschera parte principale",
     "sub": "Maschera sotto-parte",
     "bad": "errata",
-    "mainShort": "Princ.",
+    "mainShort": "Principale",
     "subShort": "Sotto",
     "noGroups": "(nessuna mesh)"
   },

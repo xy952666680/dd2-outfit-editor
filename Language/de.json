@@ -165,7 +165,7 @@
     "hairDisp2": "Haare verbergen (Hut)",
     "earDisp": "Ohrenanzeige",
     "earDisp0": "Anzeigen",
-    "earDisp1": "Verbergen"
+    "earDisp1": "Ausblenden"
   },
   "filter": {
     "slot": "Slot",

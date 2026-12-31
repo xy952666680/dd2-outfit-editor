@@ -44,7 +44,7 @@
     "am": "Ramiona",
     "bd": "Ciało",
     "bt": "Pasek",
-    "wb": "Talia",
+    "wb": "Rąbek",
     "lg": "Nogi",
     "wl": "Talia",
     "one": "Główna"
@@ -437,7 +437,7 @@
     "license": "Licencja",
     "thirdParty": "Komponenty innych firm",
     "missing": "brak",
-    "view": "Zobacz",
+    "view": "Pokaż",
     "rebuildRun": "Przebuduj",
     "fullOnly": "Tylko pełne dopasowanie",
     "fullOnlyTip": "Po włączeniu lista materiałów pokazuje tylko pliki mdf2 zawierające wszystkie nazwy materiałów potrzebnych tej siatce, więc model nigdy nie wyrenderuje się z brakującymi materiałami. Wyłącz, aby pokazać wszystkich kandydatów; częściowe dopasowania są oznaczone jako (trafione/razem).",

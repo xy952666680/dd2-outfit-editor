@@ -33,7 +33,7 @@
     "Helm": "Casques",
     "Mantle": "Capes",
     "Facewear": "Visage",
-    "Underwear": "Sous-vêt."
+    "Underwear": "Sous-vêtements"
   },
   "gender": {
     "all": "Tous",
@@ -60,7 +60,7 @@
     "main": "Masque partie principale",
     "sub": "Masque sous-partie",
     "bad": "invalide",
-    "mainShort": "Princ.",
+    "mainShort": "Principal",
     "subShort": "Sous",
     "noGroups": "(aucun maillage)"
   },
@@ -160,7 +160,7 @@
     "inverted": "Le champ brut est « keep », affiché inversé",
     "value": "Valeur",
     "hairDisp": "Affichage cheveux",
-    "hairDisp0": "Afficher cheveux",
+    "hairDisp0": "Afficher les cheveux",
     "hairDisp1": "Masquer cheveux",
     "hairDisp2": "Masquer cheveux (chapeau)",
     "earDisp": "Affichage oreilles",

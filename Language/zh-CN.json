@@ -47,7 +47,7 @@
     "wb": "下摆",
     "lg": "腿",
     "wl": "腰",
-    "one": "主体"
+    "one": "主件"
   },
   "field": {
     "mesh": "网格",
@@ -127,7 +127,7 @@
     "unavailable": "3D 视图暂不可用"
   },
   "status": {
-    "loading": "正在载入…",
+    "loading": "载入中…",
     "noGame": "未设置游戏目录",
     "reloading": "重新载入中…",
     "mmeBadge": "MOD {n} 件",
@@ -165,7 +165,7 @@
     "hairDisp2": "藏起头发（帽子型）",
     "earDisp": "耳朵显示",
     "earDisp0": "显示",
-    "earDisp1": "藏起"
+    "earDisp1": "隐藏"
   },
   "filter": {
     "slot": "装备槽",
@@ -381,8 +381,8 @@
     "dlgSubs": "包含 submesh {0}",
     "dlgNoSubs": "不含 submesh",
     "dlgLocked": "含 submesh，不可关闭",
-    "togOn": "开启",
-    "togOff": "关闭",
+    "togOn": "开",
+    "togOff": "关",
     "dlgEmpty": "（没有组）",
     "err.group_edit_failed": "改动无效（含 submesh 的组不能关闭；组号不能重复或越界）",
     "err.save_failed": "改动未能落盘（见顶栏提示）",
