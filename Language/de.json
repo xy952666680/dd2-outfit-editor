@@ -37,7 +37,7 @@
   },
   "gender": {
     "all": "Alle",
-    "F": "W",
+    "F": "F",
     "M": "M"
   },
   "part": {
@@ -463,10 +463,6 @@
     "noNpc": "Keine geänderten NPCs"
   },
   "npc": {
-    "gender": {
-      "Male": "Männlich",
-      "Female": "Weiblich"
-    },
     "species": {
       "Human": "Mensch",
       "Beastman": "Tiermensch"

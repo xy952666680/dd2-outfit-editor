@@ -463,10 +463,6 @@
     "noNpc": "Нет изменённых NPC"
   },
   "npc": {
-    "gender": {
-      "Male": "Мужской",
-      "Female": "Женский"
-    },
     "species": {
       "Human": "Человек",
       "Beastman": "Зверолюд"

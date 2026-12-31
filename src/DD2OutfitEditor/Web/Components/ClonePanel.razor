@@ -184,7 +184,7 @@
     {
         var g = LockedGender;
         if (g.Length == 0) return [new("", "")];
-        return [new(g, L.T(g == "Male" ? "npc.gender.Male" : "npc.gender.Female"))];
+        return [new(g, L.T(g == "Male" ? "gender.M" : "gender.F"))];
     }
 
     private IReadOnlyList<SelectOption> SpeciesOptions() =>

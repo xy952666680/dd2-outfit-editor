@@ -775,7 +775,7 @@ C# push（ViewerPanel.PushOnceAsync）→ __dd2Island.show / showMannequin / set
 | 共用行样式 | `wwwroot/ui/parts.css` | 部位件行 `.pf-gitem`（字段面板与批量部件组共用） |
 | 面板样式 | `wwwroot/ui/batch.css` | 批量两列 / 底栏 / 组件展开区；`BatchPanel.razor` 内已无 `<style>` |
 | 面板样式 | `wwwroot/ui/file-edit.css` | 网格修改页的树行（`.fe-*`）；`FileEditPanel.razor` 内无 `<style>` |
-| 文案 | `Core/Localizer` + `Language/*.json` | `T(key,args)` / `Has(key)`，点分嵌套键；**可不可选只看 `Language/<code>.json` 在不在**（`Localizer.IsAvailable`）——设置里的语言下拉把 `Localizer.AllLanguages` 14 种全列出，没文件的 `disabled` 灰着；没有 `_enabled` 开关（14 种语言都带翻译：`en` / `zh-CN` / `ja` / `zh-TW` / `ko` / `fr` / `it` / `de` / `es-ES` / `es-419` / `pt-BR` / `ru` / `pl` / `ar`）。首次启动自动选语言走 `LanguageDetect`：Steam 界面语言（`SteamMap`）→ Windows 显示语言（`MapCulture`）→ 英文，映射到上面这 14 个代码，包里缺哪个 json 就落回英文（`EnsurePack`） |
+| 文案 | `Core/Localizer` + `Language/*.json` | `T(key,args)` / `Has(key)`，点分嵌套键；**可不可选只看 `Language/<code>.json` 在不在**（`Localizer.IsAvailable`）——设置里的语言下拉把 `Localizer.AllLanguages` 14 种全列出，没文件的 `disabled` 灰着；没有 `_enabled` 开关（14 种语言都带翻译：`en` / `zh-CN` / `ja` / `zh-TW` / `ko` / `fr` / `it` / `de` / `es-ES` / `es-419` / `pt-BR` / `ru` / `pl` / `ar`）。首次启动自动选语言走 `LanguageDetect`：Steam 界面语言（`SteamMap`）→ Windows 显示语言（`MapCulture`）→ 英文，映射到上面这 14 个代码，包里缺哪个 json 就落回英文（`EnsurePack`）。性别显示全仓只有一套短式 `gender.F` / `gender.M`（1 个字母或 1 个字）：en / fr / it / de / es-ES / es-419 / pt-BR / pl / ar `F`/`M`、ru `Ж`/`М`、zh-CN / zh-TW / ja `女`/`男`、ko `여`/`남`；样式行 / NPC 行 / 性别下拉 / 导出分段 / 克隆页 / 修改管理弹窗都用它（原全词键 `npc.gender.*` 已删） |
 
 ### 四栏骨架
 

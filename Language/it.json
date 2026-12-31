@@ -463,10 +463,6 @@
     "noNpc": "Nessun NPC modificato"
   },
   "npc": {
-    "gender": {
-      "Male": "Maschio",
-      "Female": "Femmina"
-    },
     "species": {
       "Human": "Umano",
       "Beastman": "Bestiale"

@@ -463,10 +463,6 @@
     "noNpc": "수정된 NPC 없음"
   },
   "npc": {
-    "gender": {
-      "Male": "남성",
-      "Female": "여성"
-    },
     "species": {
       "Human": "인간",
       "Beastman": "수인"

@@ -463,10 +463,6 @@
     "noNpc": "沒有已修改的 NPC"
   },
   "npc": {
-    "gender": {
-      "Male": "男性",
-      "Female": "女性"
-    },
     "species": {
       "Human": "人類",
       "Beastman": "獸人"

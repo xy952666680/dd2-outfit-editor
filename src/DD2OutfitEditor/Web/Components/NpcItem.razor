@@ -93,7 +93,7 @@
         row.Npc.Costumes.Count > 1 ? $"{row.DisplayName} ({row.Npc.Costumes.Count})" : row.DisplayName;
 
     private string GenderText(NpcRow row) =>
-        string.IsNullOrEmpty(row.Appearance.Gender) ? "" : L.T("npc.gender." + row.Appearance.Gender);
+        string.IsNullOrEmpty(row.Appearance.Gender) ? "" : L.T(row.Appearance.Gender == "Male" ? "gender.M" : "gender.F");
 
     private string SpeciesText(NpcRow row) =>
         row.Appearance.Species is "Human" or "Beastman" ? L.T("npc.species." + row.Appearance.Species) : "";
