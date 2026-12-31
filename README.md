@@ -6,9 +6,11 @@ This is a pure-AI project and may have plenty of bugs. The author knows nothing 
 
 An **outfit / appearance editor** for *Dragon's Dogma 2*
 
-Edit NPC equipment and gear styles locally, preview offline. Swap meshes and materials, change component masks, alter NPC outfits, and finally export a zip for Fluffy Mod Manager.
+Replace and edit meshes, styles and NPCs, with real-time preview of the final result. Export a zip package supported by **Fluffy Mod Manager**.
 
 Making mods should be simple and fun — hope more people find joy in modding. 💕
+
+**After the 2.0 update the core features are basically settled; there will be no more major changes, and future updates will mainly be fixes and patches.**
 
 ## Languages
 
@@ -18,16 +20,12 @@ The program itself supports the 14 languages the game itself supports; currently
 
 ## Features
 
-- **Style list**: all gear styles in the game, filter by category / part / gender, supports search.
-- **3D preview**: live mannequin preview (LMB rotate · wheel zoom · RMB pan), supports texture toggle, lighting, accessory physics.
-- **Edit gear**: supports tops / pants / helm / mantle / facewear; can swap mesh, sub mesh, material table, mask groups.
-- **Materials**: automatically matches all materials that fit the current mesh for replacement. Can filter fully matching materials.
-- **Batch replace**: batch-replace all styles referencing A with B (main parts / sub parts both supported).
-- **Change NPC outfits**: view and edit the equipment presets of all NPCs.
+- **Preview installed mods**: preview all gear-replacement mods installed in the game.
 - **Mesh manager**: import custom `.mesh` (+ material / chain / collision); manage imported, modified and auto-generated meshes.
-- **Mesh Edit**: reassign component groups.
-- **Body / Pose** (half-finished): off by default, can be enabled in settings.
-- **Favorites**: highlight favorite gear and NPCs; favorited items are pinned to the top of the lists.
+- **Mesh Edit**: reassign mesh groups.
+- **Style editing**: edit armor mesh, materials, mask groups and occlusion relations.
+- **Batch replace**: batch-replace all styles referencing mesh A with styles referencing mesh B.
+- **Change NPC outfits / body**: view and edit the equipment presets and body presets of all NPCs.
 
 ## Requirements
 
@@ -53,10 +51,40 @@ The program itself supports the 14 languages the game itself supports; currently
 1. On first launch, the tool automatically detects the system language and matches it; if matching fails, the UI defaults to English, and it can be changed later in settings.
 2. After launch, the tool automatically searches the Steam library for the game folder; if that fails, click **"Choose DD2.exe"** to pick `DD2.exe` in the game root folder.
 3. After locating the game it checks for **REFramework**; if not detected, you need to install it manually.
-4. After REFramework is detected, the program installs a Lua script into the game folder to capture the style data table and NPC names.
-5. At this point, enter the game and wait a moment to capture the gear style table and NPC names. After entering the game, go back to the program and click **"Recheck"**; after loading the data, the program deletes the script and unlocks the UI.
+4. After REFramework is detected, the program automatically installs a Lua script into the game folder to capture the style data table and NPC names.
+5. Enter the game and load a save, then wait a moment to capture the gear style table and NPC names. Go back to the tool and click **"Recheck"**; after loading the data, the program removes the installed script and unlocks the UI.
 
-## Guide
+## UI
+
+The tool UI uses a three-column + preview layout. The title bar holds the **Mod preview** and **Settings** buttons.
+
+- **Mod preview**: loads all gear-replacement mods installed in the game for viewing. Script-based runtime mods cannot be previewed. When external mods are loaded, the related styles are locked and cannot be edited until the mod is uninstalled. **To edit an external mod's styles, get the author's permission first, then import the mesh into the tool through Mesh manager and edit it there. On export that mesh is exported along as an asset.**
+
+The left column is the list column; the top tabs switch between the Mesh / Style / NPC lists.
+
+- **Mesh list**, **Style list**, **NPC list** are the three table switch buttons.
+- **Export**: exports modified meshes and NPC info as an **FMM**-format zip package. Package name is the generated zip's file name and also the mod name shown in the FMM list. Folder is the export directory.
+- **Mesh manager**: handles importing custom meshes and the statistics and management of imported, modified and auto-generated meshes. Imported meshes are externally loaded meshes, modified meshes are any mesh that has been edited, auto-generated meshes are meshes applied across parts.
+- **Edit manager**: manages finished or in-progress edits. Finished edits can be batch-deleted; in-progress edits can be batch-saved or deleted. Switch between them with the Modified / Editing tabs at the top.
+
+The middle column is the edit page, where styles and meshes are edited.
+
+- **Style editing**: switch mesh slots with the top tabs and edit that slot's mesh, e.g. replace mesh materials, add / remove mesh materials, toggle part group switches. Click the edit button above the group list to enter the Mesh edit page of that mesh. Use the other top tabs to open occlusion settings and adjust how this style occludes other styles.
+- **Mesh editing**: the mesh hierarchy is mesh → group → submesh → connected component. Add groups via **Manage groups** on the right of the mesh and drag the connected components to hide or split into the new group. Then in style editing you can toggle the new groups to hide part of the mesh or change its look.
+
+The right column is the preview / NPC edit page, controlling preview styles and NPC outfit and body adjustments.
+
+- **Hide**: hides the mannequin; when hidden, styles are shown as single pieces.
+- **Action**: opens the action tab to preview action poses while wearing the outfit.
+- **Preview mode**: in this mode only that style / mesh being worn is previewed. When the mannequin is hidden, only that style or mesh is previewed.
+- **NPC edit**: shows the NPC's appearance and outfits in real time. Edit preset combinations directly in the Gear / Body tabs, or clone the appearance in the Clone tab to switch to another NPC's outfit combination or body.
+- **Body sliders: the body sliders have two segments, one white and one green. The green segment is the in-game UI slider max limit, the white segment is the game's real underlying range. Also the body feature can only approximate the in-game look, not match it exactly. Check the actual result in game yourself.**
+
+## Save logic
+
+The tool has an **editing state** and a **saved state**, corresponding to the **Modified** and **Editing** tabs. While editing, operations can be undone and redone and are **not saved**. Only clicking **Save** in the corresponding column, or **Save** in the **Editing** tab of **Edit manager**, writes to disk; unsaved operations are discarded when the tool is closed. Export only exports saved changes.
+
+## Guide (legacy, for reference only)
 
 - **Gear style editing**
 
@@ -134,16 +162,14 @@ THIRD-PARTY-NOTICES.md      third-party components and licenses
 ## Data & privacy
 
 - **Fully offline**: no network activity.
-- **Does not modify external files**: the tool's output is only a single json or zip package. It does not modify any other external files.
+- **Does not modify external files**: the tool's output is only a single zip package. It does not modify any other external files.
 
 ## Known issues
 
-- Body / Pose features are broken, hard to fix, won't fix. 😛
 - Some animations look wrong.
 - The program is not signed.
 - Data table formats may change after game updates; only the current version is supported.
 - The preview is an approximation of the in-game look, not exact.
-- The Mesh Edit page only changes group structure (which connected component is in which group), not geometry.
 - No tutorial — just click around. 😛
 
 ## Third-party components
@@ -159,7 +185,7 @@ This program uses the following open-source components (full copyright and licen
 | Microsoft.Web.WebView2 SDK | 1.0.4370.26 | BSD-3-Clause | Copyright (C) Microsoft Corporation. All rights reserved. |
 | Three.js | r160 | MIT | Copyright (c) 2010-2023 Three.js Authors |
 | .NET 10 / ASP.NET Core | 10.0 | MIT | Copyright (c) .NET Foundation and Contributors |
-| Sarasa Mono SC (UI font) | 1.0.44 | SIL OFL 1.1 | Copyright (c) 2015-2025 Renzhi Li (Belleve Invis) |
+| Sarasa Mono SC | 1.0.44 | SIL OFL 1.1 | Copyright (c) 2015-2025 Renzhi Li (Belleve Invis) |
 | DD2 path list | — | MIT | Copyright (c) 2025 shadowcookie |
 
 ## Disclaimer
@@ -179,7 +205,7 @@ Non-English users are advised to install [REF-IME](https://github.com/Monkeysama
 ## Future plans
 
 - Fixes and improvements.
-- Add more mesh grouping methods.
+- Face adjustment. (maybe)
+- Connected-component splitting. (maybe)
 - Material replacement. (maybe)
-- Pak packaging.
-- Fix body / pose. (very hard, almost given up) 😛
+- Pak packaging. (maybe)
