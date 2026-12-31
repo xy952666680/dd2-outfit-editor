@@ -1254,8 +1254,9 @@ id = `HashName(名字)`，而名字和编号都会被复用 —— 「注销 900
 清单界面（`NewAssetDialog` 的已添加列表）**分三段、顺序固定**：导入网格列表（N）→ 改组网格列表（N）→ 跨槽网格列表（N）
 （语言键 `newAsset.secImportList` / `secRegroupList` / `secCrossSlotList`；按 `NewAssetManifest.Replace` / `Auto` 分；哪段为空就不显示哪段；
 跨槽那段每行多一行「来自 <from>」）。
-三个列表**同一套行**：名称 + 编号/文件数/材质 + 「N 处引用」（`Referrers` 现算：当前已落盘改动里指向它的槽位，改回原值的不算）+ 缺失标记 +
-恢复入口（目录被外面删掉时）+ 两颗按钮「查看」「删除」。`N > 0` 时「删除」禁用（`asset_in_use` 的前置提醒）；`N = 0` 时「查看」禁用。
+三个列表**同一套行、每项固定三行**：① `网格名 · N 处引用`（`Referrers` 现算：当前已落盘改动里指向它的槽位，改回原值的不算；缺失时后跟 `· 缺失`）
+② `来自 xxx · 编号 · N 个文件 · 材质`（`来自 xxx` 只有跨槽段有；长文本省略 + 气泡全文）③ 两颗按钮「查看」「删除」（缺失行多一颗「恢复」，平时不出现）。
+`N > 0` 时「删除」禁用（`asset_in_use` 的前置提醒）；`N = 0` 时「查看」禁用。
 「删除」按列表分派：导入网格列表 = 注销（`NewAssetState.Remove`）；改组网格列表 = 还原回原版网格（`RevertReplace` → `MeshReverted` → `FileEditState.InvalidateMesh`）；
 跨槽网格列表 = 删掉那件 auto 资产（同样走 `Remove`）。引用数是算出来的，不是存的。
 

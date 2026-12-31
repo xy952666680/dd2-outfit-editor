@@ -95,11 +95,10 @@
     .na-tree-source { min-width: 0; color: var(--fg); line-height: 1; overflow-wrap: anywhere; }
     .na-tree-file { display: block; margin-top: var(--sp-2); color: var(--fg-dim); line-height: 1.5; overflow-wrap: anywhere; }
 
-    /* 已添加资产：每个资产一个框（框线|12|项目名|6|编号文件材质|6|引用|6|按钮|12|框线），框间 6 */
+    /* 已添加资产：每个资产一个框（框线|12|项目名·引用数|6|来源·编号文件材质|6|按钮|12|框线），框间 6 */
     .na-assets { display: flex; flex-direction: column; gap: var(--sp-2); }
-    /* 分区标题：手动导入（上）/ 导出时套目标槽位自动生成（下）；自动项下一行写来源资产 */
+    /* 分区标题：导入网格列表 / 改组网格列表 / 跨槽网格列表 */
     .na-sec { color: var(--fg-dim); font-size: var(--fs-body); line-height: 1; }
-    .na-item-from { color: var(--fg-dim); font-size: var(--fs-body); line-height: 1.5; overflow-wrap: anywhere; }
     .na-item {
         display: flex;
         flex-direction: column;
@@ -112,7 +111,6 @@
     .na-item.missing .na-item-name { color: var(--fg-dim); }
     .na-item-missing { color: var(--danger); font-size: var(--fs-body); }
     .na-item-meta { color: var(--fg-dim); font-size: var(--fs-body); line-height: 1.5; overflow-wrap: anywhere; }
-    .na-item-refs { color: var(--fg-dim); font-size: var(--fs-body); line-height: 1; }
     .na-item-actions { display: flex; align-items: center; gap: var(--sp-3); }
     .na-refs { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
     .na-ref { color: var(--fg-dim); font-size: var(--fs-body); overflow-wrap: anywhere; }

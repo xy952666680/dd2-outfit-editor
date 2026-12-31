@@ -129,20 +129,21 @@
                                 var pick = "na-restore-" + asset.Name;
                                 var refs = State.Referrers(asset.Id);
                                 <div class="na-item @(asset.Missing ? "missing" : "")">
+                                    @* 每项固定三行：① 网格名 · N 处引用（缺失跟后面）② 来自 xxx · 编号 · 文件数 · 材质 ③ 查看 / 删除（缺失行多一颗恢复） *@
                                     <div class="na-item-name">
-                                        @asset.Name
+                                        @asset.Name · @L.T("newAsset.refCount", refs.Count)
                                         @if (asset.Missing)
                                         {
                                             <span class="na-item-missing">· @L.T("newAsset.missing")</span>
                                         }
                                     </div>
-                                    @if (asset.Auto && !string.IsNullOrEmpty(asset.From))
-                                    {
-                                        <div class="na-item-from">@L.T("newAsset.autoFrom", asset.From)</div>
-                                    }
-                                    <div class="na-item-meta">@L.T("newAsset.itemMeta", asset.Id, asset.Files.Count, asset.Material ?? "-")</div>
-                                    @* 三个列表同一套行：引用数量 + 查看 / 删除（有引用时删除禁用；改组列表的删除 = 还原回原版网格） *@
-                                    <div class="na-item-refs">@L.T("newAsset.refCount", refs.Count)</div>
+                                    <div class="na-item-meta">
+                                        @if (asset.Auto && !string.IsNullOrEmpty(asset.From))
+                                        {
+                                            @L.T("newAsset.autoFrom", asset.From)@(" · ")
+                                        }
+                                        @L.T("newAsset.itemMeta", asset.Id, asset.Files.Count, asset.Material ?? "-")
+                                    </div>
                                     <div class="na-item-actions">
                                         <button type="button" class="ui-btn" data-size="sm" @onclick="() => ToggleRefs(asset.Name)"
                                                 disabled="@(refs.Count == 0)">@L.T("newAsset.viewRefs")</button>
