@@ -436,6 +436,8 @@
     "about": "About",
     "license": "License",
     "thirdParty": "Third-party",
+    "projectUrl": "Project URL",
+    "open": "Open",
     "missing": "missing",
     "view": "View",
     "rebuildRun": "Rebuild",

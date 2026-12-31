@@ -436,6 +436,8 @@
     "about": "À propos",
     "license": "Licence",
     "thirdParty": "Tiers",
+    "projectUrl": "URL du projet",
+    "open": "Ouvrir",
     "missing": "absent",
     "view": "Voir",
     "rebuildRun": "Reconstruire",

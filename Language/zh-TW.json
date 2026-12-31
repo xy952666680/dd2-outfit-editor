@@ -436,6 +436,8 @@
     "about": "關於",
     "license": "授權",
     "thirdParty": "第三方",
+    "projectUrl": "專案網址",
+    "open": "開啟",
     "missing": "缺少",
     "view": "檢視",
     "rebuildRun": "重建",

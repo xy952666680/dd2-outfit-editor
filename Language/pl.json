@@ -436,6 +436,8 @@
     "about": "O programie",
     "license": "Licencja",
     "thirdParty": "Komponenty innych firm",
+    "projectUrl": "Adres projektu",
+    "open": "Otwórz",
     "missing": "brak",
     "view": "Pokaż",
     "rebuildRun": "Przebuduj",

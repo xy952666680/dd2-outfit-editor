@@ -436,6 +436,8 @@
     "about": "정보",
     "license": "라이선스",
     "thirdParty": "제3자",
+    "projectUrl": "프로젝트 주소",
+    "open": "열기",
     "missing": "없음",
     "view": "보기",
     "rebuildRun": "재구성",

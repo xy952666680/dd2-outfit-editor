@@ -537,6 +537,11 @@ public sealed class MainWindow : Form
                             var kind = doc.RootElement.TryGetProperty("kind", out var kEl) ? kEl.GetString() : null;
                             SaveFileAs(nm ?? "export", kind ?? "");
                         }
+                        if (type == "open-url")
+                        {
+                            var url = doc.RootElement.TryGetProperty("url", out var uEl) ? uEl.GetString() : null;
+                            OpenExternalUrl(url ?? "");
+                        }
                     }
                     catch (Exception ex) { AppPaths.Log("Page JSON message parse failed: " + ex.Message); }
                     return;
@@ -609,6 +614,28 @@ public sealed class MainWindow : Form
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_host.Url!) { UseShellExecute = true }); }
             catch { }
         }
+    }
+
+    /// <summary>页面喊「用默认浏览器开外链」：只放行这份白名单（页面消息不可信，任意 URL 不许变成本机开浏览器）。
+    /// 设置弹窗「关于 → 项目地址 → 打开」走这里；WebView 自己的外链导航仍被 NavigationStarting 拦着。</summary>
+    private static readonly string[] AllowedExternalUrls =
+    {
+        "https://github.com/xy952666680/dd2-outfit-editor",
+    };
+
+    private static void OpenExternalUrl(string url)
+    {
+        if (!AllowedExternalUrls.Contains(url, StringComparer.Ordinal))
+        {
+            AppPaths.Log("External url blocked: " + url);
+            return;
+        }
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = url, UseShellExecute = true });
+            AppPaths.Log("Opened external url: " + url);
+        }
+        catch (Exception e) { AppPaths.Log("Opening external url failed: " + e.Message); }
     }
 
     private static bool _picking;

@@ -436,6 +436,8 @@
     "about": "关于",
     "license": "许可证",
     "thirdParty": "第三方组件",
+    "projectUrl": "项目地址",
+    "open": "打开",
     "missing": "未包含",
     "view": "查看",
     "rebuildRun": "重建",

@@ -436,6 +436,8 @@
     "about": "このアプリ",
     "license": "ライセンス",
     "thirdParty": "サードパーティ",
+    "projectUrl": "プロジェクトURL",
+    "open": "開く",
     "missing": "未同梱",
     "view": "表示",
     "rebuildRun": "再構築",

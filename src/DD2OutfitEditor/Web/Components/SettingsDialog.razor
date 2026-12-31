@@ -92,6 +92,9 @@
 
         <section class="st-sec">
             <h4>@L.T("settings.about")</h4>
+            <UiFieldRow Label="@L.T("settings.projectUrl")">
+                <button type="button" class="ui-btn" @onclick="OpenProjectUrlAsync">@L.T("settings.open")</button>
+            </UiFieldRow>
             <UiFieldRow Label="@L.T("settings.license")">
                 @if (_license)
                 {
@@ -139,6 +142,16 @@
                 _docTitleKey = titleKey;
             }
         }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    /* 项目仓库地址：浏览器打开走 Shell 桥（WebView 拦外链导航）；壳侧连同白名单再校一次 */
+    private const string ProjectUrl = "https://github.com/xy952666680/dd2-outfit-editor";
+
+    private async Task OpenProjectUrlAsync()
+    {
+        try { await JS.InvokeVoidAsync("__dd2Post", new { type = "open-url", url = ProjectUrl }); }
         catch (JSException) { }
         catch (InvalidOperationException) { }
     }
