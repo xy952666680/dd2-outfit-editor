@@ -437,7 +437,7 @@ internal static partial class Program
         Eq("fileEditPreview.parts（只一张网格）", 1, main.Parts.Count);
         Eq("fileEditPreview.mesh", "tops_001_bd_f", main.Parts[0].Mesh);
         Eq("fileEditPreview.material（槽 1）", "tops_001_bd_f_mat", main.Parts[0].Material);
-        Eq("fileEditPreview.mask（槽 4）", "5", main.Parts[0].Mask);
+        Eq("fileEditPreview.mask（恒留空，不被样式槽 4 锁）", "", main.Parts[0].Mask);
         Eq("fileEditPreview.part", "bd", main.Parts[0].Part);
         Eq("fileEditPreview.category", "Tops", main.Parts[0].Category);
         Eq("fileEditPreview.focus", "bd", main.Focus);
@@ -446,7 +446,7 @@ internal static partial class Program
         var sub = FileEditPreview.Build("tops_001_bd_f_sub", "bd", true, row, null, NameOf)!;
         Eq("fileEditPreview.sub.mesh", "tops_001_bd_f_sub", sub.Parts[0].Mesh);
         Eq("fileEditPreview.sub.material（槽 3）", "tops_001_bd_f_sub_mat", sub.Parts[0].Material);
-        Eq("fileEditPreview.sub.mask（槽 5）", "0x40", sub.Parts[0].Mask);
+        Eq("fileEditPreview.sub.mask（恒留空，不被样式槽 5 锁）", "", sub.Parts[0].Mask);
 
         // 网格列表直接点进来：没有样式上下文 → 材质用兜底、掩码留空（全 gid 可见）
         var noRow = FileEditPreview.Build("facewear_020_f", "", false, null, "facewear_020_mat", NameOf)!;

@@ -77,7 +77,15 @@ let overlays = [];
 function disposeOverlay(o) {
   if (!o) return;
   if (o.parent) o.parent.remove(o);
-  try { o.geometry?.dispose?.(); } catch { }
+  // 顶点属性是和原网格共享的 BufferAttribute：先摘掉再 dispose，否则 three 的
+  // WebGLGeometries 会把原网格的 GPU 顶点缓冲一起删掉（悬停切换时基模会闪一下）。
+  const g = o.geometry;
+  if (g) {
+    try {
+      for (const name of Object.keys(g.attributes)) g.deleteAttribute(name);
+      g.dispose();
+    } catch { }
+  }
   const mat = o.material;
   if (Array.isArray(mat)) { for (const m of mat) { try { m?.dispose?.(); } catch { } } }
   else { try { mat?.dispose?.(); } catch { } }
@@ -115,8 +123,11 @@ function overlayTris(mesh, indexArray) {
   if (!mat) return null;
   const geo = new THREE.BufferGeometry();
   for (const name of Object.keys(src.attributes)) geo.setAttribute(name, src.attributes[name]);
-  if (indexArray) geo.setIndex(indexArray);
-  else if (src.index) geo.setIndex(src.index.array);
+  if (indexArray) geo.setIndex(Array.isArray(indexArray) ? indexArray : Array.from(indexArray));
+  // 注意：setIndex 只把普通数组包成 BufferAttribute，传 TypedArray 会被原样存成 index.array
+  // → 渲染时读 undefined.byteLength 直接抛错、整帧不画。所以这里手工包一个新的 BufferAttribute
+  //（不拷贝数据、又不和原几何共用那个 BufferAttribute 对象，dispose 时互不影响）。
+  else if (src.index) geo.setIndex(new THREE.BufferAttribute(src.index.array, 1));
   let o;
   if (mesh.isSkinnedMesh && mesh.skeleton) {
     o = new THREE.SkinnedMesh(geo, mat);

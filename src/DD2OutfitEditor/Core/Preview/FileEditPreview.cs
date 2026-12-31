@@ -8,9 +8,10 @@ namespace DD2OutfitEditor.Core;
 /// 关假人时随 mannequin 源一起隐藏，正好只剩这张网格。
 /// </para>
 /// <para>
-/// 材质与掩码：有样式上下文（`row` + 部位槽位）时取该槽位本侧（主件槽 1 / 子件槽 3）的皮肤与
-/// 本侧掩码（槽 4 / 槽 5）；没有上下文（网格列表直接点进来）时材质用 `fallbackMaterial`、
-/// 掩码留空（全 gid 可见）。
+/// 材质与掩码：有样式上下文（`row` + 部位槽位）时材质取该槽位本侧（主件槽 1 / 子件槽 3）的皮肤；
+/// 没有上下文（网格列表直接点进来）时材质用 `fallbackMaterial`。**掩码恒留空（全 gid 可见）**：
+/// 样式槽 4/槽 5 的 `PartsEnable` 只管样式页自己的显示，不能锁住网格编辑页（从样式点「编辑」
+/// 进来时也要看到整张网格的全部组）。
 /// </para>
 /// </summary>
 public static class FileEditPreview
@@ -30,14 +31,10 @@ public static class FileEditPreview
         var partKey = ResolvePart(part, row, info.Part);
 
         var material = fallbackMaterial;
-        var mask = "";
         if (row != null && row.Parts.TryGetValue(partKey, out var slots))
-        {
             material = nameOf(slots[sub ? 3 : 1]);
-            mask = sub ? slots.SubPartsEnable : slots.PartsEnable;
-        }
 
-        var previewPart = new PreviewPart(mesh, material, Part: partKey, Mask: mask,
+        var previewPart = new PreviewPart(mesh, material, Part: partKey, Mask: "",
             Mode: "main", Category: category, Style: row?.Style);
         return new PreviewSpec(mesh, [previewPart], "main", "", partKey);
     }
