@@ -180,12 +180,13 @@ export function highlightGid(gid, on, scroll = false, sub = false) {
   const scope = hlScope();
   if (scope.kind !== 'style') return 0;
   const piece = sub ? 'sub' : 'main';
+  // 不看网格显隐（__dd2BaseVisible）：隐藏组 / 被掩码关掉的 gid 也要亮（叠加网格独立绘制、
+  // 不从原网格的 visible 走）。只排除假人本体。
   const meshes = (S.groups.get(gid) || []).filter(m =>
     !isBody(m) &&
     m.userData.style && m.userData.style.s === scope.style &&
     (m.userData.part || null) === (scope.part || null) &&
-    (!!m.userData.sub) === !!sub &&
-    m.userData.__dd2BaseVisible !== false);
+    (!!m.userData.sub) === !!sub);
   const n = highlightTris(meshes.map(m => ({ mesh: m, index: null })));
   clearRows();
   if (n > 0) markRow(scroll, piece, gid);
@@ -201,6 +202,7 @@ export function highlightNpcItem(style, on) {
   const meshes = [];
   for (const list of S.groups.values()) {
     for (const m of list) {
+      // NPC 整件是纯预览（不编辑组）：只亮当前看得见的网格，隐藏组不亮（保持 !m.visible）。
       if (!m || !m.isMesh || isBody(m) || !m.visible) continue;
       if (m.userData.style && m.userData.style.s === style) meshes.push(m);
     }

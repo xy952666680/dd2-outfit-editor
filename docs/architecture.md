@@ -639,7 +639,7 @@ PreviewSpec(Name, Parts, Mode, Badge, Focus = null)
 | `initViewer()` | 建 renderer、环境、灯光、能力探测 |
 | `show(kind, items)` / `reconcile(kind, {add, remove})` | 整组替换 / 增量对账 |
 | `frameAll()` / `frameVisible(group)` / `fitDistance()` / `updateCamera()` | 取景 |
-| `highlightGid(gid, on, scroll = false, sub = false)` / `highlightNpcItem(style, on)` / `setHighlightScope(scope)`（实现住 `viewer/highlight.js`，`scene.js` 转出） | 部位/装备高亮（唯一路径 `highlightTris` 叠加网格：克隆材质 + emissive 混色，原材质不动；不碰显隐；按 `S.hlScope` 精确收窄到当前项） |
+| `highlightGid(gid, on, scroll = false, sub = false)` / `highlightNpcItem(style, on)` / `setHighlightScope(scope)`（实现住 `viewer/highlight.js`，`scene.js` 转出） | 部位/装备高亮（唯一路径 `highlightTris` 叠加网格：克隆材质 + emissive 混色，原材质不动；按 `S.hlScope` 精确收窄到当前项；**样式编辑 `highlightGid` 不看网格显隐（隐藏组 / 掩码关掉的 gid 也亮）；NPC 整件是纯预览，只亮看得见的网格（保留 `!m.visible`）**） |
 | `setTextures(on)` / `texturesVisible()` | 贴图开关（角色面板的「贴图」按钮已删、全局恒开：`S.texOn` 默认 true） |
 | `setKeyLight(v)` | 主光强度（纯视图） |
 | `addFrameHook` / `removeFrameHook` / `setFrameHook` | 每帧回调 |
