@@ -407,17 +407,17 @@ internal static partial class Program
                 ["tops_9000_wb_f_beast", "tops_9001_wb_f_beast"]) ?? "null");
         Check("retarget.name.bad-part", NewAssetService.RetargetName("tops_9000_wb_f", "pants", null, []) == null);
 
-        // 跨槽生成标记：Origin=auto（+From）才进网格管理「跨槽网格列表」那一段；手动导入没有这两个字段
-        var autoManifest = manifest with { Origin = NewAssetState.OriginAuto, From = "tops_9000_wb_f" };
+        // 跨槽生成标记：Kind=cross-slot（+From）才进网格管理「跨槽网格列表」那一段；导入库原件没有这两个字段
+        var autoManifest = manifest with { Kind = NewAssetState.KindCrossSlot, From = "tops_9000_wb_f" };
         var autoJson = System.Text.Json.JsonSerializer.Serialize(autoManifest, DD2OutfitEditor.Web.NewAssetManifest.Json);
         var autoBack = System.Text.Json.JsonSerializer.Deserialize<DD2OutfitEditor.Web.NewAssetManifest>(
             autoJson, DD2OutfitEditor.Web.NewAssetManifest.Json);
         Check("retarget.manifest-auto",
-            autoManifest.Auto && autoBack != null && autoBack.Auto && autoBack.From == "tops_9000_wb_f",
+            autoManifest.IsCrossSlot && autoBack != null && autoBack.IsCrossSlot && autoBack.From == "tops_9000_wb_f",
             autoJson);
         Check("retarget.manifest-manual",
-            !manifest.Auto && !manifestJson.Contains("Origin", StringComparison.Ordinal) &&
-            !manifestJson.Contains("From", StringComparison.Ordinal), manifestJson);
+            manifest.IsImport && !manifestJson.Contains("\"Kind\"", StringComparison.Ordinal) &&
+            !manifestJson.Contains("\"From\"", StringComparison.Ordinal), manifestJson);
 
         // MOD 包解析：同一位置 N 份变体要并排落进同一组，包名取 NameAsBundle
         var pkgDir = Path.Combine(Path.GetTempPath(), "dd2oe-pkg-" + Guid.NewGuid().ToString("N"));

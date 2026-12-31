@@ -4,16 +4,24 @@ using DD2OutfitEditor.Core;
 namespace DD2OutfitEditor.Web;
 
 /// <summary>
-/// 导入资产清单目录（第3批 3A）：扫 <c>data/imports/*/asset.json</c>、登记表 Missing 行、缓存失效、
-/// 旧数据修复（截断 Files / 登记表缺行）与登记到 AppHost 候选/文件索引；共享锁 <see cref="Gate"/>。
+/// 资产两库的清单目录（第3批 3A；两库版）：
+/// <list type="bullet">
+/// <item><b>导入库</b> <c>data/imports/</c>：只放手动导入的原件（导入后不可变，<c>Kind</c> 为空）；</item>
+/// <item><b>导出库</b> <c>data/exports/</c>：所有派生件——原版改组覆盖件（<c>replace</c>）/ 导入件改组副本（<c>edited</c>）/ 跨槽生成件（<c>cross-slot</c>）。</item>
+/// </list>
+/// 两库可以同名同 id 并存（edited / replace 沿用源名）：生效优先级 = 导出库 &gt; 导入库 &gt; pak
+/// （<see cref="ApplyToHost"/> 按 导入库 → 导出库 的顺序挂 <see cref="GameFiles.SetImportRoots"/>，后挂的覆盖先挂的）。
+/// 共享锁 <see cref="Gate"/>；扫盘 / 登记表缺行 / 截断清单修复 / 登记到 AppHost 候选与文件索引都在本类。
 /// </summary>
 public sealed class AssetCatalog
 {
     /// <summary>导入资产的壳的形状版本：skin_id 规则、mdf2 副本、clsp/chain 借用规则一改就 +1，启动时按它重做旧资产。</summary>
     public const int ShapeVersion = 9;
 
-    /// <summary>manifest 的 <c>Origin</c>：跨槽生成的副本用这个值（手动导入留空）。</summary>
-    public const string OriginAuto = "auto";
+    /// <summary>导出库派生件种类：原版网格改组覆盖件 / 导入件改组副本 / 跨槽生成件（清单 <c>Kind</c>）。</summary>
+    public const string KindReplace = "replace";
+    public const string KindEdited = "edited";
+    public const string KindCrossSlot = "cross-slot";
 
     private readonly AppHost _host;
     private readonly object _gate = new();
@@ -23,9 +31,16 @@ public sealed class AssetCatalog
 
     public object Gate => _gate;
 
+    /// <summary>导入库根：只放手动导入的原件。</summary>
     public static string RootDir => Path.Combine(AppPaths.DataDir, "imports");
 
-    /// <summary>资产名就是 data/imports/ 下的目录名：只许单段名字（不许分隔符 / 盘符 / .. —— Remove 会照它递归删目录）。</summary>
+    /// <summary>导出库根：所有派生件（replace / edited / cross-slot）。</summary>
+    public static string ExportRootDir => Path.Combine(AppPaths.DataDir, "exports");
+
+    /// <summary>清单属于哪个库根：Kind 为空 = 导入库，非空 = 导出库。</summary>
+    public static string RootFor(string? kind) => string.IsNullOrEmpty(kind) ? RootDir : ExportRootDir;
+
+    /// <summary>资产名就是库下的目录名：只许单段名字（不许分隔符 / 盘符 / .. —— 删除会照它递归删目录）。</summary>
     public static bool IsSafeAssetName(string? name) =>
         !string.IsNullOrWhiteSpace(name)
         && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
@@ -42,9 +57,8 @@ public sealed class AssetCatalog
             lock (_gate)
             {
                 var list = LoadLocked();
-                // 目录可能在这一秒被外面删掉：每次取列表都按磁盘现状纠正一遍
-                // （每行一次 Directory.Exists，几十行，可忽略；不纠正就会「自己消失了还看不出来」）
-                return list.Select(m => m.Missing || Directory.Exists(Path.Combine(RootDir, m.Name))
+                // 目录可能在这一秒被外面删掉：每次取列表都按磁盘现状纠正一遍（各看自己那个库根）
+                return list.Select(m => m.Missing || Directory.Exists(Path.Combine(RootFor(m.Kind), m.Name))
                         ? m
                         : m with { Missing = true, Files = [] })
                     .ToList();
@@ -62,9 +76,22 @@ public sealed class AssetCatalog
         ApplyToHost();
     }
 
+    /// <summary>由导入原件派生出来的导出库件名字（改组件 / 跨槽件；引用计数与删除保护用）。</summary>
+    public IReadOnlyList<string> DerivedChildrenOf(string sourceName)
+    {
+        lock (_gate)
+        {
+            return LoadLocked()
+                .Where(m => m.IsDerived && !m.Missing && string.Equals(m.From, sourceName, StringComparison.Ordinal))
+                .Select(m => m.Name)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList();
+        }
+    }
+
     /// <summary>
-    /// 修被截断的 <c>asset.json</c> 的 <c>Files</c>：旧版 <see cref="WriteMesh"/> 把 Files 写成了只有网格一条
-    /// （原版 7 个文件的资产 → 打包只带 .mesh，缺 pfb 壳 / prefab 登记 / mdf2 / clsp → 游戏里整部位不渲染）。
+    /// 修被截断的 <c>asset.json</c> 的 <c>Files</c>（旧版 <see cref="MeshWriteStore.WriteMesh"/> 截成只有网格一条）：
     /// 磁盘上还在的文件补回 Files（asset.json 自身不算）；幂等。
     /// </summary>
     internal void HealTruncatedFiles()
@@ -75,7 +102,7 @@ public sealed class AssetCatalog
         foreach (var manifest in list)
         {
             if (manifest.Missing) continue;
-            var dir = Path.Combine(RootDir, manifest.Name);
+            var dir = Path.Combine(RootFor(manifest.Kind), manifest.Name);
             if (!Directory.Exists(dir)) continue;
             var have = new HashSet<string>(manifest.Files, StringComparer.Ordinal);
             var missing = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
@@ -112,7 +139,7 @@ public sealed class AssetCatalog
             if (_host.Assets.FindById(manifest.Id) != null) continue;
             var meshRel = manifest.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
             if (meshRel == null) continue;
-            var path = Path.Combine(RootDir, manifest.Name, meshRel.Replace('/', Path.DirectorySeparatorChar));
+            var path = Path.Combine(RootFor(manifest.Kind), manifest.Name, meshRel.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(path)) continue;
             try
             {
@@ -130,17 +157,18 @@ public sealed class AssetCatalog
     }
 
     /// <summary>
-    /// 名字进候选、目录进文件索引。索引这一步不能省：
-    /// 不进 <see cref="GameFiles"/> 的 loose 表，/api/mesh 取不到网格字节 →
+    /// 名字进候选、目录进文件索引（导出库排在后 → 同名时导出库覆盖导入库）。
+    /// 索引这一步不能省：不进 <see cref="GameFiles"/> 的 loose 表，/api/mesh 取不到网格字节 →
     /// 3D 不显示、材质反查不到、掩码算不出来，用户看到的就是「导入进去没效果」。
     /// </summary>
     internal void ApplyToHost()
     {
-        // 只登记真实存在的：缺失的资产不能进候选列表（否则下拉里会出现一个选不中的幽灵），
-        // 它的名字也就在 NameTable 里查不到 → 出包时被悬空检测抓住。
         var manifests = Assets.Where(m => !m.Missing).ToList();
-        _host.SetImportedMeshes(manifests.Select(m => m.Name));
-        _host.Files.SetImportRoots(manifests.Select(m => Path.Combine(RootDir, m.Name)));
+        _host.SetImportedMeshes(manifests.Select(m => m.Name).Distinct(StringComparer.Ordinal));
+        var roots = new List<string>();
+        foreach (var m in manifests.Where(m => m.IsImport)) roots.Add(Path.Combine(RootDir, m.Name));
+        foreach (var m in manifests.Where(m => m.IsDerived)) roots.Add(Path.Combine(ExportRootDir, m.Name));
+        _host.Files.SetImportRoots(roots);
     }
 
     internal List<NewAssetManifest> LoadLocked()
@@ -149,30 +177,10 @@ public sealed class AssetCatalog
 
         var list = new List<NewAssetManifest>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        if (Directory.Exists(RootDir))
-        {
-            foreach (var dir in Directory.EnumerateDirectories(RootDir))
-            {
-                var file = Path.Combine(dir, "asset.json");
-                if (!File.Exists(file)) continue;
-                try
-                {
-                    var manifest = JsonSerializer.Deserialize<NewAssetManifest>(
-                        File.ReadAllText(file), NewAssetManifest.Json);
-                    if (manifest != null && !string.IsNullOrWhiteSpace(manifest.Name))
-                    {
-                        list.Add(manifest);
-                        seen.Add(manifest.Name);
-                    }
-                }
-                catch (Exception e)
-                {
-                    AppPaths.Log($"New asset manifest unreadable: {file} ({e.Message})");
-                }
-            }
-        }
+        ScanRoot(RootDir, kindDefault: null, list, seen);
+        ScanRoot(ExportRootDir, kindDefault: null, list, seen);
 
-        // 登记表里有、目录里没有 = 被外面删掉了。仍然列出来（标 Missing），
+        // 登记表里有、两库目录里都没有 = 被外面删掉了。仍然列出来（标 Missing），
         // 否则用户看到的是「资产自己消失了」，而实际上它还可能被好几个样式引用着。
         foreach (var row in _host.Assets.Rows)
         {
@@ -182,8 +190,33 @@ public sealed class AssetCatalog
                 row.Material, null, [], null, ShapeVersion, row.Source) { Missing = true });
         }
 
-        list.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
         _manifests = list;
         return list;
+    }
+
+    private static void ScanRoot(string root, string? kindDefault, List<NewAssetManifest> list, HashSet<string> seen)
+    {
+        if (!Directory.Exists(root)) return;
+        foreach (var dir in Directory.EnumerateDirectories(root))
+        {
+            var file = Path.Combine(dir, "asset.json");
+            if (!File.Exists(file)) continue;
+            try
+            {
+                var manifest = JsonSerializer.Deserialize<NewAssetManifest>(
+                    File.ReadAllText(file), NewAssetManifest.Json);
+                if (manifest != null && !string.IsNullOrWhiteSpace(manifest.Name))
+                {
+                    // 清单不写 Kind 的（导入库 / 旧数据）= 导入件
+                    if (kindDefault != null && manifest.Kind == null) manifest = manifest with { Kind = kindDefault };
+                    list.Add(manifest);
+                    seen.Add(manifest.Name);
+                }
+            }
+            catch (Exception e)
+            {
+                AppPaths.Log($"New asset manifest unreadable: {file} ({e.Message})");
+            }
+        }
     }
 }

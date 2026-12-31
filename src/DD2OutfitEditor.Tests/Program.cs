@@ -89,6 +89,7 @@ internal static partial class Program
         AssetFingerprints();
         ReplaceRevert();
         ReplaceListAndRevertAll();
+        TwoLibraryEdited();
         PackRetargetFailure();
         ExportPlannerPlan();
         CrossSlotRules();

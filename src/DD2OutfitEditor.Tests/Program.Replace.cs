@@ -6,9 +6,7 @@ namespace DD2OutfitEditor.Tests;
 
 internal static partial class Program
 {
-    // ---- 网格修改（改组）落盘的替换件：网格管理第三段 + 还原回原版 ----
-    // 判据：还原只删导入库那一件（目录 + 登记行），原版名 / id 不动（样式行本来指的就是它）；
-    // 手动导入的（Replace=false）一律拒；还原过的不能再还原。
+    // ---- 两库：导入库只放原件、导出库放派生件（replace / edited / cross-slot）；还原 = 删导出库那件 ----
     private static void ReplaceRevert()
     {
         var host = new AppHost();
@@ -17,38 +15,39 @@ internal static partial class Program
 
         const string keep = "pants_9001_wl_f";
         const string drop = "pants_9002_wl_f";
-        var root = NewAssetState.RootDir;
-        var keepDir = Path.Combine(root, keep);
-        var dropDir = Path.Combine(root, drop);
+        var keepDir = Path.Combine(NewAssetState.RootDir, keep);          // 导入库原件
+        var dropDir = Path.Combine(NewAssetState.ExportRootDir, drop);    // 导出库替换件（原版改组覆盖）
         try
         {
             Directory.CreateDirectory(keepDir);
             Directory.CreateDirectory(dropDir);
 
-            // 手动导入的（Replace 默认 false）：不是替换件，还原必须拒
+            // 导入库原件（Kind 空）：不是派生件，还原 / 删派生必须拒
             var manual = new NewAssetManifest(keep, StylesBuilder.HashName(keep), "pants", "wl", "F", 9001,
                 null, null, ["natives/STM/pants/900/keep.mesh.1"], null, 0);
             File.WriteAllText(Path.Combine(keepDir, "asset.json"),
                 JsonSerializer.Serialize(manual, NewAssetManifest.Json));
 
-            // 改组的替换件：原名 + 原版条目路径的松散覆盖
+            // 导出库：原版网格改组的覆盖件（Kind replace，原名 + 原版条目路径的松散覆盖）
             var replace = new NewAssetManifest(drop, StylesBuilder.HashName(drop), "pants", "wl", "F", 9002,
-                null, null, ["natives/STM/Character/_kit/_equipment/pants/900/drop.mesh.1"], [0, 30], 0,
-                null, null, null, Replace: true);
+                null, "replace", ["natives/STM/Character/_kit/_equipment/pants/900/drop.mesh.1"], [0, 30], 0,
+                drop, AssetCatalog.KindReplace, drop);
             File.WriteAllText(Path.Combine(dropDir, "asset.json"),
                 JsonSerializer.Serialize(replace, NewAssetManifest.Json));
 
-            Check("replace.listed", state.Assets.Any(a => a.Replace && a.Name == drop), "替换件没进清单");
-            Eq("replace.manual-not-replace", true, state.Assets.Any(a => !a.Replace && a.Name == keep));
+            Check("replace.listed", state.Assets.Any(a => a.IsReplace && a.Name == drop), "派生件没进清单");
+            Eq("replace.manual-not-derived", true, state.Assets.Any(a => a.IsImport && a.Name == keep));
+            Check("replace.isReplaced", state.IsReplaced(drop) && !state.IsReplaced(keep));
+            Check("replace.canRevert", state.CanRevert(drop) && !state.CanRevert(keep));
 
             Eq("replace.revert.refuse-manual", "not_replacement", state.RevertReplace(keep) ?? "(null)");
-            Check("replace.revert.keep-dir", Directory.Exists(keepDir), "拒了还删了目录");
+            Check("replace.revert.keep-dir", Directory.Exists(keepDir), "拒了还删了导入库目录");
 
             Eq("replace.revert.ok", "(null)", state.RevertReplace(drop) ?? "(null)");
-            Check("replace.revert.dir-gone", !Directory.Exists(dropDir), "导入库那一件没删掉");
+            Check("replace.revert.dir-gone", !Directory.Exists(dropDir), "导出库那一件没删掉");
             Check("replace.revert.gone-from-list", state.Assets.All(a => a.Name != drop), "还原后还在清单里");
             Eq("replace.revert.registry-gone", null, host.Assets.FindByName(drop));
-            // 还原先挪到导入库外备份区、成功后才删：备份区不留残留、也不会被当成一件资产再扫回来
+            // 还原先挪到两库外备份区、成功后才删：备份区不留残留、也不会被当成一件资产再扫回来
             var revertBackups = Path.Combine(AppPaths.DataDir, "backups", "mesh-revert");
             Check("replace.revert.backup-cleaned",
                 !Directory.Exists(revertBackups) ||
@@ -113,7 +112,7 @@ internal static partial class Program
         }
     }
 
-    // ---- 修改管理左栏的两个 Core 入口：列替换件名（只要目录在的 Replace 件）、全部还原 ----
+    // ---- 修改管理左栏的数据源：导出库全部派生件（目录在的），全部恢复只删导出库、导入库原件不动 ----
     private static void ReplaceListAndRevertAll()
     {
         var host = new AppHost();
@@ -123,38 +122,103 @@ internal static partial class Program
         const string manual = "pants_9011_wl_f";
         const string repA = "pants_9012_wl_f";
         const string repB = "pants_9013_wl_f";
-        var root = NewAssetState.RootDir;
-        var dirs = new[] { manual, repA, repB }.Select(n => Path.Combine(root, n)).ToArray();
+        var importDir = Path.Combine(NewAssetState.RootDir, manual);
+        var dirs = new[] { repA, repB }.Select(n => Path.Combine(NewAssetState.ExportRootDir, n)).ToArray();
         try
         {
-            foreach (var dir in dirs) Directory.CreateDirectory(dir);
-            File.WriteAllText(Path.Combine(dirs[0], "asset.json"), JsonSerializer.Serialize(
+            Directory.CreateDirectory(importDir);
+            File.WriteAllText(Path.Combine(importDir, "asset.json"), JsonSerializer.Serialize(
                 new NewAssetManifest(manual, StylesBuilder.HashName(manual), "pants", "wl", "F", 9011, null, null, ["x"], null, 0),
                 NewAssetManifest.Json));
-            foreach (var (name, number, dir) in new[] { (repA, 9012, dirs[1]), (repB, 9013, dirs[2]) })
+            foreach (var (name, number, dir) in new[] { (repA, 9012, dirs[0]), (repB, 9013, dirs[1]) })
             {
+                Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(
                     new NewAssetManifest(name, StylesBuilder.HashName(name), "pants", "wl", "F", number, null, null, ["x"], null, 0,
-                        null, null, null, Replace: true),
+                        name, AssetCatalog.KindReplace, name),
                     NewAssetManifest.Json));
             }
 
             var names = state.ReplacedNames();
             Eq("replace.list.count", 2, names.Count);
-            Check("replace.list.noManual", names.All(n => n != manual));
+            Eq("replace.list.noImport", false, names.Contains(manual));
             Eq("replace.list.sorted", repA, names[0]);
 
             Eq("replace.revertAll.count", 2, state.RevertAllReplaces());
-            Check("replace.revertAll.dirsGone", !Directory.Exists(dirs[1]) && !Directory.Exists(dirs[2]));
-            Check("replace.revertAll.manualKept", Directory.Exists(dirs[0]));
+            Check("replace.revertAll.dirsGone", !Directory.Exists(dirs[0]) && !Directory.Exists(dirs[1]));
+            Check("replace.revertAll.importKept", Directory.Exists(importDir));
             Eq("replace.revertAll.nowEmpty", 0, state.ReplacedNames().Count);
         }
         finally
         {
+            try { if (Directory.Exists(importDir)) Directory.Delete(importDir, true); } catch { /* 尽力清理 */ }
             foreach (var dir in dirs)
             {
                 try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { /* 尽力清理 */ }
             }
+        }
+    }
+
+    // ---- 两库关系：导入件改组 → 导出库多一件同名 edited，导入库原件不动；导入原件引用数含派生件、有派生件不可删 ----
+    private static void TwoLibraryEdited()
+    {
+        var host = new AppHost();
+        var workspace = new WorkspaceState(host, new EditStore());
+        var state = new NewAssetState(host, workspace);
+        const string name = "pants_9020_wl_f";
+        const string rel = "natives/STM/Character/_kit/_equipment/pants/9020/pants_9020_wl_f.mesh.1";
+        const string shellRel = "natives/STM/AppSystem/CharaEdit/ch000/Parts/pants/wl/mesh/pants_9020_wl_f.pfb.18";
+        var importDir = Path.Combine(NewAssetState.RootDir, name);
+        var exportDir = Path.Combine(NewAssetState.ExportRootDir, name);
+        var importMesh = Path.Combine(importDir, rel.Replace('/', Path.DirectorySeparatorChar));
+        var importShell = Path.Combine(importDir, shellRel.Replace('/', Path.DirectorySeparatorChar));
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(importMesh)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(importShell)!);
+            var orig = new byte[] { 1, 2, 3, 4 };
+            File.WriteAllBytes(importMesh, orig);
+            File.WriteAllBytes(importShell, [9, 9]);
+            var manifest = new NewAssetManifest(name, StylesBuilder.HashName(name), "pants", "wl", "F", 9020,
+                null, null, [rel, shellRel], [0], 9, name);
+            File.WriteAllText(Path.Combine(importDir, "asset.json"), JsonSerializer.Serialize(manifest, NewAssetManifest.Json));
+            host.Assets.Upsert(new AssetRecord(manifest.Id, name, 9020, "pants", "wl", "F",
+                AssetRegistry.FingerprintOf(importMesh), null, name, "now"));
+
+            var edited = state.WriteMesh(name, new byte[] { 5, 6, 7, 8 }, [0, 3]);
+            Eq("twoLib.edited.write", "(null)", edited ?? "(null)");
+            // 导入库原件一字节不动
+            Check("twoLib.import.untouched", File.ReadAllBytes(importMesh).AsSpan().SequenceEqual(orig) && File.Exists(importShell));
+            // 导出库多一件同名 edited（继承导入件文件 + 新 mesh 字节）
+            Check("twoLib.export.exists", Directory.Exists(exportDir) && File.Exists(Path.Combine(exportDir, "asset.json")));
+            var entry = state.Assets.Single(a => a.IsEdited && a.Name == name);
+            Eq("twoLib.edited.kind", AssetCatalog.KindEdited, entry.Kind ?? "(null)");
+            Eq("twoLib.edited.from", name, entry.From ?? "(null)");
+            Check("twoLib.edited.filesInherited", entry.Files.Contains(shellRel) && entry.Files.Contains(rel));
+            var exportMesh = Path.Combine(exportDir, rel.Replace('/', Path.DirectorySeparatorChar));
+            Check("twoLib.edited.mesh", File.Exists(exportMesh) &&
+                File.ReadAllBytes(exportMesh).AsSpan().SequenceEqual(new byte[] { 5, 6, 7, 8 }));
+            Check("twoLib.edited.shellCopied", File.Exists(Path.Combine(exportDir, shellRel.Replace('/', Path.DirectorySeparatorChar))));
+            Check("twoLib.isReplaced", state.IsReplaced(name) && state.CanRevert(name));
+
+            // 导入原件的引用数把派生件算进去 → 不可删
+            var importEntry = state.Assets.Single(a => a.IsImport && a.Name == name);
+            Eq("twoLib.import.refCount", 1, state.RefCount(importEntry));
+            Check("twoLib.import.children", state.ChildNames(name).Contains(name));
+            Eq("twoLib.import.removeRefused", "asset_in_use", state.RemoveImport(name).Error ?? "(null)");
+            Check("twoLib.import.keptAfterRefuse", Directory.Exists(importDir));
+
+            // 删派生件 → 导出库那件没了，导入库原件重新生效（登记行按导入原件恢复 fp）
+            Eq("twoLib.derived.remove", "(null)", state.RemoveDerived(name).Error ?? "(null)");
+            Check("twoLib.derived.gone", !Directory.Exists(exportDir));
+            Check("twoLib.import.stillThere", File.Exists(importMesh));
+            Eq("twoLib.import.fpRestored", AssetRegistry.FingerprintOf(importMesh), host.Assets.FindByName(name)?.Fp ?? "(null)");
+        }
+        finally
+        {
+            try { if (Directory.Exists(importDir)) Directory.Delete(importDir, true); } catch { /* 尽力清理 */ }
+            try { if (Directory.Exists(exportDir)) Directory.Delete(exportDir, true); } catch { /* 尽力清理 */ }
+            try { host.Assets.Remove(name); } catch { /* 尽力清理 */ }
         }
     }
 }

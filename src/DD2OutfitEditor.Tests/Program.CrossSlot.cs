@@ -66,12 +66,12 @@ internal static partial class Program
 
         const string src = "tops_9001_wb_f";
         const string auto = "pants_9010_wl_f";
-        var dir = Path.Combine(AssetCatalog.RootDir, auto);
+        var dir = Path.Combine(AssetCatalog.ExportRootDir, auto);
         try
         {
             Directory.CreateDirectory(dir);
             var manifest = new NewAssetManifest(auto, StylesBuilder.HashName(auto), "pants", "wl", "F", 9010,
-                null, null, ["x"], null, 0, null, AssetCatalog.OriginAuto, src);
+                null, null, ["x"], null, 0, null, AssetCatalog.KindCrossSlot, src);
             File.WriteAllText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(manifest, NewAssetManifest.Json));
 
             var reuse = svc.Resolve(src, "pants", "wl");

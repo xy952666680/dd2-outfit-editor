@@ -4,9 +4,14 @@ using DD2OutfitEditor.Core;
 namespace DD2OutfitEditor.Web;
 
 /// <summary>
-/// 网格写盘与替换件生命周期（第3批 3B）：原 NewAssetState 的 ValidateMeshWrite / CaptureMeshWriteBackup /
-/// RollbackMeshWrite / WriteMesh / ResolveWriteTargetLocked 与 RevertReplace / ReplacedNames / IsReplaced。
-/// 落盘失败由调用方按回滚点恢复；Changed / MeshReverted 由门面转发。
+/// 网格写盘与导出库派生件生命周期（两库版）：
+/// 「文件修改」页分组手术只写<b>导出库</b>（<c>data/exports/&lt;名&gt;/</c>），导入库原件永不改：
+/// <list type="bullet">
+/// <item>原版网格 → <c>Kind: replace</c>（原名 + 原版条目路径的松散覆盖，只有 mesh 一个文件）；</item>
+/// <item>导入库原件 → <c>Kind: edited</c>（复制导入库那件的全部文件到导出库、只换 mesh 字节，同名同 id 覆盖导入库那份）；</item>
+/// <item>已有派生件（含 cross-slot 跨槽件）→ 原地更新它的 mesh + Gids。</item>
+/// </list>
+/// 还原 / 删除 = 删导出库那一件（原版回 pak、导入件回导入库原件），不再需要 <c>backups/mesh-group</c> 备份。
 /// </summary>
 public sealed class MeshWriteStore
 {
@@ -27,32 +32,36 @@ public sealed class MeshWriteStore
     public event Action? Changed;
     public event Action<string>? MeshReverted;
 
-    /// <summary>这张网格是不是「网格修改」落盘出来的替换件（网格已改；目录没了的登记行不算）。</summary>
+    /// <summary>这张网格有没有「已修改」（导出库里有同名件：replace / edited / cross-slot；目录没了的登记行不算）。</summary>
     public bool IsReplaced(string? name)
     {
         if (string.IsNullOrEmpty(name)) return false;
         lock (_catalog.Gate)
         {
             foreach (var m in _catalog.LoadLocked())
-                if (m.Replace && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase) &&
-                    Directory.Exists(Path.Combine(AssetCatalog.RootDir, m.Name)))
+                if (m.IsDerived && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                    Directory.Exists(Path.Combine(AssetCatalog.ExportRootDir, m.Name)))
                     return true;
             return false;
         }
     }
 
-    /// <summary>网格修改落盘出来的替换件名（目录在的；按名字排序）——修改管理左栏的数据源。</summary>
+    /// <summary>能不能「还原」（删导出库那件回源）：只有原版覆盖件 / 导入件改组副本；跨槽件不能一键还原（会断引用）。</summary>
+    public bool CanRevert(string? name) => FindDerived(name) is { } m && (m.IsReplace || m.IsEdited);
+
+    /// <summary>导出库全部派生件名（replace + edited + cross-slot；目录在的；按名字排序）——修改管理「已修改」页网格栏的数据源。</summary>
     public IReadOnlyList<string> ReplacedNames()
     {
         lock (_catalog.Gate)
             return _catalog.LoadLocked()
-                .Where(m => m.Replace && Directory.Exists(Path.Combine(AssetCatalog.RootDir, m.Name)))
+                .Where(m => m.IsDerived && Directory.Exists(Path.Combine(AssetCatalog.ExportRootDir, m.Name)))
                 .Select(m => m.Name)
+                .Distinct(StringComparer.Ordinal)
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToList();
     }
 
-    /// <summary>全部替换件还原回原版（修改管理的「全部恢复」）；返回还原成功的件数。</summary>
+    /// <summary>全部派生件还原（修改管理的「全部恢复」；有样式槽位引用的那些会被拒）；返回还原成功的件数。</summary>
     public int RevertAllReplaces()
     {
         var count = 0;
@@ -61,27 +70,38 @@ public sealed class MeshWriteStore
         return count;
     }
 
+    private NewAssetManifest? FindDerived(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        lock (_catalog.Gate)
+            return _catalog.LoadLocked().FirstOrDefault(m =>
+                m.IsDerived && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                Directory.Exists(Path.Combine(AssetCatalog.ExportRootDir, m.Name)));
+    }
+
     /// <summary>
-    /// 把「网格修改」页改组落盘出来的替换件还原回原版：删掉导入库里的这一件（目录 + 登记行）。
-    /// 替换件就是原名 + 原版条目路径的松散覆盖，删掉目录后网格自动回落到 pak 里那份原版；
-    /// 样式行一个字节不用动（槽位里的 id / 名字本来就是原版那个）。原件备份
-    /// <c>data/backups/mesh-group/&lt;名&gt;.mesh.orig</c> 保留不删（下次再改组不再重备，仍是真正那份原版）。
+    /// 还原 / 删除导出库那件：删掉 <c>data/exports/&lt;名&gt;/</c>（原版回 pak、导入件回导入库原件）；
+    /// 样式槽位一个字节不用动（replace / edited 的 id / 名字本来就是源那个）。有样式槽位引用一律拒（跨槽件尤其）。
     /// 返回 null = 成功；否则错误码。
     /// </summary>
     public string? RevertReplace(string name)
     {
         if (!AssetCatalog.IsSafeAssetName(name)) return "bad_name";
-        NewAssetManifest? manifest;
-        lock (_catalog.Gate)
-            manifest = _catalog.LoadLocked().FirstOrDefault(m =>
-                m.Replace && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+        var manifest = FindDerived(name);
         if (manifest == null) return "not_replacement";
+        var refs = _workspace.Referrers(manifest.Id);
+        if (refs.Count > 0)
+        {
+            AppPaths.Log($"derive revert refused: {name} (kind {manifest.Kind}) still referenced by {refs.Count} slot(s)");
+            _setError("asset_in_use");
+            return "asset_in_use";
+        }
 
         lock (_catalog.Gate)
         {
-            var dir = Path.Combine(AssetCatalog.RootDir, manifest.Name);
+            var dir = Path.Combine(AssetCatalog.ExportRootDir, manifest.Name);
             var hadDir = Directory.Exists(dir);
-            // 先把目录挪到导入库外（备份区不归 LoadLocked 扫描）：删登记失败可原样挪回，成功后再删
+            // 先把目录挪到导入库 / 导出库之外的备份区：删登记失败可原样挪回，成功后再删
             var backupRoot = Path.Combine(AppPaths.DataDir, "backups", "mesh-revert");
             var backup = Path.Combine(backupRoot, manifest.Name + "-" + Guid.NewGuid().ToString("N"));
             if (hadDir)
@@ -93,24 +113,25 @@ public sealed class MeshWriteStore
                 }
                 catch (Exception e)
                 {
-                    AppPaths.Log($"Mesh replacement revert failed {manifest.Name}: move dir: {e.Message}");
+                    AppPaths.Log($"Derive revert failed {manifest.Name}: move dir: {e.Message}");
                     _setError("io_error");
                     return "io_error";
                 }
             }
 
-            var hadRow = _host.Assets.FindByName(manifest.Name) != null;
-            var removed = !hadRow || _host.Assets.Remove(manifest.Name);
-            if (!removed)
+            _host.Assets.Remove(manifest.Name);
+            _catalog.InvalidateLocked();
+            var back = _catalog.LoadLocked().FirstOrDefault(m => m.IsImport && !m.Missing &&
+                string.Equals(m.Name, manifest.Name, StringComparison.OrdinalIgnoreCase));
+            if (back != null)
             {
-                if (hadDir && Directory.Exists(backup) && !Directory.Exists(dir))
-                {
-                    try { Directory.Move(backup, dir); }
-                    catch (Exception e) { AppPaths.Log($"Mesh replacement revert rollback move failed {manifest.Name}: {e.Message}"); }
-                }
-                AppPaths.Log($"Mesh replacement revert failed {manifest.Name}: registry remove");
-                _setError("io_error");
-                return "io_error";
+                var meshRel = back.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
+                var meshPath = meshRel == null ? null : Path.Combine(AssetCatalog.RootDir, back.Name, meshRel.Replace('/', Path.DirectorySeparatorChar));
+                _host.Assets.Upsert(new AssetRecord(
+                    back.Id, back.Name, back.Number, back.Category ?? "", back.Part, back.Gender,
+                    meshPath != null && File.Exists(meshPath) ? AssetRegistry.FingerprintOf(meshPath) : "",
+                    back.Material, back.Source,
+                    DateTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
             }
 
             try
@@ -119,21 +140,20 @@ public sealed class MeshWriteStore
             }
             catch (Exception e)
             {
-                // 备份区不在导入库扫描范围：删不掉只留垃圾，不影响还原结果
-                AppPaths.Log($"Mesh replacement revert backup cleanup failed {backup}: {e.Message}");
+                // 备份区不在两库扫描范围：删不掉只留垃圾，不影响还原结果
+                AppPaths.Log($"Derive revert backup cleanup failed {backup}: {e.Message}");
             }
-            _catalog.InvalidateLocked();
-            _catalog.ApplyToHost();   // 索引里别留着已删掉的网格
+            _catalog.ApplyToHost();
         }
-        AppPaths.Log($"Mesh replacement reverted: {manifest.Name} (import dir removed; original mesh applies again)");
+        AppPaths.Log($"Derived asset reverted: {manifest.Name} (kind {manifest.Kind}; exports entry removed, source applies again)");
         MeshReverted?.Invoke(manifest.Name);
         Changed?.Invoke();
         return null;
     }
 
     /// <summary>
-    /// 网格手术写盘前预检（只读）：名字安全 / 网格为空 / 已有清单的网格相对路径 / 原版条目路径可解析且落在 natives/。
-    /// 返回 null = 可以写；否则错误码（与 <see cref="WriteMesh"/> 一致）。
+    /// 网格手术写盘前预检（只读）：名字安全 / 目标网格相对路径可解析
+    /// （导出库已有件 → 它的；导入库原件 → 沿用它的相对路径建 edited 覆盖；原版 → 游戏条目路径）。返回 null = 可以写。
     /// </summary>
     public string? ValidateMeshWrite(string meshName)
     {
@@ -141,7 +161,7 @@ public sealed class MeshWriteStore
         _catalog.Refresh();
         lock (_catalog.Gate)
         {
-            var tail = ResolveWriteTargetLocked(meshName, requireEmptyBytes: false);
+            var tail = ResolveWriteTargetLocked(meshName);
             return tail.Error;
         }
     }
@@ -158,7 +178,7 @@ public sealed class MeshWriteStore
         _catalog.Refresh();
         lock (_catalog.Gate)
         {
-            var target = ResolveWriteTargetLocked(meshName, requireEmptyBytes: false);
+            var target = ResolveWriteTargetLocked(meshName);
             if (target.Error != null) return null;
             var meshPath = Path.Combine(target.Dir, target.Rel.Replace('/', Path.DirectorySeparatorChar));
             var manifestPath = Path.Combine(target.Dir, "asset.json");
@@ -174,7 +194,7 @@ public sealed class MeshWriteStore
         }
     }
 
-    /// <summary>回滚 <see cref="WriteMesh"/>：恢复旧 mesh / asset.json / 登记行（新替换件则整目录删掉），刷索引。</summary>
+    /// <summary>回滚 <see cref="WriteMesh"/>：恢复旧 mesh / asset.json / 登记行（新建的导出件则整目录删掉），刷索引。</summary>
     public void RollbackMeshWrite(MeshWriteBackup backup)
     {
         lock (_catalog.Gate)
@@ -212,44 +232,42 @@ public sealed class MeshWriteStore
         AppPaths.Log($"mesh write rollback: {backup.AssetName}");
     }
 
-    /// <summary>解析一件网格的写入目标（目录 / 相对路径 / 已有清单 / 错误码）；只读，不建目录。</summary>
-    private (string Dir, string Rel, NewAssetManifest? Manifest, string? Error) ResolveWriteTargetLocked(
-        string meshName, bool requireEmptyBytes)
+    /// <summary>解析一件网格的写入目标（导出库目标目录 / 网格相对路径 / 已有导出件清单 / 错误码）；只读，不建目录。</summary>
+    private (string Dir, string Rel, NewAssetManifest? Manifest, NewAssetManifest? Import, string? Error) ResolveWriteTargetLocked(string meshName)
     {
         var list = _catalog.LoadLocked();
-        var manifest = list.FirstOrDefault(m => !m.Missing &&
+        var derived = list.FirstOrDefault(m => m.IsDerived &&
             string.Equals(m.Name, meshName, StringComparison.OrdinalIgnoreCase));
-        var dir = Path.Combine(AssetCatalog.RootDir, manifest?.Name ?? meshName);
-        string rel;
-        if (manifest != null)
+        var dir = Path.Combine(AssetCatalog.ExportRootDir, derived?.Name ?? meshName);
+        if (derived != null)
         {
-            var meshRel = manifest.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
-            if (meshRel == null) return (dir, "", manifest, "mesh_file_missing");
-            rel = meshRel;
+            var meshRel = derived.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
+            if (meshRel == null) return (dir, "", derived, null, "mesh_file_missing");
+            return (dir, meshRel, derived, null, null);
         }
-        else
+        var import = list.FirstOrDefault(m => m.IsImport && !m.Missing &&
+            string.Equals(m.Name, meshName, StringComparison.OrdinalIgnoreCase));
+        if (import != null)
         {
-            // 原版：沿用它在游戏里的条目路径（带版本后缀）当松散覆盖路径
-            var entryPath = _host.Files.PathOf(meshName, "mesh");
-            if (string.IsNullOrWhiteSpace(entryPath)) return (dir, "", null, "mesh_not_found");
-            rel = entryPath.Replace('\\', '/');
-            if (rel.StartsWith("natives/", StringComparison.OrdinalIgnoreCase) == false)
-            {
-                AppPaths.Log($"mesh write refused {meshName}: entry path not under natives/ ({rel})");
-                return (dir, rel, null, "mesh_path_unsupported");
-            }
+            var meshRel = import.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
+            if (meshRel == null) return (dir, "", null, import, "mesh_file_missing");
+            return (dir, meshRel, null, import, null);
         }
-        return (dir, rel, manifest, null);
+        // 原版：沿用它在游戏里的条目路径（带版本后缀）当松散覆盖路径
+        var entryPath = _host.Files.PathOf(meshName, "mesh");
+        if (string.IsNullOrWhiteSpace(entryPath)) return (dir, "", null, null, "mesh_not_found");
+        var rel = entryPath.Replace('\\', '/');
+        if (rel.StartsWith("natives/", StringComparison.OrdinalIgnoreCase) == false)
+        {
+            AppPaths.Log($"mesh write refused {meshName}: entry path not under natives/ ({rel})");
+            return (dir, rel, null, null, "mesh_path_unsupported");
+        }
+        return (dir, rel, null, null, null);
     }
 
     /// <summary>
-    /// 「文件修改」页分组手术的落盘：把改后的网格字节写进导入库。
-    /// <list type="bullet">
-    /// <item>已是导入资产（含已有替换件）：原地覆盖它的网格文件 + 同步 asset.json 的 Gids / 登记表 fp；</item>
-    /// <item>原版网格（pak 里只读）：建一件<b>替换件</b>——名字 / id 都不变，只写一条原名 + 原版条目路径的松散覆盖
-    /// （不造壳、不写 prefab 登记、样式行 id 不动），首次改前把原件备份到 data/backups/mesh-group/。</item>
-    /// </list>
-    /// 返回 null = 成功；否则错误码（语言包翻译）。调用方负责给新 gid 补掩码位。
+    /// 「文件修改」页分组手术的落盘（只写导出库）：把改后的网格字节写进导出库并写清单 / 登记行。
+    /// 返回 null = 成功；否则错误码。调用方负责给新 gid 补掩码位。
     /// </summary>
     public string? WriteMesh(string meshName, byte[] bytes, int[] gids)
     {
@@ -259,65 +277,54 @@ public sealed class MeshWriteStore
 
         lock (_catalog.Gate)
         {
-            var list = _catalog.LoadLocked();
-            var manifest = list.FirstOrDefault(m => !m.Missing && string.Equals(m.Name, meshName, StringComparison.OrdinalIgnoreCase));
-            var dir = Path.Combine(AssetCatalog.RootDir, manifest?.Name ?? meshName);
-            string rel;
+            var target = ResolveWriteTargetLocked(meshName);
+            if (target.Error != null) return target.Error;
+            var dir = target.Dir;
+            var rel = target.Rel;
+            var path = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
             NewAssetManifest next;
-            var original = manifest;
-
-            if (manifest != null)
+            if (target.Manifest != null)
             {
-                var meshRel = manifest.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
-                if (meshRel == null) return "mesh_file_missing";
-                rel = meshRel;
+                // 导出库已有件（改组件 / 跨槽件）：原地更新 mesh + Gids
+                AtomicFile.WriteBytes(path, bytes);
+                var files = target.Manifest.Files.Contains(rel, StringComparer.Ordinal)
+                    ? target.Manifest.Files
+                    : [.. target.Manifest.Files, rel];
+                next = target.Manifest with { Gids = gids, Files = files };
             }
-            else
+            else if (target.Import != null)
             {
-                // 原版：沿用它在游戏里的条目路径（带版本后缀）当松散覆盖路径
-                var entryPath = _host.Files.PathOf(meshName, "mesh");
-                if (string.IsNullOrWhiteSpace(entryPath)) return "mesh_not_found";
-                rel = entryPath.Replace('\\', '/');
-                if (rel.StartsWith("natives/", StringComparison.OrdinalIgnoreCase) == false)
+                // 导入库原件 → 导出库复制一份全部文件、只换 mesh 字节（同名同 id 覆盖导入库那份），Kind = edited
+                var srcDir = Path.Combine(AssetCatalog.RootDir, target.Import.Name);
+                var files = new HashSet<string>(target.Import.Files, StringComparer.Ordinal);
+                if (Directory.Exists(srcDir))
                 {
-                    AppPaths.Log($"mesh write refused {meshName}: entry path not under natives/ ({rel})");
-                    return "mesh_path_unsupported";
-                }
-            }
-
-            var target = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-
-            if (manifest == null)
-            {
-                // 首次把原版网格改成替换件：备份原件（只备一次，保留最初那份）
-                var backupDir = Path.Combine(AppPaths.DataDir, "backups", "mesh-group");
-                var backupFile = Path.Combine(backupDir, meshName + ".mesh.orig");
-                if (!File.Exists(backupFile))
-                {
-                    var originalBytes = _host.Files.Read(meshName, "mesh");
-                    if (originalBytes != null)
+                    foreach (var file in Directory.EnumerateFiles(srcDir, "*", SearchOption.AllDirectories))
                     {
-                        Directory.CreateDirectory(backupDir);
-                        AtomicFile.WriteBytes(backupFile, originalBytes);
-                        AppPaths.Log($"mesh backup: {backupFile}");
+                        var r = Path.GetRelativePath(srcDir, file).Replace('\\', '/');
+                        if (string.Equals(r, "asset.json", StringComparison.OrdinalIgnoreCase)) continue;
+                        var dst = Path.Combine(dir, r.Replace('/', Path.DirectorySeparatorChar));
+                        Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                        File.Copy(file, dst, overwrite: true);
+                        files.Add(r);
                     }
                 }
-            }
-
-            AtomicFile.WriteBytes(target, bytes);
-
-            if (original != null)
-            {
-                // 只更新 Gids —— Files 绝不能截成 [rel]：资产条目靠 Files 决定进包哪些文件，
-                // 少了 pfb 壳 / prefab 登记 / mdf2 / clsp → 游戏里这个 mesh id 查不到（整部位不渲染）。
-                var files = original.Files.Contains(rel, StringComparer.Ordinal)
-                    ? original.Files
-                    : [.. original.Files, rel];
-                next = original with { Gids = gids, Files = files };
+                AtomicFile.WriteBytes(path, bytes);
+                files.Add(rel);
+                next = target.Import with
+                {
+                    Gids = gids,
+                    Files = files.OrderBy(f => f, StringComparer.Ordinal).ToList(),
+                    Kind = AssetCatalog.KindEdited,
+                    From = target.Import.Name,
+                };
             }
             else
             {
+                // 原版网格 → 导出库替换件（原名 + 原版条目路径的松散覆盖，只有 mesh 一个文件；不造壳 / 不写 prefab 登记）
+                AtomicFile.WriteBytes(path, bytes);
                 var parsed = NewAssetService.TryParse(meshName, out var category, out var number, out var part, out var gender);
                 if (!parsed)
                 {
@@ -328,11 +335,13 @@ public sealed class MeshWriteStore
                 }
                 next = new NewAssetManifest(
                     meshName, StylesBuilder.HashName(meshName), category, part, gender, number,
-                    null, "replace", [rel], gids, ShapeVersion, meshName, null, null, Replace: true);
+                    null, "replace", [rel], gids, ShapeVersion, meshName,
+                    AssetCatalog.KindReplace, meshName);
             }
+
             AtomicFile.WriteText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(next, NewAssetManifest.Json));
 
-            var fp = AssetRegistry.FingerprintOf(target);
+            var fp = AssetRegistry.FingerprintOf(path);
             _host.Assets.Upsert(new AssetRecord(
                 next.Id, next.Name, next.Number, next.Category ?? "", next.Part, next.Gender,
                 fp, next.Material, next.Source,
@@ -341,7 +350,7 @@ public sealed class MeshWriteStore
             _catalog.ApplyToHost();
         }
         _workspace.RegisterExtraName(meshName);
-        AppPaths.Log($"Mesh written: {meshName} ({bytes.Length} bytes)");
+        AppPaths.Log($"Mesh written to exports: {meshName} ({bytes.Length} bytes)");
         Changed?.Invoke();
         return null;
     }

@@ -21,7 +21,7 @@
         var canUndo = target is not null && FileEdit.CanUndo([mesh]);
         var canRedo = target is not null && FileEdit.CanRedo([mesh]);
         var meta = target is null ? "" : MetaLine(target);
-        var restorable = target is not null && Assets.IsReplaced(mesh);
+        var restorable = target is not null && Assets.CanRevert(mesh);
         var viewSeg = target is null ? (ViewSeg?)null : ViewSegState(mesh);
     }
 

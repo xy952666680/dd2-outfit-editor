@@ -4,7 +4,7 @@ using DD2OutfitEditor.Core;
 
 namespace DD2OutfitEditor.Web;
 
-/// <summary>一条已导入资产的落盘清单（<c>data/imports/&lt;名字&gt;/asset.json</c>）。</summary>
+/// <summary>一条资产的落盘清单：导入库 <c>data/imports/&lt;名字&gt;/asset.json</c>，导出库 <c>data/exports/&lt;名字&gt;/asset.json</c>。</summary>
 public sealed record NewAssetManifest(
     string Name,
     uint Id,
@@ -18,11 +18,10 @@ public sealed record NewAssetManifest(
     int[]? Gids = null,
     int Shape = 0,
     string? Source = null,
-    // "auto" = 保存时跨槽生成的副本（不是用户手动导入的）；手动导入没有这两个字段
-    string? Origin = null,
-    string? From = null,
-    // 「文件修改」页的分组手术把原版网格改成了替换件（松散覆盖、不造壳 / 不写 prefab 登记）时为 true
-    bool Replace = false)
+    // 派生件（导出库）用：replace = 原版网格改组覆盖件 / edited = 导入件改组副本 / cross-slot = 跨槽生成件；
+    // From = 跨槽件的源网格名；导入库原件没有这两个字段
+    string? Kind = null,
+    string? From = null)
 {
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -33,9 +32,17 @@ public sealed record NewAssetManifest(
     [JsonIgnore]
     public string Title => $"{Category} {Number:000}{(Part == null ? "" : " " + Part)} {Gender}";
 
-    /// <summary>跨槽生成的（保存时转出的目标槽副本）——网格管理弹窗靠它分区：导入网格列表 / 改组网格列表 / 跨槽网格列表。</summary>
+    /// <summary>派生件（导出库）：Kind 非空。导入库原件 Kind 为空。</summary>
     [JsonIgnore]
-    public bool Auto => string.Equals(Origin, AssetCatalog.OriginAuto, StringComparison.Ordinal);
+    public bool IsDerived => !string.IsNullOrEmpty(Kind);
+
+    [JsonIgnore] public bool IsImport => !IsDerived;
+    [JsonIgnore] public bool IsReplace => string.Equals(Kind, AssetCatalog.KindReplace, StringComparison.Ordinal);
+    [JsonIgnore] public bool IsEdited => string.Equals(Kind, AssetCatalog.KindEdited, StringComparison.Ordinal);
+    [JsonIgnore] public bool IsCrossSlot => string.Equals(Kind, AssetCatalog.KindCrossSlot, StringComparison.Ordinal);
+
+    /// <summary>这件清单的库目录（导入库 / 导出库）。</summary>
+    [JsonIgnore] public string RootDir => AssetCatalog.RootFor(Kind);
 
     /// <summary>
     /// 目录已经不在了（被外面删掉），但登记行还在：不能进候选、不能注销，只能「恢复」或在清空引用后注销。
@@ -83,8 +90,8 @@ public sealed class NewAssetState
     private readonly MeshWriteStore _meshWrite;
     private readonly CrossSlotService _crossSlot;
 
-    /// <summary>manifest 的 <c>Origin</c>：跨槽生成的副本用这个值（手动导入留空）。</summary>
-    public const string OriginAuto = AssetCatalog.OriginAuto;
+    /// <summary>清单 <c>Kind</c>：跨槽生成件（导出库）。</summary>
+    public const string KindCrossSlot = AssetCatalog.KindCrossSlot;
 
     public NewAssetState(AppHost host, WorkspaceState workspace)
     {
@@ -103,7 +110,11 @@ public sealed class NewAssetState
         workspace.CrossSlotRollback = _crossSlot.Rollback;
     }
 
+    /// <summary>导入库根（手动导入原件）。</summary>
     public static string RootDir => AssetCatalog.RootDir;
+
+    /// <summary>导出库根（全部派生件：replace / edited / cross-slot）。</summary>
+    public static string ExportRootDir => AssetCatalog.ExportRootDir;
 
     public IReadOnlyList<NewAssetManifest> Assets => _catalog.Assets;
 
@@ -121,7 +132,11 @@ public sealed class NewAssetState
         string? sourceHint = null) =>
         _import.Import(meshPath, mdfPath, chainPath, clspPath, name, sourceHint);
 
-    public RemoveResult Remove(string name) => _import.Remove(name);
+    /// <summary>删导入库原件（引用 = 样式槽位 + 由它派生的导出库件；有引用拒绝）。</summary>
+    public RemoveResult RemoveImport(string name) => _import.RemoveImport(name);
+
+    /// <summary>删导出库派生件（样式槽位有引用拒绝）。</summary>
+    public RemoveResult RemoveDerived(string name) => _import.RemoveDerived(name);
 
     public NewAssetResult Restore(string name, string meshPath) => _import.Restore(name, meshPath);
 
@@ -132,7 +147,21 @@ public sealed class NewAssetState
     /// <summary>这个 id 被哪些样式槽位引用（只算会进包的），界面用它显示数字与明细。</summary>
     public IReadOnlyList<WorkspaceState.AssetRef> Referrers(uint id) => _workspace.Referrers(id);
 
+    /// <summary>
+    /// 一行资产的总引用数：样式槽位引用；导入库原件再加「由它派生的导出库件」（改组件 / 跨槽件）——
+    /// 有派生件时导入原件不可删（删了派生件的源就没了）。
+    /// </summary>
+    public int RefCount(NewAssetManifest asset) =>
+        _workspace.Referrers(asset.Id).Count + (asset.IsImport ? ChildNames(asset.Name).Count : 0);
+
+    /// <summary>由这件导入原件派生出来的导出库件名字（改组件 / 跨槽件）。</summary>
+    public IReadOnlyList<string> ChildNames(string name) => _catalog.DerivedChildrenOf(name);
+
+    /// <summary>导出库里有同名件 = 已修改（replace / edited / cross-slot）。</summary>
     public bool IsReplaced(string? name) => _meshWrite.IsReplaced(name);
+
+    /// <summary>能不能「还原」（删导出库那件回源）：只有原版覆盖件 / 导入件改组副本。</summary>
+    public bool CanRevert(string? name) => _meshWrite.CanRevert(name);
     public IReadOnlyList<string> ReplacedNames() => _meshWrite.ReplacedNames();
     public int RevertAllReplaces() => _meshWrite.RevertAllReplaces();
     public string? RevertReplace(string name) => _meshWrite.RevertReplace(name);

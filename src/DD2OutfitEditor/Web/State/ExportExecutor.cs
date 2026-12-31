@@ -5,8 +5,8 @@ namespace DD2OutfitEditor.Web;
 
 /// <summary>
 /// 导出计划执行（第3批 3B）：原 NewAssetState 的 PlanExport / ExecuteExport / Pack（只校验 + 打包，不生成资产）
-/// 与导出静态工具（MaskOf / AlignSkinIds / ReferencedByExport / SelectUsed）。只读计划失败零写盘；
-/// 执行失败只回滚本次新建的转槽资产；Changed 由门面转发。
+/// 与导出静态工具（MaskOf / AlignSkinIds / ReferencedByExport / SelectUsed）。
+/// 两库版：入包资产取「有效件」——同名时导出库的派生件（edited / replace）盖过导入库原件。
 /// </summary>
 public sealed class ExportExecutor
 {
@@ -26,6 +26,13 @@ public sealed class ExportExecutor
 
     /// <summary>导出准备结果：校验过的条目 + 入包资产名（跨槽引用在保存时已转资产，导出不生成任何东西）。</summary>
     public sealed record ExportPrepared(IReadOnlyList<ExportEntry> Entries, IReadOnlyList<string> PickedNames);
+
+    /// <summary>有效件：同名时导出库派生件盖过导入库原件（两库并存同名的 edited / replace 用这份）。</summary>
+    private static List<NewAssetManifest> Effective(List<NewAssetManifest> list) =>
+        list.Where(m => !m.Missing)
+            .GroupBy(m => m.Name, StringComparer.Ordinal)
+            .Select(g => g.FirstOrDefault(m => m.IsDerived) ?? g.First())
+            .ToList();
 
     /// <summary>
     /// 导出第 1 步（只读）：按磁盘现状对账、查悬空引用、选入包资产（含替换件）、校验指纹未过期。
@@ -52,15 +59,16 @@ public sealed class ExportExecutor
         }
         entryList = plan.Entries.ToList();
 
+        var effective = Effective(list);
         var usedIds = ExportService.UsedIds(entryList);
-        var picked = SelectUsed(list, usedIds);
+        var picked = SelectUsed(effective, usedIds);
         var pickedNames = picked.Select(m => m.Name).ToList();
 
-        // 替换件（原版网格被「文件修改」页改过）：被本次导出的样式行用到就随包带上——
+        // 原版覆盖件（replace）：被本次导出的样式行用到就随包带上——
         // 差异里只有掩码之类的改动时不会点名这个网格，但它必须进包，否则游戏里还是原版网格。
-        foreach (var manifest in list)
+        foreach (var manifest in effective)
         {
-            if (!manifest.Replace || pickedNames.Contains(manifest.Name, StringComparer.Ordinal)) continue;
+            if (!manifest.IsReplace || pickedNames.Contains(manifest.Name, StringComparer.Ordinal)) continue;
             if (!ReferencedByExport(manifest, entryList)) continue;
             pickedNames.Add(manifest.Name);
             AppPaths.Log($"pack: replacement {manifest.Name} included (mesh used by exported row)");
@@ -70,13 +78,13 @@ public sealed class ExportExecutor
         // 只在有登记行时判（本次改动前导入的老资产没有 fp，交给 BackfillRegistry 补）。
         foreach (var name in pickedNames)
         {
-            var manifest = list.FirstOrDefault(m => m.Name == name);
+            var manifest = effective.FirstOrDefault(m => m.Name == name);
             if (manifest == null) continue;
             var row = _host.Assets.FindById(manifest.Id);
             if (row == null || string.IsNullOrEmpty(row.Fp)) continue;
             var meshRel = manifest.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
             if (meshRel == null) continue;
-            var meshPath = Path.Combine(AssetCatalog.RootDir, manifest.Name, meshRel.Replace('/', Path.DirectorySeparatorChar));
+            var meshPath = Path.Combine(manifest.RootDir, manifest.Name, meshRel.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(meshPath)) continue;   // 缺文件由打包阶段统一报 import_file_missing
             if (string.Equals(AssetRegistry.FingerprintOf(meshPath), row.Fp, StringComparison.OrdinalIgnoreCase)) continue;
             AppPaths.Log($"pack blocked: {manifest.Name} content changed since import (id {manifest.Id})");
@@ -98,7 +106,7 @@ public sealed class ExportExecutor
         List<NewAssetManifest> all;
         lock (_catalog.Gate) all = _catalog.LoadLocked().ToList();
         var byName = new Dictionary<string, NewAssetManifest>(StringComparer.Ordinal);
-        foreach (var m in all) if (!m.Missing) byName[m.Name] = m;
+        foreach (var m in Effective(all)) byName[m.Name] = m;
         var picked = new List<NewAssetManifest>(plan.PickedNames.Count);
         foreach (var name in plan.PickedNames)
         {
@@ -130,7 +138,7 @@ public sealed class ExportExecutor
         var items = new List<FmmBundle.BundleItem>(picked.Count);
         foreach (var manifest in picked)
         {
-            var dir = Path.Combine(AssetCatalog.RootDir, manifest.Name);
+            var dir = Path.Combine(manifest.RootDir, manifest.Name);
             var files = new List<(string, byte[])>(manifest.Files.Count);
             foreach (var rel in manifest.Files)
             {

@@ -34,7 +34,9 @@ public sealed class CrossSlotService
     {
         if (string.IsNullOrWhiteSpace(sourceName)) return CrossSlotTarget.None;
         var manifests = _catalog.Assets;
-        var source = manifests.FirstOrDefault(m => !m.Missing && string.Equals(m.Name, sourceName, StringComparison.Ordinal));
+        // 源取「有效那件」：同名时导出库（改过的导入件）盖过导入库原件
+        var source = manifests.FirstOrDefault(m => m.IsDerived && !m.Missing && string.Equals(m.Name, sourceName, StringComparison.Ordinal))
+            ?? manifests.FirstOrDefault(m => m.IsImport && !m.Missing && string.Equals(m.Name, sourceName, StringComparison.Ordinal));
 
         string? sourceCategory;
         string? sourcePart;
@@ -60,8 +62,8 @@ public sealed class CrossSlotService
             return CrossSlotTarget.Fail("asset_retarget_failed");
         }
 
-        // 复用：同一（源 → 目标槽）的 auto 资产只有一份，不一路 9001 / 9002…
-        var existing = manifests.FirstOrDefault(m => !m.Missing && m.Auto
+        // 复用：同一（源 → 目标槽）的跨槽件只有一份，不一路 9001 / 9002…
+        var existing = manifests.FirstOrDefault(m => !m.Missing && m.IsCrossSlot
             && string.Equals(m.From, sourceName, StringComparison.Ordinal)
             && string.Equals(m.Category, targetCategory, StringComparison.OrdinalIgnoreCase)
             && string.Equals(m.Part ?? "", targetPart ?? "", StringComparison.OrdinalIgnoreCase));
@@ -80,7 +82,7 @@ public sealed class CrossSlotService
         {
             if (source != null)
             {
-                var dir = Path.Combine(AssetCatalog.RootDir, source.Name);
+                var dir = Path.Combine(source.RootDir, source.Name);
                 string? Find(string ext)
                 {
                     var rel = source.Files.FirstOrDefault(f => f.Contains(ext, StringComparison.OrdinalIgnoreCase));
@@ -116,7 +118,7 @@ public sealed class CrossSlotService
             }
 
             var result = _import.ImportCore(meshPath, mdfPath, chainPath, clspPath, newName, sourceName,
-                AssetCatalog.OriginAuto, sourceName, notify: false);
+                AssetCatalog.KindCrossSlot, sourceName, notify: false);
             if (result.Error != null || result.Name != newName)
             {
                 AppPaths.Log($"cross-slot create failed: {sourceName} -> {targetCategory}|{targetPart ?? "-"}: {result.Error}");
@@ -140,7 +142,7 @@ public sealed class CrossSlotService
         }
     }
 
-    /// <summary>回滚本次保存里新建的 auto 资产：删目录 + 撤登记行 + 撤名字登记 + 刷索引（复用的已有资产不在名单里）。</summary>
+    /// <summary>回滚本次保存里新建的跨槽件（导出库）：删目录 + 撤登记行 + 撤名字登记 + 刷索引（复用的已有资产不在名单里）。</summary>
     public void Rollback(IReadOnlyList<string> names)
     {
         if (names.Count == 0) return;
@@ -148,7 +150,7 @@ public sealed class CrossSlotService
         {
             foreach (var name in names)
             {
-                var dir = Path.Combine(AssetCatalog.RootDir, name);
+                var dir = Path.Combine(AssetCatalog.ExportRootDir, name);
                 try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
                 catch (Exception e) { AppPaths.Log($"cross-slot rollback delete failed {name}: {e.Message}"); }
                 try { _host.Assets.Remove(name); }

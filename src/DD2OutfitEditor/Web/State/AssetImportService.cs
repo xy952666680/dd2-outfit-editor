@@ -4,13 +4,13 @@ using DD2OutfitEditor.Core;
 namespace DD2OutfitEditor.Web;
 
 /// <summary>
-/// 导入 / 恢复 / 注销 / 上传落盘（第3批 3A）：原 NewAssetState 的 Import/ImportCore/Restore/Remove/SaveUploadAsync
+/// 导入 / 恢复 / 删除 / 上传落盘（第3批 3A；两库版）：原 NewAssetState 的 Import/ImportCore/Restore/Remove/SaveUploadAsync
 /// 与启动旧壳修复；共享 <see cref="AssetCatalog.Gate"/>，清单缓存与修复动作走 AssetCatalog。
+/// 写入目标库按 <c>kind</c>：null = 导入库（手动导入原件），非空 = 导出库（replace / edited / cross-slot 派生件）。
 /// </summary>
 public sealed class AssetImportService
 {
     private const int ShapeVersion = AssetCatalog.ShapeVersion;
-    private const string OriginAuto = AssetCatalog.OriginAuto;
 
     private readonly AppHost _host;
     private readonly WorkspaceState _workspace;
@@ -27,17 +27,17 @@ public sealed class AssetImportService
 
     public event Action? Changed;
 
-    /// <summary>导入一件资产：算好四件套 → 按名字落盘 → 登记进候选列表。</summary>
+    /// <summary>导入一件资产（手动导入 → 导入库）：算好四件套 → 按名字落盘 → 登记进候选列表。</summary>
     public NewAssetResult Import(string meshPath, string? mdfPath, string? chainPath, string? clspPath, string? name,
         string? sourceHint = null) =>
         ImportCore(meshPath, mdfPath, chainPath, clspPath, name, sourceHint, null, null, notify: true);
 
     /// <summary>
-    /// 导入的唯一实现（手动导入与保存期跨槽生成共用这一份）：算四件套 → 落盘 → 登记 → 候选。
-    /// <paramref name="origin"/> = <see cref="OriginAuto"/> 时是跨槽生成的副本（<paramref name="from"/> = 源网格名，见 <see cref="CrossSlotService"/>）。
+    /// 落盘的唯一实现（手动导入与导出库派生件共用）：算四件套 → 写入目标库 → 登记 → 候选。
+    /// <paramref name="kind"/> = null 写导入库；= replace / edited / cross-slot 写导出库（<paramref name="from"/> = 源网格名）。
     /// </summary>
     internal NewAssetResult ImportCore(string meshPath, string? mdfPath, string? chainPath, string? clspPath, string? name,
-        string? sourceHint, string? origin, string? from, bool notify, string? expectedMeshFp = null)
+        string? sourceHint, string? kind, string? from, bool notify, string? expectedMeshFp = null)
     {
         // 先把散文件索引刷成磁盘现状：否则重导同名资产时，索引里还留着上一版的路径，
         // 挑材质表会挑到自己的旧副本（文件已被删 → 读一半就炸）。
@@ -57,15 +57,16 @@ public sealed class AssetImportService
         if (notify) _setError(result.Error);
         if (result.Error != null || result.Name == null) return result;
 
-        var dir = Path.Combine(AssetCatalog.RootDir, result.Name);
-        var tmp = Path.Combine(AssetCatalog.RootDir, ".tmp-" + result.Name + "-" + Guid.NewGuid().ToString("N"));
+        var root = AssetCatalog.RootFor(kind);
+        var dir = Path.Combine(root, result.Name);
+        var tmp = Path.Combine(root, ".tmp-" + result.Name + "-" + Guid.NewGuid().ToString("N"));
         string? bak = null;
         var committed = false;
         try
         {
             lock (_catalog.Gate)
             {
-                Directory.CreateDirectory(AssetCatalog.RootDir);
+                Directory.CreateDirectory(root);
                 if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
                 Directory.CreateDirectory(tmp);
 
@@ -96,7 +97,7 @@ public sealed class AssetImportService
                 var manifest = new NewAssetManifest(
                     result.Name, result.Id, result.Category ?? "", result.Part, result.Gender,
                     result.Number, result.Material, result.Note, wrote, result.Gids, ShapeVersion, result.Source,
-                    origin, from);
+                    kind, from);
                 File.WriteAllText(Path.Combine(tmp, "asset.json"),
                     JsonSerializer.Serialize(manifest, NewAssetManifest.Json));
 
@@ -148,49 +149,99 @@ public sealed class AssetImportService
 
         _catalog.ApplyToHost();
         _workspace.RegisterExtraName(result.Name);   // 名字 ↔ 哈希双向登记，字段面板才选得中
-        AppPaths.Log(origin == OriginAuto
+        AppPaths.Log(kind == AssetCatalog.KindCrossSlot
             ? $"New asset auto-generated for cross-slot: {result.Name} (id {result.Id}, from {from}, {result.Files.Count} files)"
-            : $"New asset imported: {result.Name} (id {result.Id}, {result.Files.Count} files)");
+            : kind is AssetCatalog.KindReplace or AssetCatalog.KindEdited
+                ? $"New derived asset ({kind}): {result.Name} (id {result.Id}, {result.Files.Count} files)"
+                : $"New asset imported: {result.Name} (id {result.Id}, {result.Files.Count} files)");
         if (notify) Changed?.Invoke();
         return result;
     }
 
     /// <summary>
-    /// 注销一件资产：<b>先看引用</b>，有引用一律拒绝（删了就必然导出坏件）。
-    /// 没有引用才删目录 + 删登记行，编号随即可以复用 —— 复用安全的前提正是「已经没人指向它」。
+    /// 删除导入库的一件原件：<b>先看引用</b> —— 样式槽位引用 + 由它派生的导出库件（改组件 / 跨槽件）都算，有引用一律拒绝。
     /// </summary>
-    public RemoveResult Remove(string name)
+    public RemoveResult RemoveImport(string name)
     {
         if (!AssetCatalog.IsSafeAssetName(name)) return new RemoveResult(false, "bad_name", 0);
-        var row = _host.Assets.FindByName(name);
-        var id = row?.Id ?? StylesBuilder.HashName(name);
-        var refs = _workspace.Referrers(id);
-        if (refs.Count > 0)
+        _catalog.Refresh();
+        var manifest = _catalog.Assets.FirstOrDefault(m => m.IsImport && !m.Missing &&
+            string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+        var id = manifest?.Id ?? _host.Assets.FindByName(name)?.Id ?? StylesBuilder.HashName(name);
+        var refs = _workspace.Referrers(id).Count + _catalog.DerivedChildrenOf(name).Count;
+        if (refs > 0)
         {
-            AppPaths.Log($"asset remove refused: {name} (id {id}) still referenced by {refs.Count} slot(s)");
+            AppPaths.Log($"asset remove refused: {name} (id {id}) still referenced by {refs} ref(s) including derived");
             _setError("asset_in_use");
-            return new RemoveResult(false, "asset_in_use", refs.Count);
+            return new RemoveResult(false, "asset_in_use", refs);
         }
 
         lock (_catalog.Gate)
         {
-            var dir = Path.Combine(AssetCatalog.RootDir, name);
+            var dir = Path.Combine(AssetCatalog.RootDir, manifest?.Name ?? name);
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
             _host.Assets.Remove(name);
             _catalog.InvalidateLocked();
-            _catalog.ApplyToHost();   // 索引里别留着已删掉的网格
+            _catalog.ApplyToHost();
         }
-        AppPaths.Log($"New asset removed: {name} (id {id})");
-        _workspace.UnregisterExtraName(name);   // 名字↔哈希也撤掉：否则该名字仍被当成「已知资产」，悬空引用检查会漏
+        AppPaths.Log($"Import asset removed: {name} (id {id})");
+        _workspace.UnregisterExtraName(name);
         Changed?.Invoke();
         return new RemoveResult(true, null, 0);
     }
 
     /// <summary>
+    /// 删除导出库的一件派生件（replace / edited / cross-slot）：有样式槽位引用就拒绝。
+    /// 同名导入原件还在的话，登记行按导入原件恢复（fp 重算）；否则删掉登记行。
+    /// </summary>
+    public RemoveResult RemoveDerived(string name)
+    {
+        if (!AssetCatalog.IsSafeAssetName(name)) return new RemoveResult(false, "bad_name", 0);
+        _catalog.Refresh();
+        var manifest = _catalog.Assets.FirstOrDefault(m => m.IsDerived &&
+            string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (manifest == null) return new RemoveResult(false, "not_derived", 0);
+        var refs = _workspace.Referrers(manifest.Id).Count;
+        if (refs > 0)
+        {
+            AppPaths.Log($"derived asset remove refused: {name} (kind {manifest.Kind}) still referenced by {refs} slot(s)");
+            _setError("asset_in_use");
+            return new RemoveResult(false, "asset_in_use", refs);
+        }
+
+        lock (_catalog.Gate)
+        {
+            var dir = Path.Combine(AssetCatalog.ExportRootDir, manifest.Name);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            _host.Assets.Remove(manifest.Name);
+            _catalog.InvalidateLocked();
+            var back = _catalog.LoadLocked().FirstOrDefault(m => m.IsImport && !m.Missing &&
+                string.Equals(m.Name, manifest.Name, StringComparison.OrdinalIgnoreCase));
+            if (back != null) RestoreRegistryFromManifestLocked(back);
+            _catalog.ApplyToHost();
+        }
+        AppPaths.Log($"Derived asset removed: {name} (kind {manifest.Kind}, id {manifest.Id})");
+        _workspace.UnregisterExtraName(name);
+        Changed?.Invoke();
+        return new RemoveResult(true, null, 0);
+    }
+
+    /// <summary>登记行按清单恢复（删掉同名派生件后把导入原件重新登记：fp 从磁盘那份重算）。</summary>
+    private void RestoreRegistryFromManifestLocked(NewAssetManifest manifest)
+    {
+        var meshRel = manifest.Files.FirstOrDefault(f => f.Contains(".mesh", StringComparison.OrdinalIgnoreCase));
+        var path = meshRel == null ? null : Path.Combine(manifest.RootDir, manifest.Name, meshRel.Replace('/', Path.DirectorySeparatorChar));
+        var fp = path != null && File.Exists(path) ? AssetRegistry.FingerprintOf(path) : "";
+        _host.Assets.Upsert(new AssetRecord(
+            manifest.Id, manifest.Name, manifest.Number, manifest.Category ?? "", manifest.Part, manifest.Gender,
+            fp, manifest.Material, manifest.Source,
+            DateTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>
     /// 恢复一件「目录被外面删掉」的资产：<b>用户自己选文件，软件只校验特征</b>。
-    ///
-    /// 特征对得上 → 用**原来的名字**重建四件套（id = HashName(名字) 因此不变，旧引用重新有着落）；
-    /// 对不上 → 直接拒，一个字节都不落盘。落地后再算一次，兜住「重建过程改了字节」这种情况。
+    /// 特征对得上 → 用**原来的名字**重建（id = HashName(名字) 因此不变，旧引用重新有着落；派生件写回导出库）；
+    /// 对不上 → 直接拒，一个字节都不落盘。
     /// </summary>
     public NewAssetResult Restore(string name, string meshPath)
     {
@@ -199,6 +250,7 @@ public sealed class AssetImportService
         if (row == null) return NewAssetResult.Fail("asset_not_registered");
         if (!File.Exists(meshPath)) return NewAssetResult.Fail("file_missing");
         if (string.IsNullOrEmpty(row.Fp)) return NewAssetResult.Fail("asset_no_fingerprint");
+        var existing = _catalog.Assets.FirstOrDefault(m => !m.Missing && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
 
         var fp = AssetRegistry.FingerprintOf(meshPath);
         if (!string.Equals(fp, row.Fp, StringComparison.OrdinalIgnoreCase))
@@ -209,8 +261,8 @@ public sealed class AssetImportService
         }
 
         // 名字必须固定成原来那个：换名字 = 换 id = 旧引用全断，恢复就白做了。
-        // 预期 fp 交给 ImportCore 在换入前校验：不符就根本不换入、不改登记行（旧资产原样还在）。
-        var result = ImportCore(meshPath, null, null, null, name, row.Source, null, null, notify: false, expectedMeshFp: row.Fp);
+        var result = ImportCore(meshPath, null, null, null, name, row.Source, existing?.Kind, existing?.From,
+            notify: false, expectedMeshFp: row.Fp);
         if (result.Error != null)
         {
             _setError(result.Error);
@@ -262,12 +314,11 @@ public sealed class AssetImportService
             // 每条独立兜底：一件坏（读不到 / 重做失败）不打断后面那些
             try
             {
-                var dir = Path.Combine(AssetCatalog.RootDir, manifest.Name);
+                var dir = Path.Combine(manifest.RootDir, manifest.Name);
                 if (!Directory.Exists(dir)) continue;
                 var prefab = Directory.EnumerateFiles(dir, "*.json", SearchOption.AllDirectories)
                     .FirstOrDefault(f => f.Contains($"{Path.DirectorySeparatorChar}prefabs{Path.DirectorySeparatorChar}"));
                 if (prefab == null) continue;
-                var text = File.ReadAllText(prefab);
                 // 壳形状版本落后就重做（规则一改 +1，比「按文件猜」可靠）
                 if (manifest.Shape >= ShapeVersion) continue;
 
@@ -277,7 +328,7 @@ public sealed class AssetImportService
                 var chain = Directory.EnumerateFiles(dir, "*.chain*", SearchOption.AllDirectories).FirstOrDefault();
                 var clsp = Directory.EnumerateFiles(dir, "*.clsp*", SearchOption.AllDirectories).FirstOrDefault();
                 var result = ImportCore(mesh, mdf, chain, clsp, manifest.Name, manifest.Source,
-                    manifest.Origin, manifest.From, notify: true);
+                    manifest.Kind, manifest.From, notify: true);
                 if (result.Error == null) fixedCount++;
                 else AppPaths.Log($"asset rebuild failed {manifest.Name}: {result.Error}");
             }
