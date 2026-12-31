@@ -27,27 +27,12 @@
     "crossEquipLock": "Lock across outfits"
   },
   "cat": {
-    "all": "All",
-    "Tops": "Tops",
-    "Pants": "Pants",
-    "Helm": "Helm",
-    "Mantle": "Mantle",
-    "Facewear": "Facewear",
-    "Underwear": "Underwear"
+    "all": "All"
   },
   "gender": {
     "all": "All",
     "F": "F",
     "M": "M"
-  },
-  "part": {
-    "am": "Arms",
-    "bd": "Body",
-    "bt": "Belt",
-    "wb": "Hem",
-    "lg": "Legs",
-    "wl": "Waist",
-    "one": "Main"
   },
   "field": {
     "mesh": "Mesh",

@@ -27,27 +27,12 @@
     "crossEquipLock": "교차 장비 잠금"
   },
   "cat": {
-    "all": "전체",
-    "Tops": "상의",
-    "Pants": "하의",
-    "Helm": "투구",
-    "Mantle": "망토",
-    "Facewear": "얼굴 장식",
-    "Underwear": "속옷"
+    "all": "전체"
   },
   "gender": {
     "all": "전체",
     "F": "여",
     "M": "남"
-  },
-  "part": {
-    "am": "팔",
-    "bd": "몸통",
-    "bt": "벨트",
-    "wb": "밑단",
-    "lg": "다리",
-    "wl": "허리",
-    "one": "본체"
   },
   "field": {
     "mesh": "메시",

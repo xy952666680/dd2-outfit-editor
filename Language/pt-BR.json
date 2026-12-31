@@ -27,27 +27,12 @@
     "crossEquipLock": "Bloquear entre roupas"
   },
   "cat": {
-    "all": "Todos",
-    "Tops": "Partes de cima",
-    "Pants": "Calças",
-    "Helm": "Elmos",
-    "Mantle": "Mantos",
-    "Facewear": "Acessórios faciais",
-    "Underwear": "Roupas íntimas"
+    "all": "Todos"
   },
   "gender": {
     "all": "Todos",
     "F": "F",
     "M": "M"
-  },
-  "part": {
-    "am": "Braços",
-    "bd": "Corpo",
-    "bt": "Cinto",
-    "wb": "Bainha",
-    "lg": "Pernas",
-    "wl": "Cintura",
-    "one": "Principal"
   },
   "field": {
     "mesh": "Malha",

@@ -27,27 +27,12 @@
     "crossEquipLock": "Verrou inter-tenues"
   },
   "cat": {
-    "all": "Tous",
-    "Tops": "Hauts",
-    "Pants": "Pantalons",
-    "Helm": "Casques",
-    "Mantle": "Capes",
-    "Facewear": "Visage",
-    "Underwear": "Sous-vêtements"
+    "all": "Tous"
   },
   "gender": {
     "all": "Tous",
     "F": "F",
     "M": "M"
-  },
-  "part": {
-    "am": "Bras",
-    "bd": "Corps",
-    "bt": "Ceinture",
-    "wb": "Bas",
-    "lg": "Jambes",
-    "wl": "Taille",
-    "one": "Principal"
   },
   "field": {
     "mesh": "Maillage",

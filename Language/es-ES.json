@@ -27,27 +27,12 @@
     "crossEquipLock": "Bloquear entre conjuntos"
   },
   "cat": {
-    "all": "Todos",
-    "Tops": "Parte superior",
-    "Pants": "Pantalones",
-    "Helm": "Yelmo",
-    "Mantle": "Capa",
-    "Facewear": "Accesorios faciales",
-    "Underwear": "Ropa interior"
+    "all": "Todos"
   },
   "gender": {
     "all": "Todos",
     "F": "F",
     "M": "M"
-  },
-  "part": {
-    "am": "Brazos",
-    "bd": "Cuerpo",
-    "bt": "Cinturón",
-    "wb": "Faldón",
-    "lg": "Piernas",
-    "wl": "Cintura",
-    "one": "Principal"
   },
   "field": {
     "mesh": "Malla",

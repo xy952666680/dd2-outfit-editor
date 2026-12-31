@@ -27,27 +27,12 @@
     "crossEquipLock": "Blocco tra equipaggiamenti"
   },
   "cat": {
-    "all": "Tutti",
-    "Tops": "Busto",
-    "Pants": "Pantaloni",
-    "Helm": "Elmo",
-    "Mantle": "Mantello",
-    "Facewear": "Viso",
-    "Underwear": "Intimo"
+    "all": "Tutti"
   },
   "gender": {
     "all": "Tutti",
     "F": "F",
     "M": "M"
-  },
-  "part": {
-    "am": "Braccia",
-    "bd": "Corpo",
-    "bt": "Cintura",
-    "wb": "Orlo",
-    "lg": "Gambe",
-    "wl": "Vita",
-    "one": "Principale"
   },
   "field": {
     "mesh": "Mesh",

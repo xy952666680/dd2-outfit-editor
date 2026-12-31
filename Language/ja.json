@@ -27,27 +27,12 @@
     "crossEquipLock": "装備間ロック"
   },
   "cat": {
-    "all": "全て",
-    "Tops": "トップス",
-    "Pants": "ボトムス",
-    "Helm": "兜",
-    "Mantle": "マント",
-    "Facewear": "顔装飾",
-    "Underwear": "下着"
+    "all": "全て"
   },
   "gender": {
     "all": "全て",
     "F": "女",
     "M": "男"
-  },
-  "part": {
-    "am": "腕",
-    "bd": "胴",
-    "bt": "ベルト",
-    "wb": "裾",
-    "lg": "脚",
-    "wl": "腰",
-    "one": "本体"
   },
   "field": {
     "mesh": "メッシュ",

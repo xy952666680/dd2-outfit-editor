@@ -247,20 +247,12 @@
         return await State.SaveUploadAsync(file.Name, src);
     }
 
-    // 包树里的分类 / 部位名走语言包（Core 只给归一化代码，不再硬编码中文）
-    private string CatLabel(string category) => category switch
-    {
-        "tops" => L.T("cat.Tops"),
-        "pants" => L.T("cat.Pants"),
-        "helm" => L.T("cat.Helm"),
-        "mantle" => L.T("cat.Mantle"),
-        "facewear" => L.T("cat.Facewear"),
-        "underwear" => L.T("cat.Underwear"),
-        _ => category,
-    };
+    // 包树的分类 / 部位按全站口径硬编码原值（StyleTerms：Tops / Pants…、BD / AM…），不翻译；只有「整件」是文案
+    private static string CatLabel(string category) =>
+        string.IsNullOrEmpty(category) ? category : char.ToUpperInvariant(category[0]) + category[1..];
 
     private string PartLabel(string? part) =>
-        part == null ? L.T("newAsset.whole") : L.T("part." + part);
+        part == null ? L.T("newAsset.whole") : StyleTerms.Part(part);
 
     private async Task OnPackageAsync(InputFileChangeEventArgs e)
     {

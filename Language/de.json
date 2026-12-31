@@ -27,27 +27,12 @@
     "crossEquipLock": "Outfitübergreifend sperren"
   },
   "cat": {
-    "all": "Alle",
-    "Tops": "Oberteile",
-    "Pants": "Hosen",
-    "Helm": "Helm",
-    "Mantle": "Umhang",
-    "Facewear": "Gesichtsschmuck",
-    "Underwear": "Unterwäsche"
+    "all": "Alle"
   },
   "gender": {
     "all": "Alle",
     "F": "F",
     "M": "M"
-  },
-  "part": {
-    "am": "Arme",
-    "bd": "Körper",
-    "bt": "Gürtel",
-    "wb": "Saum",
-    "lg": "Beine",
-    "wl": "Taille",
-    "one": "Haupt"
   },
   "field": {
     "mesh": "Mesh",

@@ -1333,7 +1333,7 @@ src/DD2OutfitEditor/
 │  ├─ Export/       ExportService · Packer · LogExporter
 │  │                PfbBuilder（零件壳）· IShellBuilder / RszShellBuilder（壳生成插座）· NewAssetService（网格管理四件套）· FmmBundle（FMM 包形状：条目全部平铺在 zip 根，分组靠 `NameAsBundle=<MOD名>`，无根条目）· NpcPresetPack（NPC 预设包：b1.NpcPresets 整表覆盖）
 │  │                AssetRegistry（导入资产登记表：id ↔ 内容特征 sha256，见 §9.1）
-│  ├─ Import/       ModPackageReader（读 MOD 包 → 分类/部位/原项目树；解压有上限 `ModPackageLimits`：条目数 / 单条目 / 总大小 / modinfo 读取量，超限回 package_too_large，Extract 回 null 不留半截文件）
+│  ├─ Import/       ModPackageReader（读 MOD 包 → 分类/部位/原项目树（树上的分类/部位按 `StyleTerms` 硬编码原值显示：`Tops`/`Pants`…、`BD`/`AM`…，不翻译）；解压有上限 `ModPackageLimits`：条目数 / 单条目 / 总大小 / modinfo 读取量，超限回 package_too_large，Extract 回 null 不留半截文件）
 │  ├─ Favorites/    FavoritesStore（装备 / NPC / 网格 / 动作收藏：favorites.json，键 `样式|性别` / `npc:<id>#p{N}` / `mesh:<网格名>` / `anim:<动作集>#<motion名>`；置顶排序唯一规则）
 │  ├─ Localization/ Localizer · LanguageDetect
 │  ├─ Update/       ReleaseChecker（云端版本：GET GitHub Releases latest 的 tag_name，单次 10s 超时、最多 5 次请求；进程内缓存成功结果，失败不缓存；由 `Web/UpdateState` 在服务端调，不走 HTTP 端点）
@@ -1403,7 +1403,7 @@ Program ──▶ Shell ──▶ Core
 | `AppHost`（外部建好传入） | 领域根 |
 | `Localizer` | 文案 |
 | `StyleFeed` | 列表数据源（快照，只读） |
-| `StyleTerms`（`Core/Model/`） | 界面分类 / 部位文案的唯一来源：硬编码原值（`Tops`/`Pants`…、`AM`/`BD`…）不翻译、不加注释；`CategoryOrder` = 固定顺序 Tops Pants Helm Facewear Mantle Underwear（其余如 Backpack 补后），`SortCategories` 给所有分类候选框（左栏筛选 / 编辑页字段筛选 / 批量两栏）同一套排序 |
+| `StyleTerms`（`Core/Model/`） | 界面分类 / 部位文案的唯一来源：硬编码原值（`Tops`/`Pants`…、`AM`/`BD`…）不翻译、不加注释（导入包树也用它：`Tops · BD`；语言包里只有 `cat.all`，`part.*` 与 `cat.Tops…` 已删）；`CategoryOrder` = 固定顺序 Tops Pants Helm Facewear Mantle Underwear（其余如 Backpack 补后），`SortCategories` 给所有分类候选框（左栏筛选 / 编辑页字段筛选 / 批量两栏）同一套排序 |
 | `ListState` | 列表的筛选/搜索/状态（`EditFilter`）/滚动位置（跨组件重建存活） |
 | `FavoritesStore` | 装备 / NPC / 网格 / 动作收藏（`favorites.json`）：装备键 `样式\|性别`、NPC 外观条目键 `npc:<id>#p{N}`（P1/P2 各收各的；旧 `npc:<id>` 整只键载入时丢弃）、组件（网格）键 `mesh:<网格名>`、动作键 `anim:<动作集>#<motion名>`；`IsFavorite` / `IsFavoriteNpcAppearance` / `IsFavoriteAnyAppearance` / `IsFavoriteMesh` / `IsFavoriteAnim` / `Toggle` / `ToggleNpcAppearance` / `ToggleMesh` / `ToggleAnim`（立即原子落盘；**高版本只读时直接拒绝：不改内存、不发 `Changed`**，`IsReadOnly` 可查）/ `Pin` / `PinRows`（按外观条目）/ `PinNpcs`（任一外观已收藏即置顶，给无外观维度的入口）/ `PinMeshes`（收藏置顶，稳定排序；动作列表用通用 `Pin(items, keyOf)`）；`Changed` 驱动左栏重排 + 收藏星/名称刷新、下拉候选重算、动作列表置顶重排 |
 | `EditStore` | 落盘 |

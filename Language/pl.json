@@ -27,27 +27,12 @@
     "crossEquipLock": "Blokada między strojami"
   },
   "cat": {
-    "all": "Wszystkie",
-    "Tops": "Góra",
-    "Pants": "Spodnie",
-    "Helm": "Hełm",
-    "Mantle": "Peleryna",
-    "Facewear": "Ozdoby twarzy",
-    "Underwear": "Bielizna"
+    "all": "Wszystkie"
   },
   "gender": {
     "all": "Wszystkie",
     "F": "F",
     "M": "M"
-  },
-  "part": {
-    "am": "Ramiona",
-    "bd": "Ciało",
-    "bt": "Pasek",
-    "wb": "Rąbek",
-    "lg": "Nogi",
-    "wl": "Talia",
-    "one": "Główna"
   },
   "field": {
     "mesh": "Siatka",

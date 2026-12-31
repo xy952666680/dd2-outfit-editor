@@ -27,27 +27,12 @@
     "crossEquipLock": "跨裝備鎖定"
   },
   "cat": {
-    "all": "全部",
-    "Tops": "上衣",
-    "Pants": "褲子",
-    "Helm": "頭盔",
-    "Mantle": "披風",
-    "Facewear": "面飾",
-    "Underwear": "內衣"
+    "all": "全部"
   },
   "gender": {
     "all": "全部",
     "F": "女",
     "M": "男"
-  },
-  "part": {
-    "am": "手臂",
-    "bd": "身體",
-    "bt": "腰帶",
-    "wb": "下擺",
-    "lg": "腿部",
-    "wl": "腰部",
-    "one": "主件"
   },
   "field": {
     "mesh": "網格",
