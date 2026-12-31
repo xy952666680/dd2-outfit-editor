@@ -3,7 +3,7 @@ import { clearPreview } from '../viewer/preview.js';
 import {
   initViewer, scene, camera, root, show as showScene, reconcile as reconcileScene, frameAll, frameVisible, highlightGid, clearHl, setKeyLight, setTextures, setFrameHook, resetOrbit, cameraState } from '../viewer/scene.js';
 import { applyMaterials, setGhost } from '../viewer/mesh.js';
-import { setMeshes, overlayTris, setHighlightScope as setHLScope, hlScope } from '../viewer/highlight.js';
+import { highlightTris, setHighlightScope as setHLScope, hlScope } from '../viewer/highlight.js';
 import * as body from '../viewer/body.js';
 import * as chain from '../viewer/chain.js';
 import * as anim from '../viewer/animation.js';
@@ -757,10 +757,11 @@ function setHighlightScope(scope) {
 
 /* 「文件修改」页的行悬停高亮。
    target = { mesh: 网格名, parts: [ { sub: 源 submesh 下标, comps: 连通块号[] | null } ] }
-   comps 为 null = 整条 submesh（走材质 emissive）；给了 comps = 只叠那几块的三角形（叠加网格）。
-   与编辑页同一套高亮：按网格名 + 源 submesh 下标精确找，不做 gid 收窄（树里本来就是确定的）。 */
+   统一走 highlight.js 的叠加高亮：comps 为 null = 整条 submesh（取原始完整索引，被眼睛隐藏的
+   连通块也包含在内）；给了 comps = 只叠那几块。隐藏的组 / submesh / 连通块都能亮，观感同网格高亮。
+   按网格名 + 源 submesh 下标精确找，不做 gid 收窄（树里本来就是确定的）。 */
 function hoverFileEdit(target, on) {
-  clearHl();                                    // 熄掉旧的（含连通块叠加）
+  clearHl();                                    // 熄掉旧的（含叠加网格）
   if (!on || !target || !target.mesh || !Array.isArray(target.parts) || !target.parts.length) return 0;
   const name = String(target.mesh);
   const bySub = new Map();
@@ -772,21 +773,21 @@ function hoverFileEdit(target, on) {
       if (!bySub.has(sub)) bySub.set(sub, m);
     }
   }
-  const whole = [];
-  const slices = [];
+  const parts = [];
   for (const part of target.parts) {
     if (!part) continue;
     const m = bySub.get(Number(part.sub));
     if (!m) continue;
-    if (part.comps == null) whole.push(m);
-    else slices.push({ mesh: m, comps: part.comps });
+    if (part.comps == null) {
+      // 整条 submesh：用原始完整索引（__dd2FullIndex），不拿被隐藏过滤后的索引
+      const full = compFullIndex(m);
+      parts.push({ mesh: m, index: full ? Array.from(full) : null });
+    } else {
+      const tris = compTriangles(m, part.comps);
+      if (tris && tris.length) parts.push({ mesh: m, index: tris });
+    }
   }
-  if (whole.length) setMeshes(whole);
-  for (const s of slices) {
-    const tris = compTriangles(s.mesh, s.comps);
-    if (tris && tris.length) overlayTris(s.mesh, tris);
-  }
-  return whole.length + slices.length;
+  return highlightTris(parts);
 }
 
 /* 「文件修改」页：拖拽时全组折叠 —— 被拖的那一行会被 Blazor 从 DOM 拆掉，

@@ -1,11 +1,18 @@
 'use strict';
-/* 3D 高亮 = 悬停的「部位件」（一个 gid 对应的那张网格）。
+/* 3D 高亮 = 悬停的「部位件」/ 网格修改页树行 / NPC 整件。
    与「当前装备」彻底分开：当前装备只决定显示什么（SceneAssembler / BatchSession），
-   高亮只表达「鼠标现在停在哪个部位件上」。
+   高亮只表达「鼠标现在停在哪个部位件 / 哪些连通块上」。
 
-   两个入口（都只是告诉这里「哪个 gid」或「哪几张网格」）：
-     1. 3D 拾取：scene.pickGid → highlightGid(gid, on) → 同时回调列表行（syncRow）
-     2. 部位件行悬停：PartFields.HoverGid → __dd2Island.hoverGid → highlightGid(gid, on)
+   唯一一条高亮路径：**临时叠加网格**（highlightTris）。
+   不管粒度是整张网格、一个组、一条 submesh 还是几个连通块，都换算成「网格 + 三角形索引」
+   叠一层：几何共用原网格顶点属性（位置/法线/UV/骨骼权重…）、只换索引；材质克隆原材质
+   并把 emissive 按 HL_COLOR / HL_MIX 混色（跟原网格被点亮同一个观感，贴图/明暗不变）。
+   不改原网格材质，所以被眼睛隐藏（索引已滤掉）的三角形也能照常叠加点亮。
+
+   入口（都只是告诉这里「点亮哪些」）：
+     1. 3D 拾取 / 部位件行悬停：highlightGid(gid, on) → 同时回调列表行（syncRow）
+     2. NPC编辑：highlightNpcItem(style, on)
+     3. 网格修改页树行悬停：__dd2Island.hoverFileEdit → highlightTris
    一条规则：点亮 = 该 gid 的网格里，「主件/子件 → 部位 → 样式」三层收窄后的那一张（或那几张）。
 
    遍历场景网格必须走 S.groups：假人网格挂在角色骨树上，不在 root 下
@@ -15,8 +22,6 @@ import { S } from '../core/state.js';
 
 const HL_COLOR = 0x6fa8ff;   // 点亮混色
 const HL_MIX = .55;          // 混色比例
-
-let lit = [];
 
 /* 部位件行描边：所有部件行都带 data-gid（字段面板 .pf-gitem、批量部件组 .bp-group），
    直接用 DOM 加 `.ho`，不发 C# 往返。行悬停与 3D 悬停走同一条路，视觉才可能一致。
@@ -61,74 +66,57 @@ function isBody(mesh) {
   return tag === 'body' || tag === 'head' || tag === 'hair';   // 假人本体不点亮
 }
 
-/* 点亮/还原一张网格：记住原自发光（皮肤/头发本身带底色自发光），混色而不是直接覆盖。 */
-export function applyTo(mesh, on) {
-  const m = mesh?.material;
-  if (!m?.emissive) return;
-  if (on) {
-    if (!mesh.userData.hlSaved) {
-      mesh.userData.hlSaved = { hex: m.emissive.getHex(), intensity: m.emissiveIntensity };
-    }
-    m.emissive.setHex(mesh.userData.hlSaved.hex).lerp(new THREE.Color(HL_COLOR), HL_MIX);
-    m.emissiveIntensity = 1;
-    m.needsUpdate = true;
-  } else {
-    const sv = mesh.userData.hlSaved;
-    m.emissive.setHex(sv ? sv.hex : 0x000000);
-    m.emissiveIntensity = sv ? sv.intensity : 1;
-    mesh.userData.hlSaved = null;
-    m.needsUpdate = true;
-  }
-}
-
-/** 直接点亮这几张网格（不做收窄，调用方已经算好）。返回点亮数量。 */
-export function setMeshes(meshes) {
-  for (const mesh of lit) applyTo(mesh, false);
-  clearOverlays();                                   // 整张点亮与连通块叠加互斥
-  lit = (meshes || []).filter(m => m?.isMesh && !isBody(m));
-  for (const mesh of lit) applyTo(mesh, true);
-  return lit.length;
-}
-
-/* ── 连通块级高亮（「文件修改」页）：临时叠加网格 ──
-   一张共用原网格顶点属性（位置/法线/UV/骨骼权重…）、只含目标三角形索引的网格，
-   挂在原网格同一父节点下；SkinnedMesh 要绑同一个 skeleton + 同一个 bindMatrix（否则骨骼一动就散）。
-   不登记进 S.groups、不参与拾取、不进统计；离开行 / 换行 / clearHl 时销毁。 */
+/* ── 高亮叠加网格 ──
+   一张共用原网格顶点属性、只含目标三角形索引的网格，挂在原网格同一父节点下；
+   SkinnedMesh 要绑同一个 skeleton + 同一个 bindMatrix（否则骨骼一动就散）。
+   不登记进 S.groups、不参与拾取、不进统计；离开行 / 换行 / clearHl 时销毁。
+   材质 = 原材质克隆 + emissive 混色（原材质不动，可反复点亮）：
+   保留原贴图/明暗，不透明，polygonOffset 压在原网格上。 */
 let overlays = [];
 
 function disposeOverlay(o) {
   if (!o) return;
   if (o.parent) o.parent.remove(o);
   try { o.geometry?.dispose?.(); } catch { }
-  try { o.material?.dispose?.(); } catch { }
+  const mat = o.material;
+  if (Array.isArray(mat)) { for (const m of mat) { try { m?.dispose?.(); } catch { } } }
+  else { try { mat?.dispose?.(); } catch { } }
 }
 
-/** 熄掉所有连通块叠加。 */
-export function clearOverlays() {
-  for (const o of overlays) disposeOverlay(o);
-  overlays = [];
+/* 克隆网格材质并做同款点亮混色；原材质没有 emissive（如 Basic）就点不亮，返回 null。 */
+function litMaterial(mesh) {
+  const src = mesh?.material;
+  if (!src) return null;
+  const one = (m) => {
+    if (!m || !m.emissive) return null;
+    const c = m.clone();
+    c.emissive.setHex(m.emissive.getHex()).lerp(new THREE.Color(HL_COLOR), HL_MIX);
+    c.emissiveIntensity = 1;
+    c.polygonOffset = true;
+    c.polygonOffsetFactor = -2;
+    c.polygonOffsetUnits = -2;
+    c.needsUpdate = true;
+    return c;
+  };
+  if (Array.isArray(src)) {
+    const arr = src.map(one);
+    return arr.some(Boolean) ? arr : null;
+  }
+  return one(src);
 }
 
-/** 用 indexArray 这几颗三角形给 mesh 叠一层高亮。返回叠加网格（失败返回 null）。 */
-export function overlayTris(mesh, indexArray) {
-  if (!mesh || !mesh.isMesh || !indexArray || !indexArray.length) return null;
+/* 用 indexArray 这几颗三角形给 mesh 叠一层高亮；indexArray = null = 整张网格（按当前索引）。 */
+function overlayTris(mesh, indexArray) {
+  if (!mesh || !mesh.isMesh || !mesh.parent) return null;
   const src = mesh.geometry;
-  if (!src || !mesh.parent) return null;
+  if (!src) return null;
+  if (indexArray && !indexArray.length) return null;
+  const mat = litMaterial(mesh);
+  if (!mat) return null;
   const geo = new THREE.BufferGeometry();
   for (const name of Object.keys(src.attributes)) geo.setAttribute(name, src.attributes[name]);
-  geo.setIndex(indexArray);
-  const mat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(0x000000),
-    emissive: new THREE.Color(HL_COLOR),
-    emissiveIntensity: 1,
-    transparent: true,
-    opacity: .6,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  });
+  if (indexArray) geo.setIndex(indexArray);
+  else if (src.index) geo.setIndex(src.index.array);
   let o;
   if (mesh.isSkinnedMesh && mesh.skeleton) {
     o = new THREE.SkinnedMesh(geo, mat);
@@ -149,8 +137,25 @@ export function overlayTris(mesh, indexArray) {
   return o;
 }
 
+function clearOverlays() {
+  for (const o of overlays) disposeOverlay(o);
+  overlays = [];
+}
+
+/** 点亮这批三角形（parts = [{ mesh, index: 三角形索引[] | null }]，null = 整张网格）。返回点亮数量。 */
+export function highlightTris(parts) {
+  clearOverlays();
+  let n = 0;
+  for (const p of parts || []) {
+    const mesh = p && p.mesh;
+    if (!mesh || !mesh.isMesh || !mesh.parent || isBody(mesh)) continue;
+    if (overlayTris(mesh, p.index == null ? null : p.index)) n++;
+  }
+  return n;
+}
+
 /** 熄灭（悬停离开）。 */
-export function clearHl() { clearRows(); return setMeshes([]); }
+export function clearHl() { clearRows(); clearOverlays(); }
 
 /**
  * 样式编辑（双向）按 gid 点亮「当前装备 · 当前部位 · 当前主/子」的那一张网格，并描边对应分组行。
@@ -170,7 +175,7 @@ export function highlightGid(gid, on, scroll = false, sub = false) {
     (m.userData.part || null) === (scope.part || null) &&
     (!!m.userData.sub) === !!sub &&
     m.userData.__dd2BaseVisible !== false);
-  const n = setMeshes(meshes);
+  const n = highlightTris(meshes.map(m => ({ mesh: m, index: null })));
   clearRows();
   if (n > 0) markRow(scroll, piece, gid);
   return n;
@@ -189,7 +194,7 @@ export function highlightNpcItem(style, on) {
       if (m.userData.style && m.userData.style.s === style) meshes.push(m);
     }
   }
-  const n = setMeshes(meshes);
+  const n = highlightTris(meshes.map(m => ({ mesh: m, index: null })));
   clearRows();
   return n;
 }
