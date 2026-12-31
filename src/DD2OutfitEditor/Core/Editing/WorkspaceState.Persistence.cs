@@ -26,6 +26,23 @@ public sealed partial class WorkspaceState
     /// </summary>
     public bool SaveNow()
     {
+        // 先做跨槽网格引用转资产（Web 注入的 CrossSlotResolver；原版网格 / 导入库资产同一入口）：
+        // 保存即生成目标槽资产并改写槽位值；失败则本次新建的回滚、edits.json 不动。
+        string? crossSlotError;
+        List<string> created = [];
+        try { crossSlotError = RewriteCrossSlotRefs(out created); }
+        catch (Exception e)
+        {
+            AppPaths.Log("cross-slot rewrite failed: " + e.Message);
+            crossSlotError = "asset_retarget_failed";
+        }
+        if (crossSlotError != null)
+        {
+            _saveError = crossSlotError;
+            NotifySaveErrorIfChanged();
+            return false;
+        }
+
         EditsPayload payload;
         lock (_gate) payload = CollectEditsLocked();
 
@@ -38,14 +55,24 @@ public sealed partial class WorkspaceState
         {
             AppPaths.Log("Saving edits failed: " + e.Message);
             _saveError = e.Message;
+            RollbackCreated(created);
             NotifySaveErrorIfChanged();
             return false;
         }
+        if (!ok) RollbackCreated(created);
 
         _saveError = ok ? null : (_edits.LastError ?? "save_failed");
         if (!ok) AppPaths.Log("Saving edits failed: " + _saveError);
         NotifySaveErrorIfChanged();
         return ok;
+    }
+
+    /// <summary>edits.json 没写成：本次保存新建的跨槽资产要撤掉（不留孤儿资产）。</summary>
+    private void RollbackCreated(List<string> created)
+    {
+        if (created.Count == 0) return;
+        try { CrossSlotRollback?.Invoke(created); }
+        catch (Exception e) { AppPaths.Log("cross-slot rollback failed: " + e.Message); }
     }
 
     /// <summary>落盘错误状态变了才发 `SaveStateChanged`（成功且没报错的重复保存不刷顶栏）。</summary>

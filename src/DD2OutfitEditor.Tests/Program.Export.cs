@@ -407,7 +407,7 @@ internal static partial class Program
                 ["tops_9000_wb_f_beast", "tops_9001_wb_f_beast"]) ?? "null");
         Check("retarget.name.bad-part", NewAssetService.RetargetName("tops_9000_wb_f", "pants", null, []) == null);
 
-        // 自动资产标记：Origin=auto（+From）才进「导出时自动生成」那一段；手动导入没有这两个字段
+        // 跨槽生成标记：Origin=auto（+From）才进网格管理「跨槽网格列表」那一段；手动导入没有这两个字段
         var autoManifest = manifest with { Origin = NewAssetState.OriginAuto, From = "tops_9000_wb_f" };
         var autoJson = System.Text.Json.JsonSerializer.Serialize(autoManifest, DD2OutfitEditor.Web.NewAssetManifest.Json);
         var autoBack = System.Text.Json.JsonSerializer.Deserialize<DD2OutfitEditor.Web.NewAssetManifest>(

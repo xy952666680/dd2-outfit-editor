@@ -12,7 +12,7 @@ public sealed class AssetCatalog
     /// <summary>导入资产的壳的形状版本：skin_id 规则、mdf2 副本、clsp/chain 借用规则一改就 +1，启动时按它重做旧资产。</summary>
     public const int ShapeVersion = 9;
 
-    /// <summary>manifest 的 <c>Origin</c>：导出时跨槽自动生成的副本用这个值（手动导入留空）。</summary>
+    /// <summary>manifest 的 <c>Origin</c>：跨槽生成的副本用这个值（手动导入留空）。</summary>
     public const string OriginAuto = "auto";
 
     private readonly AppHost _host;

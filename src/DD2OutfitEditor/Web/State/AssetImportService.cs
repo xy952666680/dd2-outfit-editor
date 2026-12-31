@@ -33,8 +33,8 @@ public sealed class AssetImportService
         ImportCore(meshPath, mdfPath, chainPath, clspPath, name, sourceHint, null, null, notify: true);
 
     /// <summary>
-    /// 导入的唯一实现（手动导入与导出时自动生成共用这一份）：算四件套 → 落盘 → 登记 → 候选。
-    /// <paramref name="origin"/> = <see cref="OriginAuto"/> 时是导出期跨槽生成的副本（<paramref name="from"/> = 原资产名）。
+    /// 导入的唯一实现（手动导入与保存期跨槽生成共用这一份）：算四件套 → 落盘 → 登记 → 候选。
+    /// <paramref name="origin"/> = <see cref="OriginAuto"/> 时是跨槽生成的副本（<paramref name="from"/> = 源网格名，见 <see cref="CrossSlotService"/>）。
     /// </summary>
     internal NewAssetResult ImportCore(string meshPath, string? mdfPath, string? chainPath, string? clspPath, string? name,
         string? sourceHint, string? origin, string? from, bool notify, string? expectedMeshFp = null)
@@ -149,7 +149,7 @@ public sealed class AssetImportService
         _catalog.ApplyToHost();
         _workspace.RegisterExtraName(result.Name);   // 名字 ↔ 哈希双向登记，字段面板才选得中
         AppPaths.Log(origin == OriginAuto
-            ? $"New asset auto-generated on export: {result.Name} (id {result.Id}, from {from}, {result.Files.Count} files)"
+            ? $"New asset auto-generated for cross-slot: {result.Name} (id {result.Id}, from {from}, {result.Files.Count} files)"
             : $"New asset imported: {result.Name} (id {result.Id}, {result.Files.Count} files)");
         if (notify) Changed?.Invoke();
         return result;

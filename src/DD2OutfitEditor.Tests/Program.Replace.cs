@@ -64,7 +64,7 @@ internal static partial class Program
         }
     }
 
-    // ---- 导出跨槽转资产失败必须阻断打包（不能出带坏引用的包） + 恢复特征不符不动旧目录 ----
+    // ---- 导出只导不生成：资产文件不在 → 打包报 import_file_missing 且不新建任何资产 + 恢复特征不符不动旧目录 ----
     private static void PackRetargetFailure()
     {
         var host = new AppHost();
@@ -81,17 +81,18 @@ internal static partial class Program
                 null, null, ["natives/STM/Character/_kit/_equipment/pants/9099/pants_9099_wl_f.mesh.1"], null, 0);
             File.WriteAllText(Path.Combine(dir, "asset.json"), JsonSerializer.Serialize(manifest, NewAssetManifest.Json));
 
-            // 资产目录里没有实际网格文件 → 跨槽转一份必失败（CreateRetarget Find(".mesh") == null）
+            // 资产目录里没有实际网格文件：导出只打包（不生成副本）→ 读文件时 import_file_missing
+            workspace.RegisterExtraName(name);   // 名字认得（悬空检查过），才轮到打包阶段
             var row = new StyleRow { Style = "tops_001", Category = "Tops", Gender = "F", Number = 1 };
             var entry = new ExportEntry(row, new Dictionary<string, object?> { ["_WbMeshID"] = name });
             var rowsBefore = host.Assets.Rows.Count;
             var dirCountBefore = Directory.GetDirectories(NewAssetState.RootDir).Length;
-            var packed = state.Pack(outDir, [entry], "RetargetFail");
-            Eq("retarget.packBlocked", "asset_retarget_failed", packed.error ?? "(null)");
-            Check("retarget.packNoZip", Directory.Exists(outDir) && Directory.GetFiles(outDir).Length == 0);
-            // 计划阶段就拦：不新建自动资产目录、不改登记表
-            Eq("retarget.packNoNewDir", dirCountBefore, Directory.GetDirectories(NewAssetState.RootDir).Length);
-            Eq("retarget.packRegistryUnchanged", rowsBefore, host.Assets.Rows.Count);
+            var packed = state.Pack(outDir, [entry], "PackFail");
+            Eq("pack.missingAssetFile", "import_file_missing", packed.error ?? "(null)");
+            Check("pack.missingAssetFile.noZip", Directory.Exists(outDir) && Directory.GetFiles(outDir).Length == 0);
+            // 导出不生成任何资产：目录数 / 登记表都不变
+            Eq("pack.noNewDir", dirCountBefore, Directory.GetDirectories(NewAssetState.RootDir).Length);
+            Eq("pack.registryUnchanged", rowsBefore, host.Assets.Rows.Count);
 
             // 恢复：登记指纹与实际文件不符 → 拒、旧目录原样（不先删后建）
             var rowRec = new AssetRecord(manifest.Id, name, 9099, "pants", "wl", "F", "deadbeef", null, null, "now");

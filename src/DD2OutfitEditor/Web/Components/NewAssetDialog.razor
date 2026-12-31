@@ -103,13 +103,13 @@
             }
 
             @{
-                // 顺序固定：手动导入 → 网格修改（改组落盘的替换件）→ 导出时跨槽自动生成（哪段为空就不显示哪段）
+                // 顺序固定：导入网格列表 → 改组网格列表（改组落盘的替换件）→ 跨槽网格列表（保存时跨槽生成的）（哪段为空就不显示哪段）
                 var assets = State.Assets.ToList();
                 var sections = new (string Key, List<NewAssetManifest> Items)[]
                 {
-                    ("newAsset.secManual", assets.Where(a => !a.Replace && !a.Auto).ToList()),
-                    ("newAsset.secModified", assets.Where(a => a.Replace).ToList()),
-                    ("newAsset.secAuto", assets.Where(a => !a.Replace && a.Auto).ToList()),
+                    ("newAsset.secImportList", assets.Where(a => !a.Replace && !a.Auto).ToList()),
+                    ("newAsset.secRegroupList", assets.Where(a => a.Replace).ToList()),
+                    ("newAsset.secCrossSlotList", assets.Where(a => !a.Replace && a.Auto).ToList()),
                 };
             }
             @if (assets.Count == 0)
@@ -141,36 +141,28 @@
                                         <div class="na-item-from">@L.T("newAsset.autoFrom", asset.From)</div>
                                     }
                                     <div class="na-item-meta">@L.T("newAsset.itemMeta", asset.Id, asset.Files.Count, asset.Material ?? "-")</div>
-                                    @if (asset.Replace)
+                                    @* 三个列表同一套行：引用数量 + 查看 / 删除（有引用时删除禁用；改组列表的删除 = 还原回原版网格） *@
+                                    <div class="na-item-refs">@L.T("newAsset.refCount", refs.Count)</div>
+                                    <div class="na-item-actions">
+                                        <button type="button" class="ui-btn" data-size="sm" @onclick="() => ToggleRefs(asset.Name)"
+                                                disabled="@(refs.Count == 0)">@L.T("newAsset.viewRefs")</button>
+                                        <button type="button" class="ui-btn" data-size="sm" @onclick="() => Delete(asset)"
+                                                disabled="@(refs.Count > 0)"
+                                                data-tip="@(refs.Count > 0 ? L.T("newAsset.inUse", refs.Count) : "")">@L.T("common.delete")</button>
+                                        @if (asset.Missing)
+                                        {
+                                            <button type="button" class="ui-btn" data-size="sm" data-pick="@pick">@L.T("newAsset.restore")</button>
+                                            <InputFile id="@pick" class="na-hidden" accept=".mesh*" OnChange="e => RestoreAsync(asset.Name, e)" />
+                                        }
+                                    </div>
+                                    @if (_refsFor == asset.Name && refs.Count > 0)
                                     {
-                                        <div class="na-item-actions">
-                                            <button type="button" class="ui-btn" data-size="sm" @onclick="() => Revert(asset.Name)">@L.T("newAsset.revert")</button>
-                                        </div>
-                                    }
-                                    else
-                                    {
-                                        <div class="na-item-refs">@L.T("newAsset.refCount", refs.Count)</div>
-                                        <div class="na-item-actions">
-                                            <button type="button" class="ui-btn" data-size="sm" @onclick="() => ToggleRefs(asset.Name)"
-                                                    disabled="@(refs.Count == 0)">@L.T("newAsset.viewRefs")</button>
-                                            <button type="button" class="ui-btn" data-size="sm" @onclick="() => Remove(asset.Name)"
-                                                    disabled="@(refs.Count > 0)"
-                                                    data-tip="@(refs.Count > 0 ? L.T("newAsset.inUse", refs.Count) : "")">@L.T("common.delete")</button>
-                                            @if (asset.Missing)
+                                        <div class="na-refs">
+                                            @foreach (var r in refs)
                                             {
-                                                <button type="button" class="ui-btn" data-size="sm" data-pick="@pick">@L.T("newAsset.restore")</button>
-                                                <InputFile id="@pick" class="na-hidden" accept=".mesh*" OnChange="e => RestoreAsync(asset.Name, e)" />
+                                                <span class="na-ref">@r.Style · @r.Gender · @r.Part · @r.SlotName</span>
                                             }
                                         </div>
-                                        @if (_refsFor == asset.Name && refs.Count > 0)
-                                        {
-                                            <div class="na-refs">
-                                                @foreach (var r in refs)
-                                                {
-                                                    <span class="na-ref">@r.Style · @r.Gender · @r.Part · @r.SlotName</span>
-                                                }
-                                            </div>
-                                        }
                                     }
                                 </div>
                             }
@@ -355,6 +347,13 @@
         _fb.Set(result.Error, result.Ok ? "" : L.T("newAsset.inUse", result.Referrers));
         _refsFor = null;
         AppPaths.Log($"newAsset remove {name} -> {result.Error ?? "ok"} ({result.Referrers} refs)");
+    }
+
+    /// <summary>三个列表统一的那颗「删除」：改组列表（替换件）走还原、其余走注销；被引用时按钮已禁用。</summary>
+    private void Delete(NewAssetManifest asset)
+    {
+        if (asset.Replace) Revert(asset.Name);
+        else Remove(asset.Name);
     }
 
     /// <summary>网格修改（改组落盘）的替换件还原回原版：删掉导入库那一件，这份网格的缓存与 3D 几何一起作废（`MeshReverted` 事件收口）。</summary>
