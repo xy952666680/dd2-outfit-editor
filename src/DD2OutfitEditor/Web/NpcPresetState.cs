@@ -54,6 +54,7 @@ public sealed class NpcPresetState : IDisposable
     public void SelectCostume(int index) => _app.SelectCostume(index);
     public void SetHair(string? hairName) => _app.SetHair(hairName);
     public void SetSlot(string category, string? styleName) => _app.SetSlot(category, styleName);
+    public void SetSlotAt(int costumeIndex, string category, string? styleName) => _app.SetSlotAt(costumeIndex, category, styleName);
     public IReadOnlyList<StyleRow> Candidates(string category) => _app.Candidates(category);
     public bool ApplyClone(uint sourceNpcId, int sourceCostumeIndex) => _app.ApplyClone(sourceNpcId, sourceCostumeIndex);
 

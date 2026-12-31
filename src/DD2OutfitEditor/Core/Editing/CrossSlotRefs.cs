@@ -24,6 +24,18 @@ public static class CrossSlotRefs
     public static readonly int[] MeshSlots = [0, 2];
 
     /// <summary>
+    /// 这个网格槽当前选的材质表名（材质槽 = 网格槽 + 1；空 / `"0"` / `"U"` 返回 null，名字解析不到也回 null）。
+    /// 跨槽保存建资产时按它打包 mdf 副本 —— 改写槽位后 Skin 槽会变成资产 id，手选材质全靠这一步保住。
+    /// </summary>
+    public static string? MaterialNameOf(PartSlots slots, int meshSlot, Func<string, string?> nameOf)
+    {
+        var raw = slots[meshSlot + 1]?.Trim();
+        if (string.IsNullOrEmpty(raw) || raw is "0" or "U") return null;
+        var name = nameOf(raw);
+        return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
+
+    /// <summary>
     /// 把一个网格槽换成目标槽资产（与导出 <c>AlignSkinIds</c> 同一口径）：
     /// 网格槽与它的 Skin 槽都写成资产 id；链条 / 布料开关关掉（新资产的壳里 chain / gpuc 是 nil，开着游戏会找不到资源整件不渲染）。
     /// </summary>

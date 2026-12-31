@@ -349,6 +349,31 @@ public sealed partial class AppState
         PublishNpc();
     }
 
+    /// <summary>切到指定套并把一个分类写成这个样式（一次提交：左栏点另一套的装备行时先切套、不污染当前套）。</summary>
+    public void SetSlotAt(int costumeIndex, string category, string? styleName)
+    {
+        if (!MannequinState.NpcPresetCategories.Contains(category, StringComparer.Ordinal)) return;
+        var npc = Selected;
+        if (npc == null || npc.Costumes.Count == 0) return;
+        costumeIndex = Math.Clamp(costumeIndex, 0, npc.Costumes.Count - 1);
+        var name = string.IsNullOrWhiteSpace(styleName) ? null : styleName!.Trim();
+        lock (_gate)
+        {
+            if (_selectedId == 0) return;
+            if (_costumeIndex != costumeIndex)
+            {
+                _costumeIndex = costumeIndex;
+                DraftLocked(npc.Id, costumeIndex);
+            }
+            var draft = DraftLocked(_selectedId, _costumeIndex);
+            var before = new Dictionary<string, string?>(draft, StringComparer.Ordinal);
+            draft[category] = name;
+            _history.RecordSlots(_selectedId, _costumeIndex, before, draft);
+        }
+        SyncMannequin();
+        PublishNpc();
+    }
+
     /// <summary>某个分类的候选样式（只列当前 NPC 性别的那一套，按编号排）。</summary>
     public IReadOnlyList<StyleRow> Candidates(string category)
     {

@@ -28,11 +28,13 @@ public sealed class CrossSlotService
 
     /// <summary>
     /// 确保「源网格 → 目标槽（分类 + 部位）」有一件目标槽资产：
-    /// 同槽 / 非网格 → <see cref="CrossSlotTarget.None"/>；已有 auto 复用；否则新建（<c>Created = true</c>，保存失败要回滚）。
+    /// 同槽 / 非网格 → <see cref="CrossSlotTarget.None"/>；已有 auto 复用（材质要一致：行里手选材质会打进资产副本）；
+    /// 否则新建（<c>Created = true</c>，保存失败要回滚）。
     /// </summary>
-    public CrossSlotTarget Resolve(string sourceName, string targetCategory, string? targetPart)
+    public CrossSlotTarget Resolve(string sourceName, string targetCategory, string? targetPart, string? materialName = null)
     {
         if (string.IsNullOrWhiteSpace(sourceName)) return CrossSlotTarget.None;
+        var chosenMaterial = string.IsNullOrWhiteSpace(materialName) ? null : materialName!.Trim();
         var manifests = _catalog.Assets;
         // 源取「有效那件」：同名时导出库（改过的导入件）盖过导入库原件
         var source = manifests.FirstOrDefault(m => m.IsDerived && !m.Missing && string.Equals(m.Name, sourceName, StringComparison.Ordinal))
@@ -62,11 +64,13 @@ public sealed class CrossSlotService
             return CrossSlotTarget.Fail("asset_retarget_failed");
         }
 
-        // 复用：同一（源 → 目标槽）的跨槽件只有一份，不一路 9001 / 9002…
+        // 复用：同一（源 → 目标槽 + 材质）的跨槽件只有一份，不一路 9001 / 9002…；
+        // 手选材质不同的不能复用（材质打进资产副本，换了材质就是另一份资产）
         var existing = manifests.FirstOrDefault(m => !m.Missing && m.IsCrossSlot
             && string.Equals(m.From, sourceName, StringComparison.Ordinal)
             && string.Equals(m.Category, targetCategory, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(m.Part ?? "", targetPart ?? "", StringComparison.OrdinalIgnoreCase));
+            && string.Equals(m.Part ?? "", targetPart ?? "", StringComparison.OrdinalIgnoreCase)
+            && (chosenMaterial == null || string.Equals(m.Material ?? "", chosenMaterial, StringComparison.OrdinalIgnoreCase)));
         if (existing != null) return new CrossSlotTarget(existing.Name, existing.Id, null, false);
 
         // 新名字：目标槽分类 + 部位，编号从 9000 起挑空号
@@ -118,13 +122,13 @@ public sealed class CrossSlotService
             }
 
             var result = _import.ImportCore(meshPath, mdfPath, chainPath, clspPath, newName, sourceName,
-                AssetCatalog.KindCrossSlot, sourceName, notify: false);
+                AssetCatalog.KindCrossSlot, sourceName, notify: false, materialName: chosenMaterial);
             if (result.Error != null || result.Name != newName)
             {
                 AppPaths.Log($"cross-slot create failed: {sourceName} -> {targetCategory}|{targetPart ?? "-"}: {result.Error}");
                 return CrossSlotTarget.Fail("asset_retarget_failed");
             }
-            AppPaths.Log($"cross-slot asset: {result.Name} (id {result.Id}) from {sourceName} for slot {targetCategory}|{targetPart ?? "-"}");
+            AppPaths.Log($"cross-slot asset: {result.Name} (id {result.Id}) from {sourceName} for slot {targetCategory}|{targetPart ?? "-"} material {result.Material ?? "-"}");
             Changed?.Invoke();
             return new CrossSlotTarget(result.Name, result.Id, null, true);
         }

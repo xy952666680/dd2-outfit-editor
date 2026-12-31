@@ -14,14 +14,15 @@ public sealed partial class WorkspaceState
 {
     /// <summary>
     /// 跨槽网格引用转资产回调（Web 注入 <c>CrossSlotService.Resolve</c>；null = 不转换）。
-    /// 入参 = 源网格名 + 目标分类 + 目标部位；返回复用 / 新建的目标槽资产，或 <see cref="CrossSlotTarget.None"/>（同槽）。
+    /// 入参 = 源网格名 + 目标分类 + 目标部位 + 行里手选的材质名（没有 = null）；
+    /// 返回复用 / 新建的目标槽资产，或 <see cref="CrossSlotTarget.None"/>（同槽）。
     /// </summary>
-    public Func<string, string, string?, CrossSlotTarget>? CrossSlotResolver { get; set; }
+    public Func<string, string, string?, string?, CrossSlotTarget>? CrossSlotResolver { get; set; }
 
     /// <summary>本次保存里新建的自动资产回滚（转槽失败 / 保存中止时调；Web 注入）。</summary>
     public Action<IReadOnlyList<string>>? CrossSlotRollback { get; set; }
 
-    private sealed record CrossSlotEdit(string RowKey, string Part, int Slot, string SourceName, string TargetCategory, string? TargetPart);
+    private sealed record CrossSlotEdit(string RowKey, string Part, int Slot, string SourceName, string TargetCategory, string? TargetPart, string? MaterialName);
 
     private string? MeshNameLocked(string value)
     {
@@ -50,21 +51,22 @@ public sealed partial class WorkspaceState
                     if (string.IsNullOrEmpty(raw) || raw is "0" or "U") continue;
                     var name = MeshNameLocked(raw);
                     if (name == null) continue;
-                    edits.Add(new CrossSlotEdit(key, part, meshSlot, name, slot.Value.Category, slot.Value.Part));
+                    var materialName = CrossSlotRefs.MaterialNameOf(slots, meshSlot, MeshNameLocked);
+                    edits.Add(new CrossSlotEdit(key, part, meshSlot, name, slot.Value.Category, slot.Value.Part, materialName));
                 }
             }
         }
         return edits;
     }
 
-    private void ApplyCrossSlotEditsLocked(List<CrossSlotEdit> edits, Dictionary<(string, string, string?), CrossSlotTarget> targets)
+    private void ApplyCrossSlotEditsLocked(List<CrossSlotEdit> edits, Dictionary<(string, string, string?, string?), CrossSlotTarget> targets)
     {
         var names = new Dictionary<string, string>(Volatile.Read(ref _names), StringComparer.Ordinal);
         var ids = new Dictionary<string, string>(Volatile.Read(ref _ids), StringComparer.Ordinal);
         var changed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var edit in edits)
         {
-            var target = targets[(edit.SourceName, edit.TargetCategory, edit.TargetPart)];
+            var target = targets[(edit.SourceName, edit.TargetCategory, edit.TargetPart, edit.MaterialName)];
             if (target.Name == null) continue;
             var idText = target.Id.ToString(CultureInfo.InvariantCulture);
             names[idText] = target.Name;
@@ -106,14 +108,14 @@ public sealed partial class WorkspaceState
         lock (_gate) edits = CollectCrossSlotEditsLocked();
         if (edits.Count == 0) return null;
 
-        var targets = new Dictionary<(string, string, string?), CrossSlotTarget>();
+        var targets = new Dictionary<(string, string, string?, string?), CrossSlotTarget>();
         string? error = null;
         foreach (var edit in edits)
         {
-            var key = (edit.SourceName, edit.TargetCategory, edit.TargetPart);
+            var key = (edit.SourceName, edit.TargetCategory, edit.TargetPart, edit.MaterialName);
             if (targets.ContainsKey(key)) continue;
             CrossSlotTarget target;
-            try { target = resolver(edit.SourceName, edit.TargetCategory, edit.TargetPart); }
+            try { target = resolver(edit.SourceName, edit.TargetCategory, edit.TargetPart, edit.MaterialName); }
             catch (Exception e)
             {
                 AppPaths.Log($"cross-slot resolve failed: {edit.SourceName} -> {edit.TargetCategory}|{edit.TargetPart ?? "-"}: {e.Message}");

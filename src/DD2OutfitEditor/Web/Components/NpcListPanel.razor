@@ -378,13 +378,15 @@
 
     /// <summary>
     /// 点展开区装备名 = 中栏换装备修改页（`EditorPanel`）并选中这行，左栏留在 NPC 列表。
-    /// NPC 编辑里编辑页那件必须就是假人槽那件：先把这件写进当前 NPC 当前套的草稿（`Preset.SetSlot` → 同步假人槽），
-    /// 再 Select + OpenNpcEquip。再点 NPC 行（`Pick`）关闭编辑态并把中栏置空。
+    /// 装备行属于展开区里哪一套（`NpcEquipView.CostumeIndex`，1 起）就先切到那一套再写草稿：
+    /// 不切套直接 `SetSlot` 会写进当前套（点套二的装备把套一改掉、预览切不回去）。
+    /// NPC 编辑里编辑页那件必须就是假人槽那件：`SetSlotAt` → 同步假人槽，再 Select + OpenNpcEquip。
+    /// 再点 NPC 行（`Pick`）关闭编辑态并把中栏置空。
     /// </summary>
-    private void OpenStyle(StyleRow row)
+    private void OpenStyle(NpcEquipView eq)
     {
-        if (Preset.SelectedId != 0) Preset.SetSlot(row.Category, row.Style);
-        Context.OpenNpcEquipFor(row);
+        if (Preset.SelectedId != 0) Preset.SetSlotAt(eq.CostumeIndex - 1, eq.Category, eq.Row.Style);
+        Context.OpenNpcEquipFor(eq.Row);
     }
 
     private void ToggleFavorite(NpcRow row) => Favorites.ToggleNpcAppearance(row);

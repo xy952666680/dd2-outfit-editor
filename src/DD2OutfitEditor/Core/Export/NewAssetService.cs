@@ -12,7 +12,9 @@ public sealed record NewAssetInput(
     string? ClspPath = null,
     string? Name = null,
     // 重做壳时用：原始网格名（改名之后从路径里读不出来，但它决定了借哪份原版 clsp/chain）
-    string? SourceHint = null);
+    string? SourceHint = null,
+    // 指定材质表名（跨槽保存时行里手选的材质）：优先于 MdfPath / 网格反查，副本按它打包
+    string? MaterialName = null);
 
 /// <summary>包里的一条文件（路径相对包根）。</summary>
 public sealed record NewAssetFile(string Path, byte[] Bytes);
@@ -275,36 +277,49 @@ public static class NewAssetService
         var meshVersion = VersionOf(input.MeshPath, ".mesh");
         files.Add(new NewAssetFile($"{assetDir}/{name}.mesh{meshVersion}", meshBytes));
 
-        // 材质：给了就一起打包；没给就反查覆盖这块网格的 mdf2（不猜名字，看数据）
+        // 材质：手选的（MaterialName）优先，其次导入时给的 mdf 文件，最后按网格材质名反查（不猜名字，看数据）
         string? material = null;
         string? skinPayload;
-        var bundledMdf = !string.IsNullOrWhiteSpace(input.MdfPath) && File.Exists(input.MdfPath);
-        if (bundledMdf)
+        var bundledMdf = false;
+        string? mdfName = null;
+        byte[]? mdfBytes = null;
+        string mdfVersionPath = "";
+        if (!string.IsNullOrWhiteSpace(input.MaterialName))
         {
-            var mdfName = Path.GetFileName(input.MdfPath).Split('.')[0];
-            material = mdfName;
-            // 与借表分支同一条规则：副本按网格名命名，皮肤壳指它（官方示例的形状）
-            files.Add(new NewAssetFile($"{assetDir}/{name}.mdf2{VersionOf(input.MdfPath, ".mdf2")}",
-                                        File.ReadAllBytes(input.MdfPath)));
-            skinPayload = $"Character/_kit/_equipment/{category}/{folder}/{name}.mdf2";
+            var chosen = input.MaterialName!.Trim();
+            var bytes = host.Files.Read(chosen, "mdf2");
+            if (bytes != null)
+            {
+                mdfName = chosen;
+                mdfBytes = bytes;
+                mdfVersionPath = host.Files.PathOf(chosen, "mdf2") ?? chosen;
+            }
         }
-        else
+        if (mdfName == null && !string.IsNullOrWhiteSpace(input.MdfPath) && File.Exists(input.MdfPath))
         {
-            var mdfName = ResolveMdfName(host, meshBytes, input.MeshPath);
-            if (mdfName == null)
+            bundledMdf = true;
+            mdfName = Path.GetFileName(input.MdfPath).Split('.')[0];
+            mdfBytes = File.ReadAllBytes(input.MdfPath);
+            mdfVersionPath = input.MdfPath;
+        }
+        if (mdfName == null)
+        {
+            var auto = ResolveMdfName(host, meshBytes, input.MeshPath);
+            if (auto == null)
                 return NewAssetResult.Fail("material_unresolved");
-            material = mdfName;
-            // 随包带一份 mdf2 副本：新网格名 + 原版皮肤 id 的组合在游戏里拿不到材质（实测棋盘格），
-            // 让皮肤壳指向我们自己这份，游戏按我们写的路径加载，不再依赖「原版 pfb 内部指哪张表」。
-            var mdfBytes = host.Files.Read(mdfName, "mdf2");
-            if (mdfBytes == null)
+            var autoBytes = host.Files.Read(auto, "mdf2");
+            if (autoBytes == null)
                 return NewAssetResult.Fail("material_unreadable");
-            // 版本后缀跟游戏里那份一致（.mdf2.51）：没有后缀的松散文件游戏不认
-            var mdfVersion = VersionOf(host.Files.PathOf(mdfName, "mdf2") ?? "", ".mdf2");
-            // 副本按网格名命名：示例包就是 tops_777_wb_m.mdf2，皮肤壳指这一份
-            files.Add(new NewAssetFile($"{assetDir}/{name}.mdf2{mdfVersion}", mdfBytes));
-            skinPayload = $"Character/_kit/_equipment/{category}/{folder}/{name}.mdf2";
+            mdfName = auto;
+            mdfBytes = autoBytes;
+            mdfVersionPath = host.Files.PathOf(auto, "mdf2") ?? auto;
         }
+        material = mdfName;
+        // 副本按网格名命名、皮肤壳指它（官方示例的形状）：新网格名 + 原版皮肤 id 的组合在游戏里拿不到材质
+        // （实测棋盘格），让皮肤壳指向我们自己这份，游戏按我们写的路径加载。
+        // 版本后缀跟游戏里那份一致（.mdf2.51）：没有后缀的松散文件游戏不认
+        files.Add(new NewAssetFile($"{assetDir}/{name}.mdf2{VersionOf(mdfVersionPath, ".mdf2")}", mdfBytes!));
+        skinPayload = $"Character/_kit/_equipment/{category}/{folder}/{name}.mdf2";
         // 借原版材质时不打包 skin 壳：素材表在游戏里已有同名 skin pfb（实测
         // natives/STM/.../Parts/pants/wl/skin/pants_909_wl_m_00.pfb.18），
         // 再注册一个同 id 的壳会跟原版抢，游戏的皮肤目录里就会落到一条空路径上。
@@ -404,6 +419,7 @@ public static class NewAssetService
         // 位置由源网格自己的骨骼决定，游戏不会替我们对齐，面板上要能看出来。
         var notes = new List<string>();
         if (!bundledMdf) notes.Add($"material_copied:{material}");
+        // bundledMdf = 手动导入时随文件自带；其余（手选材质名 / 自动反查）都是复制的一份副本，照样记一笔
         if (sourceName != null &&
             TryParse(sourceName, out _, out _, out var sourcePart, out _, out _) &&
             sourcePart != null && !string.Equals(sourcePart, part, StringComparison.OrdinalIgnoreCase))

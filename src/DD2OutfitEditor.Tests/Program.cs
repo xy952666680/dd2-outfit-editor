@@ -109,6 +109,7 @@ internal static partial class Program
         NpcPresets();
         NpcEditTreeTests();
         NpcDraftHistoryTests();
+        NpcSetSwitchTests();
         Favorites();
         ReleaseCheck();
         BodySliders();

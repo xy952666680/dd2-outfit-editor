@@ -37,7 +37,8 @@ public sealed class AssetImportService
     /// <paramref name="kind"/> = null 写导入库；= replace / edited / cross-slot 写导出库（<paramref name="from"/> = 源网格名）。
     /// </summary>
     internal NewAssetResult ImportCore(string meshPath, string? mdfPath, string? chainPath, string? clspPath, string? name,
-        string? sourceHint, string? kind, string? from, bool notify, string? expectedMeshFp = null)
+        string? sourceHint, string? kind, string? from, bool notify, string? expectedMeshFp = null,
+        string? materialName = null)
     {
         // 先把散文件索引刷成磁盘现状：否则重导同名资产时，索引里还留着上一版的路径，
         // 挑材质表会挑到自己的旧副本（文件已被删 → 读一半就炸）。
@@ -45,7 +46,7 @@ public sealed class AssetImportService
         NewAssetResult result;
         try
         {
-            result = NewAssetService.Build(_host, new NewAssetInput(meshPath, mdfPath, chainPath, clspPath, name, sourceHint));
+            result = NewAssetService.Build(_host, new NewAssetInput(meshPath, mdfPath, chainPath, clspPath, name, sourceHint, materialName));
         }
         catch (Exception e)
         {
@@ -156,6 +157,50 @@ public sealed class AssetImportService
                 : $"New asset imported: {result.Name} (id {result.Id}, {result.Files.Count} files)");
         if (notify) Changed?.Invoke();
         return result;
+    }
+
+    /// <summary>
+    /// 改一件资产自带的材质副本（材质下拉在资产网格的行上选了别的 mdf2）：把选中的 mdf2 字节写到那份副本、
+    /// 清单 Material 记成选中的名字。壳里写的是副本路径、文件名/路径不变（游戏按壳读这份副本），
+    /// 所以改材质只换字节、不重做壳。返回 null = 成功；否则错误码。
+    /// </summary>
+    public string? SetAssetMaterial(string name, string mdfName)
+    {
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(mdfName)) return "not_found";
+        var mdf = mdfName.Trim();
+        var manifest = _catalog.Assets.FirstOrDefault(m => !m.Missing
+            && !string.Equals(m.Kind, AssetCatalog.KindReplace, StringComparison.Ordinal)
+            && string.Equals(m.Name, name, StringComparison.Ordinal));
+        if (manifest == null) return "not_found";
+        var bytes = _host.Files.Read(mdf, "mdf2");
+        if (bytes == null) return "material_unreadable";
+        var rel = manifest.Files.FirstOrDefault(f => f.Contains(".mdf2", StringComparison.OrdinalIgnoreCase));
+        if (rel == null) return "material_copy_missing";
+        try
+        {
+            lock (_catalog.Gate)
+            {
+                var dir = Path.Combine(manifest.RootDir, manifest.Name);
+                var path = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(path)) return "material_copy_missing";
+                AtomicFile.WriteBytes(path, bytes);
+                var next = manifest with { Material = mdf };
+                AtomicFile.WriteText(Path.Combine(dir, "asset.json"),
+                    JsonSerializer.Serialize(next, NewAssetManifest.Json));
+                _catalog.InvalidateLocked();
+            }
+            var row = _host.Assets.FindByName(name);
+            if (row != null) _host.Assets.Upsert(row with { Material = mdf });
+            MeshMaterials.Clear();
+        }
+        catch (Exception e)
+        {
+            AppPaths.Log($"asset material rewrite failed {name} -> {mdf}: {e.Message}");
+            return "io_error";
+        }
+        AppPaths.Log($"asset material changed: {name} -> {mdf}");
+        Changed?.Invoke();
+        return null;
     }
 
     /// <summary>

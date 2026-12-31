@@ -171,8 +171,8 @@
     // 主件 / 子件两块各自显示（不再有主/子切换）：有对应网格才画那一块
     var hasMain = !string.IsNullOrEmpty(mainMesh);
     var hasSub = PreviewPair.Sub(subMesh, mainMesh) != null;
-    var mainMaterial = CurrentName(1);
-    var subMaterial = CurrentName(3);
+    var mainMaterial = CurrentMaterialName(CurrentName(1), mainMesh);
+    var subMaterial = CurrentMaterialName(CurrentName(3), subMesh);
     var mainMaterials = MaterialsFor(mainMesh);
     var subMaterials = MaterialsFor(subMesh);
 
@@ -531,7 +531,9 @@
     private void OnAssetsChanged()
     {
         if (_disposed) return;
-        _ = InvokeAsync(StateHasChanged);
+        _materials.Clear();
+        _loadKey = "";
+        _ = InvokeAsync(RefreshAsync);
     }
 
     private void OnFavoritesChanged()
@@ -698,22 +700,59 @@
     private async Task<IReadOnlyList<MaterialCandidate>> LoadMaterialsAsync(string? mesh)
     {
         if (string.IsNullOrWhiteSpace(mesh)) return Array.Empty<MaterialCandidate>();
-        if (_materials.TryGetValue(mesh, out var cached)) return cached;
+        var lookup = MaterialLookupMesh(mesh);
+        if (_materials.TryGetValue(lookup, out var cached)) return cached;
 
-        var candidates = await MeshLookup.MaterialsAsync(mesh);
-        if (candidates.Count > 0) _materials[mesh] = candidates;
+        var candidates = await MeshLookup.MaterialsAsync(lookup);
+        if (candidates.Count > 0) _materials[lookup] = candidates;
         return candidates;
     }
 
     private IReadOnlyList<MaterialCandidate> MaterialsFor(string? mesh)
     {
-        if (mesh == null || !_materials.TryGetValue(mesh, out var candidates)) return Array.Empty<MaterialCandidate>();
+        if (mesh == null) return Array.Empty<MaterialCandidate>();
+        var lookup = MaterialLookupMesh(mesh);
+        if (!_materials.TryGetValue(lookup, out var candidates)) return Array.Empty<MaterialCandidate>();
         if (!Host.Settings.FullOnly) return candidates;
 
         // 只看完整：只留「这个 mdf2 含该网格需要的全部材质」的候选（判据在 MeshMaterials.IsFullCoverage）。
         // 万一一个都没全命中（老数据/新解包），退回全部，别把下拉清空。
         var full = candidates.Where(c => c.Hit > 0 && MeshMaterials.IsFullCoverage(c.Hit, c.Total)).ToArray();
         return full.Length > 0 ? full : candidates;
+    }
+
+    /// <summary>
+    /// 网格槽指向的导入 / 派生资产（replace 不算：它沿用原版网格名、不带材质副本）。
+    /// 这类网格在游戏里按皮肤壳读资产自带的那份 mdf2 副本，槽 1/3 存的是资产 id（不是 mdf id）。
+    /// </summary>
+    private NewAssetManifest? MaterialAssetOf(string? mesh)
+    {
+        if (string.IsNullOrWhiteSpace(mesh)) return null;
+        foreach (var m in Assets.Assets)
+        {
+            if (m.Missing || m.IsReplace) continue;
+            if (string.Equals(m.Name, mesh, StringComparison.Ordinal)) return m;
+        }
+        return null;
+    }
+
+    /// <summary>材质候选按哪个网格算：资产件按它的源网格（配对次数 / 候选顺序跟保存前一致）。</summary>
+    private string MaterialLookupMesh(string? mesh)
+    {
+        if (string.IsNullOrWhiteSpace(mesh)) return "";
+        var asset = MaterialAssetOf(mesh);
+        var source = asset == null ? null : (asset.From ?? asset.Source);
+        return string.IsNullOrWhiteSpace(source) ? mesh! : source!;
+    }
+
+    /// <summary>材质框显示的当前值：资产行槽里是资产 id 时显示清单里那份 mdf 名（手选材质已打进副本）。</summary>
+    private string? CurrentMaterialName(string? current, string? mesh)
+    {
+        var asset = MaterialAssetOf(mesh);
+        if (asset != null && !string.IsNullOrWhiteSpace(asset.Material) &&
+            string.Equals(current, asset.Name, StringComparison.Ordinal))
+            return asset.Material;
+        return current;
     }
 
     private static bool HasMaterial(IReadOnlyList<MaterialCandidate> candidates, string name) =>
@@ -743,6 +782,16 @@
         Context.SetSlot(part, meshSlot, id);
         if (name.Length == 0) return;
 
+        var pickedAsset = MaterialAssetOf(name);
+        if (!string.IsNullOrWhiteSpace(pickedAsset?.Material))
+        {
+            var bundledId = Workspace.IdOf(pickedAsset!.Material);
+            if (!string.IsNullOrEmpty(bundledId) &&
+                !string.Equals(CurrentId(meshSlot + 1), bundledId, StringComparison.Ordinal))
+                Context.SetSlot(part, meshSlot + 1, bundledId);
+            return;
+        }
+
         var candidates = await LoadMaterialsAsync(name);
         if (_disposed || !ReferenceEquals(Workspace.Selected, row) || Workspace.Part != part) return;
         if (!string.Equals(CurrentId(meshSlot), id, StringComparison.Ordinal)) return;
@@ -767,6 +816,14 @@
     private void OnSlotChanged(int slot, ChangeEventArgs args)
     {
         var name = args.Value?.ToString()?.Trim() ?? "";
+        if (slot is 1 or 3 && name.Length > 0)
+        {
+            // 资产行上换材质：游戏读的是资产自带那份 mdf2 副本（按皮肤壳里的路径），
+            // 只改槽位不换副本的话导出后还是旧材质 —— 同步换掉副本字节。
+            var meshName = CurrentName(slot == 1 ? 0 : 2);
+            if (MaterialAssetOf(meshName) is { } asset)
+                Assets.SetAssetMaterial(asset.Name, name);
+        }
         Context.SetSlot(Workspace.Part, slot, name.Length == 0 ? "0" : Workspace.IdOf(name) ?? "0");
     }
 

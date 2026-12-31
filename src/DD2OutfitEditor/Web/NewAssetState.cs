@@ -140,6 +140,9 @@ public sealed class NewAssetState
 
     public NewAssetResult Restore(string name, string meshPath) => _import.Restore(name, meshPath);
 
+    /// <summary>改一件资产自带的材质副本（材质下拉在资产网格的行上选了别的 mdf2）：返回 null = 成功，否则错误码。</summary>
+    public string? SetAssetMaterial(string name, string mdfName) => _import.SetAssetMaterial(name, mdfName);
+
     public Task<string> SaveUploadAsync(string fileName, Stream stream) => _import.SaveUploadAsync(fileName, stream);
 
     public void RegisterImported() => _import.RegisterImported();
