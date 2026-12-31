@@ -775,7 +775,7 @@ C# push（ViewerPanel.PushOnceAsync）→ __dd2Island.show / showMannequin / set
 | 共用行样式 | `wwwroot/ui/parts.css` | 部位件行 `.pf-gitem`（字段面板与批量部件组共用） |
 | 面板样式 | `wwwroot/ui/batch.css` | 批量两列 / 底栏 / 组件展开区；`BatchPanel.razor` 内已无 `<style>` |
 | 面板样式 | `wwwroot/ui/file-edit.css` | 网格修改页的树行（`.fe-*`）；`FileEditPanel.razor` 内无 `<style>` |
-| 文案 | `Core/Localizer` + `Language/*.json` | `T(key,args)` / `Has(key)`，点分嵌套键；**可不可选只看 `Language/<code>.json` 在不在**（`Localizer.IsAvailable`）——设置里的语言下拉把 `Localizer.AllLanguages` 14 种全列出，没文件的 `disabled` 灰着；没有 `_enabled` 开关（空壳 json 已清掉，只留带翻译的 `en` / `ja` / `zh-CN`） |
+| 文案 | `Core/Localizer` + `Language/*.json` | `T(key,args)` / `Has(key)`，点分嵌套键；**可不可选只看 `Language/<code>.json` 在不在**（`Localizer.IsAvailable`）——设置里的语言下拉把 `Localizer.AllLanguages` 14 种全列出，没文件的 `disabled` 灰着；没有 `_enabled` 开关（14 种语言都带翻译：`en` / `zh-CN` / `ja` / `zh-TW` / `ko` / `fr` / `it` / `de` / `es-ES` / `es-419` / `pt-BR` / `ru` / `pl` / `ar`）。首次启动自动选语言走 `LanguageDetect`：Steam 界面语言（`SteamMap`）→ Windows 显示语言（`MapCulture`）→ 英文，映射到上面这 14 个代码，包里缺哪个 json 就落回英文（`EnsurePack`） |
 
 ### 四栏骨架
 
@@ -1345,7 +1345,7 @@ tools/js-imports.mjs           前端模块图检查：import 路径必须存在
 scripts/check-cycles.mjs       wwwroot/js 循环依赖检查（Tarjan SCC；check.sh 第 3 步里跑；旧的 scripts/check-modules.mjs 与 js-imports 重复已删）
 tools/body-eval-selftest.mjs   体型求值器自检（node 零依赖：默认=rest / 身高 215 / 腰高 ±100 / gain·range 换算 / 步长 / 旋转；check.sh 第 3 步里跑）
 tools/ui-clean.mjs / tools/ui-clean.baseline  UI 清理检查（node 零依赖：wwwroot/ui/*.css 死样式 / 孤儿 .razor / 未用 JS 导出；基线只减不增；check.sh 第 6 步）
-tools/lang-check.py            语言包检查（en 为基准：zh-CN / ja 缺键、多键、空键名、空值一票否决；check.sh 第 9 步）
+tools/lang-check.py            语言包检查（自动扫 `Language/*.json`，en 为基准：缺键、多键、空键名、空值、占位符与 en 不一致一票否决；check.sh 第 9 步）
 tools/build-body-sliders-from-edittable.py   pak EditTable 源表 → wwwroot/data/body-sliders.json（v2）；--check 验一致
 ```
 

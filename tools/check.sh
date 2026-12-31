@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 「能提交」的全部机器检查，一条命令跑完：build → 纯逻辑断言 → JS 语法 → UI 棘轮 → 架构规则 → UI 清理（死 CSS/孤儿组件/未用导出）→ 文档对账 → 数据库自检 → 语言包一致性（三语键对齐/无空键）→ 真窗口 UI 审计（可选步）。
+# 「能提交」的全部机器检查，一条命令跑完：build → 纯逻辑断言 → JS 语法 → UI 棘轮 → 架构规则 → UI 清理（死 CSS/孤儿组件/未用导出）→ 文档对账 → 数据库自检 → 语言包一致性（全语言包键对齐/无空键/占位符一致）→ 真窗口 UI 审计（可选步）。
 # 用法：bash tools/check.sh      （在任何目录都能跑；失败即非 0 退出）
 set -euo pipefail
 
@@ -90,7 +90,7 @@ python tools/doc_lint.py
 echo "== 8/10 registry-verify（data-registry.sqlite 自检；有游戏目录文件缺失时自动跳过）"
 python tools/registry.py verify --allow-missing-dataset
 
-echo "== 9/10 lang-check（Language/*.json 三语键一致：不缺键 / 无空键 / 无空值）"
+echo "== 9/10 lang-check（Language/*.json 全部语言包键一致：不缺键 / 无空键 / 无空值 / 占位符与 en 一致）"
 python tools/lang-check.py
 
 echo "== 10/10 ui-audit（文字按钮规格，要真 WebView2 离屏窗口；没 WebView2 / 已有 GUI 实例在跑则跳过）"

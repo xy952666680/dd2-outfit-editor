@@ -14,7 +14,7 @@ Making mods should be simple and fun — hope more people find joy in modding. �
 
 ## Languages
 
-The program itself supports the 14 languages the game itself supports; currently only Chinese, Japanese and English are adapted. Translations other than Chinese are not guaranteed accurate. 😛
+The program itself supports the 14 languages the game itself supports. Translations other than Chinese are not guaranteed accurate. 😛
 
 **NPC names and gear names** follow the **game's install language** — this is not something the app can change. Please set the game language option on the relevant Steam page yourself.
 

@@ -13,8 +13,7 @@ namespace DD2OutfitEditor.Core;
 /// English / French / Italian / German / Spanish-Spain / Arabic / Spanish-LatAm /
 /// Portuguese-Brazil / Russian / Simplified Chinese / Traditional Chinese / Japanese /
 /// Korean / Polish。
-/// 我们目前只带 简体中文 / English / 日本語 三个语言包（Language/ 下有哪个 json 就能选哪个，没有的回落英文）；
-/// 以后给某个语言补了 Language/xx.json，自动生效，不用改这里。
+/// 14 种语言都带语言包（Language/&lt;code&gt;.json）；哪个包不在了就回落英文（EnsurePack）。
 /// </summary>
 public static class LanguageDetect
 {
@@ -22,20 +21,19 @@ public static class LanguageDetect
     private static readonly Dictionary<string, string> SteamMap = new(StringComparer.OrdinalIgnoreCase)
     {
         ["schinese"] = "zh-CN",
-        ["tchinese"] = "zh-TW",   // 繁体没带语言包 → EnsurePack 落回英文
+        ["tchinese"] = "zh-TW",
         ["japanese"] = "ja",
         ["english"] = "en",
-        // 下面是游戏支持、但我们还没做语言包的：显式写出来，落到英文
-        ["koreana"] = "en",
-        ["french"] = "en",
-        ["italian"] = "en",
-        ["german"] = "en",
-        ["spanish"] = "en",
-        ["latam"] = "en",
-        ["brazilian"] = "en",
-        ["russian"] = "en",
-        ["arabic"] = "en",
-        ["polish"] = "en",
+        ["koreana"] = "ko",
+        ["french"] = "fr",
+        ["italian"] = "it",
+        ["german"] = "de",
+        ["spanish"] = "es-ES",
+        ["latam"] = "es-419",
+        ["brazilian"] = "pt-BR",
+        ["russian"] = "ru",
+        ["arabic"] = "ar",
+        ["polish"] = "pl",
     };
 
     /// <summary>返回要用的语言代码（一定是磁盘上存在语言包的那种），并说明依据。</summary>
@@ -61,11 +59,21 @@ public static class LanguageDetect
         var two = c.TwoLetterISOLanguageName.ToLowerInvariant();
         if (two == "zh")
             return name.Contains("tw") || name.Contains("hk") || name.Contains("hant") ? "zh-TW" : "zh-CN";
-        if (two == "ja") return "ja";
-        if (two == "en") return "en";
-        return name switch
+        return two switch
         {
-            "ko" or "ko-kr" => "en",
+            "ja" => "ja",
+            "en" => "en",
+            "ko" => "ko",
+            "fr" => "fr",
+            "it" => "it",
+            "de" => "de",
+            "es" => name.Contains("419") || name.StartsWith("es-mx") || name.StartsWith("es-ar")
+                || name.StartsWith("es-co") || name.StartsWith("es-cl") || name.StartsWith("es-pe")
+                ? "es-419" : "es-ES",
+            "pt" => "pt-BR",
+            "ru" => "ru",
+            "pl" => "pl",
+            "ar" => "ar",
             _ => "en",
         };
     }
