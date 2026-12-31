@@ -97,6 +97,7 @@
         <div class="brand drag"><span class="dot"></span>DD2 Outfit Editor</div>
         <TopBar @rendermode="InteractiveServer" />
         <div class="grow drag"></div>
+        <UpdateBadge @rendermode="InteractiveServer" />
         <div class="wbtns"><TitleBarButtons @rendermode="InteractiveServer" /></div>
     </header>
 
@@ -824,7 +825,6 @@
             // 设置弹窗用的门面：只做 fetch，不含任何判定
             window.__dd2Settings = {
                 info: function () { return fetch('/api/appinfo').then(function (r) { return r.json(); }); },
-                update: function () { return fetch('/api/update').then(function (r) { return r.json(); }); },
                 open: function (what) {
                     return fetch('/api/open?what=' + encodeURIComponent(what)).then(function (r) { return r.json(); });
                 },

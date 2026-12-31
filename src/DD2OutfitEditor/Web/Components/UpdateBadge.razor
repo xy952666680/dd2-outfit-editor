@@ -1,0 +1,51 @@
+@inject UpdateState Update
+@inject Localizer L
+@inject IJSRuntime JS
+@implements IDisposable
+
+@* 标题栏右侧「可更新」徽标：云端有新版才显示；点击与设置里金色版本号同一逻辑（open-url 桥开 releases/latest） *@
+@if (Update.HasUpdate && Update.Latest is { Length: > 0 } latest)
+{
+    <style>
+        .ub-badge {
+            /* 规格仍是 .ui-btn（高 24 / 左右 6 / 字 12）；只换金色字 + 淡金底 */
+            color: var(--warn);
+            background: var(--warn-bg);
+        }
+        .ub-badge:hover { box-shadow: inset 0 0 0 1px var(--warn-line); }
+    </style>
+    <button type="button" class="ui-btn ub-badge"
+            data-tip="@L.T("update.badgeTip", latest)"
+            @onclick="OpenReleasesAsync">@L.T("update.available")</button>
+}
+
+@code {
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        L.Changed += OnChanged;
+        Update.Changed += OnChanged;
+        Update.EnsureStarted();   // 启动后第一次挂载就后台查一轮；设置弹窗也用这份结果
+    }
+
+    private void OnChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OpenReleasesAsync()
+    {
+        try { await JS.InvokeVoidAsync("__dd2Post", new { type = "open-url", url = ReleaseChecker.ReleasesPage }); }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        L.Changed -= OnChanged;
+        Update.Changed -= OnChanged;
+    }
+}

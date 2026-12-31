@@ -535,5 +535,9 @@
   "select": {
     "search": "搜尋…",
     "noMatch": "沒有相符項目"
+  },
+  "update": {
+    "available": "可更新",
+    "badgeTip": "雲端最新版本 {0}"
   }
 }

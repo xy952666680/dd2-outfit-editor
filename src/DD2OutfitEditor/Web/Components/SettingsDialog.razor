@@ -2,6 +2,7 @@
 @inject WorkspaceState Workspace
 @inject Localizer L
 @inject IJSRuntime JS
+@inject UpdateState Update
 @implements IDisposable
 
 <style>
@@ -92,21 +93,21 @@
                 <span class="ui-value">@_version</span>
             </UiFieldRow>
             <UiFieldRow Label="@L.T("settings.cloudVersion")">
-                @if (_updateState == UpdateState.Checking)
+                @if (Update.Checking)
                 {
                     <span class="ui-value st-soon">@L.T("settings.checking")</span>
                 }
-                else if (_updateState == UpdateState.Timeout)
+                else if (Update.Failed)
                 {
                     <span class="ui-value st-soon">@L.T("settings.timeout")</span>
                 }
-                else if (_updateState == UpdateState.Newer)
+                else if (Update.HasUpdate && Update.Latest is { Length: > 0 } newer)
                 {
-                    <button type="button" class="ui-btn st-update" @onclick="OpenReleasesAsync">@_updateLatest</button>
+                    <button type="button" class="ui-btn st-update" @onclick="OpenReleasesAsync">@newer</button>
                 }
-                else if (_updateLatest != null)
+                else if (Update.Latest is { Length: > 0 } latest)
                 {
-                    <span class="ui-value">@_updateLatest</span>
+                    <span class="ui-value">@latest</span>
                 }
             </UiFieldRow>
         </section>
@@ -147,8 +148,6 @@
 
     private string _version = "";
     private bool _license, _thirdParty;
-    private UpdateState _updateState = UpdateState.Checking;
-    private string? _updateLatest;
     private bool _disposed;
     private string? _doc;
     /* 文档标题 / 导日志回执只存键 + 参数、渲染时 L.T 现算：设置弹窗正是切语言的地方，存翻译结果会停旧语言 */
@@ -193,30 +192,16 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // 云端版本：与标题栏「可更新」徽标共用一份 UpdateState（启动时徽标先挂上就已有结果；上次失败则这里重开一轮）
+        Update.Changed += OnUpdateChanged;
+        Update.EnsureStarted();
         await LoadInfoAsync();
-        _ = CheckUpdateAsync();   // 云端版本单独跑：联网最多 5 次 × 10s，不挡弹窗打开
     }
 
-    /// <summary>云端版本：/api/update（服务端代查 GitHub Releases latest）。失败/超时 → Timeout 态（显示「超时」）。</summary>
-    private async Task CheckUpdateAsync()
+    private void OnUpdateChanged()
     {
-        UpdateResult? r = null;
-        try { r = await JS.InvokeAsync<UpdateResult?>("__dd2Settings.update"); }
-        catch (JSException) { }
-        catch (InvalidOperationException) { }
-        catch (JSDisconnectedException) { }
-        catch (TaskCanceledException) { }
         if (_disposed) return;
-        if (r == null || !r.ok || string.IsNullOrEmpty(r.latest))
-        {
-            _updateState = UpdateState.Timeout;
-        }
-        else
-        {
-            _updateLatest = r.latest;
-            _updateState = r.hasUpdate ? UpdateState.Newer : UpdateState.Latest;
-        }
-        StateHasChanged();
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private async Task OpenReleasesAsync()
@@ -226,7 +211,11 @@
         catch (InvalidOperationException) { }
     }
 
-    public void Dispose() => _disposed = true;
+    public void Dispose()
+    {
+        _disposed = true;
+        Update.Changed -= OnUpdateChanged;
+    }
 
     private async Task LoadInfoAsync()
     {
@@ -314,12 +303,4 @@
         public bool thirdParty { get; set; }
     }
 
-    private sealed class UpdateResult
-    {
-        public bool ok { get; set; }
-        public string? latest { get; set; }
-        public bool hasUpdate { get; set; }
-    }
-
-    private enum UpdateState { Checking, Timeout, Latest, Newer }
 }

@@ -535,5 +535,9 @@
   "select": {
     "search": "Suchen…",
     "noMatch": "Keine Treffer"
+  },
+  "update": {
+    "available": "Update verfügbar",
+    "badgeTip": "Neueste Cloud-Version {0}"
   }
 }

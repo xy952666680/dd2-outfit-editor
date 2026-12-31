@@ -535,5 +535,9 @@
   "select": {
     "search": "بحث…",
     "noMatch": "لا تطابقات"
+  },
+  "update": {
+    "available": "يتوفر تحديث",
+    "badgeTip": "أحدث إصدار سحابي {0}"
   }
 }

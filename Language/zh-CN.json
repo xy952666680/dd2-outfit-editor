@@ -535,5 +535,9 @@
   "select": {
     "search": "搜索…",
     "noMatch": "没有匹配项"
+  },
+  "update": {
+    "available": "可更新",
+    "badgeTip": "云端最新版本 {0}"
   }
 }

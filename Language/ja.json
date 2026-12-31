@@ -535,5 +535,9 @@
   "select": {
     "search": "検索…",
     "noMatch": "一致する項目がありません"
+  },
+  "update": {
+    "available": "更新あり",
+    "badgeTip": "クラウド最新版 {0}"
   }
 }

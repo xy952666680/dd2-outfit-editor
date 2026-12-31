@@ -4,7 +4,7 @@ namespace DD2OutfitEditor.Core;
 
 /// <summary>云端最新版本（设置弹窗「云端版本」行）：GET GitHub Releases 的 latest，只读 tag_name 与当前版本比大小，不下载任何东西。</summary>
 /// <remarks>
-/// 页面在 WebView 里被导航锁挡住外网，联网一律由服务端代查（<c>/api/update</c>）。
+/// 页面在 WebView 里被导航锁挡住外网，联网一律由服务端代查（<c>Web/UpdateState</c> 调它，不走 HTTP 端点）。
 /// 单次请求 10 秒超时，失败最多重试 4 次（合计 ≤ 5 次请求），全失败返回 <c>Ok = false</c>（界面显示「超时」）；
 /// 成功结果在进程内缓存（再开设置弹窗直接用缓存），失败不缓存，重开弹窗会再试一轮。
 /// 比对只看数字段（<see cref="IsNewer"/>），不碰网络，单测直接调它。

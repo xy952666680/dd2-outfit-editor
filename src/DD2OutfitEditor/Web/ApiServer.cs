@@ -77,6 +77,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<NpcEditStore>();
         builder.Services.AddSingleton<NpcPresetState>();
         builder.Services.AddSingleton<StatusHint>();
+        builder.Services.AddSingleton<UpdateState>();
         builder.Services.AddSingleton<CharacterPanelModeState>();
 
         var app = builder.Build();
