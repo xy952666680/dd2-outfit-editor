@@ -103,10 +103,12 @@
     gap: var(--sp-4);
 }
 
+/* 组间 gap 0：组是 .fe-mesh 的兄弟，组间的空隙会切断展开线竖线（::before 只在行盒内）。
+   网格头到第一组之间的 3px 用 .fe-mesh-head 的 margin-bottom 给（网格头没有展开线）。 */
 .fe-mesh {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
+    gap: 0;
     min-width: 0;
     margin: 0 var(--sp-3);
 }
@@ -127,6 +129,7 @@
 
 .fe-mesh-head {
     min-height: var(--h-md);
+    margin-bottom: var(--sp-1);
 }
 
 .fe-group-head {
@@ -302,11 +305,15 @@
     line-height: 1;
 }
 
-/* 折叠箭头：▾ 展开 / 转 -90° 收起（arrow-down.svg 走 mask，颜色跟 token） */
+/* 折叠箭头：▾ 展开 / 转 -90° 收起（arrow-down.svg 走 mask，颜色跟 token）。
+   margin-left 抵消行 gap 6 = 按钮与前一列 0 间距：按钮 24 居中后箭头中心恰好落在
+   展开线格中心线上（行盒内 42 / 60 / 78…），下一层竖线正对该列（实测量得：不去掉时
+   箭头中心比下一层竖线偏右 6px）。 */
 .fe-chev {
     flex: none;
     width: var(--h-md);
     height: var(--h-md);
+    margin-left: calc(-1 * var(--sp-2));
     padding: 0;
     border: 0;
     background-color: var(--fg-dim);
@@ -324,11 +331,12 @@
     transform: rotate(-90deg);
 }
 
-/* 叶子行给折叠箭头让位，文字和其它行对齐 */
+/* 叶子行给折叠箭头让位，文字和其它行对齐（同 .fe-chev 的 0 间距，文字缩进每层仍 18） */
 .fe-chev-sp {
     flex: none;
     width: var(--h-md);
     height: var(--h-md);
+    margin-left: calc(-1 * var(--sp-2));
 }
 
 /* 展开线：每层一格 12px。
