@@ -537,7 +537,7 @@
     "noMatch": "沒有相符項目"
   },
   "update": {
-    "available": "可更新",
+    "available": "可更新版本",
     "badgeTip": "雲端最新版本 {0}"
   }
 }

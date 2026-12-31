@@ -36,7 +36,13 @@
     }
     .st-doc-back { margin-bottom: var(--sp-3); }
     /* 云端版本有新版：版本号金色 + 下划线，点击开 Releases 页（仍是 ui-btn，规格不变） */
-    .st-update { color: var(--warn); text-decoration: underline; }
+    .st-update {
+        /* 只留金色下划线字：去掉按钮外框/底色（高 24 / padL 6 / 字 12 的规格仍走 .ui-btn，ui-audit 照规格过） */
+        color: var(--warn);
+        text-decoration: underline;
+        background: transparent;
+        box-shadow: none;
+    }
 </style>
 
 <UiModal Title="@L.T("settings.title")" CloseTip="@L.T("common.close")" CloseText="@L.T("common.close")" Size="sm" OnClose="Close">

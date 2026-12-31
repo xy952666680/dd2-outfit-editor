@@ -537,7 +537,7 @@
     "noMatch": "没有匹配项"
   },
   "update": {
-    "available": "可更新",
+    "available": "可更新版本",
     "badgeTip": "云端最新版本 {0}"
   }
 }
