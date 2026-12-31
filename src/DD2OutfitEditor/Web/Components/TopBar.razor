@@ -50,13 +50,16 @@
         color: var(--fg);
         font: inherit;
         font-size: var(--fs-body);
-        white-space: nowrap;
+        line-height: var(--h-md);   /* 必须写在 font: inherit 之后：font 简写会把 line-height 也重置 */
         cursor: pointer;
         box-sizing: border-box;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        line-height: 1;
+        /* 单行不折行，超宽省略号（气泡给全文）：inline-flex 上 text-overflow 不生效 → block + 行高居中 */
+        display: block;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
     }
     .tb-btn:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-fg); }
     /* 取消键（弹窗统一口径）：红框红字，悬停也保持红框 */

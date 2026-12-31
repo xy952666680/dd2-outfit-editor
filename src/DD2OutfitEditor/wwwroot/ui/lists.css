@@ -25,8 +25,8 @@
        三颗独立 .ui-btn 均分整行、间距 12。 */
     .lp-btnrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); min-width: 0; }
     .lp-btnrow > .ui-btn { min-width: 0; }
-    /* 标题文字落在 18 = 12(块) + 6(块内) */
-    .lp-title { font-size: var(--fs-md); font-weight: 700; letter-spacing: .2px; line-height: 1; padding-left: var(--sp-2); }
+    /* 标题文字落在 18 = 12(块) + 6(块内)；单行不折行，超宽省略号（气泡给全文） */
+    .lp-title { font-size: var(--fs-md); font-weight: 700; letter-spacing: .2px; line-height: 1; padding-left: var(--sp-2); min-width: 0; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* 筛选条本身的长相在 UiFilterBar，这里只负责宽度（修改管理弹窗的两栏还在用它） */
     .lp-filters { width: 100%; }
 

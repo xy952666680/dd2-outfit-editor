@@ -4,9 +4,9 @@
     "reset": "Ripristina",
     "editsNewer": "edits.json proviene da una versione più recente; salvato come backup in {0} (non caricato)",
     "editsCorrupt": "edits.json non leggibile; l'originale è stato salvato in {0} (caricato come vuoto)",
-    "manageEdits": "Gestione modifiche",
+    "manageEdits": "Modifiche",
     "manageEditsTip": "Apre Gestione modifiche (mesh / stili / NPC modificati)",
-    "newAsset": "Gestione mesh",
+    "newAsset": "Gestisci",
     "loadMods": "Carica mod",
     "loadModsTip": "Legge anche pak_mods e i file sciolti in natives (anteprima delle mod). Off = solo gioco base + DLC",
     "loadModsShort": "Carica",
@@ -86,12 +86,12 @@
     "editedCount": "Modificati: {n}"
   },
   "list": {
-    "meshTitle": "Elenco mesh",
+    "meshTitle": "Mesh",
     "edited": "{n} modificati",
     "editedBadge": "modificato",
     "draftBadge": "in modifica",
     "lockTip": "Questo oggetto è modificato da una mod — sola lettura (il JSON della mod prevale sul JSON esportato in gioco)",
-    "title": "Elenco stili",
+    "title": "Stili",
     "search": "Cerca stile / nome oggetto",
     "notReady": "Dati stile non pronti / caricamento",
     "summary": "{total} totali · {shown} mostrati",
@@ -500,7 +500,7 @@
     "byCol": "Mesh {m} / Stile {s} / NPC {p}"
   },
   "npcPreset": {
-    "listTitle": "Elenco NPC",
+    "listTitle": "NPC",
     "listSummary": "Totale set: {total} · Mostrati: {shown}",
     "editedCount": "Set modificati: {n}",
     "notReady": "Dati NPC non pronti / caricamento",

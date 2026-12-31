@@ -6,7 +6,7 @@
     "editsCorrupt": "edits.json war nicht lesbar; Original gesichert nach {0} (als leer geladen)",
     "manageEdits": "Änderungen",
     "manageEditsTip": "Öffnet die Änderungsverwaltung (geänderte Meshes / Stile / NPCs)",
-    "newAsset": "Mesh-Verwaltung",
+    "newAsset": "Verwalten",
     "loadMods": "MODs laden",
     "loadModsTip": "Liest zusätzlich pak_mods und lose natives-Dateien (eigene Mods in der Vorschau). Aus = nur Basisspiel + DLC",
     "loadModsShort": "Laden",
@@ -86,12 +86,12 @@
     "editedCount": "Geändert: {n}"
   },
   "list": {
-    "meshTitle": "Mesh-Liste",
+    "meshTitle": "Meshes",
     "edited": "{n} geändert",
     "editedBadge": "geändert",
     "draftBadge": "in Bearbeitung",
     "lockTip": "Dieser Eintrag wurde von einem MOD geändert — schreibgeschützt (die JSON des MODs überschreibt im Spiel die exportierte JSON)",
-    "title": "Stil-Liste",
+    "title": "Stile",
     "search": "Stil- / Gegenstandsname suchen",
     "notReady": "Stildaten nicht bereit / werden geladen",
     "summary": "{total} gesamt · {shown} angezeigt",
@@ -500,7 +500,7 @@
     "byCol": "Mesh {m} / Stil {s} / NPC {p}"
   },
   "npcPreset": {
-    "listTitle": "NPC-Liste",
+    "listTitle": "NPCs",
     "listSummary": "Sets gesamt: {total} · Angezeigt: {shown}",
     "editedCount": "Geänderte Sets: {n}",
     "notReady": "NPC-Daten nicht bereit / werden geladen",

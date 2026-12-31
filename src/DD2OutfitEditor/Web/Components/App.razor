@@ -120,16 +120,41 @@
                 document.body.appendChild(tip);
                 return tip;
             }
+            /* 省略即给全文（不写 data-tip 也弹）：被省略号裁掉的元素，气泡里把它被裁掉的那段字补出来。
+               判据 = 元素自己 text-overflow:ellipsis + nowrap 且 scrollWidth > clientWidth（浏览器事实，随宽度/语言自适应）。
+               宿主已有 data-tip 的（如下拉框的字段说明）→ 说明在上、被裁全文另起一行。 */
+            function isClipped(el) {
+                if (!el || el.scrollWidth <= el.clientWidth + 1) return false;
+                var cs = getComputedStyle(el);
+                return cs.textOverflow === 'ellipsis' && cs.whiteSpace === 'nowrap';
+            }
+            function cleanText(s) { return (s || '').replace(/\s+/g, ' ').trim(); }
+            function clippedText(h) {
+                // 宿主自己或它子树里第一个被裁的元素（下拉框：宿主是按钮，被裁的是里面的 .ui-select-label）
+                if (isClipped(h)) return cleanText(h.textContent);
+                var list = h.querySelectorAll ? h.querySelectorAll('*') : [];
+                for (var i = 0; i < list.length; i++)
+                    if (isClipped(list[i])) return cleanText(list[i].textContent);
+                return '';
+            }
             function hostOf(e) {
                 var t = e && e.target;
                 if (!t || !t.closest) return null;
                 // 弹层（下拉候选 .ui-select-pop）里的悬停 / 聚焦不算宿主的：宿主是触发按钮，弹层是它的兄弟子树
                 if (t.closest('.ui-select-pop')) return null;
-                return t.closest('[data-tip]');
+                var h = t.closest('[data-tip]');
+                if (h) return h;
+                // 没有 data-tip：沿祖先找被省略号裁掉的宿主（按钮 / 标题 / 下拉当前项……）
+                for (var el = t; el && el !== document.body; el = el.parentElement)
+                    if (isClipped(el)) return el;
+                return null;
             }
             function show(h) {
-                var text = h && h.getAttribute('data-tip');
-                if (!text || !h.isConnected) return;
+                if (!h || !h.isConnected) return;
+                var tip = h.getAttribute('data-tip') || '';
+                var full = clippedText(h);
+                var text = full && full !== tip ? (tip ? tip + '\n' + full : full) : tip;
+                if (!text) return;
                 pend = null;
                 cur = h;
                 var t = node();

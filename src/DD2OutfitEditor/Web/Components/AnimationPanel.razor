@@ -150,6 +150,13 @@ else if (!_loading && ErrorText == null)
         // 首次启动可能在后台扫表，扫完刷新候选
         MotlistCompat.Changed += OnCompatChanged;
         Favorites.Changed += OnFavoritesChanged;   // 收藏变了：置顶重排 + 名称金色 / 星刷新
+        L.Changed += OnLanguageChanged;            // 换语言重画（文案现译，参数不随语言变）
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
     }
 
     /// <summary>当前动作集各 motion 的展示顺序：收藏在前、其余在后（两组各自保持原顺序，规则只在 FavoritesStore.Pin）。</summary>
@@ -441,6 +448,7 @@ else if (!_loading && ErrorText == null)
     {
         try { MotlistCompat.Changed -= OnCompatChanged; } catch { /* ignore */ }
         try { Favorites.Changed -= OnFavoritesChanged; } catch { /* ignore */ }
+        try { L.Changed -= OnLanguageChanged; } catch { /* ignore */ }
         try { _poll?.Cancel(); } catch { /* ignore */ }
         _poll = null;
         _disposed = true;

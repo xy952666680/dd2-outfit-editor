@@ -77,8 +77,13 @@
     color: var(--fg);
     font: inherit;
     font-size: var(--fs-body);
-    line-height: 1.15;
-    white-space: normal;
+    /* 单行不折行，超宽省略号（气泡给全文） */
+    display: block;
+    line-height: var(--h-md);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
     cursor: default;
 }
 .fe-viewseg-btn:hover:not(:disabled):not(.on) { background-color: var(--bg-hover); }

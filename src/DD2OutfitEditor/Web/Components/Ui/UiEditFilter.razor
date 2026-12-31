@@ -1,4 +1,5 @@
 @inject Localizer L
+@implements IDisposable
 
 @*
     「状态」下拉（左栏三张列表的第二行第三格）：不筛选（空值，项不填内容，框里显示灰色占位字「状态」）
@@ -16,6 +17,23 @@
     [Parameter] public EditFilter Value { get; set; }
 
     [Parameter] public EventCallback<EditFilter> ValueChanged { get; set; }
+
+    private bool _disposed;
+
+    /// <summary>换语言就重画：本组件的参数（Value）不随语言变，不订 L.Changed 占位字会停在旧语言。</summary>
+    protected override void OnInitialized() => L.Changed += OnLanguageChanged;
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        L.Changed -= OnLanguageChanged;
+    }
 
     private IReadOnlyList<SelectOption> Options =>
     [

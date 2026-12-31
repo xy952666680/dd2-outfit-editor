@@ -208,14 +208,17 @@
     color: var(--fg);
     font: inherit;
     font-size: var(--fs-body);
-    line-height: 1;
+    /* 不折行、不越界：超宽省略号（inline-flex 上 text-overflow 不生效 → block + 行高居中），气泡给全文 */
+    display: block;
+    line-height: var(--h-md);
+    text-align: center;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     cursor: default;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     box-sizing: border-box;
     min-width: 0;
+    max-width: 100%;
 }
 /* 段与段之间一条竖线，粗细颜色同外框（inset 阴影不占布局，不会让宽度多 1px） */
 .ui-seg > button + button { box-shadow: inset 1px 0 0 var(--line); }
@@ -226,7 +229,7 @@
 .ui-seg > button.ui-tog:not(.on) { color: var(--fg-dim); }
 .ui-seg > button:disabled { opacity: var(--op-off); }
 
-/* 连体 + 两边顶满：每段等分整行；字放不下就在段内折行，不裁不缩 */
+/* 连体 + 两边顶满：每段等分整行；不折行，超宽省略号（悬停气泡给全文） */
 .ui-seg--fill {
     display: flex;
     width: 100%;
@@ -238,8 +241,10 @@
     height: auto;
     min-height: var(--h-md);
     padding: var(--sp-1) var(--sp-2);
-    white-space: normal;
     line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     text-align: center;
 }
 
@@ -286,11 +291,11 @@
 .ui-seg > button.danger:hover:not(:disabled):not(.on) { color: var(--danger); background: var(--danger-bg); }
 
 /* 按钮 */
+/* 文字永远单行：超宽省略号（气泡给全文，见 App.razor 的统一气泡）。
+   inline-flex 上 text-overflow 不生效（实测，同 .ui-seg--grid3），所以用 block + 行高居中；
+   按钮里不含子元素（图标键是 .arrow / .wbtn / .ui-x / .lp-star 那些类，不走 .ui-btn）。 */
 .ui-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--sp-1);
+    display: block;
     box-sizing: border-box;
     height: var(--h-md);
     padding: 0 var(--sp-2);
@@ -301,7 +306,12 @@
     color: var(--fg);
     font: inherit;
     font-size: var(--fs-body);
+    line-height: var(--h-md);       /* 必须写在 font: inherit 之后：font 简写会把 line-height 也重置 */
+    text-align: center;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
     cursor: default;
     user-select: none;
 }
@@ -488,7 +498,7 @@
     color: var(--fg-dim);
     font-size: var(--fs-body);
     line-height: 1.6;
-    white-space: normal;
+    white-space: pre-line;          /* 气泡里可换行（悬停气泡的文字用 \n 分段） */
     text-align: left;
     pointer-events: none;
     opacity: 0;

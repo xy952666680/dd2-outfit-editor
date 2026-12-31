@@ -1,6 +1,7 @@
 @using DD2OutfitEditor.Core
 @inject Localizer L
 @inject FavoritesStore Favorites
+@implements IDisposable
 
 @*
     NPC 编辑树（修改管理 NPC 栏 + 导出弹窗 NPC 列共用）：每组一只改过的 NPC
@@ -64,6 +65,22 @@
     private List<Section> _sections = [];
     private IReadOnlyList<NpcEditGroup>? _rowsOf;
     private int _anchor = -1;
+    private bool _disposed;
+
+    /// <summary>换语言就重画：树行文案是渲染时现译的，参数不随语言变，不订 L.Changed 会停在旧语言。</summary>
+    protected override void OnInitialized() => L.Changed += OnLanguageChanged;
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        L.Changed -= OnLanguageChanged;
+    }
 
     protected override void OnParametersSet()
     {

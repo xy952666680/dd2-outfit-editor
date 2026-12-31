@@ -4,9 +4,9 @@
     "reset": "Restaurar",
     "editsNewer": "edits.json proviene de una versión más reciente; se hizo una copia en {0} (no se cargó)",
     "editsCorrupt": "No se pudo leer edits.json; el original se copió en {0} (se cargó como vacío)",
-    "manageEdits": "Gestor de ediciones",
+    "manageEdits": "Ediciones",
     "manageEditsTip": "Abrir el Gestor de ediciones (mallas / estilos / NPC modificados)",
-    "newAsset": "Gestor de mallas",
+    "newAsset": "Gestionar",
     "loadMods": "Cargar mods",
     "loadModsTip": "También lee pak_mods y los archivos sueltos de natives (vista previa de sus mods). Desactivado = solo juego base + DLC",
     "loadModsShort": "Cargar",
@@ -86,12 +86,12 @@
     "editedCount": "Editados: {n}"
   },
   "list": {
-    "meshTitle": "Lista de mallas",
+    "meshTitle": "Mallas",
     "edited": "{n} editados",
     "editedBadge": "modificado",
     "draftBadge": "editando",
     "lockTip": "Un mod modificó este objeto: solo lectura (el JSON del mod se impone al JSON exportado en el juego)",
-    "title": "Lista de estilos",
+    "title": "Estilos",
     "search": "Buscar estilo / nombre de objeto",
     "notReady": "Datos de estilos no disponibles / cargando",
     "summary": "{total} en total · {shown} mostrados",
@@ -500,7 +500,7 @@
     "byCol": "Malla {m} / Estilo {s} / NPC {p}"
   },
   "npcPreset": {
-    "listTitle": "Lista de NPC",
+    "listTitle": "NPC",
     "listSummary": "Conjuntos totales: {total} · Mostrados: {shown}",
     "editedCount": "Conjuntos editados: {n}",
     "notReady": "Datos de NPC no disponibles / cargando",

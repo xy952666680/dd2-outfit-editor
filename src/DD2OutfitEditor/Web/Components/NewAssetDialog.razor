@@ -3,6 +3,7 @@
 @inject FileEditState FileEdit
 @inject Localizer L
 @using Microsoft.AspNetCore.Components.Forms
+@implements IDisposable
 
 <div class="na-mask">
     <div class="na-dlg">
@@ -203,6 +204,22 @@
     private ModPackage? _package;
     private readonly HashSet<string> _checked = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _preview = new(StringComparer.Ordinal);
+    private bool _disposed;
+
+    /// <summary>换语言就重画：弹窗文案是渲染时现译的，参数不随语言变，不订 L.Changed 会停在旧语言。</summary>
+    protected override void OnInitialized() => L.Changed += OnLanguageChanged;
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        L.Changed -= OnLanguageChanged;
+    }
 
     private void Close() => OnClose.InvokeAsync();
 

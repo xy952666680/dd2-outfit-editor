@@ -1,5 +1,6 @@
 @using System.Globalization
 @inject Localizer L
+@implements IDisposable
 
 @*
     筛选条：分类 / 部位 / 性别 三个下拉的唯一实现。
@@ -67,6 +68,23 @@
 
     /// <summary>单字段改动意图：哪个字段变成了什么。整份状态怎么合成由 owner 决定。</summary>
     [Parameter] public EventCallback<(FilterField Field, string Value)> FieldChanged { get; set; }
+
+    private bool _disposed;
+
+    /// <summary>换语言就重画：参数里没有随语言变的项，不订 L.Changed 占位字 / 候选项文案会停在旧语言。</summary>
+    protected override void OnInitialized() => L.Changed += OnLanguageChanged;
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        L.Changed -= OnLanguageChanged;
+    }
 
     /// <summary>开哪几个筛选。</summary>
     [Parameter] public bool ShowCategory { get; set; } = true;

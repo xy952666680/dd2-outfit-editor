@@ -67,9 +67,13 @@
     }
     .gatebox button,
     .gatebox a.gatebtn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
+        /* 单行不折行，超宽省略号（气泡给全文）：inline-flex 上 text-overflow 不生效 → block + 行高居中 */
+        display: block;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
         height: var(--h-gate-btn);
         min-width: var(--w-gate-btn-min);
         box-sizing: border-box;
@@ -81,7 +85,7 @@
         color: var(--fg);
         font: inherit;
         font-size: var(--fs-body);
-        white-space: nowrap;
+        line-height: var(--h-gate-btn);   /* 必须写在 font: inherit 之后：font 简写会把 line-height 也重置 */
         text-decoration: none;
         cursor: pointer;
     }

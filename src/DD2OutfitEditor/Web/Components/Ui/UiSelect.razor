@@ -77,7 +77,7 @@
 
     private ElementReference _rootRef, _btnRef, _popRef, _searchRef;
     private DotNetObjectReference<UiSelect>? _selfRef;
-    private bool _open, _jsOpen;
+    private bool _open, _jsOpen, _disposed;
     private string _search = "";
     private string _widest = "";
     private int _hi;
@@ -89,7 +89,17 @@
 
     private DotNetObjectReference<UiSelect> SelfRef => _selfRef ??= DotNetObjectReference.Create(this);
 
-    protected override void OnInitialized() => Opening += OnOtherOpening;
+    protected override void OnInitialized()
+    {
+        Opening += OnOtherOpening;
+        L.Changed += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     protected override void OnParametersSet()
     {
@@ -129,7 +139,9 @@
 
     public void Dispose()
     {
+        _disposed = true;
         Opening -= OnOtherOpening;
+        L.Changed -= OnLanguageChanged;
         if (_jsOpen)
         {
             try { _ = JS.InvokeVoidAsync("__dd2Drop.close", _token); } catch { }

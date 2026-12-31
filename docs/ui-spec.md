@@ -49,7 +49,7 @@
 .ui-btn                高 24 / 左右内边距 6 / 上下 0（字垂直居中）/ 字号 12 / 圆角 5
 .ui-btn[data-size=sm]  高 20（其余同上）
 .ui-seg > button       高 24 / 左右 6 / 上下 0 / 字号 12（圆角归外框，不查）
-.ui-seg--fill > button min-height 24 / 左右 6 / 上下 3 / 字号 12（字放不下在段内折行）
+.ui-seg--fill > button min-height 24 / 左右 6 / 上下 3 / 字号 12（单行，超宽省略 + 气泡全文）
 .gatebox button        高 32 / 左右 6 / 上下 0 / 字号 12 / 圆角 6（闸门卡自己的规格）
 .lp-fgrid 格子里的 button  高 24 / 左右 6 / 上下 0 / 字号 12 / 圆角 0（左栏筛选 3×2 满铺格子：直角、不留缝）
 其它 button            按 .ui-btn 规格量（.tb-btn / .mq-npc-pick 等历史类名）；类名统一归 UiLint 管
@@ -57,6 +57,8 @@
 
 例外清单（脚本 `EXCEPTIONS`，别当违规）：`wbtn`（窗口键 48×48）、`arrow`（列表展开箭头）、`ui-x`（纯图标关闭键）；
 另加两条自动豁免：**无文字的图标键**不套文字按钮规格；**不可见的按钮**（浮层关着、`getBoundingClientRect()` 宽或高 0）不量。
+
+**按钮 / 标题只许单行：不折行、不越界、超宽省略 + 气泡给全文**（`.ui-btn` / `.ui-seg > button` / `.ui-seg--fill > button` / `.ui-seg--grid3 > button` / `.bp-btn` / `.tb-btn` / `.fe-viewseg-btn` / `.gatebox button` / `.lp-title` / `.ui-select-label`）：`white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%`（grid/flex 子项补 `min-width:0`）。`text-overflow` 在 `inline-flex` 上不生效（实测）→ 这些一律 `display:block` + `line-height` 居中。被裁掉的元素悬停自动弹气泡给全文（`App.razor` 气泡脚本判 `scrollWidth > clientWidth`，不用另写 `data-tip`；宿主自带 `data-tip` 的另起一行附全文）。
 
 > 已进门槛：`tools/check.sh` **第 9 步**跑 `--ui-audit`（起离屏真窗口读 `getComputedStyle`）；没装 WebView2 / 已有 GUI 实例在跑时那步标 SKIP 不判红。
 > 只覆盖 `button`，不覆盖 `select` / `input` / 行。行高与对齐在脚本注释里写明「暂不固化」（用户决定）。
@@ -74,7 +76,7 @@
 | `.ui-btn` | 24 | 6 | 5 | 12 | 框用 `inset box-shadow` 1px，不占布局 |
 | `.ui-btn[data-size=sm]` | 20 | 6 | 5 | 12 | — |
 | `.ui-seg > button` | 24 | 6 | — | 12 | 外框圆角 5，段间 1px 用 `inset` 阴影分隔 |
-| `.ui-seg--fill > button` | `min-height: 24` | 6 / 上下 3 | — | 12 | 字放不下就在段内折行，不裁不缩 |
+| `.ui-seg--fill > button` | `min-height: 24` | 6 / 上下 3 | — | 12 | 单行不折行，超宽省略号，悬停气泡给全文 |
 | `.ui-row` | `min-height: 24` | 3（上下 1） | 3 | 12 | 列表项 / 可选组件；`gap: 6` |
 | `.ui-range`（滑块） | 面板定（`--h-range` 22） | — | — | — | 基础外观只有强调色 / 光标 / `box-sizing`；`margin` / 宽高 / `flex` 由面板按行布局写（`.vp-light-range` / `.mq-light` / `.mq-body .ui-range`）。`.ui-range--band`（体型页，UiSlider 传了 BandMin/BandMax）：轨道厚 `--h-track` 4、圆点 `--h-thumb` 12，轨道按 `--band-l`/`--band-r` 百分比分绿段 `--range-in`（游戏 UI 能拖的范围）与白段 `--range-out`（超出 UI 限值的可调段） |
 | `.ui-field` | `min-height: 24` | 0 | — | 12 | 「标签 + 控件」一行；行距 `--sp-1` = **3**（**已知漂移**：CSS 注释写「行距 4 → 28」，代码是 3 → 27） |

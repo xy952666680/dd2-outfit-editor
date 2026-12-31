@@ -35,25 +35,43 @@
         width: 100%;
         height: 100%;
     }
-    .vp-stats, .vp-hint {
+    /* 预览窗底部一列（左 12 右 12 下 12）：统计在上、操作提示在下，同一个底部栈，
+       提示多几行统计就跟着往上挪，永远不重叠（原来各写 bottom 写死，多行提示会压上统计）。 */
+    .vp-bottom {
         position: absolute;
-        left: 12px;
+        left: 12px; right: 12px; bottom: 12px;
         z-index: 4;
         pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--sp-1);
+    }
+    .vp-stats, .vp-hint {
         font-size: var(--fs-body);
         line-height: 1.4;
         text-shadow: 0 1px 2px var(--shadow-ink);
+        max-width: 100%;
     }
-    .vp-stats { bottom: 32px; color: var(--fg-soft); }
-    .vp-hint { bottom: 12px; color: var(--fg-off); }
+    .vp-stats { color: var(--fg-soft); }
+    .vp-hint { color: var(--fg-off); display: flex; flex-wrap: wrap; }
+    /* 提示按段折：每段一个不可断块（连同后面的 ·），默认一行，装不下才在 · 后整段换行，不截断 */
+    .vp-hint-i { white-space: nowrap; }
 </style>
 
 <section class="vp">
     <div id="cvWrap" class="vp-cv">
         <canvas id="cv"></canvas>
         <LightControl Lang="@L.CurrentLanguage" />
-        <div class="vp-stats">@_statsText</div>
-        <div class="vp-hint">@L.T("viewer.hint")</div>
+        <div class="vp-bottom">
+            <div class="vp-stats">@_statsText</div>
+            <div class="vp-hint">
+                @for (var i = 0; i < _hintSegs.Length; i++)
+                {
+                    <span class="vp-hint-i">@_hintSegs[i]@(i < _hintSegs.Length - 1 ? " ·" : "")</span>
+                }
+            </div>
+        </div>
     </div>
 </section>
 
@@ -69,6 +87,10 @@
     private int _statMeshes = -1;
     private int _statVerts;
     private string _statsText => _statMeshes < 0 ? "" : L.T("mq.stats", _statMeshes, _statVerts);
+
+    /// <summary>操作提示按「·」拆好的段（每段连同后面的 · 一个不可断块；默认一行，装不下才在 · 后换行）。</summary>
+    private string[] _hintSegs =>
+        L.T("viewer.hint").Split('·', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     private string? _builtKey;
     /// <summary>进程内预览网关：去抖 + single-flight + latest-wins 全在 PreviewGateway（Web/PreviewGateway.cs）。</summary>
     private PreviewGateway? _gateway;

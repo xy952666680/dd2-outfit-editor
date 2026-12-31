@@ -86,12 +86,12 @@
     "editedCount": "المعدّلة: {n}"
   },
   "list": {
-    "meshTitle": "قائمة الشبكات",
+    "meshTitle": "شبكات",
     "edited": "{n} معدّل",
     "editedBadge": "معدّل",
     "draftBadge": "قيد التعديل",
     "lockTip": "هذا العنصر معدّل بواسطة MOD — للقراءة فقط (ملف JSON الخاص بـ MOD يتجاوز JSON المصدَّر داخل اللعبة)",
-    "title": "قائمة الأنماط",
+    "title": "أنماط",
     "search": "بحث في اسم النمط / العنصر",
     "notReady": "بيانات الأنماط غير جاهزة / قيد التحميل",
     "summary": "{total} إجمالي · {shown} معروض",
@@ -500,7 +500,7 @@
     "byCol": "الشبكة {m} / النمط {s} / NPC {p}"
   },
   "npcPreset": {
-    "listTitle": "قائمة NPC",
+    "listTitle": "NPC",
     "listSummary": "إجمالي الأطقم: {total} · المعروض: {shown}",
     "editedCount": "الأطقم المعدّلة: {n}",
     "notReady": "بيانات NPC غير جاهزة / قيد التحميل",

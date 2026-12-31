@@ -4,9 +4,9 @@
     "reset": "Restaurer",
     "editsNewer": "edits.json provient d'une version plus récente ; sauvegarde dans {0} (non chargé)",
     "editsCorrupt": "edits.json illisible ; l'original a été sauvegardé dans {0} (chargé comme vide)",
-    "manageEdits": "Gestion modifs",
+    "manageEdits": "Modifs",
     "manageEditsTip": "Ouvrir le gestionnaire de modifications (maillages / styles / NPC modifiés)",
-    "newAsset": "Gestion maillages",
+    "newAsset": "Gérer",
     "loadMods": "Charger MODs",
     "loadModsTip": "Lire aussi pak_mods et les fichiers natives non empaquetés (aperçu de vos MODs). Désactivé = jeu de base + DLC uniquement",
     "loadModsShort": "Charger",
@@ -86,12 +86,12 @@
     "editedCount": "Modifiés : {n}"
   },
   "list": {
-    "meshTitle": "Liste des maillages",
+    "meshTitle": "Maillages",
     "edited": "{n} modifiés",
     "editedBadge": "modifié",
     "draftBadge": "en cours",
     "lockTip": "Cet élément est modifié par un MOD — lecture seule (le JSON du MOD prime sur les JSON exportés dans le jeu)",
-    "title": "Liste des styles",
+    "title": "Styles",
     "search": "Rechercher style / objet",
     "notReady": "Données de style non prêtes / chargement",
     "summary": "{total} au total · {shown} affichés",
@@ -500,7 +500,7 @@
     "byCol": "Maillage {m} / Style {s} / NPC {p}"
   },
   "npcPreset": {
-    "listTitle": "Liste NPC",
+    "listTitle": "NPC",
     "listSummary": "Total : {total} ensembles · Affichés : {shown}",
     "editedCount": "Ensembles modifiés : {n}",
     "notReady": "Données NPC non prêtes / chargement",

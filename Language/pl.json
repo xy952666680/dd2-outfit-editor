@@ -4,9 +4,9 @@
     "reset": "Przywróć",
     "editsNewer": "edits.json pochodzi z nowszej wersji; kopia zapasowa w {0} (nie załadowano)",
     "editsCorrupt": "Nie udało się odczytać edits.json; oryginał skopiowano do {0} (załadowano jako pusty)",
-    "manageEdits": "Menedżer zmian",
+    "manageEdits": "Zmiany",
     "manageEditsTip": "Otwórz Menedżer zmian (zmienione siatki / style / NPC)",
-    "newAsset": "Menedżer siatek",
+    "newAsset": "Zarządzanie",
     "loadMods": "Wczytaj mody",
     "loadModsTip": "Po włączeniu czyta też pak_mods i luźne pliki natives (podgląd twoich modów). Wyłączone = tylko gra podstawowa + DLC",
     "loadModsShort": "Wczytaj",
@@ -86,12 +86,12 @@
     "editedCount": "Zmienione: {n}"
   },
   "list": {
-    "meshTitle": "Lista siatek",
+    "meshTitle": "Siatki",
     "edited": "Zmienione: {n}",
     "editedBadge": "zmienione",
     "draftBadge": "w edycji",
     "lockTip": "Ten element jest zmieniony przez mod — tylko do odczytu (JSON moda nadpisuje wyeksportowany JSON w grze)",
-    "title": "Lista stylów",
+    "title": "Style",
     "search": "Szukaj nazwy stylu / przedmiotu",
     "notReady": "Dane stylów nie są gotowe / trwa ładowanie",
     "summary": "Razem {total} · widoczne {shown}",
@@ -500,7 +500,7 @@
     "byCol": "Siatki {m} / Style {s} / NPC {p}"
   },
   "npcPreset": {
-    "listTitle": "Lista NPC",
+    "listTitle": "NPC",
     "listSummary": "Zestawy razem: {total} · widoczne: {shown}",
     "editedCount": "Zmienione zestawy: {n}",
     "notReady": "Dane NPC nie są gotowe / trwa ładowanie",
