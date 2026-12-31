@@ -11,7 +11,7 @@ public sealed partial class ApiServer
 {
     /// <summary>
     /// 注册状态类端点（顺序 = 原文件里的出现顺序）。
-    /// 生产/桌面模式只注册 UI 真用的（appinfo、prefs）；其余都是诊断/自动化用的，只在 --headless 下存在
+    /// 生产/桌面模式只注册 UI 真用的（appinfo、update、prefs）；其余都是诊断/自动化用的，只在 --headless 下存在
     /// （2026-12-20 安全审查：未用端点只是攻击面，dev 脚本一律跑 --headless 不受影响）。
     /// </summary>
     private void RegisterStatus(WebApplication app)
@@ -40,21 +40,26 @@ public sealed partial class ApiServer
             }));
         }
 
-        // 设置弹窗用：版本、游戏版本、许可文件是否存在
+        // 设置弹窗用：当前版本、许可文件是否存在（游戏版本行已取消，不再读 DD2.exe）
         app.MapGet("/api/appinfo", () =>
         {
             var ver = typeof(AppHost).Assembly.GetName().Version;
-            string? gameVer = null;
-            var exe = _host.Settings.GameDir is { Length: > 0 } g ? Path.Combine(g, "DD2.exe") : null;
-            try { if (exe != null && File.Exists(exe)) gameVer = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion; }
-            catch { /* 读不到就留空 */ }
             return Json(new
             {
                 version = ver == null ? "" : $"{ver.Major}.{ver.Minor}.{ver.Build}",
-                gameVersion = gameVer,
                 license = File.Exists(Path.Combine(AppPaths.BaseDir, "LICENSE")),
                 thirdParty = File.Exists(Path.Combine(AppPaths.BaseDir, "THIRD-PARTY-NOTICES.md")),
             });
+        });
+
+        // 设置弹窗「云端版本」行：服务端代查 GitHub Releases 最新 tag（WebView 被导航锁挡住外网）。
+        // 单次 10s 超时、失败重试 4 次（共 ≤5 次），全失败 ok=false → 界面显示「超时」；逻辑在 Core/Update/ReleaseChecker。
+        app.MapGet("/api/update", async () =>
+        {
+            var ver = typeof(AppHost).Assembly.GetName().Version;
+            var current = ver == null ? "" : $"{ver.Major}.{ver.Minor}.{ver.Build}";
+            var info = await ReleaseChecker.CheckAsync(current);
+            return Json(new { ok = info.Ok, latest = info.Latest, hasUpdate = info.HasUpdate });
         });
 
         // 设置弹窗「查看」按钮：只认这两个固定文档（不接收任意路径）

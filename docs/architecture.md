@@ -1000,7 +1000,7 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 | `StartupPipeline` | `Stage{Idle,Probe,Data,Compat,Ready,Failed}` + `Current/Detail/Done/Total` + `Changed`。**界面不订这个 `Changed`**（闸门自己每秒重算，见下）；阶段只当日志指纹用 |
 | `Core/InstallCheck` | 软件完整性：8 件随包文件「在 + 非 0 字节」→ 返回缺哪几件（`InstallItem(Key, Path)`）。**唯一判定处**，闸门第一道就判它；不校验哈希、不解压任何东西 |
 | `Shell/WebViewCache` | WebView2 磁盘缓存：`BrowserArguments()`（`--disk-cache-size` 64 MB 等）、`PruneIfLarge()`、`TotalCacheBytes()`；**不是** 3D 贴图/网格缓存 |
-| `Web/ApiServer` | 建 WebApplication、注册 DI（13 个 Singleton）、全部 `/api/*`；5 个 partial：核心（DI / 工具方法 / catch-all）· `Status` · `Game` · `Assets` · `Debug`；**生产只注册 UI 真用的 12 条，其余 20 条仅在 `--headless`**（`/{**path}` 仍在核心文件最后）；同源门槛（Host=127.0.0.1/localhost、Origin==http://Host、Sec-Fetch-Site∈{same-origin,none}）在 `UseAntiforgery` 之后 |
+| `Web/ApiServer` | 建 WebApplication、注册 DI（13 个 Singleton）、全部 `/api/*`；5 个 partial：核心（DI / 工具方法 / catch-all）· `Status` · `Game` · `Assets` · `Debug`；**生产只注册 UI 真用的 13 条，其余 20 条仅在 `--headless`**（`/{**path}` 仍在核心文件最后）；同源门槛（Host=127.0.0.1/localhost、Origin==http://Host、Sec-Fetch-Site∈{same-origin,none}）在 `UseAntiforgery` 之后 |
 
 ### 启动流程（串行）
 
@@ -1062,11 +1062,11 @@ pak 文件名都没变，签名不会失配，缓存会一直停在被覆盖前�
 
 ### 端点分组
 
-**生产/桌面模式只注册 UI 真用的 12 条**（其余全部只在 `--headless` 下注册；dev 脚本一律跑 `--headless`）：
+**生产/桌面模式只注册 UI 真用的 13 条**（其余全部只在 `--headless` 下注册；dev 脚本一律跑 `--headless`）：
 
 | 组 | 端点 |
 |---|---|
-| 状态/偏好 | `/api/appinfo`、`/api/doc`（设置弹窗「查看」许可证 / 第三方致谢，只认 `license` / `thirdparty` 两个固定文件名）、`/api/prefs`（GET/POST） |
+| 状态/偏好 | `/api/appinfo`（设置弹窗用：当前版本 + `LICENSE` / `THIRD-PARTY-NOTICES.md` 在不在；游戏版本行已取消，不读 `DD2.exe`）、`/api/update`（设置弹窗「云端版本」：服务端代查 GitHub Releases latest，`Core/Update/ReleaseChecker`；单次 10s 超时、最多 5 次请求，全失败回 `ok:false` → 界面显示「超时」）、`/api/doc`（设置弹窗「查看」许可证 / 第三方致谢，只认 `license` / `thirdparty` 两个固定文件名）、`/api/prefs`（GET/POST） |
 | 桌面动作 | `/api/open`（`mods` / `mmemods` / 默认游戏目录） |
 | 3D 岛资源 | `/api/tex`、`/api/mesh`、`/api/meshes`、`/api/materials`、`/api/mdf`、`/api/mot`、`/api/chain` |
 
@@ -1081,7 +1081,7 @@ pak 文件名都没变，签名不会失配，缓存会一直停在被覆盖前�
 | 动作 | `/api/lang` |
 | 调试 | `/api/debug/fixture`（夹具 A/B/C） |
 
-合计 31 条 API 路由（`Map*` 调用数，`/api/edits` 的 GET/POST 算两条）+ 最后一句 `/{**path}` 静态回落。
+合计 32 条 API 路由（`Map*` 调用数，`/api/edits` 的 GET/POST 算两条）+ 最后一句 `/{**path}` 静态回落。
 `/api/pack`、`/api/save-file` 不存在（前端从不调；别再按旧文档加回来）。`/api/raw` 等调试端点只在 `--headless` 存在，桌面模式打过去是 404/405。
 
 `--headless` 只起服务不起窗口，`Thread.Sleep(Infinite)` 保活 —— 自动化验证用它。
@@ -1327,6 +1327,7 @@ src/DD2OutfitEditor/
 │  ├─ Import/       ModPackageReader（读 MOD 包 → 分类/部位/原项目树；解压有上限 `ModPackageLimits`：条目数 / 单条目 / 总大小 / modinfo 读取量，超限回 package_too_large，Extract 回 null 不留半截文件）
 │  ├─ Favorites/    FavoritesStore（装备 / NPC / 网格 / 动作收藏：favorites.json，键 `样式|性别` / `npc:<id>#p{N}` / `mesh:<网格名>` / `anim:<动作集>#<motion名>`；置顶排序唯一规则）
 │  ├─ Localization/ Localizer · LanguageDetect
+│  ├─ Update/       ReleaseChecker（云端版本：GET GitHub Releases latest 的 tag_name，单次 10s 超时、最多 5 次请求；进程内缓存成功结果，失败不缓存）
 │  └─ 根：AppHost · AppPaths · AtomicFile（安全写文件 + JSON 三档格式）· BundledGz（随包 .gz 唯一读法）· InstallCheck（软件完整性）· Settings · StartupPipeline · ViewerPrefs · UiLint · ArchLint · WebAssets
 ├─ wwwroot/                    编译期嵌进 exe（改它必须 rebuild；开发期可用 --web-from-disk 从磁盘读，仅 Debug）
 │  ├─ js/core/     api.js cache.js hooks.js state.js util.js     （不 import three/scene）

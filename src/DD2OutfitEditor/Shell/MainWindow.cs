@@ -621,6 +621,7 @@ public sealed class MainWindow : Form
     private static readonly string[] AllowedExternalUrls =
     {
         "https://github.com/xy952666680/dd2-outfit-editor",          // SettingsDialog：项目地址
+        "https://github.com/xy952666680/dd2-outfit-editor/releases/latest",  // SettingsDialog：云端版本有新版时的版本号
         "https://github.com/praydog/REFramework-nightly/releases",  // GateOverlay：缺 REFramework 时的 GitHub
     };
 

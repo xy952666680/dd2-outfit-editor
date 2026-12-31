@@ -2,6 +2,7 @@
 @inject WorkspaceState Workspace
 @inject Localizer L
 @inject IJSRuntime JS
+@implements IDisposable
 
 <style>
     /* 只剩本节特有的：小节标题 + 缺失态文字。行/控件/弹窗外壳都在 controls.css。 */
@@ -33,6 +34,8 @@
         -webkit-user-select: text;
     }
     .st-doc-back { margin-bottom: var(--sp-3); }
+    /* 云端版本有新版：版本号金色 + 下划线，点击开 Releases 页（仍是 ui-btn，规格不变） */
+    .st-update { color: var(--warn); text-decoration: underline; }
 </style>
 
 <UiModal Title="@L.T("settings.title")" CloseTip="@L.T("common.close")" CloseText="@L.T("common.close")" Size="sm" OnClose="Close">
@@ -86,7 +89,25 @@
                 </button>
             </UiFieldRow>
             <UiFieldRow Label="@L.T("settings.version")">
-                <span class="ui-value">@_version · @L.T("settings.gameVersion") @(_gameVersion ?? "—")</span>
+                <span class="ui-value">@_version</span>
+            </UiFieldRow>
+            <UiFieldRow Label="@L.T("settings.cloudVersion")">
+                @if (_updateState == UpdateState.Checking)
+                {
+                    <span class="ui-value st-soon">@L.T("settings.checking")</span>
+                }
+                else if (_updateState == UpdateState.Timeout)
+                {
+                    <span class="ui-value st-soon">@L.T("settings.timeout")</span>
+                }
+                else if (_updateState == UpdateState.Newer)
+                {
+                    <button type="button" class="ui-btn st-update" @onclick="OpenReleasesAsync">@_updateLatest</button>
+                }
+                else if (_updateLatest != null)
+                {
+                    <span class="ui-value">@_updateLatest</span>
+                }
             </UiFieldRow>
         </section>
 
@@ -125,8 +146,10 @@
     [Parameter] public EventCallback OnRebuild { get; set; }
 
     private string _version = "";
-    private string? _gameVersion;
     private bool _license, _thirdParty;
+    private UpdateState _updateState = UpdateState.Checking;
+    private string? _updateLatest;
+    private bool _disposed;
     private string? _doc;
     /* 文档标题 / 导日志回执只存键 + 参数、渲染时 L.T 现算：设置弹窗正是切语言的地方，存翻译结果会停旧语言 */
     private string _docTitleKey = "";
@@ -171,7 +194,39 @@
     protected override async Task OnInitializedAsync()
     {
         await LoadInfoAsync();
+        _ = CheckUpdateAsync();   // 云端版本单独跑：联网最多 5 次 × 10s，不挡弹窗打开
     }
+
+    /// <summary>云端版本：/api/update（服务端代查 GitHub Releases latest）。失败/超时 → Timeout 态（显示「超时」）。</summary>
+    private async Task CheckUpdateAsync()
+    {
+        UpdateResult? r = null;
+        try { r = await JS.InvokeAsync<UpdateResult?>("__dd2Settings.update"); }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+        if (_disposed) return;
+        if (r == null || !r.ok || string.IsNullOrEmpty(r.latest))
+        {
+            _updateState = UpdateState.Timeout;
+        }
+        else
+        {
+            _updateLatest = r.latest;
+            _updateState = r.hasUpdate ? UpdateState.Newer : UpdateState.Latest;
+        }
+        StateHasChanged();
+    }
+
+    private async Task OpenReleasesAsync()
+    {
+        try { await JS.InvokeVoidAsync("__dd2Post", new { type = "open-url", url = ReleaseChecker.ReleasesPage }); }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    public void Dispose() => _disposed = true;
 
     private async Task LoadInfoAsync()
     {
@@ -181,7 +236,6 @@
             if (info != null)
             {
                 _version = info.version ?? "";
-                _gameVersion = info.gameVersion;
                 _license = info.license;
                 _thirdParty = info.thirdParty;
             }
@@ -256,8 +310,16 @@
     private sealed class AppInfo
     {
         public string? version { get; set; }
-        public string? gameVersion { get; set; }
         public bool license { get; set; }
         public bool thirdParty { get; set; }
     }
+
+    private sealed class UpdateResult
+    {
+        public bool ok { get; set; }
+        public string? latest { get; set; }
+        public bool hasUpdate { get; set; }
+    }
+
+    private enum UpdateState { Checking, Timeout, Latest, Newer }
 }
