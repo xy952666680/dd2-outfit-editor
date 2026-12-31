@@ -17,7 +17,9 @@
         line-height: 1;                        /* 字盒 12（竖链里「字盒12（分类）」） */
         font-weight: 700;
     }
-    .st-soon { color: var(--fg-off); }
+    .st-soon { color: var(--fg-off); }
+    /* 值文本与各行按钮内文字同列：按钮右边缘距边 12 + 按钮内文字距按钮 6 = 18，文字值补同样的 6 */
+    .st-sec > .ui-field > .ui-value { padding-right: var(--sp-2); }
     .st-doc {
         margin: 0;
         padding: var(--sp-2);
