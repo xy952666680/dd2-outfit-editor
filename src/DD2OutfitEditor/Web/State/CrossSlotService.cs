@@ -108,8 +108,10 @@ public sealed class CrossSlotService
                 }
                 tempDir = Path.Combine(AppPaths.DataDir, "imports-incoming", "cross-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(tempDir);
-                // 文件名保留原网格名（SourceName 取文件名首段；借用 clsp / chain 也按 sourceHint 原名找）
-                meshPath = Path.Combine(tempDir, sourceName + ".mesh");
+                // 文件名保留原网格名 + 原文件的版本后缀（`pants_018_wl_f.mesh.260421070`）：
+                // SourceName 取文件名首段；VersionOf 靠这个后缀，缺了会写出 `x.mesh` 无后缀文件 → 散文件索引（只认 `.数字`）收不到 → 3D/游戏取不到网格
+                var version = CrossSlotRefs.MeshVersionSuffix(_host.Files.PathOf(sourceName, "mesh"));
+                meshPath = Path.Combine(tempDir, sourceName + ".mesh" + version);
                 File.WriteAllBytes(meshPath, bytes);
             }
 

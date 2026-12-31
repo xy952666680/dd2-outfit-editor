@@ -488,11 +488,14 @@ public static class NewAssetService
     /// <summary>源文件的版本后缀（<c>.mesh.260421070</c> → <c>.260421070</c>）；没有就用默认值。</summary>
     private static string VersionOf(string path, string ext)
     {
+        var fallback = ext.Equals(".chain", StringComparison.Ordinal) ? ".54" : CrossSlotRefs.DefaultMeshVersion;
         var fileName = Path.GetFileName(path);
         var at = fileName.IndexOf(ext, StringComparison.OrdinalIgnoreCase);
-        if (at < 0) return ext.Equals(".chain", StringComparison.Ordinal) ? ".54" : ".260421070";
+        if (at < 0) return fallback;
         var version = fileName[(at + ext.Length)..];
-        return version.StartsWith('.') ? version : "";
+        // 后缀必须是 `.数字`；空串 / 非数字一律回默认值（写不出无后缀的散文件 —— 那种文件导入索引收不到）
+        if (version.Length < 2 || version[0] != '.' || !version[1..].All(char.IsAsciiDigit)) return fallback;
+        return version;
     }
 
     /// <summary>

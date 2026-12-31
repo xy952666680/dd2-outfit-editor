@@ -1236,7 +1236,9 @@ id = `HashName(名字)`，而名字和编号都会被复用 —— 「注销 900
    （主件 / 子件网格槽与对应 Skin 槽写资产 id、UseChain/SubUseChain 与 UseGpuCloth/SubUseGpuCloth 关掉 = `CrossSlotRefs.RewriteSlots`，
    与导出 `AlignSkinIds` 同一口径；主件槽 0 / 子件槽 2）。两种源一个入口：
    - 导入库资产 → 复制它的文件（mesh / mdf2 / chain / clsp）；
-   - 原版网格（pak 里有）→ 从 pak 取网格字节，按手动导入同一条路（材质按网格反查原版 mdf2、借用原网格自己的 clsp / chain、造壳、prefab 登记）。
+   - 原版网格（pak 里有）→ 从 pak 取网格字节，按手动导入同一条路（材质按网格反查原版 mdf2、借用原网格自己的 clsp / chain、造壳、prefab 登记）；
+     临时网格文件名带原文件的版本后缀（`CrossSlotRefs.MeshVersionSuffix(原路径)`，取不到回 `.260421070`；`VersionOf` 同样把空/非数字后缀回落默认）——
+     `GameFiles.NameOfPath` 只认 `名.mesh.数字`，写出无后缀的 `x.mesh` 扫不进导入索引 → `/api/mesh` 取不到 → 3D `missing 1 mesh`、那件不显示。
    都走 `AssetImportService.ImportCore`：名字只换分类 + 部位段、编号从 9000 起挑空号，壳与 prefab 登记落目标槽位，
    `asset.json` 记 `origin: "auto"` + `from: <源网格名>`。同一（源 → 目标槽）只有一份：按 `from + 分类 + 部位` 找到已有 auto 直接复用（不一路 9001 / 9002…）。
    分工：Core 扫 / 改写（`WorkspaceState.CrossSlot.cs`，目标槽判定是 `CrossSlotRefs.TargetSlot`，建资产经注入的 `CrossSlotResolver`），

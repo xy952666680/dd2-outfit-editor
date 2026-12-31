@@ -17,6 +17,14 @@ internal static partial class Program
         Eq("crossSlot.target.helm-one", "helm|", Fmt(CrossSlotRefs.TargetSlot("Helm", "one")));
         Check("crossSlot.target.unknown", CrossSlotRefs.TargetSlot("Weapon", "wl") == null);
 
+        // 原版源临时网格的版本后缀：从原路径取 `.数字`，取不到回默认（无后缀散文件导入索引收不到 → 3D 缺网格）
+        Eq("crossSlot.version.fromPath", ".260421070",
+            CrossSlotRefs.MeshVersionSuffix("natives/STM/Character/_kit/_equipment/pants/018/pants_018_wl_f.mesh.260421070"));
+        Eq("crossSlot.version.otherDigits", ".123456", CrossSlotRefs.MeshVersionSuffix("a/b.mesh.123456"));
+        Eq("crossSlot.version.bareMeshFallback", ".260421070", CrossSlotRefs.MeshVersionSuffix("a/b/tops_9000_wb_f.mesh"));
+        Eq("crossSlot.version.nullFallback", ".260421070", CrossSlotRefs.MeshVersionSuffix(null));
+        Eq("crossSlot.version.nonDigitsFallback", ".260421070", CrossSlotRefs.MeshVersionSuffix("a/b.mesh.abc"));
+
         // 主件槽：Mesh 槽 + Skin 槽写目标 id，UseChain/UseGpuCloth 关掉，掩码 / 子件位不动
         var main = new PartSlots
         {

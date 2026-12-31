@@ -35,4 +35,28 @@ public static class CrossSlotRefs
         slots[meshSlot == 0 ? 6 : 9] = "0";    // UseChain / SubUseChain
         slots[meshSlot == 0 ? 7 : 10] = "0";   // UseGpuCloth / SubUseGpuCloth
     }
+
+    /// <summary>网格文件的版本后缀默认值（原版网格路径里取不到时用；与手动导入的默认一致）。</summary>
+    public const string DefaultMeshVersion = ".260421070";
+
+    /// <summary>
+    /// 从网格路径（`.../pants_018_wl_f.mesh.260421070`）取版本后缀 `.260421070`；
+    /// 路径为空 / 没有 `.mesh.数字` 后缀就回默认值（绝不返回空后缀——无后缀的散文件扫不进导入索引）。
+    /// </summary>
+    public static string MeshVersionSuffix(string? path)
+    {
+        if (!string.IsNullOrEmpty(path))
+        {
+            var fileName = System.IO.Path.GetFileName(path);
+            const string ext = ".mesh";
+            var at = fileName.IndexOf(ext, StringComparison.OrdinalIgnoreCase);
+            if (at >= 0)
+            {
+                var version = fileName[(at + ext.Length)..];
+                var digits = version.Length > 1 && version[0] == '.' && version[1..].All(char.IsAsciiDigit);
+                if (digits) return version;
+            }
+        }
+        return DefaultMeshVersion;
+    }
 }
