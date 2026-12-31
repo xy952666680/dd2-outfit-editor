@@ -95,8 +95,9 @@
                     @for (var i = 0; i < _dlgRows.Count; i++)
                     {
                         var r = _dlgRows[i];
-                        <div class="fe-gcard @(r.On ? "on" : "")" @key="r"
-                             data-tip="@(r.HasSubs ? L.T("fileEdit.dlgLocked") : null)">
+                        <div class="fe-gcard @(r.On ? "on" : "") @(r.HasSubs ? "locked" : "")" @key="r"
+                             data-tip="@(r.HasSubs ? L.T("fileEdit.dlgLocked") : null)"
+                             @onclick="() => DlgToggle(r)">
                             <div class="fe-gcard-text">
                                 <div class="fe-gcard-title">
                                     <span class="fe-gcard-gid">@L.T("fileEdit.group", r.Gid)</span>
@@ -106,6 +107,7 @@
                             </div>
                             <button type="button" class="fe-gcard-btn @(r.On ? "on" : "")"
                                     disabled="@r.HasSubs"
+                                    @onclick:stopPropagation="true"
                                     @onclick="() => DlgToggle(r)">@(r.On ? L.T("fileEdit.togOn") : L.T("fileEdit.togOff"))</button>
                         </div>
                     }
@@ -676,9 +678,8 @@
                                         @onclick:stopPropagation="true"
                                         @onclick="() => ToggleCollapse(gKey)"></button>
                             }
-                            <span class="fe-gname">@L.T("fileEdit.group", g.Gid)</span>
+                            <span class="fe-gname" data-tip="@L.T("fileEdit.subCount", g.Submeshes.Count)">@L.T("fileEdit.group", g.Gid)</span>
                             <span class="fe-gtag">@GroupName(part, g.Gid)@(g.IsNew ? " · " + L.T("fileEdit.newTag") : "")</span>
-                            <span class="fe-gcount">@L.T("fileEdit.subCount", g.Submeshes.Count)</span>
                         </div>
                         @if (!gClosed)
                         {
@@ -709,7 +710,7 @@
                                                     @onclick:stopPropagation="true"
                                                     @onclick="() => ToggleCollapse(sKey)"></button>
                                         }
-                                        <span class="fe-sub-name">@L.T("fileEdit.submesh", s.Source, s.MaterialName)</span>
+                                        <span class="fe-sub-name" data-tip="@L.T("fileEdit.submesh", s.Source, s.MaterialName)">@L.T("fileEdit.subShort", s.Source)</span>
                                     </div>
                                     @if (!sClosed)
                                     {
@@ -730,8 +731,7 @@
                                                 <span class="fe-g @(gLast ? "" : "v")"></span>
                                                 <span class="fe-g @(sLast ? "" : "v")"></span>
                                                 <span class="fe-g @(cLast ? "e" : "ec")"></span>
-                                                <span class="fe-chev-sp"></span>
-                                                <span class="fe-comp-name">@L.T("fileEdit.comp", comp.Id, comp.Verts, comp.Tris)</span>
+                                                <span class="fe-comp-name" data-tip="@L.T("fileEdit.comp", comp.Id, comp.Verts, comp.Tris)">@L.T("fileEdit.compShort", comp.Id)</span>
                                             </div>
                                         }
                                     }

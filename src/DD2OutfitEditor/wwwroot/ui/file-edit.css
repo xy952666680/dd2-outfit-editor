@@ -236,14 +236,6 @@
     font-size: var(--fs-sm);
 }
 
-.fe-gcount {
-    flex: none;
-    margin-left: auto;
-    color: var(--fg-off);
-    font-size: var(--fs-sm);
-    white-space: nowrap;
-}
-
 .fe-sub {
     display: flex;
     flex-direction: column;
@@ -331,14 +323,6 @@
     transform: rotate(-90deg);
 }
 
-/* 叶子行给折叠箭头让位，文字和其它行对齐（同 .fe-chev 的 0 间距，文字缩进每层仍 18） */
-.fe-chev-sp {
-    flex: none;
-    width: var(--h-md);
-    height: var(--h-md);
-    margin-left: calc(-1 * var(--sp-2));
-}
-
 /* 展开线：每层一格 12px。
    .v  = 整格竖线（这一层下面还有兄弟）
    .e  = 上半竖线 + 横折（这层最后一个兄弟）
@@ -420,7 +404,12 @@
     border-radius: var(--r-2);
     background: var(--bg-2);
     box-shadow: inset 0 0 0 1px var(--fg-dim);
+    cursor: pointer;
 }
+
+/* 整卡可点切换（不用非点开关按钮）；含 submesh 的锁卡点不动 */
+.fe-gcard:not(.locked):hover { background: var(--bg-hover); }
+.fe-gcard.locked { cursor: default; }
 
 .fe-gcard.on {
     box-shadow: inset 0 0 0 1px var(--accent);
