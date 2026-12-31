@@ -1258,7 +1258,10 @@ id = `HashName(名字)`，而名字和编号都会被复用 —— 「注销 900
    **导出不再生成任何资产**：`ExportPlanner.Build(entries, isKnownAssetValue)` 只剩悬空引用检查（`asset_missing`），
    `ExportExecutor.PlanExport / ExecuteExport` 只选入包资产 + 拼包（`ExportPlan` 没有转槽计划了）。
    NPC 编辑里改装备槽位走的是样式编辑（`CommitDraft` → 同一条保存路径）；NPC 服装槽存的是样式名（`_TopsStyle` 等），不涉及网格引用。
-   旧版本保存的跨槽原值不追溯转换（不兼容旧数据）。
+   旧版本保存的跨槽原值不追溯转换（不兼容旧数据）。旧数据（2.0.0 单库：派生件也在 `data/imports/`，清单用 `Origin: "auto"` / `Replace: true`）
+   用仓库根的独立脚本转换：`migrate-old-data.ps1` + `migrate-old-data.cmd`（不随包、不进构建）：按 `Origin == auto` → `Kind: cross-slot`、`Replace == true` → `Kind: replace`、
+   补 `From`、删旧字段、按磁盘补齐被截断的 `Files`、把派生件目录从 `data/imports/` 移到 `data/exports/`（同名冲突保留 exports、旧的移到 `data/backups/migrate-conflicts-*`），
+   改前把 `imports` + `exports` 压缩备份成 `data-backup-<时间>.zip`，幂等；`edits.json` 里的旧跨槽原值不离线转换（打开 2.0.1 对相关样式点一次保存即由保存期转换）。
    断言 `crossSlot.*`（目标槽解析 / 槽位改写口径 / 复用 / 同槽不转 / 不支持的槽拒绝）、`exportPlan.*`（悬空）。
 
 清单界面（`NewAssetDialog` 的已添加列表）**分三段、顺序固定**：导入网格列表（N）→ 改组网格列表（N）→ 跨槽网格列表（N）
