@@ -617,10 +617,11 @@ public sealed class MainWindow : Form
     }
 
     /// <summary>页面喊「用默认浏览器开外链」：只放行这份白名单（页面消息不可信，任意 URL 不许变成本机开浏览器）。
-    /// 设置弹窗「关于 → 项目地址 → 打开」走这里；WebView 自己的外链导航仍被 NavigationStarting 拦着。</summary>
+    /// 设置弹窗「关于 → 项目地址 → 打开」与闸门「缺 REFramework」的 GitHub 按钮走这里；WebView 自己的外链导航仍被 NavigationStarting 拦着。</summary>
     private static readonly string[] AllowedExternalUrls =
     {
-        "https://github.com/xy952666680/dd2-outfit-editor",
+        "https://github.com/xy952666680/dd2-outfit-editor",          // SettingsDialog：项目地址
+        "https://github.com/praydog/REFramework-nightly/releases",  // GateOverlay：缺 REFramework 时的 GitHub
     };
 
     private static void OpenExternalUrl(string url)

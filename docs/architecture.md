@@ -1378,7 +1378,7 @@ Program ──▶ Shell ──▶ Core
 - **Core 不认识 Web / Shell**（已验证：`grep -r "using DD2OutfitEditor.Web" Core/`、`...Shell` 都为空）。
 - **目录只是分组**：`Core/Data`、`Core/Editing` 等没有独立命名空间，`using DD2OutfitEditor.Core` 一行够用；边界靠「Data 只读、Editing 可写」这条约定 + 本文件。
 - **Web 不认识 WinForms**：桌面动作走 `/api/open` 之类。
-  打开外部网页（设置弹窗「关于 → 项目地址 → 打开」）走 `__dd2Post({ type: "open-url", url })` → `MainWindow` 的 `WebMessageReceived` → `OpenExternalUrl`：
+  打开外部网页（设置弹窗「关于 → 项目地址 → 打开」、闸门「缺 REFramework」的 GitHub 按钮）走 `__dd2Post({ type: "open-url", url })` → `MainWindow` 的 `WebMessageReceived` → `OpenExternalUrl`：
   只放行 `MainWindow.AllowedExternalUrls` 白名单里的 URL（精确匹配），其余记 `External url blocked` 直接丢；WebView 自己的外链导航仍被 `NavigationStarting` 拦着（`target="_blank"` 被 `NewWindowRequested` 吞掉，点了没反应——要用浏览器开链接就走这条桥）。
 - **JS 不认识 C#**：只经 `/api/*` 与 `window.__dd2Island.*`。
 
