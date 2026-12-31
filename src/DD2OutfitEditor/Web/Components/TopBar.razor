@@ -226,7 +226,7 @@
         {
             if (_disposed) return;
             var error = SaveErrorText;
-            if (error != null) SetHint("action.saveFailed", error);
+            if (error != null) SetHint("action.saveFailed", L.ErrorKey(error));
             else if (Hint.Key == "action.saveFailed") ClearHint();
             StateHasChanged();
         });
@@ -283,7 +283,7 @@
         }
         catch (Exception e)
         {
-            SetHint("action.toggleModsFailed", e.Message);
+            SetHint("action.toggleModsFailed", L.ExceptionText(e));
         }
         finally
         {
@@ -364,7 +364,7 @@
         catch (Exception e)
         {
             _dialogOpen = false;
-            SetHint("cache.rebuildFailedDetail", e.Message);
+            SetHint("cache.rebuildFailedDetail", L.ExceptionText(e));
         }
         finally
         {

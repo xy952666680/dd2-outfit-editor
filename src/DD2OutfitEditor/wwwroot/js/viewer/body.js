@@ -219,10 +219,10 @@ function epStats(joints, ep) {
 function directionOf(plus, minus) {
   const flatPlus = plus.smin >= 0.999 && plus.smax <= 1.001;
   const flatMinus = minus.smin >= 0.999 && minus.smax <= 1.001;
-  if (flatPlus && flatMinus) return '不缩放';
-  if (plus.smin >= 0.999 && minus.smax <= 1.001) return '正端放大 / 负端缩小';
-  if (plus.smax <= 1.001 && minus.smin >= 0.999) return '正端缩小 / 负端放大';
-  return '局部（各骨方向不一）';
+  if (flatPlus && flatMinus) return 'flat';
+  if (plus.smin >= 0.999 && minus.smax <= 1.001) return 'plus_grows';
+  if (plus.smax <= 1.001 && minus.smin >= 0.999) return 'minus_grows';
+  return 'mixed';
 }
 
 /* 单根骨在当前值下实际被推了多少（跟 applyTo 同一套口径，只是不写回） */

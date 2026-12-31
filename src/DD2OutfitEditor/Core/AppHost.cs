@@ -9,6 +9,8 @@ public sealed class AppHost
     public long LoadGeneration => Volatile.Read(ref _loadGeneration);
 
     public Settings Settings { get; private set; }
+    /// <summary>语言包（唯一实例）：Web 注入它，WinForms 壳的托盘菜单 / 文件对话框也用同一份；切语言发 <see cref="Localizer.Changed"/>。</summary>
+    public Localizer Loc { get; }
     public GameFiles Files { get; } = new();
     public string LoadState { get; private set; } = "未载入";
 
@@ -165,6 +167,7 @@ public sealed class AppHost
             try { Settings.Save(); } catch { }
             AppPaths.Log("Auto language: " + why + ", using " + lang);
         }
+        Loc = new Localizer(this);
     }
 
     public void Start()

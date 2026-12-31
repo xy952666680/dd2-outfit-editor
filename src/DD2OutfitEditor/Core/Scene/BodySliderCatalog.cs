@@ -4,7 +4,7 @@ namespace DD2OutfitEditor.Core;
 
 /// <summary>
 /// 体型滑块目录：只读 wwwroot/data/body-sliders.json（v2，tools/build-body-sliders-from-edittable.py 从 pak 的 EditTable 源表重建）。
-/// 这里只提供 UI 需要的 key/文案/分类/范围，真正的 TRS 在 JS body.js 里按关节写。
+/// 这里只提供 UI 需要的 key/分类/范围（显示名走语言包 mq.slider.&lt;key&gt;，数据文件里不存文案），真正的 TRS 在 JS body.js 里按关节写。
 /// </summary>
 /// <summary>
 /// 一条体型滑块。Min/Max/Neutral = 游戏 UI 能拖的范围（绿段；身高 160..215、胸部聚拢 0..100、其余 ±100）；
@@ -13,7 +13,7 @@ namespace DD2OutfitEditor.Core;
 /// Ui2fA/Ui2fB = 顶层 `ui2f[key]`（默认恒等 1,0）。换算见 BodySliderMath。
 /// </summary>
 public sealed record BodySliderDef(
-    string Key, string Label, string Category, string Section, string Subsection,
+    string Key, string Category, string Section, string Subsection,
     double Min, double Max, double Neutral, int Order, string[] Drives, bool Hidden,
     uint Hash = 0, double Step = 1, double Ui2fA = 1, double Ui2fB = 0,
     double GainF = 1, double GainM = 1,
@@ -106,7 +106,7 @@ public static class BodySliderCatalog
                     srcHi = src[2].GetDouble();
                 }
                 list.Add(new BodySliderDef(
-                    key, Get("label"), Get("category"), Get("section"), Get("subsection"),
+                    key, Get("category"), Get("section"), Get("subsection"),
                     min, max, Num("neutral", 0), (int)Num("order", 0), Drives(), Hidden(), Hash(),
                     Num("step", 1), a, b, GainOf("F"), GainOf("M"),
                     Pair("range", "F", false), Pair("range", "F", true),

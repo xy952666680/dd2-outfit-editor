@@ -172,9 +172,9 @@ def cmd_verify(_args) -> int:
     if os.path.exists(sj):
         try:
             data = json.load(open(sj, encoding="utf-8"))
-            want = {x["key"]: (x.get("label"), x.get("min"), x.get("max"), x.get("neutral")) for x in data.get("sliders", [])}
-            have = {k: (lab, lo, hi, neu) for k, lab, lo, hi, neu in cur.execute(
-                "select key,label,min,max,neutral from sliders"
+            want = {x["key"]: (x.get("min"), x.get("max"), x.get("neutral")) for x in data.get("sliders", [])}
+            have = {k: (lo, hi, neu) for k, lo, hi, neu in cur.execute(
+                "select key,min,max,neutral from sliders"
             )}
             if set(want) != set(have):
                 print(f"  sliders 表与 body-sliders.json 的 key 集不一致：缺 {sorted(set(want)-set(have))[:3]} 多 {sorted(set(have)-set(want))[:3]}")
@@ -182,7 +182,7 @@ def cmd_verify(_args) -> int:
             else:
                 diff = [k for k in want if want[k] != have[k]]
                 if diff:
-                    print(f"  sliders 表与 body-sliders.json 有 {len(diff)} 条 label/范围不一致：{diff[:5]}")
+                    print(f"  sliders 表与 body-sliders.json 有 {len(diff)} 条范围不一致：{diff[:5]}")
                     problems += 1
                 else:
                     print(f"  sliders 表与 body-sliders.json 一致（{len(have)} 条）")
@@ -489,15 +489,15 @@ def _import_sliders(cur, d) -> str:
                 ))
         sgc = sum(1 for grp in scale_groups if set(grp) & names) if scale_groups else 0
         srows.append((
-            s["key"], s.get("label"), s.get("category"), s.get("section"), s.get("subsection"),
+            s["key"], s.get("category"), s.get("section"), s.get("subsection"),
             s.get("order"), s.get("min"), s.get("max"), s.get("neutral"),
             len(joints.get("M") or []), len(joints.get("F") or []), 0, sgc,
         ))
     cur.execute("DROP TABLE IF EXISTS sliders")
-    cur.execute("""CREATE TABLE sliders(key TEXT PRIMARY KEY, label TEXT, category TEXT, section TEXT,
+    cur.execute("""CREATE TABLE sliders(key TEXT PRIMARY KEY, category TEXT, section TEXT,
         subsection TEXT, ord INTEGER, min REAL, max REAL, neutral REAL,
         bones_m INTEGER, bones_f INTEGER, is_global INTEGER, scale_group_count INTEGER)""")
-    cur.executemany("INSERT INTO sliders VALUES(" + ",".join(["?"] * 13) + ")", srows)
+    cur.executemany("INSERT INTO sliders VALUES(" + ",".join(["?"] * 12) + ")", srows)
     cur.execute("DROP TABLE IF EXISTS slider_joints")
     cur.execute("""CREATE TABLE slider_joints(key TEXT, gender TEXT, joint_name TEXT, joint_hash INTEGER,
         up_sx REAL, up_sy REAL, up_sz REAL, up_tx REAL, up_ty REAL, up_tz REAL,
@@ -546,11 +546,11 @@ def cmd_export_probe_data(_args) -> int:
         joints.setdefault(key, {}).setdefault(gender, []).append({"name": name, "hash": h})
 
     sliders = []
-    for key, label, cat, sec, sub, ord_, lo, hi, neu in cur.execute(
-        "select key,label,category,section,subsection,ord,min,max,neutral from sliders order by ord"
+    for key, cat, sec, sub, ord_, lo, hi, neu in cur.execute(
+        "select key,category,section,subsection,ord,min,max,neutral from sliders order by ord"
     ):
         sliders.append({
-            "key": key, "label": label, "category": cat,
+            "key": key, "category": cat,
             "section": sec, "subsection": sub, "order": ord_,
             "range": [lo, neu, hi], "min": lo, "max": hi, "neutral": neu,
             "joints": joints.get(key, {}),

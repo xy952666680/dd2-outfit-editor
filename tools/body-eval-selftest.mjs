@@ -53,7 +53,7 @@ check('catalog.gainRangeAll', catalog.sliders.every(s => s.gain && s.gain.F > 0 
 check('catalog.stepOrDefault', catalog.sliders.every(s => typeof s.step === 'number' && s.step > 0),
   catalog.sliders.filter(s => !(typeof s.step === 'number' && s.step > 0)).map(s => s.key));
 const waist = sliderOf(catalog, 'General_Height_Torso__Length');
-check('waist.visible', waist && waist.hidden === false && waist.label === '腰高');
+check('waist.visible', waist && waist.hidden === false && waist.category === 'body');
 check('waist.key', waist && waist.hash === 3845860653);
 const heightAdjust = sliderOf(catalog, 'General_Height_Height__Adjust');
 check('heightAdjust.hidden', heightAdjust && heightAdjust.hidden === true && heightAdjust.joints.F.length === 55 && heightAdjust.joints.M.length === 54);

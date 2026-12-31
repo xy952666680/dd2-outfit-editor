@@ -47,7 +47,7 @@ public sealed partial class ApiServer
         builder.Services.AddRazorComponents()
             .AddInteractiveServerComponents();
         builder.Services.AddSingleton(_host);
-        builder.Services.AddSingleton<Localizer>();
+        builder.Services.AddSingleton<Localizer>(sp => sp.GetRequiredService<AppHost>().Loc);
         builder.Services.AddSingleton<StyleFeed>();
         builder.Services.AddSingleton<ListState>();
         builder.Services.AddSingleton<MeshListState>();

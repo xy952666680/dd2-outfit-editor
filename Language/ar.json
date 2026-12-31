@@ -207,7 +207,16 @@
     "whole": "القطعة كاملة"
   },
   "pack": {
-    "failed": "فشل التجميع: {err}"
+    "failed": "فشل التجميع: {err}",
+    "err": {
+      "mods_dir_not_found": "لم يتم العثور على مجلد إخراج MOD",
+      "nothing_to_pack": "لا يوجد ما يتم تجميعه",
+      "bad_entry_name": "اسم الإدخال غير صالح",
+      "import_file_missing": "ملف الشبكة المستورد مفقود — أعد استيراده",
+      "bad_mod_name": "اسم MOD غير صالح",
+      "asset_stale": "المورد غير محدث — احفظ أولاً ثم صدّر",
+      "pack_failed": "فشل التجميع"
+    }
   },
   "group": {
     "part": "مجموعات الأجزاء",
@@ -261,6 +270,40 @@
       "head": "الرأس",
       "upper": "الجزء العلوي",
       "lower": "الجزء السفلي"
+    },
+    "slider": {
+      "General_Height_Height": "الطول",
+      "General_Height_Torso__Length": "ارتفاع الخصر",
+      "General_Muscle_Upper": "عضلات الجزء العلوي",
+      "General_Muscle_Lower": "عضلات الجزء السفلي",
+      "General_Fat_Lower": "امتلاء الجزء السفلي",
+      "General_Fat_Upper": "امتلاء الجزء العلوي",
+      "Core_Neck__0__Head_Traps__Size": "عضلات الرقبة والكتفين",
+      "Core_Neck__0__Head_Neck__Length": "طول الرقبة",
+      "Core_Neck__0__Head_Neck__Thickness": "سماكة الرقبة",
+      "Core_Neck__0__Head_Head__Size": "حجم الرأس",
+      "Core_Neck__0__Head_Head__Depth": "عمق الرأس",
+      "Core_Neck__0__Head_Head__Length": "طول الرأس",
+      "Core_Neck__0__Head_Head__Width": "عرض الرأس",
+      "Face_General_Face__Up__1__Down": "موضع الوجه",
+      "Arms__0__Legs_Arms_Length": "طول الذراعين",
+      "Arms__0__Legs_Arms_Thickness_Lower": "سماكة الساعدين",
+      "Arms__0__Legs_Arms_Thickness_Upper": "سماكة أعلى الذراع",
+      "Arms__0__Legs_Arms_Thickness": "سماكة الذراعين",
+      "Core_Torso_Chest__Depth": "عمق الصدر",
+      "Core_Torso_Chest__Width": "عرض الكتفين",
+      "Core_Torso_Waist__Width": "عرض الخصر",
+      "Core_Torso_Waist__Depth": "عمق الجذع",
+      "Core_Torso_Bust__Size": "حجم الصدر",
+      "Core_Torso_Bust__Distance": "تقارب الصدر",
+      "Core_Torso_Bust__Vertical": "ارتفاع الصدر",
+      "Arms__0__Legs_Arms_Shoulder__Size": "حجم الكتفين",
+      "Core_Pelvis_Depth": "عمق الوركين",
+      "Core_Pelvis_Width": "عرض الوركين",
+      "Arms__0__Legs_Legs_Thickness_Upper": "سماكة الفخذين",
+      "Arms__0__Legs_Legs_Thickness_Lower": "سماكة بطة الساق",
+      "Core_Pelvis_Buttock__Size": "حجم الأرداف",
+      "Arms__0__Legs_Legs_Thickness": "سماكة الرجلين"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "يتوفر تحديث",
     "badgeTip": "أحدث إصدار سحابي {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "لا توجد مكتبة أنواع REE-Lib متاحة (res/rsz/rsz_template.json.gz)؛ تعذّر إعادة بناء غلاف pfb",
+    "pfb_no_rsz": "لم يتم العثور على كتلة RSZ في قالب الغلاف",
+    "pfb_template_unreadable": "تعذّر على REE-Lib قراءة قالب الغلاف",
+    "pfb_no_gameobject": "لا يحتوي قالب الغلاف على via.GameObject",
+    "pfb_no_resource_field": "لا يحتوي قالب الغلاف على حقل مورد لإعادة كتابته",
+    "pfb_write_failed": "تعذّر على REE-Lib كتابة الغلاف",
+    "pfb_readback_failed": "تعذّرت إعادة قراءة الغلاف المعاد بناؤه (الناتج غير صالح)",
+    "pfb_path_mismatch": "مسار المورد في الغلاف الجديد هو {0} بدلاً من {1}",
+    "pfb_filepath_mismatch": "مسار الملف في الغلاف الجديد هو {0} بدلاً من {1}",
+    "pfb_exception": "فشلت إعادة بناء غلاف pfb ‎({0}: {1})",
+    "npc_edits_newer_version": "npc-edits.json من إصدار أحدث؛ للقراءة فقط في هذه الجلسة، تم تخطي الحفظ",
+    "asset_retarget_failed": "تعذّر إنشاء أصل الشبكة العابر للفتحات (راجع السجل)",
+    "save_failed": "فشل الحفظ (راجع السجل)"
+  },
+  "shell": {
+    "trayOpen": "فتح",
+    "trayExit": "خروج",
+    "trayTip": "تم التصغير إلى شريط النظام — انقر نقرًا مزدوجًا على الأيقونة للاستعادة",
+    "dlgZip": "حزمة Fluffy Mod ‎(*.zip)",
+    "dlgJson": "ملف JSON ‎(*.json)",
+    "dlgPickMods": "اختر مجلد التصدير (تُحفظ حزمة MOD ‎<اسم MOD>.zip هنا)",
+    "dlgPickGameTitle": "اختر DD2.exe ‎(ملف تنفيذ Dragon's Dogma 2)",
+    "dlgGameFilter": "برنامج DD2 ‎(*.exe)"
   }
 }

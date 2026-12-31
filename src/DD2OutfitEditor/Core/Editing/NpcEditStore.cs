@@ -83,7 +83,7 @@ public sealed class NpcEditStore
         ArgumentNullException.ThrowIfNull(payload);
         if (_newerOnDisk)
         {
-            LastError = "npc-edits.json 来自更高版本：本次只读，跳过保存";
+            LastError = "npc_edits_newer_version";
             AppPaths.Log(LastError);
             return false;
         }

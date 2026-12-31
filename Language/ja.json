@@ -207,7 +207,16 @@
     "whole": "全体"
   },
   "pack": {
-    "failed": "書き出し失敗: {err}"
+    "failed": "書き出し失敗: {err}",
+    "err": {
+      "mods_dir_not_found": "MOD の出力先フォルダーが見つかりません",
+      "nothing_to_pack": "パッケージする内容がありません",
+      "bad_entry_name": "項目名が不正です",
+      "import_file_missing": "インポートしたメッシュファイルが見つかりません。再インポートしてください",
+      "bad_mod_name": "MOD 名が不正です",
+      "asset_stale": "アセットが最新ではありません。保存してから書き出してください",
+      "pack_failed": "パッケージに失敗しました"
+    }
   },
   "group": {
     "part": "部位グループ",
@@ -261,6 +270,40 @@
       "head": "頭部",
       "upper": "上半身",
       "lower": "下半身"
+    },
+    "slider": {
+      "General_Height_Height": "身長",
+      "General_Height_Torso__Length": "腰の高さ",
+      "General_Muscle_Upper": "上半身の筋肉量",
+      "General_Muscle_Lower": "下半身の筋肉量",
+      "General_Fat_Lower": "下半身の太さ",
+      "General_Fat_Upper": "上半身の太さ",
+      "Core_Neck__0__Head_Traps__Size": "肩から首の筋肉量",
+      "Core_Neck__0__Head_Neck__Length": "首の長さ",
+      "Core_Neck__0__Head_Neck__Thickness": "首の太さ",
+      "Core_Neck__0__Head_Head__Size": "頭の大きさ",
+      "Core_Neck__0__Head_Head__Depth": "頭の奥行き",
+      "Core_Neck__0__Head_Head__Length": "頭の長さ",
+      "Core_Neck__0__Head_Head__Width": "頭の幅",
+      "Face_General_Face__Up__1__Down": "顔の位置",
+      "Arms__0__Legs_Arms_Length": "腕の長さ",
+      "Arms__0__Legs_Arms_Thickness_Lower": "前腕の太さ",
+      "Arms__0__Legs_Arms_Thickness_Upper": "上腕の太さ",
+      "Arms__0__Legs_Arms_Thickness": "腕の太さ",
+      "Core_Torso_Chest__Depth": "胸の厚み",
+      "Core_Torso_Chest__Width": "肩幅",
+      "Core_Torso_Waist__Width": "腰幅",
+      "Core_Torso_Waist__Depth": "胴の厚み",
+      "Core_Torso_Bust__Size": "胸の大きさ",
+      "Core_Torso_Bust__Distance": "胸の寄せ具合",
+      "Core_Torso_Bust__Vertical": "胸の高さ",
+      "Arms__0__Legs_Arms_Shoulder__Size": "肩の大きさ",
+      "Core_Pelvis_Depth": "腰の奥行き",
+      "Core_Pelvis_Width": "ヒップ幅",
+      "Arms__0__Legs_Legs_Thickness_Upper": "太ももの太さ",
+      "Arms__0__Legs_Legs_Thickness_Lower": "ふくらはぎの太さ",
+      "Core_Pelvis_Buttock__Size": "お尻の大きさ",
+      "Arms__0__Legs_Legs_Thickness": "脚全体の太さ"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "更新あり",
     "badgeTip": "クラウド最新版 {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "利用できる REE-Lib タイプライブラリがありません（res/rsz/rsz_template.json.gz）。pfb シェルを再作成できません",
+    "pfb_no_rsz": "シェルテンプレートに RSZ ブロックが見つかりません",
+    "pfb_template_unreadable": "REE-Lib がこのシェルテンプレートを読み込めません",
+    "pfb_no_gameobject": "シェルテンプレートに via.GameObject がありません",
+    "pfb_no_resource_field": "シェルテンプレートに書き換えるリソースフィールドがありません",
+    "pfb_write_failed": "REE-Lib がシェルの書き込みに失敗しました",
+    "pfb_readback_failed": "再作成したシェルを読み戻せません（出力が無効）",
+    "pfb_path_mismatch": "新しいシェルのリソースパスは {0} で、{1} ではありません",
+    "pfb_filepath_mismatch": "新しいシェルのファイルレベルのパスは {0} で、{1} ではありません",
+    "pfb_exception": "pfb シェルの再作成に失敗しました（{0}: {1}）",
+    "npc_edits_newer_version": "npc-edits.json は新しいバージョンのものです。今回は読み取り専用で、保存をスキップしました",
+    "asset_retarget_failed": "クロススロットメッシュアセットの作成に失敗しました（ログ参照）",
+    "save_failed": "保存に失敗しました（ログ参照）"
+  },
+  "shell": {
+    "trayOpen": "開く",
+    "trayExit": "終了",
+    "trayTip": "トレイに最小化しました。アイコンをダブルクリックで復元",
+    "dlgZip": "Fluffy Mod パッケージ (*.zip)",
+    "dlgJson": "JSON ファイル (*.json)",
+    "dlgPickMods": "書き出し先フォルダーを選択（MOD パッケージ <MOD名>.zip をこのフォルダーに保存）",
+    "dlgPickGameTitle": "DD2.exe を選択（Dragon's Dogma 2 の実行ファイル）",
+    "dlgGameFilter": "DD2 プログラム (*.exe)"
   }
 }

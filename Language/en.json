@@ -207,7 +207,16 @@
     "whole": "Whole piece"
   },
   "pack": {
-    "failed": "Pack failed: {err}"
+    "failed": "Pack failed: {err}",
+    "err": {
+      "mods_dir_not_found": "MOD output folder not found",
+      "nothing_to_pack": "Nothing to pack",
+      "bad_entry_name": "Invalid entry name",
+      "import_file_missing": "An imported mesh file is missing — import it again",
+      "bad_mod_name": "Invalid MOD name",
+      "asset_stale": "Asset is out of date — save first, then export",
+      "pack_failed": "Pack failed"
+    }
   },
   "group": {
     "part": "Part groups",
@@ -261,6 +270,40 @@
       "head": "Head",
       "upper": "Upper body",
       "lower": "Lower body"
+    },
+    "slider": {
+      "General_Height_Height": "Height",
+      "General_Height_Torso__Length": "Waist height",
+      "General_Muscle_Upper": "Upper body muscle",
+      "General_Muscle_Lower": "Lower body muscle",
+      "General_Fat_Lower": "Lower body size",
+      "General_Fat_Upper": "Upper body size",
+      "Core_Neck__0__Head_Traps__Size": "Neck/shoulder muscle",
+      "Core_Neck__0__Head_Neck__Length": "Neck length",
+      "Core_Neck__0__Head_Neck__Thickness": "Neck thickness",
+      "Core_Neck__0__Head_Head__Size": "Head size",
+      "Core_Neck__0__Head_Head__Depth": "Head depth",
+      "Core_Neck__0__Head_Head__Length": "Head length",
+      "Core_Neck__0__Head_Head__Width": "Head width",
+      "Face_General_Face__Up__1__Down": "Face position",
+      "Arms__0__Legs_Arms_Length": "Arm length",
+      "Arms__0__Legs_Arms_Thickness_Lower": "Forearm thickness",
+      "Arms__0__Legs_Arms_Thickness_Upper": "Upper arm thickness",
+      "Arms__0__Legs_Arms_Thickness": "Arm thickness",
+      "Core_Torso_Chest__Depth": "Chest depth",
+      "Core_Torso_Chest__Width": "Shoulder width",
+      "Core_Torso_Waist__Width": "Waist width",
+      "Core_Torso_Waist__Depth": "Torso depth",
+      "Core_Torso_Bust__Size": "Chest size",
+      "Core_Torso_Bust__Distance": "Bust closeness",
+      "Core_Torso_Bust__Vertical": "Bust height",
+      "Arms__0__Legs_Arms_Shoulder__Size": "Shoulder size",
+      "Core_Pelvis_Depth": "Hip depth",
+      "Core_Pelvis_Width": "Hip width",
+      "Arms__0__Legs_Legs_Thickness_Upper": "Thigh thickness",
+      "Arms__0__Legs_Legs_Thickness_Lower": "Calf thickness",
+      "Core_Pelvis_Buttock__Size": "Buttock size",
+      "Arms__0__Legs_Legs_Thickness": "Leg thickness"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "Update available",
     "badgeTip": "Cloud latest version {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "No REE-Lib type library available (res/rsz/rsz_template.json.gz); cannot rebuild the pfb shell",
+    "pfb_no_rsz": "RSZ block not found in the shell template",
+    "pfb_template_unreadable": "REE-Lib could not read the shell template",
+    "pfb_no_gameobject": "The shell template has no via.GameObject",
+    "pfb_no_resource_field": "The shell template has no resource field to rewrite",
+    "pfb_write_failed": "REE-Lib failed to write the shell",
+    "pfb_readback_failed": "The rebuilt shell could not be read back (invalid output)",
+    "pfb_path_mismatch": "Resource path in the new shell is {0}, expected {1}",
+    "pfb_filepath_mismatch": "File-level path in the new shell is {0}, expected {1}",
+    "pfb_exception": "Failed to rebuild the pfb shell ({0}: {1})",
+    "npc_edits_newer_version": "npc-edits.json comes from a newer version; read-only this session, save skipped",
+    "asset_retarget_failed": "Failed to create the cross-slot mesh asset (see log)",
+    "save_failed": "Save failed (see log)"
+  },
+  "shell": {
+    "trayOpen": "Open",
+    "trayExit": "Exit",
+    "trayTip": "Minimized to tray — double-click the icon to restore",
+    "dlgZip": "Fluffy Mod package (*.zip)",
+    "dlgJson": "JSON file (*.json)",
+    "dlgPickMods": "Choose the export folder (the MOD package <MOD name>.zip is saved here)",
+    "dlgPickGameTitle": "Select DD2.exe (Dragon's Dogma 2 executable)",
+    "dlgGameFilter": "DD2 program (*.exe)"
   }
 }

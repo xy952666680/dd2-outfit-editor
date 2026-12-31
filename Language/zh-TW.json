@@ -207,7 +207,16 @@
     "whole": "整件"
   },
   "pack": {
-    "failed": "打包失敗：{err}"
+    "failed": "打包失敗：{err}",
+    "err": {
+      "mods_dir_not_found": "找不到 MOD 輸出資料夾",
+      "nothing_to_pack": "沒有可封装的內容",
+      "bad_entry_name": "項目名稱不合法",
+      "import_file_missing": "匯入的網格檔案遺失，請重新匯入",
+      "bad_mod_name": "MOD 名稱不合法",
+      "asset_stale": "資產不是最新的，請先儲存再匯出",
+      "pack_failed": "封装失败"
+    }
   },
   "group": {
     "part": "部位群組",
@@ -261,6 +270,40 @@
       "head": "頭部",
       "upper": "上半身",
       "lower": "下半身"
+    },
+    "slider": {
+      "General_Height_Height": "身高",
+      "General_Height_Torso__Length": "腰高",
+      "General_Muscle_Upper": "上半身肌肉量",
+      "General_Muscle_Lower": "下半身肌肉量",
+      "General_Fat_Lower": "下半身幅度",
+      "General_Fat_Upper": "上半身幅度",
+      "Core_Neck__0__Head_Traps__Size": "肩頸處肌肉量",
+      "Core_Neck__0__Head_Neck__Length": "脖子長度",
+      "Core_Neck__0__Head_Neck__Thickness": "脖子粗細",
+      "Core_Neck__0__Head_Head__Size": "頭部整體尺寸",
+      "Core_Neck__0__Head_Head__Depth": "頭部厚度",
+      "Core_Neck__0__Head_Head__Length": "頭部長度",
+      "Core_Neck__0__Head_Head__Width": "頭部寬度",
+      "Face_General_Face__Up__1__Down": "臉部位置",
+      "Arms__0__Legs_Arms_Length": "手臂長度",
+      "Arms__0__Legs_Arms_Thickness_Lower": "小臂粗細",
+      "Arms__0__Legs_Arms_Thickness_Upper": "上臂粗細",
+      "Arms__0__Legs_Arms_Thickness": "手臂粗細",
+      "Core_Torso_Chest__Depth": "胸部厚度",
+      "Core_Torso_Chest__Width": "肩寬",
+      "Core_Torso_Waist__Width": "腰寬",
+      "Core_Torso_Waist__Depth": "身體厚度",
+      "Core_Torso_Bust__Size": "胸部尺寸",
+      "Core_Torso_Bust__Distance": "胸部聚攏程度",
+      "Core_Torso_Bust__Vertical": "胸部位置",
+      "Arms__0__Legs_Arms_Shoulder__Size": "肩部尺寸",
+      "Core_Pelvis_Depth": "腰部厚度",
+      "Core_Pelvis_Width": "腰部寬度",
+      "Arms__0__Legs_Legs_Thickness_Upper": "大腿粗細",
+      "Arms__0__Legs_Legs_Thickness_Lower": "小腿粗細",
+      "Core_Pelvis_Buttock__Size": "臀部尺寸",
+      "Arms__0__Legs_Legs_Thickness": "腿部（整體）粗細"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "可更新版本",
     "badgeTip": "雲端最新版本 {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "沒有可用的 REE-Lib 類型庫（res/rsz/rsz_template.json.gz），無法重新封裝 pfb 殼",
+    "pfb_no_rsz": "殼範本裡找不到 RSZ 區塊",
+    "pfb_template_unreadable": "REE-Lib 無法讀取這份殼範本",
+    "pfb_no_gameobject": "殼範本裡沒有 via.GameObject",
+    "pfb_no_resource_field": "殼範本裡沒有資源欄位，不知道要改哪裡",
+    "pfb_write_failed": "REE-Lib 寫入殼失敗",
+    "pfb_readback_failed": "新的殼讀不回來（產物無效）",
+    "pfb_path_mismatch": "新殼裡的資源路徑是 {0}，不是 {1}",
+    "pfb_filepath_mismatch": "新殼的檔案層級路徑是 {0}，不是 {1}",
+    "pfb_exception": "重新封裝 pfb 殼失敗（{0}: {1}）",
+    "npc_edits_newer_version": "npc-edits.json 來自更新版本：本次唯讀，略過儲存",
+    "asset_retarget_failed": "產生跨槽網格資產失敗（詳見日誌）",
+    "save_failed": "儲存失敗（詳見日誌）"
+  },
+  "shell": {
+    "trayOpen": "開啟",
+    "trayExit": "結束",
+    "trayTip": "已最小化至系統匣，連按兩下圖示即可還原",
+    "dlgZip": "Fluffy Mod 封裝 (*.zip)",
+    "dlgJson": "JSON 檔案 (*.json)",
+    "dlgPickMods": "選擇匯出資料夾（MOD 封裝 <MOD名>.zip 會儲存到這個資料夾）",
+    "dlgPickGameTitle": "選擇 DD2.exe（Dragon's Dogma 2 執行檔）",
+    "dlgGameFilter": "DD2 程式 (*.exe)"
   }
 }

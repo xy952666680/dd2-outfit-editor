@@ -207,7 +207,16 @@
     "whole": "Peça inteira"
   },
   "pack": {
-    "failed": "Falha ao empacotar: {err}"
+    "failed": "Falha ao empacotar: {err}",
+    "err": {
+      "mods_dir_not_found": "Pasta de saída do MOD não encontrada",
+      "nothing_to_pack": "Nada para empacotar",
+      "bad_entry_name": "Nome de entrada inválido",
+      "import_file_missing": "Um arquivo de malha importado está faltando — importe novamente",
+      "bad_mod_name": "Nome de MOD inválido",
+      "asset_stale": "Asset desatualizado — salve primeiro e depois exporte",
+      "pack_failed": "Falha ao empacotar"
+    }
   },
   "group": {
     "part": "Grupos de partes",
@@ -261,6 +270,40 @@
       "head": "Cabeça",
       "upper": "Parte superior",
       "lower": "Parte inferior"
+    },
+    "slider": {
+      "General_Height_Height": "Altura",
+      "General_Height_Torso__Length": "Altura da cintura",
+      "General_Muscle_Upper": "Músculo tronco superior",
+      "General_Muscle_Lower": "Músculo tronco inferior",
+      "General_Fat_Lower": "Volume tronco inferior",
+      "General_Fat_Upper": "Volume tronco superior",
+      "Core_Neck__0__Head_Traps__Size": "Músculo pescoço/ombros",
+      "Core_Neck__0__Head_Neck__Length": "Comprimento do pescoço",
+      "Core_Neck__0__Head_Neck__Thickness": "Espessura do pescoço",
+      "Core_Neck__0__Head_Head__Size": "Tamanho da cabeça",
+      "Core_Neck__0__Head_Head__Depth": "Profundidade da cabeça",
+      "Core_Neck__0__Head_Head__Length": "Comprimento da cabeça",
+      "Core_Neck__0__Head_Head__Width": "Largura da cabeça",
+      "Face_General_Face__Up__1__Down": "Posição do rosto",
+      "Arms__0__Legs_Arms_Length": "Comprimento dos braços",
+      "Arms__0__Legs_Arms_Thickness_Lower": "Espessura do antebraço",
+      "Arms__0__Legs_Arms_Thickness_Upper": "Espessura parte superior do braço",
+      "Arms__0__Legs_Arms_Thickness": "Espessura dos braços",
+      "Core_Torso_Chest__Depth": "Profundidade do peito",
+      "Core_Torso_Chest__Width": "Largura dos ombros",
+      "Core_Torso_Waist__Width": "Largura da cintura",
+      "Core_Torso_Waist__Depth": "Profundidade do tronco",
+      "Core_Torso_Bust__Size": "Tamanho do peito",
+      "Core_Torso_Bust__Distance": "Aproximação do peito",
+      "Core_Torso_Bust__Vertical": "Altura do peito",
+      "Arms__0__Legs_Arms_Shoulder__Size": "Tamanho dos ombros",
+      "Core_Pelvis_Depth": "Profundidade do quadril",
+      "Core_Pelvis_Width": "Largura do quadril",
+      "Arms__0__Legs_Legs_Thickness_Upper": "Espessura das coxas",
+      "Arms__0__Legs_Legs_Thickness_Lower": "Espessura das panturrilhas",
+      "Core_Pelvis_Buttock__Size": "Tamanho dos glúteos",
+      "Arms__0__Legs_Legs_Thickness": "Espessura das pernas"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "Atualização disponível",
     "badgeTip": "Última versão na nuvem {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "Nenhuma biblioteca de tipos REE-Lib disponível (res/rsz/rsz_template.json.gz); não é possível reconstruir a casca pfb",
+    "pfb_no_rsz": "Bloco RSZ não encontrado no modelo da casca",
+    "pfb_template_unreadable": "O REE-Lib não conseguiu ler o modelo da casca",
+    "pfb_no_gameobject": "O modelo da casca não tem via.GameObject",
+    "pfb_no_resource_field": "O modelo da casca não tem campo de recurso para reescrever",
+    "pfb_write_failed": "O REE-Lib não conseguiu gravar a casca",
+    "pfb_readback_failed": "A casca reconstruída não pôde ser relida (saída inválida)",
+    "pfb_path_mismatch": "O caminho do recurso na nova casca é {0}, esperado {1}",
+    "pfb_filepath_mismatch": "O caminho de arquivo da nova casca é {0}, esperado {1}",
+    "pfb_exception": "Falha ao reconstruir a casca pfb ({0}: {1})",
+    "npc_edits_newer_version": "npc-edits.json vem de uma versão mais recente; somente leitura nesta sessão, gravação ignorada",
+    "asset_retarget_failed": "Falha ao criar o asset de malha entre slots (ver log)",
+    "save_failed": "Falha ao salvar (ver log)"
+  },
+  "shell": {
+    "trayOpen": "Abrir",
+    "trayExit": "Sair",
+    "trayTip": "Minimizado para a bandeja — clique duas vezes no ícone para restaurar",
+    "dlgZip": "Pacote Fluffy Mod (*.zip)",
+    "dlgJson": "Arquivo JSON (*.json)",
+    "dlgPickMods": "Escolha a pasta de exportação (o pacote MOD <nome do MOD>.zip é salvo aqui)",
+    "dlgPickGameTitle": "Selecione DD2.exe (executável de Dragon's Dogma 2)",
+    "dlgGameFilter": "Programa DD2 (*.exe)"
   }
 }

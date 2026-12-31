@@ -96,14 +96,14 @@ public static class PfbBuilder
     /// <summary>
     /// 把模板壳里的资源路径换成 <paramref name="payload"/>
     /// （不带版本后缀，例如 <c>Character/_kit/_equipment/pants/931/pants_931_wl_f.mesh</c>）。
-    /// 失败抛 <see cref="InvalidOperationException"/>——绝不返回「只换了头部」的壳。
+    /// 失败抛 <see cref="UserError"/>（错误码 → 语言包 err.&lt;code&gt;，细节进日志）——绝不返回「只换了头部」的壳。
     /// </summary>
     public static byte[] Rebuild(byte[] template, string payload)
     {
         ArgumentNullException.ThrowIfNull(template);
         if (string.IsNullOrWhiteSpace(payload)) throw new ArgumentException("payload 不能为空", nameof(payload));
-        var parser = Parser ?? throw new InvalidOperationException("没有可用的 REE-Lib 类型库（res/rsz/rsz_template.json.gz），无法重打 pfb 壳");
-        if (template.AsSpan().IndexOf("RSZ\0"u8) < 0) throw new InvalidOperationException("壳模板里找不到 RSZ 块");
+        var parser = Parser ?? throw new UserError("pfb_no_type_lib");
+        if (template.AsSpan().IndexOf("RSZ\0"u8) < 0) throw new UserError("pfb_no_rsz");
 
         return Build(parser, template, payload);
     }
@@ -117,11 +117,11 @@ public static class PfbBuilder
             using var src = new MemoryStream(template, writable: false);
             using var fh = new FileHandler(src, "template.pfb") { FileVersion = 18 };
             var pfb = new PfbFile(new RszFileOption(GameName.dd2, parser), fh);
-            if (!pfb.Read()) throw new InvalidOperationException("REE-Lib 读不了这份壳模板");
+            if (!pfb.Read()) throw new UserError("pfb_template_unreadable");
 
             // 1) via.GameObject.Name
             var gameObject = pfb.RSZ.InstanceList.FirstOrDefault(i => i.RszClass?.name == "via.GameObject")
-                ?? throw new InvalidOperationException("壳模板里没有 via.GameObject");
+                ?? throw new UserError("pfb_no_gameobject");
             gameObject.Values[0] = name;
 
             // 2) 资源字段按类型找、不按名字猜：
@@ -138,7 +138,7 @@ public static class PfbBuilder
                     touched++;
                 }
             }
-            if (touched == 0) throw new InvalidOperationException("壳模板里没有资源字段，不知道要改哪");
+            if (touched == 0) throw new UserError("pfb_no_resource_field");
 
             // 3) 文件级路径（0x60 那串）也要改，否则壳自称的路径还是模板的
             foreach (var res in pfb.ResourceInfoList) res.Path = payload;
@@ -148,7 +148,7 @@ public static class PfbBuilder
             using var outMs = new MemoryStream();
             using (var outFh = new FileHandler(outMs, name + ".pfb") { FileVersion = 18 })
             {
-                if (!pfb.WriteTo(outFh, saveFile: false)) throw new InvalidOperationException("REE-Lib 写壳失败");
+                if (!pfb.WriteTo(outFh, saveFile: false)) throw new UserError("pfb_write_failed");
             }
             var written = outMs.ToArray();
 
@@ -158,18 +158,18 @@ public static class PfbBuilder
 
             // 5) 读回自证：改不对就不许交出去
             var readBack = ReadNames(written)
-                ?? throw new InvalidOperationException("新壳读不回来（产物无效）");
+                ?? throw new UserError("pfb_readback_failed");
             if (readBack.Path != payload)
-                throw new InvalidOperationException($"新壳里的资源路径是 {readBack.Path}，不是 {payload}");
+                throw new UserError("pfb_path_mismatch", readBack.Path, payload);
             if (ReadPayload(written) != payload)
-                throw new InvalidOperationException($"新壳的文件级路径是 {ReadPayload(written)}，不是 {payload}");
+                throw new UserError("pfb_filepath_mismatch", ReadPayload(written), payload);
 
             return written;
         }
-        catch (InvalidOperationException) { throw; }
+        catch (UserError) { throw; }
         catch (Exception e)
         {
-            throw new InvalidOperationException($"重打 pfb 壳失败（{e.GetType().Name}: {e.Message}）", e);
+            throw new UserError("pfb_exception", e, e.GetType().Name, e.Message);
         }
     }
 

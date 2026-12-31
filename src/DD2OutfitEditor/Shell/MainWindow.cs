@@ -125,6 +125,7 @@ public sealed class MainWindow : Form
     private readonly AppState? _appState;
     private readonly WebView2Ex _web = new() { Dock = DockStyle.Fill };
     private NotifyIcon? _tray;
+    private ToolStripItem? _trayOpenItem, _trayExitItem;
     private bool _closeConfirmed;   // 关闭检查：页面确认「关闭」后为 true → OnFormClosing 放行
 
     /// <summary>WebView2 的窗口会吃掉边缘的 WM_NCHITTEST，必须由它自己回报缩放热区。</summary>
@@ -177,6 +178,7 @@ public sealed class MainWindow : Form
 
         Controls.Add(_web);
         Resize += (_, _) => { _web.Bounds = ClientRectangle; };
+        _host.Loc.Changed += OnLanguageChanged;
         Load += async (_, _) => await InitAsync();
         Load += (_, _) => LogWindowState();
     }
@@ -411,27 +413,37 @@ public sealed class MainWindow : Form
     {
         if (!on)
         {
-            if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
+            if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; _trayOpenItem = _trayExitItem = null; }
             return;
         }
         if (_tray != null) return;
 
         var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         var menu = new ContextMenuStrip();
-        menu.Items.Add("打开", null, (_, _) => RestoreFromTray());
+        _trayOpenItem = menu.Items.Add(_host.Loc.T("shell.trayOpen"), null, (_, _) => RestoreFromTray());
         // 退出：先把窗口显示出来再走正常关窗流程（有草稿时确认框要在可见窗口里弹出来）
-        menu.Items.Add("退出", null, (_, _) => { RestoreFromTray(); Close(); });
+        _trayExitItem = menu.Items.Add(_host.Loc.T("shell.trayExit"), null, (_, _) => { RestoreFromTray(); Close(); });
 
         _tray = new NotifyIcon
         {
             Icon = icon,
             Text = "DD2 Outfit Editor",
             BalloonTipTitle = "DD2 Outfit Editor",
-            BalloonTipText = "已最小化到托盘，双击图标恢复",
+            BalloonTipText = _host.Loc.T("shell.trayTip"),
             ContextMenuStrip = menu,
             Visible = true,
         };
         _tray.DoubleClick += (_, _) => RestoreFromTray();
+    }
+
+    /// <summary>切语言：托盘菜单 / 气泡文案跟着换（壳的文案也只有语言包一份）。</summary>
+    private void OnLanguageChanged()
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired) { try { BeginInvoke(new Action(OnLanguageChanged)); } catch { } return; }
+        if (_trayOpenItem != null) _trayOpenItem.Text = _host.Loc.T("shell.trayOpen");
+        if (_trayExitItem != null) _trayExitItem.Text = _host.Loc.T("shell.trayExit");
+        if (_tray != null) _tray.BalloonTipText = _host.Loc.T("shell.trayTip");
     }
 
     private void RestoreFromTray(bool show = true)
@@ -457,7 +469,8 @@ public sealed class MainWindow : Form
             base.OnFormClosing(e);
             return;
         }
-        if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
+        if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; _trayOpenItem = _trayExitItem = null; }
+        _host.Loc.Changed -= OnLanguageChanged;
         WorkspaceState.Active?.Dispose();
         base.OnFormClosing(e);
     }
@@ -659,8 +672,8 @@ public sealed class MainWindow : Form
                     ? _host.Settings.ModsDir!
                     : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
             };
-            if (kind == "zip") { dlg.Filter = "Fluffy Mod 包 (*.zip)|*.zip"; dlg.DefaultExt = "zip"; }
-            else { dlg.Filter = "JSON 文件 (*.json)|*.json"; dlg.DefaultExt = "json"; }
+            if (kind == "zip") { dlg.Filter = _host.Loc.T("shell.dlgZip") + "|*.zip"; dlg.DefaultExt = "zip"; }
+            else { dlg.Filter = _host.Loc.T("shell.dlgJson") + "|*.json"; dlg.DefaultExt = "json"; }
             if (dlg.ShowDialog(this) == DialogResult.OK) path = dlg.FileName;
         }
         catch (Exception e) { AppPaths.Log("Save dialog failed: " + e.Message); }
@@ -681,7 +694,7 @@ public sealed class MainWindow : Form
         {
             using var dlg = new FolderBrowserDialog
             {
-                Description = "选择导出文件夹（MOD 包 <MOD名>.zip 保存到这个目录）",
+                Description = _host.Loc.T("shell.dlgPickMods"),
                 UseDescriptionForTitle = true,
                 ShowNewFolderButton = true,
             };
@@ -709,7 +722,7 @@ public sealed class MainWindow : Form
 
     private void PickGameDirCore()
     {
-        using var dlg = new OpenFileDialog { Title = "选择 DD2.exe（Dragon's Dogma 2 可执行文件）", Filter = "DD2 程序|DD2.exe|可执行文件|*.exe", CheckFileExists = true };
+        using var dlg = new OpenFileDialog { Title = _host.Loc.T("shell.dlgPickGameTitle"), Filter = _host.Loc.T("shell.dlgGameFilter") + "|*.exe", CheckFileExists = true };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         // 选的是 DD2.exe，取它所在目录作为游戏根目录
         var dir = Path.GetDirectoryName(dlg.FileName);

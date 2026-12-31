@@ -207,7 +207,16 @@
     "whole": "전체"
   },
   "pack": {
-    "failed": "패키징 실패: {err}"
+    "failed": "패키징 실패: {err}",
+    "err": {
+      "mods_dir_not_found": "MOD 출력 폴더를 찾을 수 없습니다",
+      "nothing_to_pack": "패키지할 내용이 없습니다",
+      "bad_entry_name": "항목 이름이 올바르지 않습니다",
+      "import_file_missing": "가져온 메시 파일이 없습니다 — 다시 가져오세요",
+      "bad_mod_name": "MOD 이름이 올바르지 않습니다",
+      "asset_stale": "에셋이 최신이 아닙니다 — 먼저 저장한 뒤 내보내세요",
+      "pack_failed": "패키징 실패"
+    }
   },
   "group": {
     "part": "부위 그룹",
@@ -261,6 +270,40 @@
       "head": "머리",
       "upper": "상체",
       "lower": "하체"
+    },
+    "slider": {
+      "General_Height_Height": "키",
+      "General_Height_Torso__Length": "허리 높이",
+      "General_Muscle_Upper": "상체 근육량",
+      "General_Muscle_Lower": "하체 근육량",
+      "General_Fat_Lower": "하체 볼륨",
+      "General_Fat_Upper": "상체 볼륨",
+      "Core_Neck__0__Head_Traps__Size": "목·어깨 근육량",
+      "Core_Neck__0__Head_Neck__Length": "목 길이",
+      "Core_Neck__0__Head_Neck__Thickness": "목 굵기",
+      "Core_Neck__0__Head_Head__Size": "머리 크기",
+      "Core_Neck__0__Head_Head__Depth": "머리 두께",
+      "Core_Neck__0__Head_Head__Length": "머리 길이",
+      "Core_Neck__0__Head_Head__Width": "머리 너비",
+      "Face_General_Face__Up__1__Down": "얼굴 위치",
+      "Arms__0__Legs_Arms_Length": "팔 길이",
+      "Arms__0__Legs_Arms_Thickness_Lower": "전완 굵기",
+      "Arms__0__Legs_Arms_Thickness_Upper": "상완 굵기",
+      "Arms__0__Legs_Arms_Thickness": "팔 굵기",
+      "Core_Torso_Chest__Depth": "가슴 두께",
+      "Core_Torso_Chest__Width": "어깨 너비",
+      "Core_Torso_Waist__Width": "허리 너비",
+      "Core_Torso_Waist__Depth": "몸통 두께",
+      "Core_Torso_Bust__Size": "가슴 크기",
+      "Core_Torso_Bust__Distance": "가슴 모임 정도",
+      "Core_Torso_Bust__Vertical": "가슴 높이",
+      "Arms__0__Legs_Arms_Shoulder__Size": "어깨 크기",
+      "Core_Pelvis_Depth": "골반 두께",
+      "Core_Pelvis_Width": "힙 너비",
+      "Arms__0__Legs_Legs_Thickness_Upper": "허벅지 굵기",
+      "Arms__0__Legs_Legs_Thickness_Lower": "종아리 굵기",
+      "Core_Pelvis_Buttock__Size": "엉덩이 크기",
+      "Arms__0__Legs_Legs_Thickness": "다리 전체 굵기"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "업데이트 가능",
     "badgeTip": "클라우드 최신 버전 {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "사용 가능한 REE-Lib 타입 라이브러리가 없습니다(res/rsz/rsz_template.json.gz). pfb 셸을 다시 만들 수 없습니다",
+    "pfb_no_rsz": "셸 템플릿에서 RSZ 블록을 찾을 수 없습니다",
+    "pfb_template_unreadable": "REE-Lib가 이 셸 템플릿을 읽지 못했습니다",
+    "pfb_no_gameobject": "셸 템플릿에 via.GameObject가 없습니다",
+    "pfb_no_resource_field": "셸 템플릿에 다시 쓸 리소스 필드가 없습니다",
+    "pfb_write_failed": "REE-Lib가 셸을 쓰지 못했습니다",
+    "pfb_readback_failed": "새 셸을 다시 읽을 수 없습니다(결과물 무효)",
+    "pfb_path_mismatch": "새 셸의 리소스 경로가 {0}이며 {1}이 아닙니다",
+    "pfb_filepath_mismatch": "새 셸의 파일 경로가 {0}이며 {1}이 아닙니다",
+    "pfb_exception": "pfb 셸을 다시 만들지 못했습니다({0}: {1})",
+    "npc_edits_newer_version": "npc-edits.json이 더 새로운 버전에서 왔습니다. 이번 세션에서는 읽기 전용이며 저장을 건너뜁니다",
+    "asset_retarget_failed": "교차 슬롯 메시 에셋 생성에 실패했습니다(로그 참조)",
+    "save_failed": "저장에 실패했습니다(로그 참조)"
+  },
+  "shell": {
+    "trayOpen": "열기",
+    "trayExit": "종료",
+    "trayTip": "트레이로 최소화했습니다. 아이콘을 두 번 클릭하면 복원됩니다",
+    "dlgZip": "Fluffy Mod 패키지 (*.zip)",
+    "dlgJson": "JSON 파일 (*.json)",
+    "dlgPickMods": "내보낼 폴더 선택 (MOD 패키지 <MOD 이름>.zip이 이 폴더에 저장됩니다)",
+    "dlgPickGameTitle": "DD2.exe 선택 (Dragon's Dogma 2 실행 파일)",
+    "dlgGameFilter": "DD2 프로그램 (*.exe)"
   }
 }

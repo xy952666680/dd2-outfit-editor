@@ -135,7 +135,8 @@
             {
                 var error = result.error ?? L.T("common.unknownError");
                 if (L.Has("npcPreset.err." + error)) Hint.Set("npcPreset.err." + error);
-                else Hint.Set("pack.failed", error);
+                else if (L.Has("pack.err." + error)) Hint.Set("pack.err." + error);
+                else Hint.Set("pack.failed", L.ErrorKey(error));
                 return;
             }
 
@@ -145,7 +146,7 @@
         }
         catch (Exception e)
         {
-            Hint.Set("action.exportPackFailed", e.Message);
+            Hint.Set("action.exportPackFailed", L.ExceptionText(e));
         }
         finally
         {

@@ -45,10 +45,10 @@ HEIGHT_KEY = "General_Height_Height"
 # 注：早期量到胸部聚拢是 (−0.995, −0.5)，那个 −0.5 零漂会让「全默认」不再是 rest（多出 3 根骨），按源表 default=0 取纯取反。
 UI2F = {"General_Height_Torso__Length": [-1, 0], "Core_Torso_Bust__Distance": [-1, 0], "Face_General_Face__Up__1__Down": [-1, 0]}
 
-# UI 侧元数据（四页签 / 中文名 / 顺序 / 隐藏 / 显示范围）——不是游戏数据，是界面摆法
+# UI 侧元数据（四页签 / 顺序 / 隐藏 / 显示范围）——不是游戏数据，是界面摆法；
+# 显示名不在这里：文案唯一来源是 Language/*.json 的 mq.slider.<key>（14 种语言）。
 UI = {
     "General_Height_Height": {
-        "label": "身高",
         "category": "body",
         "order": 0,
         "hidden": False,
@@ -57,7 +57,6 @@ UI = {
         "neutral": 180.0
     },
     "General_Height_Height__Adjust": {
-        "label": "Height Adjust",
         "category": None,
         "order": 999,
         "hidden": True,
@@ -66,7 +65,6 @@ UI = {
         "neutral": 0.0
     },
     "General_Height_Torso__Length": {
-        "label": "腰高",
         "category": "body",
         "order": 1,
         "hidden": False,
@@ -75,7 +73,6 @@ UI = {
         "neutral": 0.0
     },
     "Arms__0__Legs_Arms_Length": {
-        "label": "手臂长度",
         "category": "upper",
         "order": 208,
         "hidden": False,
@@ -84,7 +81,6 @@ UI = {
         "neutral": 0.0
     },
     "General_Fat_Upper_Mass": {
-        "label": "上半身脂肪量",
         "category": None,
         "order": 999,
         "hidden": True,
@@ -93,7 +89,6 @@ UI = {
         "neutral": 0.0
     },
     "Arms__0__Legs_Arms_Thickness_Lower": {
-        "label": "小臂粗细",
         "category": "upper",
         "order": 211,
         "hidden": False,
@@ -102,7 +97,6 @@ UI = {
         "neutral": 0.0
     },
     "General_Muscle_Upper": {
-        "label": "上半身肌肉量",
         "category": "body",
         "order": 4,
         "hidden": False,
@@ -111,7 +105,6 @@ UI = {
         "neutral": 0.0
     },
     "Arms__0__Legs_Arms_Thickness_Upper": {
-        "label": "上臂粗细",
         "category": "upper",
         "order": 210,
         "hidden": False,
@@ -120,7 +113,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Pelvis_Depth": {
-        "label": "腰部厚度",
         "category": "lower",
         "order": 301,
         "hidden": False,
@@ -129,7 +121,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Pelvis_Width": {
-        "label": "腰部宽度",
         "category": "lower",
         "order": 300,
         "hidden": False,
@@ -138,7 +129,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Torso_Chest__Depth": {
-        "label": "胸部厚度",
         "category": "upper",
         "order": 202,
         "hidden": False,
@@ -147,7 +137,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Torso_Chest__Width": {
-        "label": "肩宽",
         "category": "upper",
         "order": 200,
         "hidden": False,
@@ -156,7 +145,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Torso_Waist__Width": {
-        "label": "腰宽",
         "category": "upper",
         "order": 206,
         "hidden": False,
@@ -165,7 +153,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Torso_Waist__Depth": {
-        "label": "身体厚度",
         "category": "upper",
         "order": 207,
         "hidden": False,
@@ -174,7 +161,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Neck__0__Head_Neck__Length": {
-        "label": "脖子长度",
         "category": "head",
         "order": 104,
         "hidden": False,
@@ -183,7 +169,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Neck__0__Head_Neck__Thickness": {
-        "label": "脖子粗细",
         "category": "head",
         "order": 105,
         "hidden": False,
@@ -192,7 +177,6 @@ UI = {
         "neutral": 0.0
     },
     "General_Muscle_Lower": {
-        "label": "下半身肌肉量",
         "category": "body",
         "order": 5,
         "hidden": False,
@@ -201,7 +185,6 @@ UI = {
         "neutral": 0.0
     },
     "General_Fat_Lower": {
-        "label": "下半身幅度",
         "category": "body",
         "order": 7,
         "hidden": False,
@@ -210,7 +193,6 @@ UI = {
         "neutral": 0.0
     },
     "Arms__0__Legs_Legs_Thickness_Upper": {
-        "label": "大腿粗细",
         "category": "lower",
         "order": 304,
         "hidden": False,
@@ -219,7 +201,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Neck__0__Head_Head__Size": {
-        "label": "头部整体尺寸",
         "category": "head",
         "order": 100,
         "hidden": False,
@@ -228,7 +209,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Neck__0__Head_Head__Depth": {
-        "label": "头部厚度",
         "category": "head",
         "order": 103,
         "hidden": False,
@@ -237,7 +217,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Neck__0__Head_Head__Length": {
-        "label": "头部长度",
         "category": "head",
         "order": 101,
         "hidden": False,
@@ -246,7 +225,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Neck__0__Head_Head__Width": {
-        "label": "头部宽度",
         "category": "head",
         "order": 102,
         "hidden": False,
@@ -255,7 +233,6 @@ UI = {
         "neutral": 0.0
     },
     "Arms__0__Legs_Legs_Thickness_Lower": {
-        "label": "小腿粗细",
         "category": "lower",
         "order": 305,
         "hidden": False,
@@ -264,7 +241,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Neck__0__Head_Traps__Size": {
-        "label": "肩颈处肌肉量",
         "category": "body",
         "order": 3,
         "hidden": False,
@@ -273,7 +249,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Pelvis_Buttock__Size": {
-        "label": "臀部尺寸",
         "category": "lower",
         "order": 302,
         "hidden": False,
@@ -282,7 +257,6 @@ UI = {
         "neutral": 0.0
     },
     "General_Fat_Upper_Subcutaneous": {
-        "label": "上半身皮下脂肪",
         "category": None,
         "order": 999,
         "hidden": True,
@@ -291,7 +265,6 @@ UI = {
         "neutral": 0.0
     },
     "Arms__0__Legs_Arms_Shoulder__Size": {
-        "label": "肩部尺寸",
         "category": "upper",
         "order": 201,
         "hidden": False,
@@ -300,7 +273,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Torso_Bust__Size": {
-        "label": "胸部尺寸",
         "category": "upper",
         "order": 203,
         "hidden": False,
@@ -309,7 +281,6 @@ UI = {
         "neutral": 0.0
     },
     "General_Fat_Upper__Adjust": {
-        "label": "上半身脂肪调整",
         "category": None,
         "order": 999,
         "hidden": True,
@@ -318,7 +289,6 @@ UI = {
         "neutral": 0.0
     },
     "Core_Torso_Bust__Distance": {
-        "label": "胸部聚拢程度",
         "category": "upper",
         "order": 204,
         "hidden": False,
@@ -328,7 +298,6 @@ UI = {
         "step": 0.5
     },
     "Core_Torso_Bust__Vertical": {
-        "label": "胸部位置",
         "category": "upper",
         "order": 205,
         "hidden": False,
@@ -337,7 +306,6 @@ UI = {
         "neutral": 0.0
     },
     "General_Fat_Upper": {
-        "label": "上半身幅度",
         "category": "body",
         "order": 6,
         "hidden": False,
@@ -346,7 +314,6 @@ UI = {
         "neutral": 0.0
     },
     "Arms__0__Legs_Arms_Thickness": {
-        "label": "手臂粗细",
         "category": "upper",
         "order": 209,
         "hidden": False,
@@ -355,7 +322,6 @@ UI = {
         "neutral": 0
     },
     "Arms__0__Legs_Legs_Thickness": {
-        "label": "腿部（整体）粗细",
         "category": "lower",
         "order": 303,
         "hidden": False,
@@ -364,7 +330,6 @@ UI = {
         "neutral": 0
     },
     "Face_General_Face__Up__1__Down": {
-        "label": "脸部位置",
         "category": "head",
         "order": 106,
         "hidden": False,
@@ -650,7 +615,6 @@ def build():
         else:
             raise SystemExit("no source for slider " + key)
         item.update({
-            "label": ui["label"], "hidden": ui["hidden"], "category": ui["category"], "order": ui["order"],
             "min": ui["min"], "max": ui["max"], "neutral": ui["neutral"], "step": ui.get("step", 1),
         })
         sliders.append(item)

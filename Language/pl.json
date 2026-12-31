@@ -207,7 +207,16 @@
     "whole": "Całość"
   },
   "pack": {
-    "failed": "Pakowanie nie powiodło się: {err}"
+    "failed": "Pakowanie nie powiodło się: {err}",
+    "err": {
+      "mods_dir_not_found": "Nie znaleziono folderu wyjściowego MOD",
+      "nothing_to_pack": "Nie ma czego spakować",
+      "bad_entry_name": "Nieprawidłowa nazwa wpisu",
+      "import_file_missing": "Brakuje zaimportowanego pliku siatki — zaimportuj go ponownie",
+      "bad_mod_name": "Nieprawidłowa nazwa MOD",
+      "asset_stale": "Zasób jest nieaktualny — najpierw zapisz, potem eksportuj",
+      "pack_failed": "Pakowanie nie powiodło się"
+    }
   },
   "group": {
     "part": "Grupy części",
@@ -261,6 +270,40 @@
       "head": "Głowa",
       "upper": "Górna część ciała",
       "lower": "Dolna część ciała"
+    },
+    "slider": {
+      "General_Height_Height": "Wzrost",
+      "General_Height_Torso__Length": "Wysokość talii",
+      "General_Muscle_Upper": "Mięśnie górnej części ciała",
+      "General_Muscle_Lower": "Mięśnie dolnej części ciała",
+      "General_Fat_Lower": "Objętość dolnej części ciała",
+      "General_Fat_Upper": "Objętość górnej części ciała",
+      "Core_Neck__0__Head_Traps__Size": "Mięśnie karku i barków",
+      "Core_Neck__0__Head_Neck__Length": "Długość szyi",
+      "Core_Neck__0__Head_Neck__Thickness": "Grubość szyi",
+      "Core_Neck__0__Head_Head__Size": "Rozmiar głowy",
+      "Core_Neck__0__Head_Head__Depth": "Głębokość głowy",
+      "Core_Neck__0__Head_Head__Length": "Długość głowy",
+      "Core_Neck__0__Head_Head__Width": "Szerokość głowy",
+      "Face_General_Face__Up__1__Down": "Położenie twarzy",
+      "Arms__0__Legs_Arms_Length": "Długość rąk",
+      "Arms__0__Legs_Arms_Thickness_Lower": "Grubość przedramion",
+      "Arms__0__Legs_Arms_Thickness_Upper": "Grubość górnej części ramion",
+      "Arms__0__Legs_Arms_Thickness": "Grubość rąk",
+      "Core_Torso_Chest__Depth": "Głębokość klatki",
+      "Core_Torso_Chest__Width": "Szerokość barków",
+      "Core_Torso_Waist__Width": "Szerokość talii",
+      "Core_Torso_Waist__Depth": "Głębokość tułowia",
+      "Core_Torso_Bust__Size": "Rozmiar klatki",
+      "Core_Torso_Bust__Distance": "Zbliżenie piersi",
+      "Core_Torso_Bust__Vertical": "Wysokość biustu",
+      "Arms__0__Legs_Arms_Shoulder__Size": "Rozmiar barków",
+      "Core_Pelvis_Depth": "Głębokość bioder",
+      "Core_Pelvis_Width": "Szerokość bioder",
+      "Arms__0__Legs_Legs_Thickness_Upper": "Grubość ud",
+      "Arms__0__Legs_Legs_Thickness_Lower": "Grubość łydek",
+      "Core_Pelvis_Buttock__Size": "Rozmiar pośladków",
+      "Arms__0__Legs_Legs_Thickness": "Grubość nóg"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "Dostępna aktualizacja",
     "badgeTip": "Najnowsza wersja w chmurze {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "Brak dostępnej biblioteki typów REE-Lib (res/rsz/rsz_template.json.gz); nie można odtworzyć powłoki pfb",
+    "pfb_no_rsz": "Nie znaleziono bloku RSZ w szablonie powłoki",
+    "pfb_template_unreadable": "REE-Lib nie mógł odczytać szablonu powłoki",
+    "pfb_no_gameobject": "Szablon powłoki nie zawiera via.GameObject",
+    "pfb_no_resource_field": "Szablon powłoki nie ma pola zasobu do nadpisania",
+    "pfb_write_failed": "REE-Lib nie mógł zapisać powłoki",
+    "pfb_readback_failed": "Nie można odczytać odtworzonej powłoki (nieprawidłowy wynik)",
+    "pfb_path_mismatch": "Ścieżka zasobu w nowej powłoce to {0}, oczekiwano {1}",
+    "pfb_filepath_mismatch": "Ścieżka pliku w nowej powłoce to {0}, oczekiwano {1}",
+    "pfb_exception": "Nie udało się odtworzyć powłoki pfb ({0}: {1})",
+    "npc_edits_newer_version": "npc-edits.json pochodzi z nowszej wersji; w tej sesji tylko do odczytu, zapis pominięty",
+    "asset_retarget_failed": "Nie udało się utworzyć zasobu siatki między slotami (zobacz log)",
+    "save_failed": "Zapis nie powiódł się (zobacz log)"
+  },
+  "shell": {
+    "trayOpen": "Otwórz",
+    "trayExit": "Zakończ",
+    "trayTip": "Zminimalizowano do zasobnika — kliknij dwukrotnie ikonę, aby przywrócić",
+    "dlgZip": "Pakiet Fluffy Mod (*.zip)",
+    "dlgJson": "Plik JSON (*.json)",
+    "dlgPickMods": "Wybierz folder eksportu (pakiet MOD <nazwa MOD>.zip zostanie tu zapisany)",
+    "dlgPickGameTitle": "Wybierz DD2.exe (plik wykonywalny Dragon's Dogma 2)",
+    "dlgGameFilter": "Program DD2 (*.exe)"
   }
 }

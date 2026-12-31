@@ -207,7 +207,16 @@
     "whole": "整件"
   },
   "pack": {
-    "failed": "打包失败：{err}"
+    "failed": "打包失败：{err}",
+    "err": {
+      "mods_dir_not_found": "找不到 MOD 输出目录",
+      "nothing_to_pack": "没有可打包的内容",
+      "bad_entry_name": "条目名不合法",
+      "import_file_missing": "导入的网格文件缺失，请重新导入",
+      "bad_mod_name": "MOD 名称不合法",
+      "asset_stale": "资产不是最新的，先保存再导出",
+      "pack_failed": "打包失败"
+    }
   },
   "group": {
     "part": "部位件分组",
@@ -261,6 +270,40 @@
       "head": "头部",
       "upper": "上半身",
       "lower": "下半身"
+    },
+    "slider": {
+      "General_Height_Height": "身高",
+      "General_Height_Torso__Length": "腰高",
+      "General_Muscle_Upper": "上半身肌肉量",
+      "General_Muscle_Lower": "下半身肌肉量",
+      "General_Fat_Lower": "下半身幅度",
+      "General_Fat_Upper": "上半身幅度",
+      "Core_Neck__0__Head_Traps__Size": "肩颈处肌肉量",
+      "Core_Neck__0__Head_Neck__Length": "脖子长度",
+      "Core_Neck__0__Head_Neck__Thickness": "脖子粗细",
+      "Core_Neck__0__Head_Head__Size": "头部整体尺寸",
+      "Core_Neck__0__Head_Head__Depth": "头部厚度",
+      "Core_Neck__0__Head_Head__Length": "头部长度",
+      "Core_Neck__0__Head_Head__Width": "头部宽度",
+      "Face_General_Face__Up__1__Down": "脸部位置",
+      "Arms__0__Legs_Arms_Length": "手臂长度",
+      "Arms__0__Legs_Arms_Thickness_Lower": "小臂粗细",
+      "Arms__0__Legs_Arms_Thickness_Upper": "上臂粗细",
+      "Arms__0__Legs_Arms_Thickness": "手臂粗细",
+      "Core_Torso_Chest__Depth": "胸部厚度",
+      "Core_Torso_Chest__Width": "肩宽",
+      "Core_Torso_Waist__Width": "腰宽",
+      "Core_Torso_Waist__Depth": "身体厚度",
+      "Core_Torso_Bust__Size": "胸部尺寸",
+      "Core_Torso_Bust__Distance": "胸部聚拢程度",
+      "Core_Torso_Bust__Vertical": "胸部位置",
+      "Arms__0__Legs_Arms_Shoulder__Size": "肩部尺寸",
+      "Core_Pelvis_Depth": "腰部厚度",
+      "Core_Pelvis_Width": "腰部宽度",
+      "Arms__0__Legs_Legs_Thickness_Upper": "大腿粗细",
+      "Arms__0__Legs_Legs_Thickness_Lower": "小腿粗细",
+      "Core_Pelvis_Buttock__Size": "臀部尺寸",
+      "Arms__0__Legs_Legs_Thickness": "腿部（整体）粗细"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "可更新版本",
     "badgeTip": "云端最新版本 {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "没有可用的 REE-Lib 类型库（res/rsz/rsz_template.json.gz），无法重打 pfb 壳",
+    "pfb_no_rsz": "壳模板里找不到 RSZ 块",
+    "pfb_template_unreadable": "REE-Lib 读不了这份壳模板",
+    "pfb_no_gameobject": "壳模板里没有 via.GameObject",
+    "pfb_no_resource_field": "壳模板里没有资源字段，不知道要改哪",
+    "pfb_write_failed": "REE-Lib 写壳失败",
+    "pfb_readback_failed": "新壳读不回来（产物无效）",
+    "pfb_path_mismatch": "新壳里的资源路径是 {0}，不是 {1}",
+    "pfb_filepath_mismatch": "新壳的文件级路径是 {0}，不是 {1}",
+    "pfb_exception": "重打 pfb 壳失败（{0}: {1}）",
+    "npc_edits_newer_version": "npc-edits.json 来自更新版本：本次只读，跳过保存",
+    "asset_retarget_failed": "生成跨槽网格资产失败（详见日志）",
+    "save_failed": "保存失败（详见日志）"
+  },
+  "shell": {
+    "trayOpen": "打开",
+    "trayExit": "退出",
+    "trayTip": "已最小化到托盘，双击图标恢复",
+    "dlgZip": "Fluffy Mod 包 (*.zip)",
+    "dlgJson": "JSON 文件 (*.json)",
+    "dlgPickMods": "选择导出文件夹（MOD 包 <MOD名>.zip 保存到这个目录）",
+    "dlgPickGameTitle": "选择 DD2.exe（Dragon's Dogma 2 可执行文件）",
+    "dlgGameFilter": "DD2 程序 (*.exe)"
   }
 }

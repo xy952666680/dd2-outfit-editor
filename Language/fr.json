@@ -207,7 +207,16 @@
     "whole": "Pièce entière"
   },
   "pack": {
-    "failed": "Échec de l'empaquetage : {err}"
+    "failed": "Échec de l'empaquetage : {err}",
+    "err": {
+      "mods_dir_not_found": "MOD-Ausgabeordner nicht gefunden",
+      "nothing_to_pack": "Nichts zu verpacken",
+      "bad_entry_name": "Ungültiger Eintragsname",
+      "import_file_missing": "Eine importierte Mesh-Datei fehlt – bitte erneut importieren",
+      "bad_mod_name": "Ungültiger MOD-Name",
+      "asset_stale": "Asset ist veraltet – erst speichern, dann exportieren",
+      "pack_failed": "Verpacken fehlgeschlagen"
+    }
   },
   "group": {
     "part": "Groupes de parties",
@@ -261,6 +270,40 @@
       "head": "Tête",
       "upper": "Haut du corps",
       "lower": "Bas du corps"
+    },
+    "slider": {
+      "General_Height_Height": "Größe",
+      "General_Height_Torso__Length": "Taillenhöhe",
+      "General_Muscle_Upper": "Muskeln Oberkörper",
+      "General_Muscle_Lower": "Muskeln Unterkörper",
+      "General_Fat_Lower": "Fülle Unterkörper",
+      "General_Fat_Upper": "Fülle Oberkörper",
+      "Core_Neck__0__Head_Traps__Size": "Nacken-/Schultermuskeln",
+      "Core_Neck__0__Head_Neck__Length": "Halslänge",
+      "Core_Neck__0__Head_Neck__Thickness": "Halsdicke",
+      "Core_Neck__0__Head_Head__Size": "Kopfgröße",
+      "Core_Neck__0__Head_Head__Depth": "Kopftiefe",
+      "Core_Neck__0__Head_Head__Length": "Kopflänge",
+      "Core_Neck__0__Head_Head__Width": "Kopfbreite",
+      "Face_General_Face__Up__1__Down": "Gesichtsposition",
+      "Arms__0__Legs_Arms_Length": "Armlänge",
+      "Arms__0__Legs_Arms_Thickness_Lower": "Unterarmdicke",
+      "Arms__0__Legs_Arms_Thickness_Upper": "Oberarmdicke",
+      "Arms__0__Legs_Arms_Thickness": "Armdicke",
+      "Core_Torso_Chest__Depth": "Brusttiefe",
+      "Core_Torso_Chest__Width": "Schulterbreite",
+      "Core_Torso_Waist__Width": "Taillenbreite",
+      "Core_Torso_Waist__Depth": "Rumpftiefe",
+      "Core_Torso_Bust__Size": "Brustgröße",
+      "Core_Torso_Bust__Distance": "Brustabstand",
+      "Core_Torso_Bust__Vertical": "Brusthöhe",
+      "Arms__0__Legs_Arms_Shoulder__Size": "Schultergröße",
+      "Core_Pelvis_Depth": "Hüfttiefe",
+      "Core_Pelvis_Width": "Hüftbreite",
+      "Arms__0__Legs_Legs_Thickness_Upper": "Oberschenkeldicke",
+      "Arms__0__Legs_Legs_Thickness_Lower": "Wadendicke",
+      "Core_Pelvis_Buttock__Size": "Gesäßgröße",
+      "Arms__0__Legs_Legs_Thickness": "Beindicke"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "Mise à jour disponible",
     "badgeTip": "Dernière version cloud {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "Keine REE-Lib-Typbibliothek verfügbar (res/rsz/rsz_template.json.gz); die pfb-Hülle kann nicht neu gebaut werden",
+    "pfb_no_rsz": "Kein RSZ-Block in der Hüllenvorlage gefunden",
+    "pfb_template_unreadable": "REE-Lib konnte die Hüllenvorlage nicht lesen",
+    "pfb_no_gameobject": "Die Hüllenvorlage enthält kein via.GameObject",
+    "pfb_no_resource_field": "Die Hüllenvorlage enthält kein Ressourcenfeld zum Umschreiben",
+    "pfb_write_failed": "REE-Lib konnte die Hülle nicht schreiben",
+    "pfb_readback_failed": "Die neu gebaute Hülle konnte nicht zurückgelesen werden (ungültige Ausgabe)",
+    "pfb_path_mismatch": "Der Ressourcenpfad in der neuen Hülle ist {0}, erwartet war {1}",
+    "pfb_filepath_mismatch": "Der Dateipfad der neuen Hülle ist {0}, erwartet war {1}",
+    "pfb_exception": "Die pfb-Hülle konnte nicht neu gebaut werden ({0}: {1})",
+    "npc_edits_newer_version": "npc-edits.json stammt aus einer neueren Version; in dieser Sitzung schreibgeschützt, Speichern übersprungen",
+    "asset_retarget_failed": "Das Cross-Slot-Mesh-Asset konnte nicht erstellt werden (siehe Log)",
+    "save_failed": "Speichern fehlgeschlagen (siehe Log)"
+  },
+  "shell": {
+    "trayOpen": "Öffnen",
+    "trayExit": "Beenden",
+    "trayTip": "In den Infobereich minimiert – Doppelklick auf das Symbol stellt wieder her",
+    "dlgZip": "Fluffy-Mod-Paket (*.zip)",
+    "dlgJson": "JSON-Datei (*.json)",
+    "dlgPickMods": "Exportordner wählen (das MOD-Paket <MOD-Name>.zip wird hier gespeichert)",
+    "dlgPickGameTitle": "DD2.exe wählen (Dragon's-Dogma-2-Programmdatei)",
+    "dlgGameFilter": "DD2-Programm (*.exe)"
   }
 }

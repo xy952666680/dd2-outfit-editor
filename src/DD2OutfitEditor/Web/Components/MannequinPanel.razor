@@ -269,7 +269,7 @@
             {
                 <div class="mq-f" @key="slider.Key">
                     <div class="mq-fhead">
-                        <span class="mqlab">@slider.Label</span>
+                        <span class="mqlab">@SliderLabel(slider)</span>
                         @* 数值可填：回车 / 失焦提交，按滑块步长对齐并夹到该性别工具范围（BodySliderMath.Quantize） *@
                         <input class="ui-input mq-val mq-num" type="number" data-body-out="@slider.Key"
                                min="@Num(slider.RangeMin(Mannequin.Gender))" max="@Num(slider.RangeMax(Mannequin.Gender))" step="@Num(slider.Step)"
@@ -503,6 +503,10 @@
     }
 
     private double BodyValue(BodySliderDef slider) => Body.Get(PanelMode.IsNpcEdit, BodyGender, slider);
+
+    /// <summary>滑块名走语言包（mq.slider.&lt;key&gt;）；缺键退回 key，不显示空字。</summary>
+    private string SliderLabel(BodySliderDef slider) =>
+        L.Has("mq.slider." + slider.Key) ? L.T("mq.slider." + slider.Key) : slider.Key;
 
     private string BodyText(BodySliderDef slider) => Num(BodyValue(slider));
 

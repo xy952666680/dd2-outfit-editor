@@ -207,7 +207,16 @@
     "whole": "Целая часть"
   },
   "pack": {
-    "failed": "Ошибка упаковки: {err}"
+    "failed": "Ошибка упаковки: {err}",
+    "err": {
+      "mods_dir_not_found": "Папка вывода MOD не найдена",
+      "nothing_to_pack": "Нечего упаковывать",
+      "bad_entry_name": "Недопустимое имя записи",
+      "import_file_missing": "Отсутствует импортированный файл меша — импортируйте заново",
+      "bad_mod_name": "Недопустимое имя MOD",
+      "asset_stale": "Ассет устарел — сначала сохраните, затем экспортируйте",
+      "pack_failed": "Ошибка упаковки"
+    }
   },
   "group": {
     "part": "Группы частей",
@@ -261,6 +270,40 @@
       "head": "Голова",
       "upper": "Верхняя часть тела",
       "lower": "Нижняя часть тела"
+    },
+    "slider": {
+      "General_Height_Height": "Рост",
+      "General_Height_Torso__Length": "Высота талии",
+      "General_Muscle_Upper": "Мышцы верхней части тела",
+      "General_Muscle_Lower": "Мышцы нижней части тела",
+      "General_Fat_Lower": "Объём нижней части тела",
+      "General_Fat_Upper": "Объём верхней части тела",
+      "Core_Neck__0__Head_Traps__Size": "Мышцы шеи и плеч",
+      "Core_Neck__0__Head_Neck__Length": "Длина шеи",
+      "Core_Neck__0__Head_Neck__Thickness": "Толщина шеи",
+      "Core_Neck__0__Head_Head__Size": "Размер головы",
+      "Core_Neck__0__Head_Head__Depth": "Глубина головы",
+      "Core_Neck__0__Head_Head__Length": "Длина головы",
+      "Core_Neck__0__Head_Head__Width": "Ширина головы",
+      "Face_General_Face__Up__1__Down": "Положение лица",
+      "Arms__0__Legs_Arms_Length": "Длина рук",
+      "Arms__0__Legs_Arms_Thickness_Lower": "Толщина предплечий",
+      "Arms__0__Legs_Arms_Thickness_Upper": "Толщина верхней части руки",
+      "Arms__0__Legs_Arms_Thickness": "Толщина рук",
+      "Core_Torso_Chest__Depth": "Глубина груди",
+      "Core_Torso_Chest__Width": "Ширина плеч",
+      "Core_Torso_Waist__Width": "Ширина талии",
+      "Core_Torso_Waist__Depth": "Глубина корпуса",
+      "Core_Torso_Bust__Size": "Размер груди",
+      "Core_Torso_Bust__Distance": "Сведение груди",
+      "Core_Torso_Bust__Vertical": "Высота груди",
+      "Arms__0__Legs_Arms_Shoulder__Size": "Размер плеч",
+      "Core_Pelvis_Depth": "Глубина бёдер",
+      "Core_Pelvis_Width": "Ширина бёдер",
+      "Arms__0__Legs_Legs_Thickness_Upper": "Обхват бедра",
+      "Arms__0__Legs_Legs_Thickness_Lower": "Толщина икр",
+      "Core_Pelvis_Buttock__Size": "Размер ягодиц",
+      "Arms__0__Legs_Legs_Thickness": "Толщина ног"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "Доступно обновление",
     "badgeTip": "Последняя облачная версия {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "Нет доступной библиотеки типов REE-Lib (res/rsz/rsz_template.json.gz); невозможно пересобрать оболочку pfb",
+    "pfb_no_rsz": "Блок RSZ не найден в шаблоне оболочки",
+    "pfb_template_unreadable": "REE-Lib не смог прочитать шаблон оболочки",
+    "pfb_no_gameobject": "В шаблоне оболочки нет via.GameObject",
+    "pfb_no_resource_field": "В шаблоне оболочки нет поля ресурса для замены",
+    "pfb_write_failed": "REE-Lib не смог записать оболочку",
+    "pfb_readback_failed": "Пересобранную оболочку не удалось прочитать обратно (недействительный результат)",
+    "pfb_path_mismatch": "Путь ресурса в новой оболочке — {0}, ожидался {1}",
+    "pfb_filepath_mismatch": "Путь файла в новой оболочке — {0}, ожидался {1}",
+    "pfb_exception": "Не удалось пересобрать оболочку pfb ({0}: {1})",
+    "npc_edits_newer_version": "npc-edits.json создан более новой версией; в этом сеансе только чтение, сохранение пропущено",
+    "asset_retarget_failed": "Не удалось создать межслотовый меш-ассет (см. журнал)",
+    "save_failed": "Не удалось сохранить (см. журнал)"
+  },
+  "shell": {
+    "trayOpen": "Открыть",
+    "trayExit": "Выход",
+    "trayTip": "Свёрнуто в трей — дважды щёлкните по значку, чтобы восстановить",
+    "dlgZip": "Пакет Fluffy Mod (*.zip)",
+    "dlgJson": "Файл JSON (*.json)",
+    "dlgPickMods": "Выберите папку экспорта (пакет MOD <имя MOD>.zip сохраняется сюда)",
+    "dlgPickGameTitle": "Выберите DD2.exe (исполняемый файл Dragon's Dogma 2)",
+    "dlgGameFilter": "Программа DD2 (*.exe)"
   }
 }

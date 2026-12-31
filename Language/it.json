@@ -207,7 +207,16 @@
     "whole": "Pezzo intero"
   },
   "pack": {
-    "failed": "Creazione pacchetto non riuscita: {err}"
+    "failed": "Creazione pacchetto non riuscita: {err}",
+    "err": {
+      "mods_dir_not_found": "Dossier de sortie du MOD introuvable",
+      "nothing_to_pack": "Rien à empaqueter",
+      "bad_entry_name": "Nom d'entrée invalide",
+      "import_file_missing": "Un fichier de maillage importé est manquant — réimportez-le",
+      "bad_mod_name": "Nom de MOD invalide",
+      "asset_stale": "Asset obsolète — enregistrez d'abord, puis exportez",
+      "pack_failed": "Échec de l'empaquetage"
+    }
   },
   "group": {
     "part": "Gruppi di parti",
@@ -261,6 +270,40 @@
       "head": "Testa",
       "upper": "Parte superiore",
       "lower": "Parte inferiore"
+    },
+    "slider": {
+      "General_Height_Height": "Taille",
+      "General_Height_Torso__Length": "Hauteur de taille",
+      "General_Muscle_Upper": "Muscles haut du corps",
+      "General_Muscle_Lower": "Muscles bas du corps",
+      "General_Fat_Lower": "Volume bas du corps",
+      "General_Fat_Upper": "Volume haut du corps",
+      "Core_Neck__0__Head_Traps__Size": "Muscles nuque/épaules",
+      "Core_Neck__0__Head_Neck__Length": "Longueur du cou",
+      "Core_Neck__0__Head_Neck__Thickness": "Épaisseur du cou",
+      "Core_Neck__0__Head_Head__Size": "Taille de la tête",
+      "Core_Neck__0__Head_Head__Depth": "Profondeur de la tête",
+      "Core_Neck__0__Head_Head__Length": "Longueur de la tête",
+      "Core_Neck__0__Head_Head__Width": "Largeur de la tête",
+      "Face_General_Face__Up__1__Down": "Position du visage",
+      "Arms__0__Legs_Arms_Length": "Longueur des bras",
+      "Arms__0__Legs_Arms_Thickness_Lower": "Épaisseur des avant-bras",
+      "Arms__0__Legs_Arms_Thickness_Upper": "Épaisseur haut des bras",
+      "Arms__0__Legs_Arms_Thickness": "Épaisseur des bras",
+      "Core_Torso_Chest__Depth": "Profondeur de poitrine",
+      "Core_Torso_Chest__Width": "Largeur d'épaules",
+      "Core_Torso_Waist__Width": "Largeur de taille",
+      "Core_Torso_Waist__Depth": "Profondeur du torse",
+      "Core_Torso_Bust__Size": "Taille de poitrine",
+      "Core_Torso_Bust__Distance": "Rapprochement des seins",
+      "Core_Torso_Bust__Vertical": "Hauteur de poitrine",
+      "Arms__0__Legs_Arms_Shoulder__Size": "Taille des épaules",
+      "Core_Pelvis_Depth": "Profondeur des hanches",
+      "Core_Pelvis_Width": "Largeur des hanches",
+      "Arms__0__Legs_Legs_Thickness_Upper": "Épaisseur des cuisses",
+      "Arms__0__Legs_Legs_Thickness_Lower": "Épaisseur des mollets",
+      "Core_Pelvis_Buttock__Size": "Taille des fessiers",
+      "Arms__0__Legs_Legs_Thickness": "Épaisseur des jambes"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "Aggiornamento disponibile",
     "badgeTip": "Ultima versione cloud {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "Aucune bibliothèque de types REE-Lib disponible (res/rsz/rsz_template.json.gz) ; impossible de reconstruire l'enveloppe pfb",
+    "pfb_no_rsz": "Bloc RSZ introuvable dans le modèle d'enveloppe",
+    "pfb_template_unreadable": "REE-Lib n'a pas pu lire le modèle d'enveloppe",
+    "pfb_no_gameobject": "Le modèle d'enveloppe ne contient pas de via.GameObject",
+    "pfb_no_resource_field": "Le modèle d'enveloppe n'a aucun champ de ressource à réécrire",
+    "pfb_write_failed": "REE-Lib n'a pas pu écrire l'enveloppe",
+    "pfb_readback_failed": "L'enveloppe reconstruite n'a pas pu être relue (sortie invalide)",
+    "pfb_path_mismatch": "Le chemin de ressource dans la nouvelle enveloppe est {0}, attendu {1}",
+    "pfb_filepath_mismatch": "Le chemin de fichier de la nouvelle enveloppe est {0}, attendu {1}",
+    "pfb_exception": "Échec de la reconstruction de l'enveloppe pfb ({0} : {1})",
+    "npc_edits_newer_version": "npc-edits.json provient d'une version plus récente ; en lecture seule cette session, enregistrement ignoré",
+    "asset_retarget_failed": "Échec de la création de l'asset de maillage inter-slots (voir le journal)",
+    "save_failed": "Échec de l'enregistrement (voir le journal)"
+  },
+  "shell": {
+    "trayOpen": "Ouvrir",
+    "trayExit": "Quitter",
+    "trayTip": "Réduit dans la barre d'état — double-cliquez sur l'icône pour restaurer",
+    "dlgZip": "Paquet Fluffy Mod (*.zip)",
+    "dlgJson": "Fichier JSON (*.json)",
+    "dlgPickMods": "Choisir le dossier d'export (le paquet MOD <nom du MOD>.zip y sera enregistré)",
+    "dlgPickGameTitle": "Sélectionner DD2.exe (exécutable de Dragon's Dogma 2)",
+    "dlgGameFilter": "Programme DD2 (*.exe)"
   }
 }

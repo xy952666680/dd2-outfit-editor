@@ -9240,7 +9240,6 @@
     ]
    },
    "drives": [],
-   "label": "身高",
    "hidden": false,
    "category": "body",
    "order": 0,
@@ -13641,7 +13640,6 @@
     ]
    },
    "drives": [],
-   "label": "Height Adjust",
    "hidden": true,
    "category": null,
    "order": 999,
@@ -15442,7 +15440,6 @@
     ]
    },
    "drives": [],
-   "label": "腰高",
    "hidden": false,
    "category": "body",
    "order": 1,
@@ -16923,7 +16920,6 @@
     ]
    },
    "drives": [],
-   "label": "手臂长度",
    "hidden": false,
    "category": "upper",
    "order": 208,
@@ -19044,7 +19040,6 @@
     ]
    },
    "drives": [],
-   "label": "上半身脂肪量",
    "hidden": true,
    "category": null,
    "order": 999,
@@ -19565,7 +19560,6 @@
     ]
    },
    "drives": [],
-   "label": "小臂粗细",
    "hidden": false,
    "category": "upper",
    "order": 211,
@@ -21006,7 +21000,6 @@
     ]
    },
    "drives": [],
-   "label": "上半身肌肉量",
    "hidden": false,
    "category": "body",
    "order": 4,
@@ -21847,7 +21840,6 @@
     ]
    },
    "drives": [],
-   "label": "上臂粗细",
    "hidden": false,
    "category": "upper",
    "order": 210,
@@ -22208,7 +22200,6 @@
     ]
    },
    "drives": [],
-   "label": "腰部厚度",
    "hidden": false,
    "category": "lower",
    "order": 301,
@@ -22649,7 +22640,6 @@
     ]
    },
    "drives": [],
-   "label": "腰部宽度",
    "hidden": false,
    "category": "lower",
    "order": 300,
@@ -24130,7 +24120,6 @@
     ]
    },
    "drives": [],
-   "label": "胸部厚度",
    "hidden": false,
    "category": "upper",
    "order": 202,
@@ -24971,7 +24960,6 @@
     ]
    },
    "drives": [],
-   "label": "肩宽",
    "hidden": false,
    "category": "upper",
    "order": 200,
@@ -25492,7 +25480,6 @@
     ]
    },
    "drives": [],
-   "label": "腰宽",
    "hidden": false,
    "category": "upper",
    "order": 206,
@@ -26013,7 +26000,6 @@
     ]
    },
    "drives": [],
-   "label": "身体厚度",
    "hidden": false,
    "category": "upper",
    "order": 207,
@@ -26294,7 +26280,6 @@
     ]
    },
    "drives": [],
-   "label": "脖子长度",
    "hidden": false,
    "category": "head",
    "order": 104,
@@ -26535,7 +26520,6 @@
     ]
    },
    "drives": [],
-   "label": "脖子粗细",
    "hidden": false,
    "category": "head",
    "order": 105,
@@ -27656,7 +27640,6 @@
     ]
    },
    "drives": [],
-   "label": "下半身肌肉量",
    "hidden": false,
    "category": "body",
    "order": 5,
@@ -28897,7 +28880,6 @@
     ]
    },
    "drives": [],
-   "label": "下半身幅度",
    "hidden": false,
    "category": "body",
    "order": 7,
@@ -29578,7 +29560,6 @@
     ]
    },
    "drives": [],
-   "label": "大腿粗细",
    "hidden": false,
    "category": "lower",
    "order": 304,
@@ -29699,7 +29680,6 @@
     ]
    },
    "drives": [],
-   "label": "头部整体尺寸",
    "hidden": false,
    "category": "head",
    "order": 100,
@@ -29820,7 +29800,6 @@
     ]
    },
    "drives": [],
-   "label": "头部厚度",
    "hidden": false,
    "category": "head",
    "order": 103,
@@ -29941,7 +29920,6 @@
     ]
    },
    "drives": [],
-   "label": "头部长度",
    "hidden": false,
    "category": "head",
    "order": 101,
@@ -30062,7 +30040,6 @@
     ]
    },
    "drives": [],
-   "label": "头部宽度",
    "hidden": false,
    "category": "head",
    "order": 102,
@@ -30423,7 +30400,6 @@
     ]
    },
    "drives": [],
-   "label": "小腿粗细",
    "hidden": false,
    "category": "lower",
    "order": 305,
@@ -30704,7 +30680,6 @@
     ]
    },
    "drives": [],
-   "label": "肩颈处肌肉量",
    "hidden": false,
    "category": "body",
    "order": 3,
@@ -31065,7 +31040,6 @@
     ]
    },
    "drives": [],
-   "label": "臀部尺寸",
    "hidden": false,
    "category": "lower",
    "order": 302,
@@ -31186,7 +31160,6 @@
     ]
    },
    "drives": [],
-   "label": "上半身皮下脂肪",
    "hidden": true,
    "category": null,
    "order": 999,
@@ -31387,7 +31360,6 @@
     ]
    },
    "drives": [],
-   "label": "肩部尺寸",
    "hidden": false,
    "category": "upper",
    "order": 201,
@@ -31588,7 +31560,6 @@
     ]
    },
    "drives": [],
-   "label": "胸部尺寸",
    "hidden": false,
    "category": "upper",
    "order": 203,
@@ -31748,7 +31719,6 @@
     "M": []
    },
    "drives": [],
-   "label": "上半身脂肪调整",
    "hidden": true,
    "category": null,
    "order": 999,
@@ -31908,7 +31878,6 @@
     "M": []
    },
    "drives": [],
-   "label": "胸部聚拢程度",
    "hidden": false,
    "category": "upper",
    "order": 204,
@@ -32068,7 +32037,6 @@
     "M": []
    },
    "drives": [],
-   "label": "胸部位置",
    "hidden": false,
    "category": "upper",
    "order": 205,
@@ -32110,7 +32078,6 @@
     "General_Fat_Upper_Mass",
     "General_Fat_Upper_Subcutaneous"
    ],
-   "label": "上半身幅度",
    "hidden": false,
    "category": "body",
    "order": 6,
@@ -32152,7 +32119,6 @@
     "Arms__0__Legs_Arms_Thickness_Upper",
     "Arms__0__Legs_Arms_Thickness_Lower"
    ],
-   "label": "手臂粗细",
    "hidden": false,
    "category": "upper",
    "order": 209,
@@ -32194,7 +32160,6 @@
     "Arms__0__Legs_Legs_Thickness_Upper",
     "Arms__0__Legs_Legs_Thickness_Lower"
    ],
-   "label": "腿部（整体）粗细",
    "hidden": false,
    "category": "lower",
    "order": 303,
@@ -32319,7 +32284,6 @@
     ]
    },
    "drives": [],
-   "label": "脸部位置",
    "hidden": false,
    "category": "head",
    "order": 106,

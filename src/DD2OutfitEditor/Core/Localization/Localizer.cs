@@ -133,6 +133,26 @@ public sealed class Localizer
         };
     }
 
+    /// <summary>Core 返回的短错误码（<c>err.&lt;code&gt;</c> / <c>pack.err.&lt;code&gt;</c> 等）→ 当前语言；没有键（已是可读文本 / 系统异常）原样返回。</summary>
+    public string ErrorKey(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return "";
+        return Has("err." + code) ? T("err." + code) : code;
+    }
+
+    /// <summary>异常 → 界面可显示的文案：<see cref="UserError"/> 查 <c>err.&lt;code&gt;</c>（带 Detail 参数），其余原样 Message（IO 等系统消息本来就随系统语言）。</summary>
+    public string ExceptionText(Exception? e)
+    {
+        if (e == null) return T("common.unknownError");
+        if (e is UserError u)
+        {
+            var key = "err." + u.Code;
+            if (!Has(key)) return u.Message;
+            return u.Args.Length == 0 ? T(key) : T(key, u.Args);
+        }
+        return e.Message;
+    }
+
     private static string NormalizeLanguage(string? lang)
     {
         if (!string.IsNullOrWhiteSpace(lang))

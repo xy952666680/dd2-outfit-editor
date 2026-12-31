@@ -99,7 +99,7 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 | `ModIndex` | 「被 mod 影响过的样式」统计：MME JSON + `natives/` 散文件，按「样式｜性别」去重；`Count` / `Breakdown` 共用同一份 15s 缓存（`Invalidate` 清），顶栏徽标只在初始化 / 状态变化时取（不在渲染表达式里扫目录） |
 | `NpcTable` | 读 pak 里 `AppSystem/CharaEdit/ch000/EditDataTable_Npc.user.3`（RSZ `via.UserData`）→ 每个 NPC 的…。细节见下文「`NpcTable`」。 |
 | `MotlistCompat` | 动作兼容表（`data/motlist-compat.json`）：`Ensure`（没有缓存才扫）/ `Invalidate` / `Entries` / `Compatible`（`Pct >= 90`）/ `ScanProgress` / `Changed`；启动管线 3/3 阶段用它，`AnimationPanel` 订阅 `Changed`（列表另按 `humanoidMinPct = 80` 即 `Pct >= 80` 过滤，两条判据并存） |
-| `BodySliderCatalog` | 读 `wwwroot/data/body-sliders.json` → 滑块键 / 范围 / 默认值交给 ③；`Categories` 给 `(Id, LabelKey)`（`mq.bodyCat.*`，UI 用 `L.T`，Core 不硬编码中文）。细节见下文「`BodySliderCatalog`」。 |
+| `BodySliderCatalog` | 读 `wwwroot/data/body-sliders.json` → 滑块键 / 范围 / 默认值交给 ③（**不存显示名**：滑块名住语言包 `mq.slider.<key>`，`MannequinPanel` 用 `L.T("mq.slider." + slider.Key)`，缺键退 key）；`Categories` 给 `(Id, LabelKey)`（`mq.bodyCat.*`，UI 用 `L.T`，Core 不硬编码中文）。细节见下文「`BodySliderCatalog`」。 |
 | `CompanionReader` | 伴侣/附带文件读取 |
 
 #### `NpcTable`
@@ -109,7 +109,7 @@ Windows 单进程桌面程序：**WinForms 外壳 + 进程内 Kestrel + Blazor S
 
 #### `BodySliderCatalog`
 
-读 `wwwroot/data/body-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。`body-sliders.json` = v2：由 `tools/build-body-sliders-from-edittable.py` 从 pak 的 `EditTable` 源表重建（输入 `res/probe/data/body-edittable/`，带 `source_range`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`；UI 侧每条带 `min`/`max`（游戏 UI 能拖的范围 = 轨道绿段：身高 160..215、胸部聚拢 0..100、其余 ±100）、`gain{F,M}`（UI ±100 实际走完量程的几成 = 实测Δs/表Δs，取 `docs/data-registry.sqlite` 的 `body_trace_measured` 按骨/轴中位数；身高固定 1；女胸围 F 0.209 / M 0.268）、`range{F,M}`（工具滑块范围 = 内部量程 `source_range` 按 gain/ui2f 折回 UI 向外取整：女胸围 ±479、手臂长度 ±250、身高 140..215、胸聚拢 −100..100）与 `step`（胸部聚拢 0.5，缺省 1）；源表 `EditValueClamp` 不进生成物（数值 120/170/165/110 超内部硬顶 ±100，不是内部值的界）；`drives` 来自源表 `_Children`（Fat_Upper / Arms_Thickness / Legs_Thickness）；共 36 条 / 32 可见；肌肉程度走 `Ch000BodyWeightData` 权重、表里无骨端点、预览没通路 → 不生成）。滑块 UI（`MannequinPanel` 体型页）：滑条范围 = 当前性别的 `range`、步长 = `step`（`UiSlider` 的 `Step`）；行尾数值框可填（`.mq-num`，回车 / 失焦提交 → `BodySliderMath.Quantize` 按步长对齐并夹到该性别 range，拖滑条与填数字共用 `ApplyBodyValue`）；滑条轨道 `.ui-range--band`（`UiSlider` 的 `BandMin/BandMax` = `slider.Min/Max`）按百分比分色：绿段 = 游戏 UI 能拖的范围、白段 = 超出 UI 量程只有工具能调的可调段（对应内部超过 UI 量程的部分）。换算（`BodySliderMath` 与 `viewer/body-eval.js` 的 `internalOf` 同一口径）：钳到 range → `ui2f` → × `gain[性别]` → 钳到 `source_range`；`ratio` 仍按 `source_range` 分段归一（女胸围 UI 100 → 内部 20.9 → ratio 0.209；UI 479 → 内部 100 → ratio 1）。姿势模块已整套删除（`PosePanel` 组件、滑块目录、3D additive 层、`pose-sliders.json` 数据、`ViewerPrefs.Pose` 都没了）
+读 `wwwroot/data/body-sliders.json` → 滑块键 / 范围 / 默认值交给 ③。`body-sliders.json` = v2：由 `tools/build-body-sliders-from-edittable.py` 从 pak 的 `EditTable` 源表重建（输入 `res/probe/data/body-edittable/`，带 `source_range`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`；UI 侧每条带 `min`/`max`（游戏 UI 能拖的范围 = 轨道绿段：身高 160..215、胸部聚拢 0..100、其余 ±100）、`gain{F,M}`（UI ±100 实际走完量程的几成 = 实测Δs/表Δs，取 `docs/data-registry.sqlite` 的 `body_trace_measured` 按骨/轴中位数；身高固定 1；女胸围 F 0.209 / M 0.268）、`range{F,M}`（工具滑块范围 = 内部量程 `source_range` 按 gain/ui2f 折回 UI 向外取整：女胸围 ±479、手臂长度 ±250、身高 140..215、胸聚拢 −100..100）与 `step`（胸部聚拢 0.5，缺省 1）；源表 `EditValueClamp` 不进生成物（数值 120/170/165/110 超内部硬顶 ±100，不是内部值的界）；`drives` 来自源表 `_Children`（Fat_Upper / Arms_Thickness / Legs_Thickness）；共 36 条 / 32 可见；肌肉程度走 `Ch000BodyWeightData` 权重、表里无骨端点、预览没通路 → 不生成）。**数据里不存文案**：32 个可见滑块的显示名唯一来源是 `Language/*.json` 的 `mq.slider.<key>`（14 语言齐全，`tools/lang-audit.py` 校验 en / zh-CN 不缺键），`body-sliders.json` 已无 `label` 字段、生成器 UI 映射也不写名字。滑块 UI（`MannequinPanel` 体型页）：滑条范围 = 当前性别的 `range`、步长 = `step`（`UiSlider` 的 `Step`）；行尾数值框可填（`.mq-num`，回车 / 失焦提交 → `BodySliderMath.Quantize` 按步长对齐并夹到该性别 range，拖滑条与填数字共用 `ApplyBodyValue`）；滑条轨道 `.ui-range--band`（`UiSlider` 的 `BandMin/BandMax` = `slider.Min/Max`）按百分比分色：绿段 = 游戏 UI 能拖的范围、白段 = 超出 UI 量程只有工具能调的可调段（对应内部超过 UI 量程的部分）。换算（`BodySliderMath` 与 `viewer/body-eval.js` 的 `internalOf` 同一口径）：钳到 range → `ui2f` → × `gain[性别]` → 钳到 `source_range`；`ratio` 仍按 `source_range` 分段归一（女胸围 UI 100 → 内部 20.9 → ratio 0.209；UI 479 → 内部 100 → ratio 1）。姿势模块已整套删除（`PosePanel` 组件、滑块目录、3D additive 层、`pose-sliders.json` 数据、`ViewerPrefs.Pose` 都没了）
 
 
 ### 流程（启动时一次性）
@@ -775,7 +775,7 @@ C# push（ViewerPanel.PushOnceAsync）→ __dd2Island.show / showMannequin / set
 | 共用行样式 | `wwwroot/ui/parts.css` | 部位件行 `.pf-gitem`（字段面板与批量部件组共用） |
 | 面板样式 | `wwwroot/ui/batch.css` | 批量两列 / 底栏 / 组件展开区；`BatchPanel.razor` 内已无 `<style>` |
 | 面板样式 | `wwwroot/ui/file-edit.css` | 网格修改页的树行（`.fe-*`）；`FileEditPanel.razor` 内无 `<style>` |
-| 文案 | `Core/Localizer` + `Language/*.json` | `T(key,args)` / `Has(key)`，点分嵌套键；**可不可选只看 `Language/<code>.json` 在不在**（`Localizer.IsAvailable`）——设置里的语言下拉把 `Localizer.AllLanguages` 14 种全列出，没文件的 `disabled` 灰着；没有 `_enabled` 开关（14 种语言都带翻译：`en` / `zh-CN` / `ja` / `zh-TW` / `ko` / `fr` / `it` / `de` / `es-ES` / `es-419` / `pt-BR` / `ru` / `pl` / `ar`）。首次启动自动选语言走 `LanguageDetect`：Steam 界面语言（`SteamMap`）→ Windows 显示语言（`MapCulture`）→ 英文，映射到上面这 14 个代码，包里缺哪个 json 就落回英文（`EnsurePack`）。性别显示全仓只有一套短式 `gender.F` / `gender.M`（1 个字母或 1 个字）：en / fr / it / de / es-ES / es-419 / pt-BR / pl / ar `F`/`M`、ru `Ж`/`М`、zh-CN / zh-TW / ja `女`/`男`、ko `여`/`남`；样式行 / NPC 行 / 性别下拉 / 导出分段 / 克隆页 / 修改管理弹窗都用它（原全词键 `npc.gender.*` 已删） |
+| 文案 | `Core/Localizer` + `Language/*.json` | `Localizer` 唯一实例挂 `AppHost.Loc`（Web 经 DI 注入，WinForms 壳 `MainWindow` 的托盘菜单 / 托盘气泡 / 文件对话框标题与筛选器也用 `shell.*` 键，`Loc.Changed` 时换字）；`T(key,args)` / `Has(key)` / `ErrorKey(code)`（Core 短错误码 → `err.<code>`，无键原样） / `ExceptionText(e)`（`UserError` 查 `err.<code>` 并填 `Args`，其余异常原样 Message）。Core 面向用户的失败一律抛 `UserError(code, args)`（`PfbBuilder` 的 pfb 壳重打失败等），不许抛中文句子；存储层错误码（如 `NpcEditStore.LastError = "npc_edits_newer_version"`）由界面 `ErrorKey` 译。点分嵌套键；**可不可选只看 `Language/<code>.json` 在不在**（`Localizer.IsAvailable`）——设置里的语言下拉把 `Localizer.AllLanguages` 14 种全列出，没文件的 `disabled` 灰着；没有 `_enabled` 开关（14 种语言都带翻译：`en` / `zh-CN` / `ja` / `zh-TW` / `ko` / `fr` / `it` / `de` / `es-ES` / `es-419` / `pt-BR` / `ru` / `pl` / `ar`）。首次启动自动选语言走 `LanguageDetect`：Steam 界面语言（`SteamMap`）→ Windows 显示语言（`MapCulture`）→ 英文，映射到上面这 14 个代码，包里缺哪个 json 就落回英文（`EnsurePack`）。性别显示全仓只有一套短式 `gender.F` / `gender.M`（1 个字母或 1 个字）：en / fr / it / de / es-ES / es-419 / pt-BR / pl / ar `F`/`M`、ru `Ж`/`М`、zh-CN / zh-TW / ja `女`/`男`、ko `여`/`남`；样式行 / NPC 行 / 性别下拉 / 导出分段 / 克隆页 / 修改管理弹窗都用它（原全词键 `npc.gender.*` 已删） |
 
 ### 四栏骨架
 
@@ -969,7 +969,7 @@ JS 只把「按了哪个键」转给组件的 `StepRow`，**「下一个是谁�
 - 新筛选面：加一个 `FilterScope.ForXxx` + 一行 §7.1 表；不要在面板里写推导。
 - 新面板：`Components/Xxx.razor` + `@inject` 服务 + 在 `Home.razor` 挂位置。
 - 新筛选框：`UiFilterBar` 加 `ShowXxx` 参数，判定进 `StyleFilter`；独立下拉做成 `Ui/UiEditFilter.razor` 这样的专用组件（判定进 `Core/Editing/EditFilter.cs`）。
-- 新文案：`Language/*.json` 加键（启用中的语言都要加，否则回落成键名）。
+- 新文案：`Language/*.json` 加键（启用中的语言都要加，否则回落成键名）；数据文件（`wwwroot/data/*.json`）、Razor 标记、JS 字面量里**不许写文案**（`tools/lang-audit.py` 一票否决）；Core 抛给界面的失败用 `UserError(码)` + 语言包 `err.<码>`，壳层（WinForms）文案走 `AppHost.Loc` 的 `shell.*` 键。
 
 ### 坑
 
@@ -1351,7 +1351,7 @@ src/DD2OutfitEditor/
 │  ├─ Favorites/    FavoritesStore（装备 / NPC / 网格 / 动作收藏：favorites.json，键 `样式|性别` / `npc:<id>#p{N}` / `mesh:<网格名>` / `anim:<动作集>#<motion名>`；置顶排序唯一规则）
 │  ├─ Localization/ Localizer · LanguageDetect
 │  ├─ Update/       ReleaseChecker（云端版本：GET GitHub Releases latest 的 tag_name，单次 10s 超时、最多 5 次请求；进程内缓存成功结果，失败不缓存；由 `Web/UpdateState` 在服务端调，不走 HTTP 端点）
-│  └─ 根：AppHost · AppPaths · AtomicFile（安全写文件 + JSON 三档格式）· BundledGz（随包 .gz 唯一读法）· InstallCheck（软件完整性）· Settings · StartupPipeline · ViewerPrefs · UiLint · ArchLint · WebAssets
+│  └─ 根：AppHost · AppPaths · AtomicFile（安全写文件 + JSON 三档格式）· BundledGz（随包 .gz 唯一读法）· InstallCheck（软件完整性）· Settings · StartupPipeline · ViewerPrefs · UiLint · ArchLint · WebAssets · UserError（Core 面向用户的失败：错误码 → 语言包 err.<code>）
 ├─ wwwroot/                    编译期嵌进 exe（改它必须 rebuild；开发期可用 --web-from-disk 从磁盘读，仅 Debug）
 │  ├─ js/core/     api.js cache.js hooks.js state.js util.js     （不 import three/scene）
 │  ├─ js/viewer/   scene.js mesh.js body-eval.js body.js
@@ -1364,12 +1364,13 @@ src/DD2OutfitEditor/
 │  └─ data/        body-sliders.json
 
 src/DD2OutfitEditor.Tests/     console 断言工程（Check/Eq/Skip，不打包；约 1180 条断言：Program.cs 核心 + 20 个领域 partial — Assets/BodyShape/BodySliders/Context/Editing/Export/ExportPlan/CrossSlot/Favorites/Masks/MeshGroups/MeshTx/NpcDraftHistory/NpcPresets/Preview/PreviewGateway/PreviewScene/Replace/Runtime/Storage/VirtualList；`Main` 把 `AppPaths.DataDir` 指到临时目录（`UseDataDir`）整轮结束删掉，测试不共享落盘状态；依赖本机游戏的断言（`pfb.rsz.rebuild`）缺失时打 `SKIP <名> — <原因>` 并计入末尾 `skipped`，不许静默变绿）
-tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + registry-verify + lang-check + ui-audit（可选）一条命令
+tools/check.sh                 build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + registry-verify + lang-check + lang-audit + ui-audit（可选）一条命令
 tools/js-imports.mjs           前端模块图检查：import 路径必须存在、具名导入必须在目标里真有导出（零依赖）
 scripts/check-cycles.mjs       wwwroot/js 循环依赖检查（Tarjan SCC；check.sh 第 3 步里跑；旧的 scripts/check-modules.mjs 与 js-imports 重复已删）
 tools/body-eval-selftest.mjs   体型求值器自检（node 零依赖：默认=rest / 身高 215 / 腰高 ±100 / gain·range 换算 / 步长 / 旋转；check.sh 第 3 步里跑）
 tools/ui-clean.mjs / tools/ui-clean.baseline  UI 清理检查（node 零依赖：wwwroot/ui/*.css 死样式 / 孤儿 .razor / 未用 JS 导出；基线只减不增；check.sh 第 6 步）
 tools/lang-check.py            语言包检查（自动扫 `Language/*.json`，en 为基准：缺键、多键、空键名、空值、占位符与 en 不一致一票否决；check.sh 第 9 步）
+tools/lang-audit.py            硬编码文案检查（Razor 标记正文 / 可见属性字面量、wwwroot/js 字符串字面量里的中文、wwwroot/data/*.json 的 label/title/desc 等字段含中文、体型滑块每个可见 key 在 en/zh-CN 的 mq.slider 里必须有条目；白名单只有 MOD / NPC / GitHub / 产品名；check.sh 第 9 步）
 tools/build-body-sliders-from-edittable.py   pak EditTable 源表 → wwwroot/data/body-sliders.json（v2）；--check 验一致
 ```
 
@@ -1733,7 +1734,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 | `data/material-index.json` / `motlist-compat.json` | `MaterialIndex` / `MotlistCompat` | JSON 缓存（材质索引签名 = 解析规则版本 + mdf 数 + pak 文件名；`Reset()` 只清内存不删缓存） | — | 重建即可（未命中约 3.3s） |
 | `data/webview2/**` | WebView2（Chromium） | Chromium 缓存 | — | `PruneIfLarge()` 超 150 MB 清理 |
 | `docs/data-registry.sqlite` | 探针脚本 → 生成链路 | SQLite / JSON | — | 生成物，**勿手改**；改完要重新 build |
-| `wwwroot/data/body-sliders.json` | `tools/build-body-sliders-from-edittable.py`（输入 `res/probe/data/body-edittable/`） | JSON v2（`source_range`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`/`gain`/`range`/`step`） | — | 生成物，**勿手改**；`--check` 验一致；改完要重新 build |
+| `wwwroot/data/body-sliders.json` | `tools/build-body-sliders-from-edittable.py`（输入 `res/probe/data/body-edittable/`） | JSON v2（`source_range`/`drives`/`ui2f`/`inheritBones`/`influence`/`scale_formula`/`gain`/`range`/`step`；**无 `label`**，滑块名在 `Language/*.json` `mq.slider.<key>`） | — | 生成物，**勿手改**；`--check` 验一致；改完要重新 build |
 
 **结论**：三个「用户数据」文件（edits/settings/prefs）都是 C# 独占写 + `AtomicFile` 原子替换，JS 从不直接写文件。
 **不保存（仅视图态，重开即丢）**：相机角度、假人六个槽当前穿了哪件、贴图缓存。新增「用户集合数据」（收藏之类）另起 exe 同级 `<name>.json`（不放 `data/` 缓存目录），照 `ViewerPrefs` 的做法：`Version` + 高版本只读 + 坏文件当空表 + `AtomicFile.WriteJson`。

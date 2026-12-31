@@ -207,7 +207,16 @@
     "whole": "Ganzes Teil"
   },
   "pack": {
-    "failed": "Packen fehlgeschlagen: {err}"
+    "failed": "Packen fehlgeschlagen: {err}",
+    "err": {
+      "mods_dir_not_found": "Cartella di output del MOD non trovata",
+      "nothing_to_pack": "Niente da impacchettare",
+      "bad_entry_name": "Nome voce non valido",
+      "import_file_missing": "Manca un file mesh importato: importalo di nuovo",
+      "bad_mod_name": "Nome MOD non valido",
+      "asset_stale": "Asset non aggiornato: salva prima, poi esporta",
+      "pack_failed": "Impacchettamento non riuscito"
+    }
   },
   "group": {
     "part": "Teilgruppen",
@@ -261,6 +270,40 @@
       "head": "Kopf",
       "upper": "Oberkörper",
       "lower": "Unterkörper"
+    },
+    "slider": {
+      "General_Height_Height": "Altezza",
+      "General_Height_Torso__Length": "Altezza vita",
+      "General_Muscle_Upper": "Muscoli parte alta",
+      "General_Muscle_Lower": "Muscoli parte bassa",
+      "General_Fat_Lower": "Volume parte bassa",
+      "General_Fat_Upper": "Volume parte alta",
+      "Core_Neck__0__Head_Traps__Size": "Muscoli collo/spalle",
+      "Core_Neck__0__Head_Neck__Length": "Lunghezza collo",
+      "Core_Neck__0__Head_Neck__Thickness": "Spessore collo",
+      "Core_Neck__0__Head_Head__Size": "Dimensione testa",
+      "Core_Neck__0__Head_Head__Depth": "Profondità testa",
+      "Core_Neck__0__Head_Head__Length": "Lunghezza testa",
+      "Core_Neck__0__Head_Head__Width": "Larghezza testa",
+      "Face_General_Face__Up__1__Down": "Posizione viso",
+      "Arms__0__Legs_Arms_Length": "Lunghezza braccia",
+      "Arms__0__Legs_Arms_Thickness_Lower": "Spessore avambracci",
+      "Arms__0__Legs_Arms_Thickness_Upper": "Spessore parte alta braccio",
+      "Arms__0__Legs_Arms_Thickness": "Spessore braccia",
+      "Core_Torso_Chest__Depth": "Profondità petto",
+      "Core_Torso_Chest__Width": "Larghezza spalle",
+      "Core_Torso_Waist__Width": "Larghezza vita",
+      "Core_Torso_Waist__Depth": "Profondità busto",
+      "Core_Torso_Bust__Size": "Dimensione petto",
+      "Core_Torso_Bust__Distance": "Avvicinamento seno",
+      "Core_Torso_Bust__Vertical": "Altezza petto",
+      "Arms__0__Legs_Arms_Shoulder__Size": "Dimensione spalle",
+      "Core_Pelvis_Depth": "Profondità fianchi",
+      "Core_Pelvis_Width": "Larghezza fianchi",
+      "Arms__0__Legs_Legs_Thickness_Upper": "Spessore cosce",
+      "Arms__0__Legs_Legs_Thickness_Lower": "Spessore polpacci",
+      "Core_Pelvis_Buttock__Size": "Dimensione glutei",
+      "Arms__0__Legs_Legs_Thickness": "Spessore gambe"
     }
   },
   "cache": {
@@ -523,5 +566,30 @@
   "update": {
     "available": "Update verfügbar",
     "badgeTip": "Neueste Cloud-Version {0}"
+  },
+  "err": {
+    "pfb_no_type_lib": "Nessuna libreria di tipi REE-Lib disponibile (res/rsz/rsz_template.json.gz): impossibile ricostruire il guscio pfb",
+    "pfb_no_rsz": "Blocco RSZ non trovato nel modello di guscio",
+    "pfb_template_unreadable": "REE-Lib non è riuscito a leggere il modello di guscio",
+    "pfb_no_gameobject": "Il modello di guscio non contiene via.GameObject",
+    "pfb_no_resource_field": "Il modello di guscio non ha campi risorsa da riscrivere",
+    "pfb_write_failed": "REE-Lib non è riuscito a scrivere il guscio",
+    "pfb_readback_failed": "Il guscio ricostruito non è rileggibile (output non valido)",
+    "pfb_path_mismatch": "Il percorso risorsa nel nuovo guscio è {0}, atteso {1}",
+    "pfb_filepath_mismatch": "Il percorso file del nuovo guscio è {0}, atteso {1}",
+    "pfb_exception": "Ricostruzione del guscio pfb non riuscita ({0}: {1})",
+    "npc_edits_newer_version": "npc-edits.json proviene da una versione più recente; in sola lettura per questa sessione, salvataggio saltato",
+    "asset_retarget_failed": "Creazione dell'asset mesh cross-slot non riuscita (vedi log)",
+    "save_failed": "Salvataggio non riuscito (vedi log)"
+  },
+  "shell": {
+    "trayOpen": "Apri",
+    "trayExit": "Esci",
+    "trayTip": "Ridotto ad area di notifica: fai doppio clic sull'icona per ripristinare",
+    "dlgZip": "Pacchetto Fluffy Mod (*.zip)",
+    "dlgJson": "File JSON (*.json)",
+    "dlgPickMods": "Scegli la cartella di esportazione (il pacchetto MOD <nome MOD>.zip viene salvato qui)",
+    "dlgPickGameTitle": "Seleziona DD2.exe (eseguibile di Dragon's Dogma 2)",
+    "dlgGameFilter": "Programma DD2 (*.exe)"
   }
 }

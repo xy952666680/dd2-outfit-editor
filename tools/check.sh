@@ -90,8 +90,9 @@ python tools/doc_lint.py
 echo "== 8/10 registry-verify（data-registry.sqlite 自检；有游戏目录文件缺失时自动跳过）"
 python tools/registry.py verify --allow-missing-dataset
 
-echo "== 9/10 lang-check（Language/*.json 全部语言包键一致：不缺键 / 无空键 / 无空值 / 占位符与 en 一致）"
+echo "== 9/10 lang-check + lang-audit（Language/*.json 全部语言包键一致：不缺键 / 无空键 / 无空值 / 占位符与 en 一致；Razor 标记 / JS 字面量 / wwwroot/data 无硬编码文案）"
 python tools/lang-check.py
+python tools/lang-audit.py
 
 echo "== 10/10 ui-audit（文字按钮规格，要真 WebView2 离屏窗口；没 WebView2 / 已有 GUI 实例在跑则跳过）"
 # 可选步：--ui-audit 起一个离屏的真窗口跑 tools/ui-audit.js，读渲染后的 getComputedStyle（判据见 docs/ui-spec.md §3）。
@@ -137,4 +138,4 @@ else
   fi
 fi
 
-echo "OK: build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + registry-verify + lang-check 全绿（ui-audit 跑了就必须 0，跳过会标注）"
+echo "OK: build + tests + js-syntax + ui-lint + arch-lint + ui-clean + doc-lint + registry-verify + lang-check + lang-audit 全绿（ui-audit 跑了就必须 0，跳过会标注）"
