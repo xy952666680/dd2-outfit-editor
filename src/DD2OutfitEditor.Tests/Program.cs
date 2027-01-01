@@ -117,6 +117,7 @@ internal static partial class Program
         PreviewGatewayTests();
         PreviewSceneTests();
         PreviewFrameTests();
+        UiStateTests();
         BodyShapeTests();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed, {_skipped} skipped");

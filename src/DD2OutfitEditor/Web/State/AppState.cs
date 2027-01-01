@@ -25,7 +25,9 @@ public enum AppChange
     Body = 128,
     /// <summary>批量替换会话切片：激活 / 源目标 / 筛选 / 勾选 / 高亮 / 结果状态。</summary>
     Batch = 256,
-    All = Nav | Focus | Panel | Man | StyleDoc | NpcDoc | MeshDoc | Body | Batch,
+    /// <summary>界面态切片：三张列表查询 / 角色面板页签 / 字段面板筛选。</summary>
+    Ui = 512,
+    All = Nav | Focus | Panel | Man | StyleDoc | NpcDoc | MeshDoc | Body | Batch | Ui,
 }
 
 /// <summary>体型切片的只读快照（Phase 3C）。</summary>
@@ -359,6 +361,12 @@ public sealed partial class AppState : IDisposable
             {
                 change |= AppChange.Man;
                 manChanged = true;
+            }
+            // 角色面板页签规范化：离开 NPC编辑 面板时停在克隆页 → 自动落回装备页（克隆只属于 NPC编辑）
+            if (_panelMode != CharacterPanelMode.NpcEdit && _mannequinTab == "clone")
+            {
+                _mannequinTab = "gear";
+                change |= AppChange.Ui;
             }
         }
         // NpcDoc 同步过假人：同一次提交带上 Man 并通知假人视图

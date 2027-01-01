@@ -114,7 +114,7 @@
         // StyleDoc/NpcDoc/MeshDoc/Body/Batch 全部切片（Body/FileEdit/Batch/Mannequin 的提交都走这里）；
         // 只有后台数据定稿（Host.DataChanged）与语言切换（L.Changed）是 AppState 之外的来源，单独订。
         Host.DataChanged += OnExternalDataChanged;    // 换 MOD / 重载数据定稿后补推一次，否则停在空场景
-        Context.Changed += OnContextChanged;
+        Context.AppChanged += OnContextAppChanged;
         L.Changed += OnLanguageChanged;
     }
 
@@ -124,12 +124,13 @@
         _gateway?.Schedule();
     }
 
-    /// <summary>AppState 单广播（含体型切换 / MeshDoc 几何 / 批量 / NPC 文档）：清掉 _builtKey 强制重算一次——
+    /// <summary>AppState 带切片位的广播（含体型切换 / MeshDoc 几何 / 批量 / NPC 文档）：清掉 _builtKey 强制重算一次——
     /// 体型取消/重置把值还原成上次推过的那份时 key 会相同，不清掉会被判「unchanged」跳过，3D 停在拖过的那份；
-    /// Body 拖动只改 Revision 不提交（直连 JS），不会触发这里。</summary>
-    private void OnContextChanged()
+    /// Body 拖动只改 Revision 不提交（直连 JS），不会触发这里。**纯 Ui 提交（列表筛选 / 页签 / 字段筛选）不碰 3D。**</summary>
+    private void OnContextAppChanged(AppChange change)
     {
         if (_disposed) return;
+        if ((change & ~AppChange.Ui) == AppChange.None) return;
         _builtKey = null;
         _gateway?.Schedule();
     }
@@ -545,7 +546,7 @@
         _disposed = true;
         _gateway?.Dispose();
         Host.DataChanged -= OnExternalDataChanged;
-        Context.Changed -= OnContextChanged;
+        Context.AppChanged -= OnContextAppChanged;
         L.Changed -= OnLanguageChanged;
     }
 

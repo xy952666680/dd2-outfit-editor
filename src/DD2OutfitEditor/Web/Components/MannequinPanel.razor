@@ -246,26 +246,26 @@
     }
     else
     {
-    @* 克隆页签只在 NPC编辑 模式可用（克隆改的是 NPC 草稿）；模拟时锁住、停在克隆页签也落回装备页 *@
-    @if (!PanelMode.IsNpcEdit && _tab == "clone") { _tab = "gear"; }
+    @* 克隆页签只在 NPC编辑 模式可用（克隆改的是 NPC 草稿）；模拟时锁住、停在克隆页签也落回装备页
+       ——页签真值在状态机 Ui 切片（离开 NPC编辑 时由 Commit 规范化回 gear） *@
     <div class="mq-tabs ui-seg ui-seg--fill">
-        <button type="button" class="ui-tog @(_tab == "gear" ? "on" : "")" @onclick='() => SwitchTab("gear")'>@L.T("mq.tabGear")</button>
-        <button type="button" class="ui-tog @(_tab == "body" ? "on" : "")" @onclick='() => SwitchTab("body")'>@L.T("mq.tabBody")</button>
-        <button type="button" class="ui-tog @(_tab == "clone" ? "on" : "")" disabled="@(!PanelMode.IsNpcEdit)"
+        <button type="button" class="ui-tog @(Tab == "gear" ? "on" : "")" @onclick='() => SwitchTab("gear")'>@L.T("mq.tabGear")</button>
+        <button type="button" class="ui-tog @(Tab == "body" ? "on" : "")" @onclick='() => SwitchTab("body")'>@L.T("mq.tabBody")</button>
+        <button type="button" class="ui-tog @(Tab == "clone" ? "on" : "")" disabled="@(!PanelMode.IsNpcEdit)"
                 data-tip="@(PanelMode.IsNpcEdit ? "" : L.T("mq.npcEditOnly"))" @onclick='() => SwitchTab("clone")'>@L.T("mq.tabClone")</button>
     </div>
 
-    @if (_tab == "body")
+    @if (Tab == "body")
     {
         <div class="mq-subtabs ui-seg ui-seg--fill">
             @foreach (var cat in BodySliderCatalog.Categories)
             {
-                <button type="button" class="ui-tog @(_bodyTab == cat.Id ? "on" : "")"
-                        @onclick='() => _bodyTab = cat.Id'>@L.T(cat.LabelKey)</button>
+                <button type="button" class="ui-tog @(BodyTab == cat.Id ? "on" : "")"
+                        @onclick='() => Context.SetMannequinBodyTab(cat.Id)'>@L.T(cat.LabelKey)</button>
             }
         </div>
         <div class="mq-body mq-scroll">
-            @foreach (var slider in BodySliderCatalog.InCategory(_bodyTab))
+            @foreach (var slider in BodySliderCatalog.InCategory(BodyTab))
             {
                 <div class="mq-f" @key="slider.Key">
                     <div class="mq-fhead">
@@ -286,7 +286,7 @@
                 </div>
             }
             @* 头发 = 外观的一部分（和体型 / 脸同级）：放头部子页签最后一项；模拟改假人、NPC编辑 改当前 NPC 外观的草稿 *@
-            @if (_bodyTab == "head")
+            @if (BodyTab == "head")
             {
                 <div class="mq-f">
                     <div class="mq-fhead">
@@ -298,7 +298,7 @@
             }
         </div>
     }
-    else if (_tab == "clone")
+    else if (Tab == "clone")
     {
         <ClonePanel />
     }
@@ -353,11 +353,11 @@
             <button type="button" class="ui-btn" disabled="@(!Preset.CanUndo)" @onclick="() => Preset.Undo()">@L.T("fileEdit.undo")</button>
             <button type="button" class="ui-btn" disabled="@(!Preset.CanRedo)" @onclick="() => Preset.Redo()">@L.T("fileEdit.redo")</button>
         }
-        else if (_tab == "body")
+        else if (Tab == "body")
         {
             <button type="button" class="ui-btn mq-reset" @onclick="OnBodyReset">@L.T("mq.bodyReset")</button>
         }
-        else if (_tab == "gear")
+        else if (Tab == "gear")
         {
             <button type="button" class="ui-btn mq-reset" @onclick="() => Mannequin.ResetSlots()">@L.T("mq.gearReset")</button>
         }
@@ -366,9 +366,11 @@
 
 @code {
     private bool _disposed;
-    private string _tab = "gear";   /* 装备 / 体型 / 克隆 */
     private string _animTime = "";  /* 动作模式底栏显示的时间（AnimationPanel 回传） */
-    private string _bodyTab = "body"; /* 身体 / 头部 / 上半身 / 下半身 */
+    /// <summary>角色面板页签（真值在状态机 Ui 切片；组件只读）。装备 / 体型 / 克隆。</summary>
+    private string Tab => Context.Ui.MannequinTab;
+    /// <summary>体型页二级页签（真值在状态机 Ui 切片）：身体 / 头部 / 上半身 / 下半身。</summary>
+    private string BodyTab => Context.Ui.MannequinBodyTab;
     /* 体型值真值在 Web/BodyShapeState（模拟/NPC编辑 × 男/女），ViewerPanel 的预览网关推送时直接取快照
        → 体型与装备同一帧换场；这里只管编辑与载入 NPC 身形。 */
     /* 一次体型滑块操作（按下→松手 / 数值框提交）开始前的整份值：drag 中的 input 只记第一次，松手（change）才收成一步 */
@@ -608,8 +610,8 @@
     /// </summary>
     private void SwitchTab(string tab)
     {
-        if (_tab == "clone" && tab != "clone") Preset.ClearClonePreview();
-        _tab = tab;
+        if (Tab == "clone" && tab != "clone") Preset.ClearClonePreview();
+        Context.SetMannequinTab(tab);
     }
 
     /// <summary>

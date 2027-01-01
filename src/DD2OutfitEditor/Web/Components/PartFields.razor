@@ -372,10 +372,10 @@
     private CancellationTokenSource? _copyCts;
     private CancellationTokenSource? _materialRetryCts;
     // 行描边不由 C# 管：行/3D 悬停都由 JS 按 data-gid 直接加 .ho（viewer/highlight.js）
-    private string? _filterCategory;      // null = 跟随当前件
-    private string? _filterPart;          // null = 跟随当前部位
-    private string? _subFilterCategory;   // 子网格行自己的筛选：与网格行的两个框互不牵动
-    private string? _subFilterPart;
+    /// <summary>网格行筛选（真值在状态机 Ui 切片 FieldFilter；null = 跟随当前件 / 部位）。</summary>
+    private FieldFilterQuery FieldQ => Context.Ui.FieldFilter;
+    /// <summary>子网格行自己的筛选（与网格行的两个框互不牵动）。</summary>
+    private FieldFilterQuery SubFieldQ => Context.Ui.SubFieldFilter;
     private string? _lastRowKey;          // 换件时把筛选复位
 
     protected override void OnInitialized()
@@ -409,9 +409,9 @@
        值（用户覆盖 _filterCategory/_filterPart）、锁（跨装备锁定）、候选（分类 / 分类下的部位）
        全交给 Core 的 FilterScope 算；这里不再写 ?? 推导，也不自己判「部位属不属于分类」。
        **网格行与子网格行各一份**：两个下拉各挑各的候选，一行的筛选不许牵动另一行。 */
-    private FilterScope FilterScopeNow => ScopeOf(_filterCategory, _filterPart);
+    private FilterScope FilterScopeNow => ScopeOf(FieldQ.Category, FieldQ.Part);
 
-    private FilterScope SubFilterScopeNow => ScopeOf(_subFilterCategory, _subFilterPart);
+    private FilterScope SubFilterScopeNow => ScopeOf(SubFieldQ.Category, SubFieldQ.Part);
 
     private FilterScope ScopeOf(string? category, string? part)
     {
@@ -498,34 +498,22 @@
         return list;
     }
 
-    /// <summary>筛选框的单字段意图。锁着的字段不认；只写这一行自己的那份值。</summary>
+    /// <summary>筛选框的单字段意图。锁着的字段不认；只写这一行自己的那份值（状态机 Ui 切片，一次提交）。</summary>
     private void OnFilterField(bool sub, FilterField field, string? value)
     {
         var scope = sub ? SubFilterScopeNow : FilterScopeNow;
         if (scope.IsLocked(field)) return;
 
-        switch (field)
+        var q = sub ? SubFieldQ : FieldQ;
+        var next = field switch
         {
-            case FilterField.Category:
-                if (sub)
-                {
-                    _subFilterCategory = string.IsNullOrEmpty(value) ? null : value;
-                    _subFilterPart = null;
-                }
-                else
-                {
-                    _filterCategory = string.IsNullOrEmpty(value) ? null : value;
-                    _filterPart = null;
-                }
-                break;
-            case FilterField.Part:
-                if (sub) _subFilterPart = string.IsNullOrEmpty(value) ? null : value;
-                else _filterPart = string.IsNullOrEmpty(value) ? null : value;
-                break;
-            default:
-                return;
-        }
-        StateHasChanged();
+            // 换分类：部位回「跟随当前件」那套（null）
+            FilterField.Category => new FieldFilterQuery(string.IsNullOrEmpty(value) ? null : value, null),
+            FilterField.Part => q with { Part = string.IsNullOrEmpty(value) ? null : value },
+            _ => q,
+        };
+        if (next == q) return;
+        Context.SetFieldFilter(next, sub);
     }
 
     private void OnAssetsChanged()
@@ -556,10 +544,7 @@
         if (!string.Equals(rowKey, _lastRowKey, StringComparison.Ordinal))
         {
             _lastRowKey = rowKey;
-            _filterCategory = null;
-            _filterPart = null;
-            _subFilterCategory = null;
-            _subFilterPart = null;
+            Context.ResetFieldFilters();
         }
 
         var generation = Host.LoadGeneration;
@@ -946,12 +931,7 @@
     private void OnSettingsChanged()
     {
         if (Host.Settings.CrossEquipLock)
-        {
-            _filterCategory = null;      // 重新锁上时回到"跟随当前件"
-            _filterPart = null;
-            _subFilterCategory = null;
-            _subFilterPart = null;
-        }
+            Context.ResetFieldFilters();   // 重新锁上时回到"跟随当前件"
 
         _ = InvokeAsync(StateHasChanged);
     }

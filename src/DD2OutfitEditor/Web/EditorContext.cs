@@ -44,8 +44,16 @@ public sealed class EditorContext : IDisposable
     }
 
     public event Action? Changed;
+    /// <summary>带切片位的同一广播（换场景类型的订阅方用：ViewerPanel 忽略纯 Ui 提交）。</summary>
+    public event Action<AppChange>? AppChanged;
+    public AppChange LastChange { get; private set; }
 
-    private void OnAppChanged(AppChange _) => Changed?.Invoke();
+    private void OnAppChanged(AppChange change)
+    {
+        LastChange = change;
+        Changed?.Invoke();
+        AppChanged?.Invoke(change);
+    }
 
     // ── 快照 / 读数 ──────────────────────────────────────
     public EditorSnapshot Snapshot
@@ -74,6 +82,16 @@ public sealed class EditorContext : IDisposable
     public StyleRow? NpcEquipTarget => _app.NpcEquipTarget;
     public bool IsNpcEquip(StyleRow row) => _app.IsNpcEquip(row);
     public StyleDocSnapshot StyleDoc => _app.StyleDoc;
+
+    // ── Ui 切片（左栏三张列表查询 / 角色面板页签 / 字段面板筛选）────────────────
+    public UiSnapshot Ui => _app.Ui;
+    public void SetStyleListQuery(StyleListQuery query) => _app.SetStyleListQuery(query);
+    public void SetMeshListQuery(MeshListQuery query) => _app.SetMeshListQuery(query);
+    public void SetNpcListQuery(NpcListQuery query) => _app.SetNpcListQuery(query);
+    public void SetMannequinTab(string tab) => _app.SetMannequinTab(tab);
+    public void SetMannequinBodyTab(string tab) => _app.SetMannequinBodyTab(tab);
+    public void SetFieldFilter(FieldFilterQuery query, bool sub) => _app.SetFieldFilter(query, sub);
+    public void ResetFieldFilters() => _app.ResetFieldFilters();
 
     // ── 意图（全部转发 AppState；只有假人显隐在这里配合 MannequinState）──
     public void SwitchLeftList(LeftListKind kind) => _app.SwitchLeftList(kind);

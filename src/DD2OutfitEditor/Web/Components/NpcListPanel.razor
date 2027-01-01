@@ -37,7 +37,7 @@
                   Placeholder="@L.T("mq.speciesAny")" Tip="@L.T("mq.speciesAny")" />
         <UiSelect Value="@View.SortText" ValueChanged="OnSort" Options="SortOptions()"
                   Placeholder="@L.T("npc.sortTitle")" Tip="@L.T("npc.sortTitle")" />
-        <ListSearchBox Value="@View.Search" ValueChanged="OnSearchValue" OnCommit="CommitSearch"
+        <ListSearchBox Value="@_searchDraft" ValueChanged="OnSearchValue" OnCommit="CommitSearch"
                        Placeholder="@L.T("npc.search")" Tip="@L.T("npc.searchTip")" Spellcheck="false" />
         <UiEditFilter Value="@View.EditFilter" ValueChanged="OnEditFilter" />
     </div>
@@ -79,6 +79,8 @@
 
 @code {
     private DotNetObjectReference<NpcListPanel>? _selfRef;
+    /// <summary>搜索框未提交的输入（组件瞬时态；提交时才写进状态机 Ui 切片 View.Search）。</summary>
+    private string _searchDraft = "";
     /// <summary>键盘 ↑/↓ 选完 NPC 后，渲染完把选中行拉回屏中（`__dd2List.revealSel`）。</summary>
     private bool _revealActive;
     /// <summary>性别 / 种族 / 排序 / 搜索词 / 编辑筛选都存 NpcListState（与其他两张列表共用 ListQueryState）：跨组件重建不丢。</summary>
@@ -114,6 +116,7 @@
     {
         InitGate(Visible);
         _vlist.ScrollTop = View.ScrollTop;
+        _searchDraft = View.Search;
         Preset.Changed += OnPresetChanged;
         Host.DataChanged += OnDataChanged;
         Favorites.Changed += OnFavoritesChanged;
@@ -423,10 +426,11 @@
         Rebuild();
     }
 
-    private void OnSearchValue(string value) => View.Search = value;
+    private void OnSearchValue(string value) => _searchDraft = value;
 
     private void CommitSearch()
     {
+        if (!string.Equals(_searchDraft, View.Search, StringComparison.Ordinal)) View.Search = _searchDraft;
         Rebuild();
         RequestRender();
     }

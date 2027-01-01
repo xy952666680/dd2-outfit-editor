@@ -30,7 +30,7 @@
         <UiFilterBar ShowCategory ShowPart ShowGender Equal="true" BlankAll
                      Scope="@Scope"
                      FieldChanged="OnFilterField" />
-        <ListSearchBox Value="@View.Search" ValueChanged="OnSearchValue" OnCommit="CommitSearch"
+        <ListSearchBox Value="@_searchDraft" ValueChanged="OnSearchValue" OnCommit="CommitSearch"
                        Placeholder="@L.T("meshList.search")" />
         <UiEditFilter Value="View.EditFilter" ValueChanged="OnEditFilter" />
     </div>
@@ -83,6 +83,8 @@
     private readonly List<string> _categories = [];
     private readonly List<string> _parts = [];
     private List<string> _filtered = [];
+    /// <summary>搜索框未提交的输入（组件瞬时态；提交时才写进状态机 Ui 切片 View.Search）。</summary>
+    private string _searchDraft = "";
     /// <summary>统一虚拟列表窗口（行距/内边距由 JS 量当前 DOM；这里只存窗口状态）。</summary>
     private int _total;
     private int _editedCount;
@@ -111,6 +113,7 @@
     {
         InitGate(Visible);
         _vlist.ScrollTop = View.ScrollTop;
+        _searchDraft = View.Search;
         Host.DataChanged += OnChanged;
         Assets.Changed += OnChanged;
         FileEdit.Changed += OnChanged;
@@ -201,10 +204,11 @@
         Rebuild();
     }
 
-    private void OnSearchValue(string value) => View.Search = value;
+    private void OnSearchValue(string value) => _searchDraft = value;
 
     private void CommitSearch()
     {
+        if (!string.Equals(_searchDraft, View.Search, StringComparison.Ordinal)) View.Search = _searchDraft;
         Rebuild();
         RequestRender();
     }

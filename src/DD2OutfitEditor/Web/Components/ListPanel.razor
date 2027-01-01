@@ -31,7 +31,7 @@
         <UiFilterBar ShowCategory ShowGender Equal="false" BlankAll CategoryWide
                      Scope="@ListScope"
                      FieldChanged="OnFilterField" />
-        <ListSearchBox Value="@View.Search" ValueChanged="OnSearchValue" OnCommit="CommitSearch"
+        <ListSearchBox Value="@_searchDraft" ValueChanged="OnSearchValue" OnCommit="CommitSearch"
                        Placeholder="@L.T("list.search")" />
         <UiEditFilter Value="View.EditFilter" ValueChanged="OnEditFilter" />
     </div>
@@ -74,6 +74,8 @@
 
 @code {
     private readonly List<string> _categories = [];
+    /// <summary>搜索框未提交的输入（组件瞬时态；提交时才写进状态机 Ui 切片 View.Search）。</summary>
+    private string _searchDraft = "";
     private StyleSnapshot _snapshot = StyleSnapshot.Empty;
     private List<StyleRow> _filtered = [];
     private StyleRow? _selected;
@@ -105,6 +107,7 @@
     {
         InitGate(Visible);
         _vlist.ScrollTop = View.ScrollTop;
+        _searchDraft = View.Search;
         Feed.Changed += OnFeedChanged;
         Favorites.Changed += OnFavoritesChanged;
         Context.Changed += OnContextChanged;
@@ -382,10 +385,11 @@
         RebuildFilter();
     }
 
-    private void OnSearchValue(string value) => View.Search = value;
+    private void OnSearchValue(string value) => _searchDraft = value;
 
     private void CommitSearch()
     {
+        if (!string.Equals(_searchDraft, View.Search, StringComparison.Ordinal)) View.Search = _searchDraft;
         RebuildFilter();
         RequestRender();
     }
