@@ -417,7 +417,7 @@
                 };
             })();
 
-            // 列表状态（筛选/搜索/滚动位置）存在 C# 单例 ListState 里：组件会被批量模式换掉，
+            // 列表查询（筛选/搜索/排序/状态筛选）真值在 AppState.Ui 切片；滚动像素位置是 ListState 视图本地瞬时态。
             // 这里只负责把滚动位置回写、重建后放回去，以及把键盘选中行弄进可视区。
             window.__dd2List = (function () {
                 var el = null, dotNet = null, timer = null;

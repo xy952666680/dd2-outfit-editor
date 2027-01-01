@@ -83,7 +83,7 @@
     private string _searchDraft = "";
     /// <summary>键盘 ↑/↓ 选完 NPC 后，渲染完把选中行拉回屏中（`__dd2List.revealSel`）。</summary>
     private bool _revealActive;
-    /// <summary>性别 / 种族 / 排序 / 搜索词 / 编辑筛选都存 NpcListState（与其他两张列表共用 ListQueryState）：跨组件重建不丢。</summary>
+    /// <summary>性别 / 种族 / 排序 / 搜索词 / 编辑筛选真值都在状态机 Ui 切片（`NpcListState` 是薄视图）：跨组件重建不丢。</summary>
     /// <summary>排序（"Default" / "Name"；空 = 默认）。</summary>
     private NpcSort Sort => View.SortText == nameof(NpcSort.Name) ? NpcSort.Name : NpcSort.Default;
 

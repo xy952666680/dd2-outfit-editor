@@ -1745,7 +1745,7 @@ grep -rn "MaskRaw(" src/DD2OutfitEditor/Core/Editing/WorkspaceState.cs          
 
 ### 五条不变式
 
-1. **状态只有一个 `AppState`**：UI 只发意图、读快照、只订 `Context.Changed`；旧 State 类只做薄视图，不再持有真值。
+1. **状态只有一个 `AppState`**：UI 只发意图、读快照、只订 `Context.Changed`；旧 State 类只做薄视图，不再持有真值。**界面态的边界**：会漂移的会话判定都进 `AppState.Ui` 切片（三张列表筛选/搜索/排序/状态筛选、角色面板页签、字段面板主/子筛选、动作集/曲目/播放中/加载中、模态弹窗 `DialogKind`）；**纯瞬时交互留组件/JS**：滚动像素位置、搜索框未提交文字 `_searchDraft`、展开/折叠、拖拽中状态、悬停、弹窗内部选区/搜索/页签、动作 `_motions/_amps/_snap/_timeText` 缓存、相机手势与渲染循环。数据 / 配置真值（`WorkspaceState` / `NpcEditStore` / `NewAssetState` / `Favorites` / `Settings` / `ViewerPrefs`）不进状态机，各自唯一真源、状态机只发命令。
 2. **数据代次只有一条时序**：`LoadStarted → StylesChanged（数据管线内部）→ DataChanged（UI / AppState）`；缓存按 `LoadGeneration` / `DataVersion` 失效。
 3. **落盘唯一入口**：编辑落盘走 `WorkspaceState.SaveNow()`，文件写入走 `AtomicFile`（`Write*` / `Commit` / `Discard` + `BackupText`）。
 4. **业务门面不堆逻辑**：像 `NewAssetState` 一样按职责拆服务（Catalog / Import / Export / MeshWrite）；新文件按这一口径建门面。

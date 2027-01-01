@@ -42,12 +42,15 @@ internal static partial class Program
         mesh.Search = "pants";
         mesh.EditFilter = EditFilter.Editing;
         Eq("ui.mesh.query", new MeshListQuery("Pants", "lg", "F", "pants", EditFilter.Editing), app.Ui.MeshList);
+        Eq("ui.mesh.view", "Pants", new MeshListState(app).Category);
+        Eq("ui.style.view", "Tops", new ListState(app).Category);
         npc.Gender = "Female";
         npc.Species = "Human";
         npc.SortText = "Name";
         npc.Search = "npc";
         npc.EditFilter = EditFilter.Edited;
         Eq("ui.npc.query", new NpcListQuery("Female", "Human", "Name", "npc", EditFilter.Edited), app.Ui.NpcList);
+        Eq("ui.npc.view", "Female", new NpcListState(app).Gender);
         Eq("ui.style.untouched", "Tops", app.Ui.StyleList.Category);
 
         // 角色面板页签：clone 只在 NPC编辑 可用；离开 NPC编辑 时状态机自动落回 gear 并同一次提交带 Ui
@@ -64,6 +67,15 @@ internal static partial class Program
         app.SetPanelMode(CharacterPanelMode.Simulate);
         Eq("ui.tab.fallbackGear", "gear", app.Ui.MannequinTab);
         Check("ui.tab.fallbackSlice", (last & AppChange.Ui) != 0 && (last & AppChange.Panel) != 0, last.ToString());
+
+        // 切左栏离开 NPC编辑（SwitchLeftList）同样把克隆页签落回 gear
+        app.SetPanelMode(CharacterPanelMode.NpcEdit);
+        app.SetMannequinTab("clone");
+        Eq("ui.tab.cloneAgain", "clone", app.Ui.MannequinTab);
+        ctx.SwitchLeftList(LeftListKind.Style);
+        Eq("ui.tab.switchLeft.fallback", "gear", app.Ui.MannequinTab);
+        Check("ui.tab.switchLeft.slice", (last & AppChange.Ui) != 0 && (last & AppChange.Nav) != 0, last.ToString());
+        Check("ui.lastChange", ctx.LastChange == last, ctx.LastChange + " vs " + last);
 
         // 体型二级页签：只认目录里的 Id；同值不提交
         app.SetMannequinBodyTab("head");

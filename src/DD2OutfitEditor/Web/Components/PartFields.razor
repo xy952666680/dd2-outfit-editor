@@ -406,7 +406,7 @@
     }
 
     /* ── 装备 / 部位筛选 ──
-       值（用户覆盖 _filterCategory/_filterPart）、锁（跨装备锁定）、候选（分类 / 分类下的部位）
+       值（用户覆盖 `AppState.Ui.FieldFilter` / `SubFieldFilter`）、锁（跨装备锁定）、候选（分类 / 分类下的部位）
        全交给 Core 的 FilterScope 算；这里不再写 ?? 推导，也不自己判「部位属不属于分类」。
        **网格行与子网格行各一份**：两个下拉各挑各的候选，一行的筛选不许牵动另一行。 */
     private FilterScope FilterScopeNow => ScopeOf(FieldQ.Category, FieldQ.Part);

@@ -124,7 +124,7 @@
     }
 
     /// <summary>
-    /// 筛选 / 搜索 / 已改 重新过一遍：筛选状态在 <see cref="MeshListState"/>（跨组件重建仍在）。
+    /// 筛选 / 搜索 / 已改 重新过一遍：筛选状态真值在状态机 Ui 切片 `AppState.MeshListQuery`（`MeshListState` 是薄视图，跨组件重建仍在）。
     /// 数据源只收装备网格（<see cref="MeshListing.Equipment"/>）；部位候选跟着所选分类二次筛（<see cref="MeshListing.Parts"/>），
     /// 换分类后原部位不在新清单里就回「全部」。
     /// </summary>
@@ -197,7 +197,7 @@
         Rebuild();
     }
 
-    /// <summary>编辑筛选（不筛选 / 已修改 / 编辑中）：值存 <see cref="MeshListState"/>，跨组件重建仍在。</summary>
+    /// <summary>编辑筛选（不筛选 / 已修改 / 编辑中）：值在状态机 Ui 切片（`MeshListState` 是薄视图），跨组件重建仍在。</summary>
     private void OnEditFilter(EditFilter filter)
     {
         View.EditFilter = filter;

@@ -366,7 +366,7 @@
         RebuildFilter();
     }
 
-    /// <summary>编辑筛选（不筛选 / 已修改 / 编辑中）：值存 <see cref="ListState"/>，跨组件重建仍在。</summary>
+    /// <summary>编辑筛选（不筛选 / 已修改 / 编辑中）：值在状态机 Ui 切片（`ListState` 是薄视图），跨组件重建仍在。</summary>
     private void OnEditFilter(EditFilter filter)
     {
         View.EditFilter = filter;
