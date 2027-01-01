@@ -205,48 +205,10 @@ let lastMeshKey = '';
 // 推送里的体型快照版本比本地旧就跳过，别把用户正在拖的滑块/更新值回退。
 let bodyRevision = 0;
 
-/* 取景分三类，别混在一起（用户口径）：
-     ① **编辑数据**（显示态下换装备 / 换性别 / 勾部件组 / 换材质）：镜头**一点不动**——「位置属于显示」，
-        跟数据没有因果。
-     ② **显示开关**（关 / 开假人本体）与**隐藏态下的内容变化**（隐藏时换装备 / 换焦点件）：**回中 + 重新取景**
-        ——`frameAll(true)` 按还画着的那几件重新框（角度保持、距离和 pan 按 FILL 重算）。
-     ③ **复位按钮**：角度 + 取景一起回默认（`resetOrbit()` + `frameAll(true)`）。
-   ④ 另外还有一次：这一类场景**第一次真的画出东西**（首次装配 / 清屏后又有内容 / 换场景类型）。
-   以前的坑：增量换装那条路无条件 `frameAll()`，而它 `pan=0`、`userZoom=false` 时还按新包围盒
-   重算 `dist`，于是「勾一个组」和「换一件装备」都会把视角拽回去（用户连报两次）；
-   整场重建时 `scene.show('mannequin')` 在 `applyBodyVisibility` 之前就框了一次（按整只假人算包围盒），
-   隐藏态下之后又没有状态变化触发重框 → 单件停在假人位置（用户报「隐藏要复位一次、换装备还在假人位置」）。 */
-let framedKind = null;    // 这份内容已经按哪个 sceneKind 装过框；null = 还没装（或场景刚清空）
-let framedBody = null;    // 上次取景时的「假人本体开关」（null = 还没装过）
-let framedContent = null; // 隐藏态下上次取景时的可见单件签名（显示态为 null）
-
-/* 隐藏态「屏上画的是哪几件」：focus + 可见的 current 网格（名字 / 部位 / 主子）。
-   掩码、材质不在这份签名里 → 隐藏态下勾部件组 / 换材质不会动镜头。 */
-function hiddenContentKey(payload) {
-  const focus = payload?.focus || '';
-  const names = (payload?.meshes || [])
-    .filter(m => m.source === 'current' && m.visible !== false)
-    .map(m => `${m.name}:${m.part || ''}:${m.sub ? 1 : 0}`)
-    .sort()
-    .join('|');
-  return focus + '#' + names;
-}
-
-function frameIfDisplayChanged(payload) {
-  const body = !(payload && payload.visible === false);
-  const newScene = framedKind !== S.sceneKind;
-  const bodyToggled = framedBody !== null && framedBody !== body;
-  const contentKey = body ? null : hiddenContentKey(payload);
-  const hiddenContentChanged = !body && framedContent !== contentKey;
-  if (!newScene && !bodyToggled && !hiddenContentChanged) return false;
-  // 框成了才记账：空场景 / 全隐藏时 frameAll 返回 false，这时记上「已框过」，
-  // 之后真实内容进来就不再触发 → 首次启动（数据没就绪先空推一次）假人停在未取景的默认机位。
-  if (!frameAll(true)) return false;
-  framedKind = S.sceneKind;
-  framedBody = body;
-  framedContent = contentKey;
-  return true;
-}
+/* 取景指令由 C# PreviewFrameState 决定（opt.frame === true 才调 frameAll(true)）；
+   岛里不再记 framedKind / framedBody / framedContent —— 那些「该不该重框」的判断全在 C#，
+   这里只执行并回报 framed（有没有框成：全隐藏 / 空包围盒 = false，C# 据此保留待取景）。
+   保留纯 JS：相机手势、渲染循环、动作 / 链 / 体型的每帧执行、悬停高亮、复位按钮 / 中键（resetOrbit + frameAll）。 */
 
 /* 掩码覆盖：只遍历本次变化的 gid（O(变化数)），不动骨架/几何/相机/mixer。 */
 function applyMannequinMask(gidsVisible) {
@@ -428,13 +390,13 @@ async function show(opt) {
   const payload = opt?.mannequin?.payload || null;
   if (!payload) {
     clear();
-    return { ok: false, error: 'mesh_not_found', triangles: 0, meshes: 0, vertices: 0 };
+    return { ok: false, error: 'mesh_not_found', triangles: 0, meshes: 0, vertices: 0, framed: false };
   }
 
   // 只有「画的是组件还是整装备」这一个事实（探针读它）；有没有假人不再是一条分支
   lastShown = spec?.focus || (spec?.parts?.length || 0) <= 1 ? 'component' : 'equipment';
   lastPayload = payload;
-  return showMannequin(payload, opt?.body || null, opt?.bodyVersion ?? null);
+  return showMannequin(payload, opt?.body || null, opt?.bodyVersion ?? null, opt?.frame === true);
 }
 
 /* 假人 = 一张部位表（9 条，键是「分类|部位」）：每条有 source（mannequin / current）和 visible。
@@ -472,10 +434,10 @@ function applyBodyVisibility(payload) {
   }
 }
 
-async function showMannequin(payload, bodyValues = null, bodyVersion = null) {
+async function showMannequin(payload, bodyValues = null, bodyVersion = null, frameNow = false) {
   if (!initialized) {
-    pending = { spec: null, mannequin: { payload }, body: bodyValues, bodyVersion };
-    return { ok: true, triangles: 0, meshes: 0 };
+    pending = { spec: null, mannequin: { payload }, body: bodyValues, bodyVersion, frame: frameNow };
+    return { ok: true, triangles: 0, meshes: 0, vertices: 0, framed: false };
   }
 
   const seq = ++mannequinSeq;
@@ -519,13 +481,10 @@ async function showMannequin(payload, bodyValues = null, bodyVersion = null) {
     }
     if (!fetched.length) {
       anim.stop();                    // 空场景：停动画并清掉续播状态
-      framedKind = null;              // 场景空了：下次真的有内容时要重新装框
-      framedBody = null;
-      framedContent = null;
       showScene('mannequin', []);
       // 一件都没取到 = 真正的失败，不能报 ok：否则 C# 会记住 key，同一条 payload 永远被当成「没变化」。
       return { ok: missing.length === 0, error: missing.length ? 'mesh_missing' : null,
-               triangles: 0, meshes: 0, vertices: 0, missing };
+               triangles: 0, meshes: 0, vertices: 0, missing, framed: false };
     }
 
     // body 排第一：父索引 / rest 冲突以 body 为准（方案 §1）。
@@ -601,11 +560,12 @@ async function showMannequin(payload, bodyValues = null, bodyVersion = null) {
       chain.attach(root, chainData);      // 链组重算；不动 mixer（签名没变 → attachRoot no-op）
       anim.attachRoot(characterNow.root, animState, characterNow.generation);
       root.updateMatrixWorld(true);
-      frameIfDisplayChanged(payload);  // 只有「显示开关 / 新场景」才回中；编辑数据不动镜头（体型 / 链 / 动画之后才取景）
+      // 取景只按 C# 指令（frameNow）：显示开关 / 隐藏态可见单件变了才 true；数据编辑不动镜头
+      const framed = frameNow === true ? frameAll(true) : false;
 
       const stats = currentStats();
       const meshes = visibleMeshCount();
-      return { ok: true, triangles: stats.triangles, meshes, vertices: stats.vertices, missing };
+      return { ok: true, triangles: stats.triangles, meshes, vertices: stats.vertices, missing, framed };
     }
 
     // 整场重建（首次装配 / 换性别 / 之前不在假人场景）
@@ -646,15 +606,16 @@ async function showMannequin(payload, bodyValues = null, bodyVersion = null) {
     body.applyTo(root);                 // 体型先落地再取景：反过来的话包围盒 / 距离按没应用体型的骨算
     chain.attach(root, chainData);
     root.updateMatrixWorld(true);
-    frameIfDisplayChanged(payload);     // 整场重建：显示开关 / 第一次有内容 / 隐藏态内容变化才装框
+    // 取景只按 C# 指令（frameNow）；回报框成没有，让 C# 决定要不要继续待取景
+    const framed = frameNow === true ? frameAll(true) : false;
 
     const stats = currentStats();
-    return { ok: true, triangles: stats.triangles, meshes: visibleMeshCount(), vertices: stats.vertices, missing };
+    return { ok: true, triangles: stats.triangles, meshes: visibleMeshCount(), vertices: stats.vertices, missing, framed };
   } catch (error) {
     lastError = String(error?.message || error);
     syncError();
     const stats = currentStats();
-    return { ok: false, error: lastError, triangles: stats.triangles, meshes: 0 };
+    return { ok: false, error: lastError, triangles: stats.triangles, meshes: 0, framed: false };
   }
 }
 
@@ -663,9 +624,6 @@ function clearMannequin() {
   mannequinGroups.clear();
   maskByGid = null;
   lastMeshKey = '';               // 骨树跟着这次清空一起作废，下次必须重建
-  framedKind = null;              // 清屏了：下一次有内容必须重新装框
-  framedBody = null;
-  framedContent = null;
   chain.clear();
   anim.stop();                      // 停动画并清续播状态
   anim.attachRoot(null, null, null);
@@ -715,12 +673,7 @@ function clearCaches() {
   mannequinGroups.clear();
   maskByGid = null;
   if (initialized) showScene('edit', []);
-  // 切成了空 edit 场景：这一次取景的记账整份作废（不然后面同类型的 mannequin 重建
-  // 会被 frameIfDisplayChanged 判成「同场景、不重框」，root.position 又被 edit 清回原点
-  // → 脚底落在镜头中心、身体从中间往上长，只剩腿在视口上半）
-  framedKind = null;
-  framedBody = null;
-  framedContent = null;
+  // 切成了空 edit 场景：下一次推送由 C# PreviewFrameState（ViewerPanel 调 Reset）要求重新取景
   chain.clear();
   currentGroup = null;
   lastError = null;

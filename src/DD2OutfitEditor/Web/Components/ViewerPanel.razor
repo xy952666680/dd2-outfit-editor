@@ -92,6 +92,8 @@
     private string[] _hintSegs =>
         L.T("viewer.hint").Split('·', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     private string? _builtKey;
+    /// <summary>3D 取景指令的状态机（显示态键 → 要不要下发 frame；岛回报 framed 才记账）。JS 不再自己记 framed*。</summary>
+    private readonly PreviewFrameState _frameState = new();
     /// <summary>进程内预览网关：去抖 + single-flight + latest-wins 全在 PreviewGateway（Web/PreviewGateway.cs）。</summary>
     private PreviewGateway? _gateway;
     private const int PushDebounceMs = 90;   // 连打槽位/滑块时合并推送：一次操作只推一次
@@ -206,6 +208,7 @@
                 {
                 }
                 _cacheGeneration = generation;
+                _frameState.Reset();
                 if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{CurrentVersion} after clearCaches"); return; }
             }
 
@@ -220,6 +223,7 @@
                 catch (JSException) { }
                 _feGeometryVersion = feGeometry;
                 _builtKey = null;
+                _frameState.Reset();
             }
 
             var desired = BuildDesired();
@@ -281,6 +285,8 @@
             StateHasChanged();
 
             _builtKey = null;
+            var wantFrame = _frameState.ShouldFrame(PreviewDisplayKey.FromPayload(payload));
+            Trace($"push#{version} frame={(wantFrame ? 1 : 0)} pending={(_frameState.Pending ? 1 : 0)}");
             var result = await JS.InvokeAsync<IslandResult>("__dd2Island.show", new
             {
                 // 一份数据：整件装备的网格清单 + 焦点部位（编辑页才有）。
@@ -305,6 +311,7 @@
                 mannequin = new { payload },
                 body = bodyUi,
                 bodyVersion,
+                frame = wantFrame,
             });
 
             if (!IsCurrent(version)) { Trace($"push#{version} superseded by #{CurrentVersion} after show"); return; }
@@ -317,6 +324,8 @@
                 Trace($"push#{version} show result=null");
                 return;
             }
+            // 取景状态机记账：只有岛回报「ok 且框成」才清待框成；全隐藏失败保留 → 下一次推送继续要求框
+            _frameState.OnResult(result.Ok && result.Framed);
             var missingNow = result.Missing?.Length ?? 0;
             var decision = PreviewSceneRules.Decide(true, result.Ok, payload.Meshes.Count,
                 result.Meshes, missingNow, _emptyRetries, _meshRetries);
@@ -456,6 +465,7 @@
     private async Task ClearCoreAsync(string messageKey, int version)
     {
         _builtKey = null;
+        _frameState.Reset();
         try
         {
             await JS.InvokeVoidAsync("__dd2Island.clear");
@@ -549,6 +559,8 @@
         public int Meshes { get; set; }
         public int Vertices { get; set; }
         public string? Error { get; set; }
+        /// <summary>本次 frame 请求是否框成了（全隐藏 / 空包围盒 = false）。</summary>
+        public bool Framed { get; set; }
         /// <summary>岛没建出来的网格名（`/api/mesh` 取不到）。非空 = 这一帧少件，不能当成完整成功。</summary>
         public string[]? Missing { get; set; }
     }
