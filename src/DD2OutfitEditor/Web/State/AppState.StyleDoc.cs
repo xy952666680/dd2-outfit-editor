@@ -35,9 +35,7 @@ public sealed partial class AppState
         if (Array.IndexOf(MannequinState.Categories, row.Category) < 0) return;
         lock (_gate)
         {
-            var set = ActiveOutfitLocked();
-            set.Gender = row.Gender;
-            set.ByGender[row.Gender].Slots[row.Category] = row.Style;
+            ActiveOutfitLocked().ByGender[row.Gender].Slots[row.Category] = row.Style;
         }
     }
 

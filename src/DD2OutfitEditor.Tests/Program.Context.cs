@@ -410,6 +410,60 @@ internal static partial class Program
             mw.Dispose();
         }
 
+        // 状态机统一控制假人性别：看当前编辑目标（网格绑定 / 样式行 / 批量穿着行），各命令不自己设性别
+        {
+            var gh = new AppHost();
+            var gw = new WorkspaceState(gh, new EditStore());
+            var gapp = new AppState(gw);
+            var gasm = new SceneAssembler(gh, gw);
+            var gm = new MannequinState(gapp, gh, gw, gasm);
+            var gctx = new EditorContext(gapp);
+            var appEvents = 0; var last = AppChange.None;
+            gapp.Changed += c => { appEvents++; last = c; };
+
+            Eq("genderSync.initial", "F", gm.Gender ?? "");
+
+            // 网格修改页：目标没带 Gender → 用网格名尾缀；同一次提交带 Man
+            gctx.OpenMeshEdit(new MeshEditTarget("tops_003_am_m", "am", false, null, null));
+            Eq("genderSync.mesh.gender", "M", gm.Gender ?? "");
+            Eq("genderSync.mesh.events", 1, appEvents);
+            Check("genderSync.mesh.slice", last == (AppChange.Focus | AppChange.Man), last.ToString());
+
+            // target.Gender 优先（哪怕和网格名尾缀不一致也认 target）
+            gctx.OpenMeshEdit(new MeshEditTarget("tops_003_am_m", "am", false, "F", "tops_003"));
+            Eq("genderSync.mesh.targetWins", "F", gm.Gender ?? "");
+
+            // 无性别网格（头发）：只绑定、不切性别，提交不带 Man
+            gctx.OpenMeshEdit(new MeshEditTarget("hair_001", "", false, null, null));
+            Eq("genderSync.mesh.keep", "F", gm.Gender ?? "");
+            Check("genderSync.mesh.keep.slice", last == AppChange.Focus, last.ToString());
+
+            // 手工切性别后再绑同一张无性别网格（目标没变，不再提交）→ 保持人为选的性别
+            gm.SetGender("M");
+            var before = appEvents;
+            gctx.OpenMeshEdit(new MeshEditTarget("hair_001", "", false, null, null));
+            Eq("genderSync.mesh.sameTargetNoEvent", before, appEvents);
+            Eq("genderSync.mesh.manualKept", "M", gm.Gender ?? "");
+
+            // 样式行：打开行即跟随行性别
+            gctx.OpenStyleRow(new StyleRow { Style = "tops_007", Category = "Tops", Gender = "F" });
+            Eq("genderSync.styleRow.gender", "F", gm.Gender ?? "");
+            gctx.SelectStyleRow(new StyleRow { Style = "tops_008", Category = "Tops", Gender = "M" });
+            Eq("genderSync.styleRow.select", "M", gm.Gender ?? "");
+
+            // 打开 NPC 装备页（面板 NpcEdit）：切的是 NPC 预览那套，模拟那套不动
+            gapp.SetPanelMode(CharacterPanelMode.NpcEdit);
+            gctx.OpenNpcEquipFor(new StyleRow { Style = "tops_009", Category = "Tops", Gender = "F" });
+            Eq("genderSync.npcEquip.preview", "F", gm.Gender ?? "");
+            gctx.SwitchLeftList(LeftListKind.Style);
+            Eq("genderSync.npcEquip.simUntouched", "M", gm.Gender ?? "");
+
+            // 关掉编辑目标（切左栏清选中 / 清绑定）后性别保留，不会被状态机改回去
+            gctx.SwitchLeftList(LeftListKind.Mesh);
+            Eq("genderSync.noTarget.kept", "M", gm.Gender ?? "");
+            gw.Dispose();
+        }
+
         ctx.Dispose();
     }
 

@@ -301,6 +301,38 @@ public sealed partial class AppState : IDisposable
 
     private OutfitSet ActiveOutfitLocked() => _panelMode == CharacterPanelMode.NpcEdit ? _npcPreview : _sim;
 
+    /// <summary>
+    /// 状态机唯一的「假人性别跟谁」规则：只看当前编辑目标（批量 = 穿着的那一行、网格修改 = 绑定的网格、
+    /// 样式编辑 = 打开 / 选中的样式行；NPC 预览那份的性别是整套预设一起写的文档值，不在这里推导）。
+    /// 返回 `M` / `F`，没有目标或目标无性别 → null（不切）。
+    /// </summary>
+    private string? TargetGenderNoLock()
+    {
+        switch (ActiveEditNoLock())
+        {
+            case EditLayer.Batch:
+                return GenderOfRow(_workspace.Selected);
+            case EditLayer.MeshEdit when _mesh is { } target:
+                if (target.Gender is "M" or "F") return target.Gender;
+                var fromMesh = MeshCatalog.SplitName(target.Mesh).Gender;
+                return fromMesh is "M" or "F" ? fromMesh : null;
+            case EditLayer.StyleEdit:
+                var row = _panelMode == CharacterPanelMode.NpcEdit ? _npcEquip : null;
+                return GenderOfRow(row ?? _workspace.Selected);
+            default:
+                return null;
+        }
+    }
+
+    private static string? GenderOfRow(StyleRow? row) => row is { Gender: "M" or "F" } ? row.Gender : null;
+
+    /// <summary>把激活那份穿戴记录（模拟 / NPC预览）的性别跟到当前编辑目标；返回是否真的变了。</summary>
+    private bool ApplyTargetGenderNoLock()
+    {
+        var gender = TargetGenderNoLock();
+        return gender != null && SetOutfitGenderNoCommit(ActiveOutfitLocked(), gender);
+    }
+
     private Outfit CurrentOutfitLocked()
     {
         var set = ActiveOutfitLocked();
@@ -317,6 +349,15 @@ public sealed partial class AppState : IDisposable
         bool panelChanged = false, bool manChanged = false)
     {
         if (_disposed) return;
+        // 假人性别由状态机统一控制：当前编辑目标带性别 → 激活那份穿戴记录切到那一性别（各命令不自己设）
+        lock (_gate)
+        {
+            if (ApplyTargetGenderNoLock())
+            {
+                change |= AppChange.Man;
+                manChanged = true;
+            }
+        }
         // NpcDoc 同步过假人：同一次提交带上 Man 并通知假人视图
         if ((change & AppChange.NpcDoc) != 0 && _pendingNpcManChanged)
         {

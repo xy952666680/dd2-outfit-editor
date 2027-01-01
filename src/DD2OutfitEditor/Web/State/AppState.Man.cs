@@ -26,17 +26,22 @@ public sealed partial class AppState
         Commit(AppChange.Man, nameof(ToggleMannequin), manChanged: true);
     }
 
-    /// <summary>换性别：只切到那个性别自己那套记录（另一套原样留着），不抄槽位、不动 Workspace 选中。</summary>
+    /// <summary>手工换性别（命令）：只改激活那份记录的 Gender，不碰槽位 / 选中；M/F 以外不认。</summary>
     public void SetMannequinGender(string? gender)
     {
-        if (gender is not ("M" or "F")) return;
-        lock (_gate)
-        {
-            var set = ActiveOutfitLocked();
-            if (string.Equals(set.Gender, gender, StringComparison.Ordinal)) return;
-            set.Gender = gender;
-        }
+        bool changed;
+        lock (_gate) changed = SetOutfitGenderNoCommit(ActiveOutfitLocked(), gender);
+        if (!changed) return;
         Commit(AppChange.Man, nameof(SetMannequinGender), manChanged: true);
+    }
+
+    /// <summary>改一份穿戴记录的性别（唯一写点）：M/F 以外不认，返回是否真的变了。</summary>
+    private static bool SetOutfitGenderNoCommit(OutfitSet set, string? gender)
+    {
+        if (gender is not ("M" or "F")) return false;
+        if (string.Equals(set.Gender, gender, StringComparison.Ordinal)) return false;
+        set.Gender = gender;
+        return true;
     }
 
     /// <summary>
@@ -57,9 +62,8 @@ public sealed partial class AppState
         lock (_gate)
         {
             var set = ActiveOutfitLocked();
-            set.Gender = row.Gender;
             picked = FindStyle(row.Category, row.Style, row.Gender);
-            if (picked != null) set.ByGender[set.Gender ?? "F"].Slots[row.Category] = picked.Style;
+            if (picked != null) set.ByGender[row.Gender].Slots[row.Category] = picked.Style;
         }
         if (picked != null) using (_workspace.Silence()) _workspace.Select(picked);
         return true;
@@ -170,10 +174,14 @@ public sealed partial class AppState
         var changed = false;
         lock (_gate)
         {
-            string? nextGender = gender is "M" or "F" ? gender : null;
-            if (!string.Equals(_npcPreview.Gender, nextGender, StringComparison.Ordinal))
+            if (gender is "M" or "F")
             {
-                _npcPreview.Gender = nextGender;
+                if (SetOutfitGenderNoCommit(_npcPreview, gender)) changed = true;
+            }
+            else if (_npcPreview.Gender != null)
+            {
+                // 性别未知（null）只有 NPC 预览这一条路：置 null，3D 不画身体
+                _npcPreview.Gender = null;
                 changed = true;
             }
             var g = _npcPreview.Gender;
