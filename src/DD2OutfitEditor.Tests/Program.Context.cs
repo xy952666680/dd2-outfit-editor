@@ -464,6 +464,48 @@ internal static partial class Program
             gw.Dispose();
         }
 
+        // 隐藏外观（NPC编辑 装备页）：纯视图开关，只改假人切片；装配时七槽与当前装备覆盖都不画，头身发照常
+        {
+            var ah = new AppHost();
+            var aw = new WorkspaceState(ah, new EditStore());
+            var aapp = new AppState(aw);
+            var aasm = new SceneAssembler(ah, aw);
+            var am = new MannequinState(aapp, ah, aw, aasm);
+            var appEvents = 0; var last = AppChange.None;
+            aapp.Changed += c => { appEvents++; last = c; };
+
+            Check("gearHidden.initial", !am.GearHidden);
+            am.ToggleGearHidden();
+            Check("gearHidden.on", am.GearHidden);
+            Check("gearHidden.snapshot", aapp.Mannequin.GearHidden);
+            Eq("gearHidden.events", 1, appEvents);
+            Check("gearHidden.slice", last == AppChange.Man, last.ToString());
+            am.ToggleGearHidden();
+            Check("gearHidden.off", !am.GearHidden);
+            Eq("gearHidden.off.events", 2, appEvents);
+
+            // 装配：HideGear 时当前装备覆盖不进 payload；body / head / hair 照常；装备大类部位表全 ×
+            var over = new Dictionary<string, SceneAssembler.OverridePart>
+            {
+                ["Tops"] = new("tops_over_am_f"),
+            };
+            var noSlots = new Dictionary<string, string?>();
+            var shown = aasm.Assemble(new SceneAssembler.Request(
+                "F", noSlots, "hair_001", OverrideParts: over));
+            var hidden = aasm.Assemble(new SceneAssembler.Request(
+                "F", noSlots, "hair_001", OverrideParts: over, HideGear: true));
+            Check("gearHidden.shown.hasOverride", shown.Meshes.Any(m => m.Name == "tops_over_am_f"));
+            Check("gearHidden.hidden.noOverride", hidden.Meshes.All(m => m.Name != "tops_over_am_f"));
+            Check("gearHidden.hidden.keepsBodyHeadHair",
+                hidden.Meshes.Any(m => m.Name == "body_000_f") &&
+                hidden.Meshes.Any(m => m.Name == "head_000_f") &&
+                hidden.Meshes.Any(m => m.Name == "hair_001"));
+            Check("gearHidden.hidden.partTable",
+                hidden.Parts.Where(p => p.Category is "body" or "head" or "hair").All(p => p.Visible) &&
+                hidden.Parts.Where(p => p.Category is not ("body" or "head" or "hair")).All(p => !p.Visible));
+            aw.Dispose();
+        }
+
         ctx.Dispose();
     }
 

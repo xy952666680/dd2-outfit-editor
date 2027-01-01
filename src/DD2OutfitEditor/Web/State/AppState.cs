@@ -76,7 +76,8 @@ public sealed record MannequinSnapshot(
     bool Visible,
     string? Gender,
     string? Hair,
-    IReadOnlyDictionary<string, string?> Slots);
+    IReadOnlyDictionary<string, string?> Slots,
+    bool GearHidden);
 
 /// <summary>AppState 的只读快照。</summary>
 public sealed record AppSnapshot(
@@ -145,6 +146,8 @@ public sealed partial class AppState : IDisposable
             ["F"] = new Outfit(),
         };
         public string? Gender = "F";
+        /// <summary>隐藏外观（3D 预览开关）：激活那份为 true 时七槽装备不画，头身发照常；纯视图、不写盘。</summary>
+        public bool HideGear;
     }
 
     private readonly OutfitSet _sim = new();
@@ -239,7 +242,7 @@ public sealed partial class AppState : IDisposable
         var set = ActiveOutfitLocked();
         var outfit = set.ByGender[set.Gender ?? "F"];
         return new MannequinSnapshot(_manVisible, set.Gender, outfit.Hair,
-            new Dictionary<string, string?>(outfit.Slots, StringComparer.Ordinal));
+            new Dictionary<string, string?>(outfit.Slots, StringComparer.Ordinal), set.HideGear);
     }
 
     public StyleDocSnapshot StyleDoc

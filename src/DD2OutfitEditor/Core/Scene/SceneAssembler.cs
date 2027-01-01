@@ -81,6 +81,8 @@ public sealed class SceneAssembler
 
             var worn = new List<StyleRow>();
             var handledParts = new HashSet<string>(StringComparer.Ordinal);
+            // 隐藏外观（NPC编辑 装备页开关）：七槽件与「当前装备」覆盖都不画，只留身体 / 头 / 发型
+            if (!request.HideGear)
             foreach (var category in Categories)
             {
                 if (string.IsNullOrWhiteSpace(slots[category])) continue;
@@ -92,7 +94,7 @@ public sealed class SceneAssembler
 
             // 「当前装备」的两条路径里的一条：覆盖部位 = 该槽位空着，这里把它放进去。
             // `handledParts` 只收「没被覆盖」的槽件，所以条件反过来：覆盖过的不在这里重复加。
-            if (overrides != null)
+            if (!request.HideGear && overrides != null)
             {
                 foreach (var (key, over) in overrides)
                 {
@@ -122,10 +124,13 @@ public sealed class SceneAssembler
             if (!string.IsNullOrWhiteSpace(hair))
                 AddMesh(parts, hair, hair, "hair", null, null, false, [hair], null, true);
 
-            ApplyHides(parts, worn, UnderwearRule.HiddenMask(slots, OverriddenCategories(overrides)));
+            if (!request.HideGear)
+                ApplyHides(parts, worn, UnderwearRule.HiddenMask(slots, OverriddenCategories(overrides)));
         }
 
-        return new MannequinPayload(gender, hair, request.Visible, PartTable(overrides, request.Visible), request.FocusPart, ToPayload(parts));
+        return new MannequinPayload(gender, hair, request.Visible,
+            PartTable(request.HideGear ? null : overrides, request.Visible, request.HideGear),
+            request.FocusPart, ToPayload(parts));
     }
 
     private List<MannequinMeshPayload> ToPayload(List<BuildMesh> parts)
@@ -193,7 +198,8 @@ public sealed class SceneAssembler
     /// 被「当前装备 / 当前组件」接管的大类标 ×（visible=false）；关掉假人时全部标 ×。
     /// 组件不占行——它们是挂在大类下面的网格。
     /// </summary>
-    private static List<MannequinPart> PartTable(IReadOnlyDictionary<string, OverridePart>? overrides, bool bodyVisible)
+    private static List<MannequinPart> PartTable(IReadOnlyDictionary<string, OverridePart>? overrides, bool bodyVisible,
+        bool hideGear = false)
     {
         var replaced = new HashSet<string>(StringComparer.Ordinal);
         if (overrides != null)
@@ -212,7 +218,9 @@ public sealed class SceneAssembler
         foreach (var category in Categories)
         {
             var current = replaced.Contains(category);
-            rows.Add(new MannequinPart(category, current ? "current" : "mannequin", current ? false : bodyVisible));
+            // 隐藏外观：6 个装备大类全部 ×，头身发照旧
+            rows.Add(new MannequinPart(category, current ? "current" : "mannequin",
+                hideGear ? false : current ? false : bodyVisible));
         }
         return rows;
     }
@@ -369,6 +377,8 @@ public sealed class SceneAssembler
         IReadOnlyDictionary<string, OverridePart>? OverrideParts = null,
         // 假人本体（头身发 + 6 槽件）显示中？岛只拿它切显隐，装配路径永远一条。
         bool Visible = true,
+        // 隐藏外观（NPC编辑 装备页开关）：不画七槽件与「当前装备」覆盖，头身发照常。
+        bool HideGear = false,
         // 编辑页的「当前网格」部位（`PreviewSpec.Focus`）：关掉假人时岛只画这一条。
         string? FocusPart = null);
 

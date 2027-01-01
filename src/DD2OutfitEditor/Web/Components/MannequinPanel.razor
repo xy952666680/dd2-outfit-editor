@@ -213,10 +213,10 @@
             }
         </div>
 
-        @* 第 2 行：隐藏（亮 = 假人显示中）/ 动作（独立动作页）；NPC 状态标记挪到第 1 行右侧 *@
+        @* 第 2 行：隐藏角色 / 显示角色（通用绿态；亮 = 假人显示中）/ 动作（独立动作页）；NPC 状态标记挪到第 1 行右侧 *@
         <div class="mq-rowbtns">
-            <button type="button" class="ui-btn ui-tog @(Mannequin.Visible ? "on" : "")"
-                    data-tip="@L.T("mq.visible")" @onclick="ToggleVisible">@L.T("mq.hide")</button>
+            <button type="button" class="ui-btn ui-tog on"
+                    data-tip="@L.T("mq.visible")" @onclick="ToggleVisible">@L.T(Mannequin.Visible ? "mq.hideChar" : "mq.showChar")</button>
             <button type="button" class="ui-btn ui-tog @(PanelMode.IsAction ? "on" : "")"
                     data-tip="@L.T("mq.actionTip")" @onclick='() => Context.SetPanelMode(CharacterPanelMode.Action)'>@L.T("mq.tabAction")</button>
         </div>
@@ -325,6 +325,13 @@
                             @onclick="() => OnEditSlot(category)">@L.T("mq.edit")</button>
                 </div>
             </div>
+        }
+        @* 装备页最后一行：隐藏外观 / 显示外观（仅 NPC编辑）——3D 预览不画七槽装备，头身发照常；通用绿态 *@
+        @if (PanelMode.IsNpcEdit)
+        {
+            <button type="button" class="ui-btn ui-tog on" @onclick="ToggleGearHidden">
+                @L.T(Mannequin.GearHidden ? "mq.showGear" : "mq.hideGear")
+            </button>
         }
         </div>
     }
@@ -588,8 +595,11 @@
         StateHasChanged();
     }
 
-    /// <summary>假人本体开关（「隐藏」按钮）：3D 侧只认 payload.visible，这里改状态即可（Changed → 重新 push）。</summary>
+    /// <summary>假人本体开关（隐藏角色 / 显示角色）：3D 侧只认 payload.visible，这里改状态即可（Changed → 重新 push）。</summary>
     private void ToggleVisible() => Context.ToggleMannequin();
+
+    /// <summary>隐藏外观 / 显示外观（仅 NPC编辑 装备页）：3D 预览不画七槽装备，纯视图开关。</summary>
+    private void ToggleGearHidden() => Mannequin.ToggleGearHidden();
 
     /// <summary>
     /// 切页签：**离开克隆页**（装备 / 体型）→ 丢弃克隆预览（套装来源 + 体型来源一起清）——

@@ -26,6 +26,17 @@ public sealed partial class AppState
         Commit(AppChange.Man, nameof(ToggleMannequin), manChanged: true);
     }
 
+    /// <summary>隐藏外观（NPC编辑 装备页全宽按钮）：3D 预览不画七槽装备（含当前装备覆盖），身体 / 头 / 发型照常；纯视图，不写盘、不进草稿。</summary>
+    public void ToggleMannequinGearHidden()
+    {
+        lock (_gate)
+        {
+            var set = ActiveOutfitLocked();
+            set.HideGear = !set.HideGear;
+        }
+        Commit(AppChange.Man, nameof(ToggleMannequinGearHidden), manChanged: true);
+    }
+
     /// <summary>手工换性别（命令）：只改激活那份记录的 Gender，不碰槽位 / 选中；M/F 以外不认。</summary>
     public void SetMannequinGender(string? gender)
     {

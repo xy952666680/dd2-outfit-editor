@@ -46,6 +46,11 @@ public sealed class MannequinState
 
     public void SetVisible(bool visible) => _app.SetMannequinVisible(visible);
 
+    /// <summary>当前激活那份的「隐藏外观」开关（NPC编辑 装备页按钮）：七槽装备不在 3D 里画。</summary>
+    public bool GearHidden => _app.Mannequin.GearHidden;
+
+    public void ToggleGearHidden() => _app.ToggleMannequinGearHidden();
+
     public void ToggleVisible() => _app.ToggleMannequin();
 
     /// <summary>当前性别那套的七个槽（null = 不穿）。</summary>
@@ -171,6 +176,6 @@ public sealed class MannequinState
         return _assembler.Assemble(new SceneAssembler.Request(
             man.Gender, man.Slots, man.Hair,
             OverrideParts: previewParts,
-            Visible: man.Visible, FocusPart: previewFocus));
+            Visible: man.Visible, HideGear: man.GearHidden, FocusPart: previewFocus));
     }
 }
