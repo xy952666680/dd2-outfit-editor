@@ -248,6 +248,12 @@
     "actionTip": "Aktion: eigenständige Aktionsseite (Bewegungsliste + Wählen / Stopp, Fußzeile zeigt die Zeit)",
     "light": "Licht",
     "bodyReset": "Körper zurücksetzen",
+    "bodyPreset": "Körper-Preset",
+    "bodyPresetNew": "Neu",
+    "bodyPresetDelete": "Löschen",
+    "bodyPresetName": "Preset-Name",
+    "bodyPresetDeleteAsk": "Preset „{0}“ löschen?",
+    "bodyPresetExists": "Ein Preset mit diesem Namen existiert bereits",
     "animStatic": "statisch",
     "animCompatScanning": "Erster Start: Aktionssatz-Kompatibilität wird im Hintergrund geprüft; die Liste füllt sich danach",
     "gearReset": "Ausrüstung zurücksetzen",
@@ -307,7 +313,8 @@
       "Arms__0__Legs_Legs_Thickness_Lower": "Spessore polpacci",
       "Core_Pelvis_Buttock__Size": "Dimensione glutei",
       "Arms__0__Legs_Legs_Thickness": "Spessore gambe"
-    }
+    },
+    "bodyPresetConfirm": "Bestätigen"
   },
   "cache": {
     "rebuild": "DB neu aufbauen",

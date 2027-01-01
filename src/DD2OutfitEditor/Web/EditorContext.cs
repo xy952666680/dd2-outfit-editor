@@ -90,6 +90,7 @@ public sealed class EditorContext : IDisposable
     public void SetNpcListQuery(NpcListQuery query) => _app.SetNpcListQuery(query);
     public void SetMannequinTab(string tab) => _app.SetMannequinTab(tab);
     public void SetMannequinBodyTab(string tab) => _app.SetMannequinBodyTab(tab);
+    public void SetMannequinBodyPreset(string? name) => _app.SetMannequinBodyPreset(name);
     public void SetFieldFilter(FieldFilterQuery query, bool sub) => _app.SetFieldFilter(query, sub);
     public void ResetFieldFilters() => _app.ResetFieldFilters();
     public void SetAnimSet(string set) => _app.SetAnimSet(set);

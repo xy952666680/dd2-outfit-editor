@@ -248,6 +248,12 @@
     "actionTip": "動作：独立した動作ページ（動作リスト＋選択／停止、最下段に時間表示）",
     "light": "照明",
     "bodyReset": "体型を初期化",
+    "bodyPreset": "体型プリセット",
+    "bodyPresetNew": "新規",
+    "bodyPresetDelete": "削除",
+    "bodyPresetName": "プリセット名",
+    "bodyPresetDeleteAsk": "プリセット「{0}」を削除しますか？",
+    "bodyPresetExists": "同じ名前のプリセットが既にあります",
     "animStatic": "静的",
     "animCompatScanning": "初回起動：互換性をバックグラウンドでスキャン中。完了後に候補が追加されます",
     "gearReset": "装備を初期化",
@@ -307,7 +313,8 @@
       "Arms__0__Legs_Legs_Thickness_Lower": "ふくらはぎの太さ",
       "Core_Pelvis_Buttock__Size": "お尻の大きさ",
       "Arms__0__Legs_Legs_Thickness": "脚全体の太さ"
-    }
+    },
+    "bodyPresetConfirm": "確認"
   },
   "cache": {
     "rebuild": "DB 再構築",

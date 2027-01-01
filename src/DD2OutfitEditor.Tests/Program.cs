@@ -111,6 +111,7 @@ internal static partial class Program
         NpcDraftHistoryTests();
         NpcSetSwitchTests();
         Favorites();
+        BodyPresets();
         ReleaseCheck();
         BodySliders();
         VirtualWindowTests();

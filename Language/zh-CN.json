@@ -248,6 +248,12 @@
     "actionTip": "动作：独立动作页（动作列表 + 选择框 / 停止，底栏显示时间）",
     "light": "灯光",
     "bodyReset": "重置体型",
+    "bodyPreset": "体型预设",
+    "bodyPresetNew": "新建",
+    "bodyPresetDelete": "删除",
+    "bodyPresetName": "预设名称",
+    "bodyPresetDeleteAsk": "删除预设「{0}」？",
+    "bodyPresetExists": "已有同名预设",
     "animStatic": "静态",
     "animCompatScanning": "首次启动：后台正在扫描动作集兼容性（约几十秒），扫完候选自动补全",
     "gearReset": "重置装备",
@@ -307,7 +313,8 @@
       "Arms__0__Legs_Legs_Thickness_Lower": "小腿粗细",
       "Core_Pelvis_Buttock__Size": "臀部尺寸",
       "Arms__0__Legs_Legs_Thickness": "腿部（整体）粗细"
-    }
+    },
+    "bodyPresetConfirm": "确认"
   },
   "cache": {
     "rebuild": "重建数据库",

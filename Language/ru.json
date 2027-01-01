@@ -248,6 +248,12 @@
     "actionTip": "Действие: отдельная страница действий (список движений + выбор / стоп, внизу время)",
     "light": "Свет",
     "bodyReset": "Сбросить тело",
+    "bodyPreset": "Пресет телосложения",
+    "bodyPresetNew": "Создать",
+    "bodyPresetDelete": "Удалить",
+    "bodyPresetName": "Название пресета",
+    "bodyPresetDeleteAsk": "Удалить пресет «{0}»?",
+    "bodyPresetExists": "Пресет с таким названием уже существует",
     "animStatic": "статично",
     "animCompatScanning": "Первый запуск: в фоне идёт проверка совместимости наборов действий; список заполнится по её завершении",
     "gearReset": "Сбросить экипировку",
@@ -307,7 +313,8 @@
       "Arms__0__Legs_Legs_Thickness_Lower": "Толщина икр",
       "Core_Pelvis_Buttock__Size": "Размер ягодиц",
       "Arms__0__Legs_Legs_Thickness": "Толщина ног"
-    }
+    },
+    "bodyPresetConfirm": "Подтвердить"
   },
   "cache": {
     "rebuild": "Перестроить БД",

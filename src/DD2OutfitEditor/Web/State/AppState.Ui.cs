@@ -24,6 +24,7 @@ public sealed record UiSnapshot(
     NpcListQuery NpcList,
     string MannequinTab,
     string MannequinBodyTab,
+    string MannequinBodyPreset,
     FieldFilterQuery FieldFilter,
     FieldFilterQuery SubFieldFilter,
     string AnimSet,
@@ -44,6 +45,7 @@ public sealed partial class AppState
     private NpcListQuery _npcListQuery = new("", "", "", "", EditFilter.None);
     private string _mannequinTab = "gear";
     private string _mannequinBodyTab = "body";
+    private string _mannequinBodyPreset = "";
     private FieldFilterQuery _fieldFilter = new(null, null);
     private FieldFilterQuery _subFieldFilter = new(null, null);
     private string _animSet = AnimSetFromPrefs();
@@ -79,7 +81,7 @@ public sealed partial class AppState
         {
             lock (_gate)
                 return new UiSnapshot(_styleListQuery, _meshListQuery, _npcListQuery,
-                    _mannequinTab, _mannequinBodyTab, _fieldFilter, _subFieldFilter,
+                    _mannequinTab, _mannequinBodyTab, _mannequinBodyPreset, _fieldFilter, _subFieldFilter,
                     _animSet, _animMotion, _animRunning, _animLoading, _dialog);
         }
     }
@@ -142,6 +144,19 @@ public sealed partial class AppState
             if (changed) _mannequinBodyTab = tab;
         }
         if (changed) Commit(AppChange.Ui, nameof(SetMannequinBodyTab));
+    }
+
+    /// <summary>体型页当前选中的体型预设名（空 = 没选）。预设本体的真值在 BodyPresetStore。</summary>
+    public void SetMannequinBodyPreset(string? name)
+    {
+        name = (name ?? "").Trim();
+        bool changed;
+        lock (_gate)
+        {
+            changed = !string.Equals(_mannequinBodyPreset, name, StringComparison.Ordinal);
+            if (changed) _mannequinBodyPreset = name;
+        }
+        if (changed) Commit(AppChange.Ui, nameof(SetMannequinBodyPreset));
     }
 
     /// <summary>字段面板筛选：sub = true 改子网格行那份，false 改网格行那份。</summary>

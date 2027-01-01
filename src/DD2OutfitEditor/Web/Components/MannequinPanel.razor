@@ -8,6 +8,7 @@
 @inject Localizer L
 @inject AppHost Host
 @inject FavoritesStore Favorites
+@inject BodyPresetStore BodyPresets
 @inject IJSRuntime JS
 @implements IDisposable
 
@@ -150,6 +151,72 @@
     .mq-fhead .mqlab { line-height: 1; }
     /* 体型页签内的二级页签：身体 / 头部 / 上半身 / 下半身 */
     .mq-subtabs { margin: 0 0 var(--sp-2); flex: none; }   /* 体型页的四段页签也固定，不被内容区挤扁 */
+    /* 体型预设行（四部位页签下面）：一个分段控件 = 选择框 2fr + 新建 / 删除 1fr : 1fr 满铺，段间 1px 分隔线 */
+    .mq-presetbar {
+        flex: none;
+        display: grid;
+        grid-template-columns: 2fr 1fr 1fr;
+        align-items: stretch;
+        box-sizing: border-box;
+        margin: 0 0 var(--sp-3);
+        border-radius: var(--r-2);
+        box-shadow: inset 0 0 0 1px var(--line);
+        background: var(--bg-1);
+        overflow: hidden;
+    }
+    .mq-presetbar > .ui-select { display: flex; min-width: 0; width: 100%; }
+    .mq-presetbar .ui-select .ui-select-btn { border-radius: 0; background-color: transparent; box-shadow: none; }
+    .mq-presetbar .ui-select:not(.open) .ui-select-btn:hover:not(:disabled),
+    .mq-presetbar .ui-select.open .ui-select-btn,
+    .mq-presetbar .ui-select .ui-select-btn:focus { border-radius: 0; background-color: var(--bg-hover); box-shadow: none; }
+    .mq-presetbar > button {
+        height: var(--h-md);
+        min-width: 0;
+        padding: 0 var(--sp-2);
+        border: 0;
+        background: transparent;
+        box-shadow: inset 1px 0 0 var(--line);
+        color: var(--fg);
+        font: inherit;
+        font-size: var(--fs-body);
+        line-height: var(--h-md);
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: default;
+        box-sizing: border-box;
+    }
+    .mq-presetbar > button:hover:not(:disabled) { background: var(--bg-hover); color: var(--fg); }
+    .mq-presetbar > button:disabled { opacity: var(--op-off); }
+    /* 体型预设弹窗：简单卡片（无标题栏 / 无分隔线）= 内容（预设名称 + 框 / 删除询问）+ 确认 / 取消 */
+    .mq-pmask {
+        position: fixed;
+        inset: 0;
+        z-index: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--scrim);
+    }
+    .mq-pcard {
+        width: min(var(--w-dlg-sm), calc(100vw - var(--w-vp-gap)));
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-3);
+        padding: var(--sp-4);
+        border-radius: var(--r-2);
+        background: var(--bg-raise);
+        color: var(--fg);
+        box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+    }
+    .mq-pfield { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+    .mq-plabel { color: var(--fg); font-size: var(--fs-body); line-height: 1; }
+    .mq-preset-input { width: 100%; }
+    .mq-preset-err { color: var(--danger); font-size: var(--fs-body); line-height: 1; }
+    .mq-preset-ask { color: var(--fg); font-size: var(--fs-body); line-height: 1.5; overflow-wrap: anywhere; }
+    .mq-pbtns { display: flex; justify-content: center; gap: var(--sp-2); }
     .mq-body {
         display: flex;
         flex-direction: column;
@@ -264,6 +331,14 @@
                         @onclick='() => Context.SetMannequinBodyTab(cat.Id)'>@L.T(cat.LabelKey)</button>
             }
         </div>
+        <div class="mq-presetbar">
+            <UiSelect Value="@SelectedPreset" Options="@PresetOptions()" ValueChanged="OnPresetPicked"
+                      Placeholder="@L.T("mq.bodyPreset")" Tip="@L.T("mq.bodyPreset")" />
+            <button type="button" disabled="@BodyPresets.IsReadOnly"
+                    @onclick="OnPresetNewClick">@L.T("mq.bodyPresetNew")</button>
+            <button type="button" disabled="@(BodyPresets.IsReadOnly || SelectedPreset.Length == 0)"
+                    @onclick="OnPresetDeleteClick">@L.T("mq.bodyPresetDelete")</button>
+        </div>
         <div class="mq-body mq-scroll">
             @foreach (var slider in BodySliderCatalog.InCategory(BodyTab))
             {
@@ -350,8 +425,8 @@
         {
             @* NPC编辑 与 模拟 完全独立：只数 NPC编辑 自己的草稿步（槽位 / 克隆套用 / 体型滑块，按 (NPC, 套) 各存一份）——模拟不记步 *@
             <span class="fe-bar-text">@L.T("fileEdit.steps", Preset.StepCount)</span>
-            <button type="button" class="ui-btn" disabled="@(!Preset.CanUndo)" @onclick="() => Preset.Undo()">@L.T("fileEdit.undo")</button>
-            <button type="button" class="ui-btn" disabled="@(!Preset.CanRedo)" @onclick="() => Preset.Redo()">@L.T("fileEdit.redo")</button>
+            <button type="button" class="ui-btn" disabled="@(!Preset.CanUndo)" @onclick="UndoNpcStep">@L.T("fileEdit.undo")</button>
+            <button type="button" class="ui-btn" disabled="@(!Preset.CanRedo)" @onclick="RedoNpcStep">@L.T("fileEdit.redo")</button>
         }
         else if (Tab == "body")
         {
@@ -362,11 +437,54 @@
             <button type="button" class="ui-btn mq-reset" @onclick="() => Mannequin.ResetSlots()">@L.T("mq.gearReset")</button>
         }
     </footer>
+
+    @if (_presetDialog != PresetDialogKind.None)
+    {
+        <div class="mq-pmask">
+            <div class="mq-pcard" role="dialog">
+                @if (_presetDialog == PresetDialogKind.New)
+                {
+                    <div class="mq-pfield">
+                        <span class="mq-plabel">@L.T("mq.bodyPresetName")</span>
+                        <input class="ui-input mq-preset-input" type="text" maxlength="40"
+                               value="@_presetDraft" @oninput="OnPresetDraftInput" @onkeydown="OnPresetNameKey" />
+                        @if (PresetNameTaken)
+                        {
+                            <span class="mq-preset-err">@L.T("mq.bodyPresetExists")</span>
+                        }
+                    </div>
+                    <div class="mq-pbtns">
+                        <button type="button" class="ui-btn" data-kind="primary" disabled="@(!CanConfirmNewPreset)"
+                                @onclick="ConfirmNewPreset">@L.T("mq.bodyPresetConfirm")</button>
+                        <button type="button" class="ui-btn" data-kind="cancel" @onclick="ClosePresetDialog">@L.T("common.cancel")</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="mq-preset-ask">@L.T("mq.bodyPresetDeleteAsk", SelectedPreset)</div>
+                    <div class="mq-pbtns">
+                        <button type="button" class="ui-btn danger" @onclick="ConfirmDeletePreset">@L.T("mq.bodyPresetConfirm")</button>
+                        <button type="button" class="ui-btn" data-kind="cancel" @onclick="ClosePresetDialog">@L.T("common.cancel")</button>
+                    </div>
+                }
+            </div>
+        </div>
+    }
 </div>
 
 @code {
     private bool _disposed;
     private string _animTime = "";  /* 动作模式底栏显示的时间（AnimationPanel 回传） */
+    private enum PresetDialogKind { None, New, Delete }
+    private PresetDialogKind _presetDialog = PresetDialogKind.None;
+    private string _presetDraft = "";
+    /// <summary>上次看到的假人性别：换性别时体型换成另一份，当前预设选择作废。</summary>
+    private string? _lastBodyGender;
+    /// <summary>体型页当前选中的体型预设名（真值在状态机 Ui 切片；空 = 没选）。</summary>
+    private string SelectedPreset => Context.Ui.MannequinBodyPreset;
+    private string PresetName => _presetDraft.Trim();
+    private bool PresetNameTaken => PresetName.Length > 0 && BodyPresets.Exists(PresetName);
+    private bool CanConfirmNewPreset => PresetName.Length > 0 && !PresetNameTaken && !BodyPresets.IsReadOnly;
     /// <summary>角色面板页签（真值在状态机 Ui 切片；组件只读）。装备 / 体型 / 克隆。</summary>
     private string Tab => Context.Ui.MannequinTab;
     /// <summary>体型页二级页签（真值在状态机 Ui 切片）：身体 / 头部 / 上半身 / 下半身。</summary>
@@ -395,7 +513,9 @@
         Context.Changed += OnWorkspaceChanged;
         Host.DataChanged += OnWorkspaceChanged;
         Favorites.Changed += OnMannequinChanged;  // 收藏变了：装备下拉跟着重算
+        BodyPresets.Changed += OnBodyPresetsChanged;  // 体型预设新建 / 删除：下拉候选跟着换
         L.Changed += OnLanguageChanged;
+        _lastBodyGender = Mannequin.Gender;
         ApplySelectedNpcBody();   // 若进来时已选着 NPC（组件重建）：把它的身形滑块载进来
     }
 
@@ -437,6 +557,7 @@
         var view = Preset.NpcBodyUi;   // 草稿 → 已应用 → 原表（Preset 拥有 NPC 体型数据）
         var loaded = Body.SyncNpcSelection(npc.Id, ai, gender, view);   // 同一 NPC 同一外观不重复载入
         if (loaded) Body.CancelStep();   // 载入身形不是编辑动作：进行中的滑块操作作废、不算步
+        if (loaded && SelectedPreset.Length > 0) Context.SetMannequinBodyPreset("");   // 换了身形 → 上次套的预设选择作废
         return loaded;
     }
 
@@ -444,6 +565,12 @@
     {
         if (_disposed) return;
         // 换性别 → BodyGender 跟着变，网关下一次推送（同一次 Wear 已经排上了）自带新性别那套体型，不用单独推 JS
+        var gender = Mannequin.Gender;
+        if (!string.Equals(gender, _lastBodyGender, StringComparison.Ordinal))
+        {
+            _lastBodyGender = gender;
+            if (SelectedPreset.Length > 0) Context.SetMannequinBodyPreset("");
+        }
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -456,6 +583,7 @@
             Body.ClearNpcTracking();
             Body.CancelStep();
             _lastCompare = false;
+            if (SelectedPreset.Length > 0) Context.SetMannequinBodyPreset("");
             ApplySelectedNpcBody();   // 清空 _npcBody 并载入该 NPC 原身形（发 Changed → 网关推一次）
             if (PanelMode.IsNpcEdit) Body.RequestPreviewRefresh();
             if (!_disposed) StateHasChanged();
@@ -470,6 +598,7 @@
         {
             if (PanelMode.IsNpcEdit) ApplySelectedNpcBody();   // 同 NPC 同外观不重发；进了 NPC编辑 至少把 _npcBody 载到位
             Body.CancelStep();   // 模式切换把进行中的滑块操作作废
+            if (SelectedPreset.Length > 0) Context.SetMannequinBodyPreset("");   // 两模式体型各一份，换模式后预设选择作废
             _lastCompare = PanelMode.IsNpcEdit && Preset.CompareOriginal;
             Body.RequestPreviewRefresh();   // 换激活那份体型 → 网关推一次（同帧带新体型 + 装备）
             if (!_disposed) StateHasChanged();
@@ -539,6 +668,8 @@
             }
         }
         // 不再每格 StateHasChanged：数值框/滑条的值由 JS syncDom（rAF 合并）回写，省掉拖动期间整面板重渲染
+        // 手动改过滑块 = 体型已偏离预设：下拉选择清掉（再选同一预设才能重新套用）
+        if (SelectedPreset.Length > 0) Context.SetMannequinBodyPreset("");
     }
 
     private void OnBodyInput(BodySliderDef slider, ChangeEventArgs args)
@@ -586,7 +717,124 @@
     {
         Body.CancelStep();   // 重置只出现在模拟底栏、不记步
         Body.Reset(PanelMode.IsNpcEdit, BodyGender);   // 发 Changed → 网关推一次
+        if (SelectedPreset.Length > 0) Context.SetMannequinBodyPreset("");
         StateHasChanged();
+    }
+
+    private IReadOnlyList<SelectOption> PresetOptions()
+    {
+        var list = new List<SelectOption> { new("", "") };
+        foreach (var preset in BodyPresets.Presets) list.Add(new SelectOption(preset.Name, preset.Name));
+        return list;
+    }
+
+    /// <summary>体型预设下拉：选中一个就立即套用；选空值项 = 清掉当前选择（不改体型）。</summary>
+    private void OnPresetPicked(string? value)
+    {
+        var name = (value ?? "").Trim();
+        if (name.Length == 0)
+        {
+            Context.SetMannequinBodyPreset("");
+            return;
+        }
+        ApplyBodyPreset(name);
+    }
+
+    /// <summary>
+    /// 套用体型预设：与拖滑块走同一条路 —— 模拟改假人当前性别体型；NPC 修改写进当前 NPC 体型草稿并记一步可撤销。
+    /// 预设里存的是保存当时的性别那份 UI 值，套到当前性别按当前性别范围 / 步长对齐（跨性别不越界），缺的滑块回中性值。
+    /// </summary>
+    private void ApplyBodyPreset(string name)
+    {
+        if (BodyPresets.Find(name) is not { } preset)
+        {
+            Context.SetMannequinBodyPreset("");
+            return;
+        }
+        Context.SetMannequinBodyPreset(preset.Name);
+        BeginBodyStep();
+        Body.Copy(PanelMode.IsNpcEdit, BodyGender, PresetValues(preset));
+        CommitBodyStep();
+        StateHasChanged();
+    }
+
+    private Dictionary<string, double> PresetValues(BodyPreset preset)
+    {
+        var values = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var slider in BodySliderCatalog.Sliders)
+        {
+            var raw = preset.Values.TryGetValue(slider.Key, out var value) ? value : slider.Neutral;
+            values[slider.Key] = BodySliderMath.Quantize(slider, Mannequin.Gender, raw);
+        }
+        return values;
+    }
+
+    private void OnPresetNewClick()
+    {
+        if (BodyPresets.IsReadOnly) return;
+        _presetDraft = "";
+        _presetDialog = PresetDialogKind.New;
+    }
+
+    private void OnPresetDraftInput(ChangeEventArgs e) => _presetDraft = e.Value?.ToString() ?? "";
+
+    private void OnPresetNameKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && CanConfirmNewPreset) ConfirmNewPreset();
+    }
+
+    /// <summary>新建：把当前性别 / 当前模式的整份滑块 UI 值存成一个新预设，建完即选中它。</summary>
+    private void ConfirmNewPreset()
+    {
+        if (!CanConfirmNewPreset) return;
+        var values = Body.Snapshot(PanelMode.IsNpcEdit, BodyGender);
+        if (!BodyPresets.Add(PresetName, BodyGender, PanelMode.IsNpcEdit ? "npc" : "sim", values)) return;
+        _presetDialog = PresetDialogKind.None;
+        Context.SetMannequinBodyPreset(PresetName);
+        StateHasChanged();
+    }
+
+    private void OnPresetDeleteClick()
+    {
+        if (BodyPresets.IsReadOnly || SelectedPreset.Length == 0) return;
+        _presetDialog = PresetDialogKind.Delete;
+    }
+
+    /// <summary>删除确认：删掉当前选中的预设并清掉选择。</summary>
+    private void ConfirmDeletePreset()
+    {
+        var name = SelectedPreset;
+        if (name.Length == 0) return;
+        if (BodyPresets.Delete(name)) Context.SetMannequinBodyPreset("");
+        _presetDialog = PresetDialogKind.None;
+        StateHasChanged();
+    }
+
+    private void ClosePresetDialog() => _presetDialog = PresetDialogKind.None;
+
+    /// <summary>NPC 草稿撤销 / 重做会改回体型值：当前体型预设选择作废（再选同一预设才能重新套用）。</summary>
+    private void UndoNpcStep()
+    {
+        Preset.Undo();
+        if (SelectedPreset.Length > 0) Context.SetMannequinBodyPreset("");
+    }
+
+    private void RedoNpcStep()
+    {
+        Preset.Redo();
+        if (SelectedPreset.Length > 0) Context.SetMannequinBodyPreset("");
+    }
+
+    /// <summary>预设集合变了（新建 / 删除）：重算下拉候选；当前选中的预设已经不在 → 清掉选择。</summary>
+    private void OnBodyPresetsChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            var selected = Context.Ui.MannequinBodyPreset;
+            if (selected.Length > 0 && BodyPresets.Find(selected) == null) Context.SetMannequinBodyPreset("");
+            StateHasChanged();
+        });
     }
 
     /// <summary>假人本体开关（隐藏角色 / 显示角色）：3D 侧只认 payload.visible，这里改状态即可（Changed → 重新 push）。</summary>
@@ -679,6 +927,7 @@
         Host.DataChanged -= OnWorkspaceChanged;
         Context.Changed -= OnWorkspaceChanged;
         Favorites.Changed -= OnMannequinChanged;
+        BodyPresets.Changed -= OnBodyPresetsChanged;
         L.Changed -= OnLanguageChanged;
     }
 }

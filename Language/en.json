@@ -248,6 +248,12 @@
     "actionTip": "Action: standalone action page (motion list + select / stop, footer shows time)",
     "light": "Light",
     "bodyReset": "Reset body",
+    "bodyPreset": "Body preset",
+    "bodyPresetNew": "New",
+    "bodyPresetDelete": "Delete",
+    "bodyPresetName": "Preset name",
+    "bodyPresetDeleteAsk": "Delete preset \"{0}\"?",
+    "bodyPresetExists": "A preset with this name already exists",
     "animStatic": "static",
     "animCompatScanning": "First run: scanning action-set compatibility in background; the list fills in when done",
     "gearReset": "Reset gear",
@@ -307,7 +313,8 @@
       "Arms__0__Legs_Legs_Thickness_Lower": "Calf thickness",
       "Core_Pelvis_Buttock__Size": "Buttock size",
       "Arms__0__Legs_Legs_Thickness": "Leg thickness"
-    }
+    },
+    "bodyPresetConfirm": "Confirm"
   },
   "cache": {
     "rebuild": "Rebuild DB",

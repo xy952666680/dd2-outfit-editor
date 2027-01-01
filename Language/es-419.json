@@ -248,6 +248,12 @@
     "actionTip": "Acción: página de acciones independiente (lista de movimientos + seleccionar / detener; la barra inferior muestra el tiempo)",
     "light": "Luz",
     "bodyReset": "Restablecer cuerpo",
+    "bodyPreset": "Preajuste de cuerpo",
+    "bodyPresetNew": "Nuevo",
+    "bodyPresetDelete": "Eliminar",
+    "bodyPresetName": "Nombre del preajuste",
+    "bodyPresetDeleteAsk": "¿Eliminar el preajuste «{0}»?",
+    "bodyPresetExists": "Ya existe un preajuste con este nombre",
     "animStatic": "estático",
     "animCompatScanning": "Primera vez: se está analizando en segundo plano la compatibilidad de los conjuntos de acciones; la lista se completa al terminar",
     "gearReset": "Restablecer equipo",
@@ -307,7 +313,8 @@
       "Arms__0__Legs_Legs_Thickness_Lower": "Grosor de las pantorrillas",
       "Core_Pelvis_Buttock__Size": "Tamaño de los glúteos",
       "Arms__0__Legs_Legs_Thickness": "Grosor de las piernas"
-    }
+    },
+    "bodyPresetConfirm": "Confirmar"
   },
   "cache": {
     "rebuild": "Reconstruir BD",

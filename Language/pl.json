@@ -248,6 +248,12 @@
     "actionTip": "Ruch: osobna strona ruchów (lista ruchów + wybór / zatrzymanie, dolny pasek pokazuje czas)",
     "light": "Światło",
     "bodyReset": "Resetuj ciało",
+    "bodyPreset": "Preset sylwetki",
+    "bodyPresetNew": "Nowy",
+    "bodyPresetDelete": "Usuń",
+    "bodyPresetName": "Nazwa presetu",
+    "bodyPresetDeleteAsk": "Usunąć preset „{0}”?",
+    "bodyPresetExists": "Preset o tej nazwie już istnieje",
     "animStatic": "statyczny",
     "animCompatScanning": "Pierwsze uruchomienie: skanowanie zgodności zestawów ruchów w tle; lista uzupełni się po zakończeniu",
     "gearReset": "Resetuj ekwipunek",
@@ -307,7 +313,8 @@
       "Arms__0__Legs_Legs_Thickness_Lower": "Grubość łydek",
       "Core_Pelvis_Buttock__Size": "Rozmiar pośladków",
       "Arms__0__Legs_Legs_Thickness": "Grubość nóg"
-    }
+    },
+    "bodyPresetConfirm": "Potwierdź"
   },
   "cache": {
     "rebuild": "Przebuduj bazę",

@@ -248,6 +248,12 @@
     "actionTip": "الحركة: صفحة حركة مستقلة (قائمة الحركات + تحديد / إيقاف، ويعرض الشريط السفلي الوقت)",
     "light": "الإضاءة",
     "bodyReset": "إعادة ضبط الجسم",
+    "bodyPreset": "إعداد الجسم المسبق",
+    "bodyPresetNew": "جديد",
+    "bodyPresetDelete": "حذف",
+    "bodyPresetName": "اسم الإعداد",
+    "bodyPresetDeleteAsk": "حذف الإعداد «{0}»؟",
+    "bodyPresetExists": "يوجد إعداد بهذا الاسم",
     "animStatic": "ثابت",
     "animCompatScanning": "أول تشغيل: يجري فحص توافق مجموعات الحركات في الخلفية؛ تكتمل القائمة عند الانتهاء",
     "gearReset": "إعادة ضبط العتاد",
@@ -307,7 +313,8 @@
       "Arms__0__Legs_Legs_Thickness_Lower": "سماكة بطة الساق",
       "Core_Pelvis_Buttock__Size": "حجم الأرداف",
       "Arms__0__Legs_Legs_Thickness": "سماكة الرجلين"
-    }
+    },
+    "bodyPresetConfirm": "تأكيد"
   },
   "cache": {
     "rebuild": "إعادة بناء قاعدة البيانات",

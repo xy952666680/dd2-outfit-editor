@@ -54,6 +54,7 @@ public sealed partial class ApiServer
         builder.Services.AddSingleton<NpcListState>();
         builder.Services.AddSingleton<BodyShapeState>(sp => new BodyShapeState(sp.GetRequiredService<AppState>()));
         builder.Services.AddSingleton<FavoritesStore>();
+        builder.Services.AddSingleton<BodyPresetStore>();
         builder.Services.AddSingleton<EditStore>();
         builder.Services.AddSingleton<WorkspaceState>();
         builder.Services.AddSingleton<AppState>(sp => new AppState(

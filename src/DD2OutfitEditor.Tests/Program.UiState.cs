@@ -86,6 +86,16 @@ internal static partial class Program
         app.SetMannequinBodyTab("head");
         Eq("ui.bodyTab.same.noEvent", b2, events);
 
+        // 体型预设名选择：同值 / 去空白不提交
+        Eq("ui.bodyPreset.default", "", app.Ui.MannequinBodyPreset);
+        app.SetMannequinBodyPreset("  高挑  ");
+        Eq("ui.bodyPreset.set", "高挑", app.Ui.MannequinBodyPreset);
+        var b3 = events;
+        app.SetMannequinBodyPreset("高挑");
+        Eq("ui.bodyPreset.same.noEvent", b3, events);
+        app.SetMannequinBodyPreset("");
+        Eq("ui.bodyPreset.cleared", "", app.Ui.MannequinBodyPreset);
+
         // 字段面板主/子两行筛选各一份；换分类部位归 null；ResetFieldFilters 两行一起清
         app.SetFieldFilter(new FieldFilterQuery("Tops", "am"), sub: false);
         app.SetFieldFilter(new FieldFilterQuery("Pants", "lg"), sub: true);

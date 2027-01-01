@@ -248,6 +248,12 @@
     "actionTip": "Ação: página de ação independente (lista de movimentos + selecionar / parar, o rodapé mostra o tempo)",
     "light": "Luz",
     "bodyReset": "Redefinir corpo",
+    "bodyPreset": "Predefinição de corpo",
+    "bodyPresetNew": "Nova",
+    "bodyPresetDelete": "Excluir",
+    "bodyPresetName": "Nome da predefinição",
+    "bodyPresetDeleteAsk": "Excluir a predefinição \"{0}\"?",
+    "bodyPresetExists": "Já existe uma predefinição com este nome",
     "animStatic": "estático",
     "animCompatScanning": "Primeira execução: verificando em segundo plano a compatibilidade dos conjuntos de ação; a lista é preenchida ao terminar",
     "gearReset": "Redefinir equipamento",
@@ -307,7 +313,8 @@
       "Arms__0__Legs_Legs_Thickness_Lower": "Espessura das panturrilhas",
       "Core_Pelvis_Buttock__Size": "Tamanho dos glúteos",
       "Arms__0__Legs_Legs_Thickness": "Espessura das pernas"
-    }
+    },
+    "bodyPresetConfirm": "Confirmar"
   },
   "cache": {
     "rebuild": "Reconstruir BD",

@@ -248,6 +248,12 @@
     "actionTip": "Azione: pagina azione separata (elenco movimenti + seleziona / ferma, in basso il tempo)",
     "light": "Luce",
     "bodyReset": "Reimposta corpo",
+    "bodyPreset": "Preset corpo",
+    "bodyPresetNew": "Nuovo",
+    "bodyPresetDelete": "Elimina",
+    "bodyPresetName": "Nome preset",
+    "bodyPresetDeleteAsk": "Eliminare il preset «{0}»?",
+    "bodyPresetExists": "Esiste già un preset con questo nome",
     "animStatic": "statico",
     "animCompatScanning": "Primo avvio: scansione in background della compatibilità degli action set; l'elenco si completa al termine",
     "gearReset": "Reimposta equipaggiamento",
@@ -307,7 +313,8 @@
       "Arms__0__Legs_Legs_Thickness_Lower": "Épaisseur des mollets",
       "Core_Pelvis_Buttock__Size": "Taille des fessiers",
       "Arms__0__Legs_Legs_Thickness": "Épaisseur des jambes"
-    }
+    },
+    "bodyPresetConfirm": "Conferma"
   },
   "cache": {
     "rebuild": "Ricrea DB",

@@ -248,6 +248,12 @@
     "actionTip": "액션: 독립 액션 페이지 (모션 목록 + 선택 / 정지, 하단에 시간 표시)",
     "light": "조명",
     "bodyReset": "체형 초기화",
+    "bodyPreset": "체형 프리셋",
+    "bodyPresetNew": "새로 만들기",
+    "bodyPresetDelete": "삭제",
+    "bodyPresetName": "프리셋 이름",
+    "bodyPresetDeleteAsk": "프리셋 \"{0}\"을(를) 삭제할까요?",
+    "bodyPresetExists": "같은 이름의 프리셋이 이미 있습니다",
     "animStatic": "정적",
     "animCompatScanning": "첫 실행: 백그라운드에서 액션 세트 호환성을 스캔 중입니다. 완료되면 목록이 채워집니다",
     "gearReset": "장비 초기화",
@@ -307,7 +313,8 @@
       "Arms__0__Legs_Legs_Thickness_Lower": "종아리 굵기",
       "Core_Pelvis_Buttock__Size": "엉덩이 크기",
       "Arms__0__Legs_Legs_Thickness": "다리 전체 굵기"
-    }
+    },
+    "bodyPresetConfirm": "확인"
   },
   "cache": {
     "rebuild": "DB 재구성",
