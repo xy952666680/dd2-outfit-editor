@@ -167,9 +167,11 @@ public sealed partial class AppState : IDisposable
     public AppState(WorkspaceState workspace) : this(workspace, null, null, null, null, null, null) { }
 
     public AppState(WorkspaceState workspace, AppHost? host, NpcEditStore? store,
-        NewAssetState? assets, SceneAssembler? assembler, MeshLookup? lookup, Localizer? localizer = null)
+        NewAssetState? assets, SceneAssembler? assembler, MeshLookup? lookup, Localizer? localizer = null,
+        BodyPresetStore? bodyPresets = null)
     {
         _workspace = workspace;
+        _bodyPresets = bodyPresets;
         InitBodyState();
         if (host != null && store != null)
         {

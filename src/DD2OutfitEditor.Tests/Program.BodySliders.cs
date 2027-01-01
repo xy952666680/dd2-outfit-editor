@@ -61,5 +61,18 @@ internal static partial class Program
         // 肌肉程度（General_Muscle_Both，BodyWeightData 权重、表里无骨端点）已删掉：目录里不应再有
         Check("bodysliders.muscleBothRemoved", all.All(s => s.Key != "General_Muscle_Both"));
         Check("bodysliders.bodyTabHasWaist", BodySliderCatalog.InCategory("body").Any(s => s.Key == "General_Height_Torso__Length"));
+
+        // 性别可用性（body-sliders.json genders = pak 源表是否有这条 edit）：男性缺胸部聚拢 / 胸部位置；脸部位置两性都有
+        var bustDistAvail = all.FirstOrDefault(s => s.Key == "Core_Torso_Bust__Distance");
+        var bustVertAvail = all.FirstOrDefault(s => s.Key == "Core_Torso_Bust__Vertical");
+        var faceAvail = all.FirstOrDefault(s => s.Key == "Face_General_Face__Up__1__Down");
+        Check("bodysliders.genders.maleMissing", bustDistAvail != null && bustVertAvail != null
+            && bustDistAvail.Available("F") && !bustDistAvail.Available("M")
+            && bustVertAvail.Available("F") && !bustVertAvail.Available("M"),
+            $"dist={bustDistAvail?.Available("M")} vert={bustVertAvail?.Available("M")}");
+        Check("bodysliders.genders.faceBoth", faceAvail != null && faceAvail.Available("F") && faceAvail.Available("M"));
+        Eq("bodysliders.genders.maleUnavailableVisible", 2,
+            all.Count(s => !s.Hidden && !s.Available("M")));
+        Check("bodysliders.genders.heightBoth", height != null && height.Available("F") && height.Available("M"));
     }
 }

@@ -2,6 +2,7 @@
 @inject AppHost Host
 @inject NpcPresetState Preset
 @inject FavoritesStore Favorites
+@inject BodyPresetStore BodyPresets
 @inject Localizer L
 @implements IDisposable
 
@@ -78,7 +79,7 @@
                       Placeholder="@L.T("npc.sortTitle")" Tip="@L.T("npc.sortTitle")" />
         </div>
         <div class="np-row">
-            <UiSelect Class="np-pick" Value="@(_bodySourceNpcId == 0 ? "" : _bodySourceNpcId.ToString())"
+            <UiSelect Class="np-pick" Value="@BodySourceValue"
                       ValueChanged="OnBodySourceNpcChanged" Options="BodySourceNpcOptions()"
                       Placeholder="@L.T("npcPreset.pickNpc")"
                       Tip="@L.T("npcPreset.cloneBodyNpcTip")" />
@@ -100,10 +101,12 @@
     private string _cloneSortText = "";
     private NpcSort CloneSort => _cloneSortText == nameof(NpcSort.Name) ? NpcSort.Name : NpcSort.Default;
 
-    // 体型克隆区：单独一份来源 / 筛选（跟套装克隆互不共用）
+    // 体型克隆区：单独一份来源 / 筛选（跟套装克隆互不共用）；来源可以是 NPC 或体型预设（互斥）
     private uint _bodySourceNpcId;
+    private string _bodySourcePreset = "";
     private string? _bodySpecies;
     private string _bodySortText = "";
+    private const string PresetValuePrefix = "preset:";
     private NpcSort BodySort => _bodySortText == nameof(NpcSort.Name) ? NpcSort.Name : NpcSort.Default;
 
     /// <summary>性别筛选强制锁当前 NPC 的性别（没选当前 NPC = 空）。</summary>
@@ -117,18 +120,26 @@
         _sourceCostume >= 0 && _sourceCostume < src.Costumes.Count;
 
     private bool CanBodyClone =>
-        Preset.Selected != null && _bodySourceNpcId != 0 &&
-        Preset.Selected.Id != _bodySourceNpcId &&
-        Host.Npcs.Entries.FirstOrDefault(e => e.Id == _bodySourceNpcId) is { } src &&
-        string.Equals(src.Gender, LockedGender, StringComparison.Ordinal);
+        Preset.Selected != null &&
+        (_bodySourcePreset.Length > 0
+            ? BodyPresets.Find(_bodySourcePreset) != null
+            : _bodySourceNpcId != 0 && Preset.Selected.Id != _bodySourceNpcId &&
+              Host.Npcs.Entries.FirstOrDefault(e => e.Id == _bodySourceNpcId) is { } src &&
+              string.Equals(src.Gender, LockedGender, StringComparison.Ordinal));
+
+    private string BodySourceValue =>
+        _bodySourcePreset.Length > 0 ? PresetValuePrefix + _bodySourcePreset
+        : _bodySourceNpcId == 0 ? "" : _bodySourceNpcId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     protected override void OnInitialized()
     {
         _sourceNpcId = Preset.CloneNpcId;
         _sourceCostume = Preset.CloneCostumeIndex;
         _bodySourceNpcId = Preset.CloneBodyNpcId;
+        _bodySourcePreset = Preset.CloneBodyPreset;
         Preset.Changed += OnChanged;
         Favorites.Changed += OnChanged;
+        BodyPresets.Changed += OnChanged;
         Host.DataChanged += OnChanged;
         L.Changed += OnChanged;
     }
@@ -146,6 +157,8 @@
                 _sourceCostume = Preset.CloneCostumeIndex;
             }
             if (_bodySourceNpcId != Preset.CloneBodyNpcId) _bodySourceNpcId = Preset.CloneBodyNpcId;
+            if (!string.Equals(_bodySourcePreset, Preset.CloneBodyPreset, StringComparison.Ordinal))
+                _bodySourcePreset = Preset.CloneBodyPreset;
             SyncSourcesWithGender();
             StateHasChanged();
         });
@@ -173,6 +186,16 @@
             {
                 _bodySourceNpcId = 0;
                 Preset.SetCloneBodySource(0);
+            }
+        }
+        if (_bodySourcePreset.Length > 0)
+        {
+            var preset = BodyPresets.Find(_bodySourcePreset);
+            var code = MannequinState.GenderCode(gender);
+            if (preset == null || (code != null && !string.Equals(preset.Gender, code, StringComparison.Ordinal)))
+            {
+                _bodySourcePreset = "";
+                Preset.SetCloneBodyPreset("");
             }
         }
     }
@@ -214,8 +237,37 @@
     private IReadOnlyList<SelectOption> SourceNpcOptions() =>
         NpcOptions(new NpcQuery(NullIfEmpty(LockedGender), _cloneSpecies, "", CloneSort), _sourceNpcId);
 
-    private IReadOnlyList<SelectOption> BodySourceNpcOptions() =>
-        NpcOptions(new NpcQuery(NullIfEmpty(LockedGender), _bodySpecies, "", BodySort), _bodySourceNpcId);
+    private IReadOnlyList<SelectOption> BodySourceNpcOptions()
+    {
+        var query = new NpcQuery(NullIfEmpty(LockedGender), _bodySpecies, "", BodySort);
+        var pinned = Favorites.PinNpcs(NpcFilter.ApplyNpcs(Host.Npcs.Entries, query, L.CurrentLanguage));
+        var favCount = 0;
+        while (favCount < pinned.Count && Favorites.IsFavoriteAnyAppearance(pinned[favCount])) favCount++;
+        var list = new List<SelectOption>(pinned.Count + 4) { new("", "") };
+        var hasCurrentNpc = _bodySourceNpcId == 0;
+        for (var i = 0; i < favCount; i++)
+        {
+            if (pinned[i].Id == _bodySourceNpcId) hasCurrentNpc = true;
+            list.Add(NpcLabel(pinned[i]));
+        }
+        // 体型预设排在收藏下面：只列与当前 NPC 同性别的，名字前带 *（候选项值走 preset: 前缀）
+        var gender = MannequinState.GenderCode(LockedGender);
+        if (gender != null)
+            foreach (var preset in BodyPresets.Presets)
+                if (string.Equals(preset.Gender, gender, StringComparison.Ordinal))
+                    list.Add(new SelectOption(PresetValuePrefix + preset.Name, "* " + preset.Name));
+        for (var i = favCount; i < pinned.Count; i++)
+        {
+            if (pinned[i].Id == _bodySourceNpcId) hasCurrentNpc = true;
+            list.Add(NpcLabel(pinned[i]));
+        }
+        if (!hasCurrentNpc)
+        {
+            var current = Host.Npcs.Entries.FirstOrDefault(e => e.Id == _bodySourceNpcId);
+            if (current != null) list.Insert(1, NpcLabel(current));
+        }
+        return list;
+    }
 
     private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
 
@@ -277,12 +329,25 @@
 
     private void OnBodySourceNpcChanged(string? value)
     {
+        if (value != null && value.StartsWith(PresetValuePrefix, StringComparison.Ordinal))
+        {
+            _bodySourceNpcId = 0;
+            _bodySourcePreset = value[PresetValuePrefix.Length..];
+            Preset.SetCloneBodyPreset(_bodySourcePreset);   // 选中即预览预设体型
+            return;
+        }
+        _bodySourcePreset = "";
         _bodySourceNpcId = uint.TryParse(value, out var id) ? id : 0;
         Preset.SetCloneBodySource(_bodySourceNpcId);   // 选中即预览来源体型
     }
 
     private void BodyCloneApply()
     {
+        if (_bodySourcePreset.Length > 0)
+        {
+            Preset.ApplyBodyClonePreset(_bodySourcePreset);
+            return;
+        }
         if (_bodySourceNpcId == 0) return;
         Preset.ApplyBodyClone(_bodySourceNpcId);
     }
@@ -292,6 +357,7 @@
         _disposed = true;
         Preset.Changed -= OnChanged;
         Favorites.Changed -= OnChanged;
+        BodyPresets.Changed -= OnChanged;
         Host.DataChanged -= OnChanged;
         L.Changed -= OnChanged;
     }

@@ -614,7 +614,12 @@ def build():
             }
         else:
             raise SystemExit("no source for slider " + key)
+        # 性别可用性：以源表为准 —— 该性别 EditTable 里没有这条 edit 就是没有（男性缺胸部聚拢 / 胸部位置）；
+        # EXTRA（脸部位置，不在 BodyEditTable 里）两性都有。
+        item["genders"] = ([g for g, e in (("F", ef), ("M", em)) if e is not None]
+                           if (ef is not None or em is not None) else ["F", "M"])
         item.update({
+            "hidden": ui["hidden"], "category": ui["category"], "order": ui["order"],
             "min": ui["min"], "max": ui["max"], "neutral": ui["neutral"], "step": ui.get("step", 1),
         })
         sliders.append(item)

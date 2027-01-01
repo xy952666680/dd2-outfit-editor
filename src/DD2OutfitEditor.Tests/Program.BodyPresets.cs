@@ -1,4 +1,5 @@
 using DD2OutfitEditor.Core;
+using DD2OutfitEditor.Web;
 
 namespace DD2OutfitEditor.Tests;
 
@@ -72,6 +73,78 @@ internal static partial class Program
             Check("bp.newerDeleteRefused", !newerStore.Delete("A"));
             Eq("bp.newerReadOnly", raw, File.ReadAllText(newer));
             Check("bp.newerBackup", Directory.GetFiles(root, "newer.json.v99-backup-*.json").Length == 1);
+
+            // ── 体型克隆来源 = 体型预设：预览 / 应用（记一步可撤销）/ 该性别没有的滑块不改 / 互斥与清空 ──
+            var clonePath = Path.Combine(root, "clone-presets.json");
+            var cloneStore = new BodyPresetStore(clonePath);
+            var fValues = new Dictionary<string, double>
+            {
+                ["General_Height_Height"] = 195,
+                ["Core_Torso_Bust__Distance"] = 50,
+                ["Core_Torso_Bust__Vertical"] = -30,
+            };
+            Check("bp.clone.seedF", cloneStore.Add("女预设", "F", "sim", fValues));
+            Check("bp.clone.seedM", cloneStore.Add("男预设", "M", "sim", new Dictionary<string, double> { ["General_Height_Height"] = 170 }));
+
+            var host = new AppHost();
+            host.Npcs.UseEntries([
+                new NpcEntry("女A", 2001u, null, [new NpcCostume(1, new Dictionary<string, uint>())], "Female", "Human", true,
+                    [new NpcAppearance(0, "女A", "Female", "Human", null, [])]),
+                new NpcEntry("男B", 2002u, null, [new NpcCostume(1, new Dictionary<string, uint>())], "Male", "Human", true,
+                    [new NpcAppearance(0, "男B", "Male", "Human", null, [])]),
+            ]);
+            var ws = new WorkspaceState(host, new EditStore());
+            var app = new AppState(ws, host, new NpcEditStore(root), null, null, null, null, cloneStore);
+            var preset = new NpcPresetState(app);
+
+            preset.Select(2001u, 0);
+            preset.SetCloneBodyPreset("女预设");
+            Eq("bp.clone.presetSet", "女预设", preset.CloneBodyPreset);
+            Eq("bp.clone.presetClearsNpc", 0u, preset.CloneBodyNpcId);
+            Check("bp.clone.hasSource", preset.HasBodyCloneSource);
+            var uiF = preset.CloneBodySourceUi;
+            Check("bp.clone.previewF", uiF != null && uiF["General_Height_Height"] == 195 &&
+                uiF["Core_Torso_Bust__Distance"] == 50 && uiF["Core_Torso_Bust__Vertical"] == -30);
+            // 换个 NPC 来源 → 清掉预设来源
+            preset.SetCloneBodySource(2002u);
+            Check("bp.clone.npcClearsPreset", preset.CloneBodyPreset == "" && preset.CloneBodyNpcId == 2002u &&
+                preset.CloneBodySourceUi != null);
+            // 清空预览：两种来源一起清
+            preset.SetCloneBodyPreset("女预设");
+            preset.ClearClonePreview();
+            Check("bp.clone.clearAll", preset.CloneBodyPreset == "" && preset.CloneBodyNpcId == 0u &&
+                preset.CloneBodySourceUi == null);
+
+            // 应用到女性 NPC：可用滑块全部写入，记一步、可撤销
+            preset.Select(2001u, 0);
+            preset.SetCloneBodyPreset("女预设");
+            Check("bp.clone.applyF", preset.ApplyBodyClonePreset("女预设"));
+            Eq("bp.clone.applyF.height", 195d, preset.NpcBodyUi["General_Height_Height"]);
+            Eq("bp.clone.applyF.bustDist", 50d, preset.NpcBodyUi["Core_Torso_Bust__Distance"]);
+            Eq("bp.clone.applyF.bustVert", -30d, preset.NpcBodyUi["Core_Torso_Bust__Vertical"]);
+            Eq("bp.clone.applyF.steps", 1, preset.StepCount);
+            preset.Undo();
+            Eq("bp.clone.applyF.undo", 180d, preset.NpcBodyUi["General_Height_Height"]);
+            Eq("bp.clone.applyF.undoSteps", 0, preset.StepCount);
+
+            // 应用到男性 NPC（预设是女那份）：可用滑块写入；男性没有的胸部聚拢 / 胸部位置保持原值、预览也不改
+            preset.Select(2002u, 0);
+            preset.SetCloneBodyPreset("女预设");
+            var uiM = preset.CloneBodySourceUi;
+            Check("bp.clone.previewM.skipUnavailable", uiM != null && uiM["General_Height_Height"] == 195 &&
+                uiM["Core_Torso_Bust__Distance"] == 0 && uiM["Core_Torso_Bust__Vertical"] == 0,
+                uiM == null ? "null" : $"{uiM["Core_Torso_Bust__Distance"]}/{uiM["Core_Torso_Bust__Vertical"]}");
+            Check("bp.clone.applyM", preset.ApplyBodyClonePreset("女预设"));
+            Eq("bp.clone.applyM.height", 195d, preset.NpcBodyUi["General_Height_Height"]);
+            Eq("bp.clone.applyM.bustDistKept", 0d, preset.NpcBodyUi["Core_Torso_Bust__Distance"]);
+            Eq("bp.clone.applyM.bustVertKept", 0d, preset.NpcBodyUi["Core_Torso_Bust__Vertical"]);
+            // 预设不存在 → 应用 false、来源设不上
+            preset.SetCloneBodyPreset("不存在");
+            Check("bp.clone.missingPreset", preset.CloneBodyPreset == "" && !preset.ApplyBodyClonePreset("不存在"));
+
+            preset.Dispose();
+            ws.Dispose();
+            app.Dispose();
         }
         finally
         {

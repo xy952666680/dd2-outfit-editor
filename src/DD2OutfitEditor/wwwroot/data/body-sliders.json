@@ -1,6 +1,6 @@
 {
  "version": 2,
- "generated_at": "2026-12-26 20:55:13",
+ "generated_at": "2027-01-01 23:09:17",
  "source": "pak: natives/STM/AppSystem/CharaEdit/ch000/EditTable/BodyEditTable_{Female,Male}.user.3 + BodyScaleFormula + EditInfluenceMap（见 res/probe/data/body-edittable/）；gain/range 由 body_trace_measured 算",
  "orientation": "raw source（upper=源表 _Upper / lower=源表 _Lower，未做翻转）；方向换算看 ui2f",
  "ui2f": {
@@ -9240,6 +9240,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "body",
    "order": 0,
@@ -13640,6 +13644,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": true,
    "category": null,
    "order": 999,
@@ -15440,6 +15448,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "body",
    "order": 1,
@@ -16920,6 +16932,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 208,
@@ -19040,6 +19056,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": true,
    "category": null,
    "order": 999,
@@ -19560,6 +19580,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 211,
@@ -21000,6 +21024,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "body",
    "order": 4,
@@ -21840,6 +21868,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 210,
@@ -22200,6 +22232,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "lower",
    "order": 301,
@@ -22640,6 +22676,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "lower",
    "order": 300,
@@ -24120,6 +24160,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 202,
@@ -24960,6 +25004,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 200,
@@ -25480,6 +25528,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 206,
@@ -26000,6 +26052,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 207,
@@ -26280,6 +26336,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "head",
    "order": 104,
@@ -26520,6 +26580,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "head",
    "order": 105,
@@ -27640,6 +27704,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "body",
    "order": 5,
@@ -28880,6 +28948,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "body",
    "order": 7,
@@ -29560,6 +29632,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "lower",
    "order": 304,
@@ -29680,6 +29756,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "head",
    "order": 100,
@@ -29800,6 +29880,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "head",
    "order": 103,
@@ -29920,6 +30004,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "head",
    "order": 101,
@@ -30040,6 +30128,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "head",
    "order": 102,
@@ -30400,6 +30492,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "lower",
    "order": 305,
@@ -30680,6 +30776,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "body",
    "order": 3,
@@ -31040,6 +31140,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "lower",
    "order": 302,
@@ -31160,6 +31264,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": true,
    "category": null,
    "order": 999,
@@ -31360,6 +31468,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 201,
@@ -31560,6 +31672,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 203,
@@ -31719,6 +31835,9 @@
     "M": []
    },
    "drives": [],
+   "genders": [
+    "F"
+   ],
    "hidden": true,
    "category": null,
    "order": 999,
@@ -31878,6 +31997,9 @@
     "M": []
    },
    "drives": [],
+   "genders": [
+    "F"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 204,
@@ -32037,6 +32159,9 @@
     "M": []
    },
    "drives": [],
+   "genders": [
+    "F"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 205,
@@ -32077,6 +32202,10 @@
    "drives": [
     "General_Fat_Upper_Mass",
     "General_Fat_Upper_Subcutaneous"
+   ],
+   "genders": [
+    "F",
+    "M"
    ],
    "hidden": false,
    "category": "body",
@@ -32119,6 +32248,10 @@
     "Arms__0__Legs_Arms_Thickness_Upper",
     "Arms__0__Legs_Arms_Thickness_Lower"
    ],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "upper",
    "order": 209,
@@ -32159,6 +32292,10 @@
    "drives": [
     "Arms__0__Legs_Legs_Thickness_Upper",
     "Arms__0__Legs_Legs_Thickness_Lower"
+   ],
+   "genders": [
+    "F",
+    "M"
    ],
    "hidden": false,
    "category": "lower",
@@ -32284,6 +32421,10 @@
     ]
    },
    "drives": [],
+   "genders": [
+    "F",
+    "M"
+   ],
    "hidden": false,
    "category": "head",
    "order": 106,

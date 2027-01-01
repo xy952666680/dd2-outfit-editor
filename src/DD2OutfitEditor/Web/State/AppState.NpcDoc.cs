@@ -12,6 +12,7 @@ public sealed partial class AppState
 {
     private AppHost _npcHost = null!;
     private NpcEditStore _npcStore = null!;
+    private BodyPresetStore? _bodyPresets;
     private volatile bool _pendingNpcManChanged;
 
     private volatile string? _saveError;
@@ -47,8 +48,10 @@ public sealed partial class AppState
     // 克隆区选中的来源（NPC id + 套下标，0 / -1 = 没选）：选中即预览来源套，没有预览开关
     private uint _cloneNpcId;
     private int _cloneCostume;
-    // 体型克隆区选中的来源 NPC（0 = 没选）：选中即预览来源体型
+    // 体型克隆区选中的来源 NPC（0 / -1 = 没选）：选中即预览来源体型，没有预览开关
     private uint _cloneBodyNpcId;
+    // 体型克隆区选中的来源体型预设名（空 = 没选；与来源 NPC 互斥）
+    private string _cloneBodyPreset = "";
 
     // 「对照」按下状态：假人显示当前 NPC 的原表外观（原始七槽 + 原始发型）；只影响 3D
     private bool _compareOriginal;
@@ -179,10 +182,11 @@ public sealed partial class AppState
         lock (_gate)
         {
             hadNpc = _cloneNpcId != 0;
-            hadBody = _cloneBodyNpcId != 0;
+            hadBody = _cloneBodyNpcId != 0 || _cloneBodyPreset.Length > 0;
             _cloneNpcId = 0;
             _cloneCostume = 0;
             _cloneBodyNpcId = 0;
+            _cloneBodyPreset = "";
         }
         if (!hadNpc && !hadBody) return;
         if (hadBody) RequestPreviewRefreshFromNpcDoc();
@@ -223,42 +227,125 @@ public sealed partial class AppState
     /// <summary>体型克隆区选的来源 NPC（0 = 没选）。</summary>
     public uint CloneBodyNpcId { get { lock (_gate) return _cloneBodyNpcId; } }
 
-    /// <summary>体型克隆区选了来源 NPC（假人预览跟着来源体型走）。</summary>
+    /// <summary>体型克隆区选的来源体型预设名（空 = 没选；与来源 NPC 互斥）。</summary>
+    public string CloneBodyPreset { get { lock (_gate) return _cloneBodyPreset; } }
+
+    /// <summary>体型克隆区选了来源（来源 NPC 或体型预设；假人预览跟着来源体型走）。</summary>
     public bool HasBodyCloneSource
     {
         get
         {
             uint id;
-            lock (_gate) id = _cloneBodyNpcId;
+            string preset;
+            lock (_gate)
+            {
+                id = _cloneBodyNpcId;
+                preset = _cloneBodyPreset;
+            }
+            if (preset.Length > 0) return _bodyPresets?.Find(preset) != null;
             return id != 0 && _npcHost.Npcs.Entries.Any(e => e.Id == id);
         }
     }
 
-    /// <summary>体型克隆区换了来源 NPC：记下来并让 3D 预览推一帧（选中即预览，没有预览开关）。</summary>
+    /// <summary>体型克隆区换了来源 NPC：记下来并让 3D 预览推一帧（选中即预览，没有预览开关）；清掉预设来源。</summary>
     public void SetCloneBodySource(uint npcId)
     {
         var exists = npcId != 0 && _npcHost.Npcs.Entries.Any(e => e.Id == npcId);
+        bool changed;
         lock (_gate)
         {
             var next = exists ? npcId : 0;
-            if (_cloneBodyNpcId == next) return;
+            changed = _cloneBodyNpcId != next || _cloneBodyPreset.Length > 0;
             _cloneBodyNpcId = next;
+            _cloneBodyPreset = "";
         }
+        if (!changed) return;
         RequestPreviewRefreshFromNpcDoc();
         PublishNpc();
     }
 
-    /// <summary>体型克隆预览：来源 NPC 的体型 UI 值（草稿 → 已应用 → 原表；体型按角色一份，不分外观）；没选回 null。</summary>
+    /// <summary>体型克隆区换了来源体型预设：记下来并让 3D 预览推一帧；清掉来源 NPC。空名 / 找不到 = 清空。</summary>
+    public void SetCloneBodyPreset(string? name)
+    {
+        name = name?.Trim() ?? "";
+        var next = name.Length == 0 ? "" : (_bodyPresets?.Find(name)?.Name ?? "");
+        bool changed;
+        lock (_gate)
+        {
+            changed = !string.Equals(_cloneBodyPreset, next, StringComparison.Ordinal) || _cloneBodyNpcId != 0;
+            _cloneBodyPreset = next;
+            _cloneBodyNpcId = 0;
+        }
+        if (!changed) return;
+        RequestPreviewRefreshFromNpcDoc();
+        PublishNpc();
+    }
+
+    /// <summary>
+    /// 体型克隆预览：来源 NPC 的体型 UI 值（草稿 → 已应用 → 原表；体型按角色一份，不分外观），
+    /// 或来源体型预设的滑块值（叠在当前体身上：该性别没有的滑块保持当前值）；没选回 null。
+    /// </summary>
     public IReadOnlyDictionary<string, double>? CloneBodySourceUi
     {
         get
         {
             lock (_gate)
             {
+                if (_cloneBodyPreset.Length > 0)
+                {
+                    var preset = _bodyPresets?.Find(_cloneBodyPreset);
+                    if (preset == null) return null;
+                    var gender = MannequinState.GenderCode(Selected?.Gender) ?? _bodyNpcGender ?? "F";
+                    var baseMap = _selectedId != 0 ? BodyViewLocked(_selectedId, _appearanceIndex) : BodySnapshot(true, gender);
+                    return WithPresetValues(baseMap, preset, gender);
+                }
                 if (_cloneBodyNpcId == 0 || _npcHost.Npcs.Entries.All(e => e.Id != _cloneBodyNpcId)) return null;
                 return EffectiveBodyUiLocked(_cloneBodyNpcId);
             }
         }
+    }
+
+    /// <summary>在 baseMap（当前值）上叠加预设的可用滑块值（按 gender 量化）；该性别没有的滑块保持 baseMap 原值。</summary>
+    private static Dictionary<string, double> WithPresetValues(
+        IReadOnlyDictionary<string, double> baseMap, BodyPreset preset, string gender)
+    {
+        var result = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var slider in BodySliderCatalog.Sliders)
+        {
+            var value = baseMap.TryGetValue(slider.Key, out var b) ? b : slider.Neutral;
+            if (slider.Available(gender) && preset.Values.TryGetValue(slider.Key, out var v))
+                value = BodySliderMath.Quantize(slider, gender, v);
+            result[slider.Key] = value;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 体型克隆的「应用」（来源 = 体型预设）：把预设的可用滑块写进**当前 NPC 当前外观的体型草稿**
+    /// （记一步、可撤销，不落盘；顶部「保存」才进 npc-edits.json）；该性别没有的滑块不改。预设不存在 / 没选 NPC → false。
+    /// </summary>
+    public bool ApplyBodyClonePreset(string? name)
+    {
+        name = name?.Trim() ?? "";
+        var preset = name.Length == 0 ? null : _bodyPresets?.Find(name);
+        if (preset == null) return false;
+        Dictionary<string, double> sourceUi;
+        lock (_gate)
+        {
+            if (_selectedId == 0) return false;
+            var gender = MannequinState.GenderCode(Selected?.Gender) ?? _bodyNpcGender;
+            if (gender is not ("M" or "F")) return false;
+            var before = BodyViewLocked(_selectedId, _appearanceIndex);
+            sourceUi = WithPresetValues(before, preset, gender);
+            if (BodyEqual(before, sourceUi)) return false;
+            if (!_history.RecordBody(_selectedId, _costumeIndex, before, sourceUi)) return false;
+            if (!_npcBodyDrafts.TryGetValue(_selectedId, out var byApp)) _npcBodyDrafts[_selectedId] = byApp = new();
+            byApp[_appearanceIndex] = CopyBody(sourceUi);
+        }
+        ApplyNpcBodyDraftFromNpcDoc(_selectedId, _appearanceIndex, sourceUi);
+        SyncMannequin();
+        PublishNpc();
+        return true;
     }
 
     /// <summary>
@@ -319,6 +406,7 @@ public sealed partial class AppState
                 _cloneNpcId = 0;        // 换 / 取消 NPC：克隆预览的来源作废（预览只属于原来那个 NPC 的编辑现场）
                 _cloneCostume = 0;
                 _cloneBodyNpcId = 0;
+                _cloneBodyPreset = "";
             }
             if (exists && !sameNpc) DraftLocked(npcId, 0);
         }

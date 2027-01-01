@@ -64,7 +64,8 @@ public sealed partial class ApiServer
             sp.GetRequiredService<NewAssetState>(),
             sp.GetRequiredService<SceneAssembler>(),
             sp.GetRequiredService<MeshLookup>(),
-            sp.GetRequiredService<Localizer>()));
+            sp.GetRequiredService<Localizer>(),
+            sp.GetRequiredService<BodyPresetStore>()));
         builder.Services.AddSingleton<LeftListState>();
         builder.Services.AddSingleton<MeshLookup>();
         builder.Services.AddSingleton<StyleComponents>();

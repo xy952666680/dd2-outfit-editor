@@ -217,6 +217,10 @@
     .mq-preset-err { color: var(--danger); font-size: var(--fs-body); line-height: 1; }
     .mq-preset-ask { color: var(--fg); font-size: var(--fs-body); line-height: 1.5; overflow-wrap: anywhere; }
     .mq-pbtns { display: flex; justify-content: center; gap: var(--sp-2); }
+    /* 当前性别没有的滑块（body-sliders.json genders）：整行灰掉、不可操作 */
+    .mq-f.off .mqlab, .mq-f.off .mq-num { color: var(--fg-off); }
+    .mq-f.off .mq-num { background-color: var(--bg-0); opacity: .55; }
+    .mq-f.off .ui-range { opacity: .4; }
     .mq-body {
         display: flex;
         flex-direction: column;
@@ -342,20 +346,21 @@
         <div class="mq-body mq-scroll">
             @foreach (var slider in BodySliderCatalog.InCategory(BodyTab))
             {
-                <div class="mq-f" @key="slider.Key">
+                var available = slider.Available(Mannequin.Gender);
+                <div class="mq-f @(available ? "" : "off")" @key="slider.Key">
                     <div class="mq-fhead">
                         <span class="mqlab">@SliderLabel(slider)</span>
-                        @* 数值可填：回车 / 失焦提交，按滑块步长对齐并夹到该性别工具范围（BodySliderMath.Quantize） *@
+                        @* 数值可填：回车 / 失焦提交，按滑块步长对齐并夹到该性别工具范围（BodySliderMath.Quantize）；该性别没有的滑块禁用 *@
                         <input class="ui-input mq-val mq-num" type="number" data-body-out="@slider.Key"
                                min="@Num(slider.RangeMin(Mannequin.Gender))" max="@Num(slider.RangeMax(Mannequin.Gender))" step="@Num(slider.Step)"
-                               value="@BodyText(slider)"
+                               value="@BodyText(slider)" disabled="@(!available)"
                                @onchange="args => OnBodyNumber(slider, args)" />
                     </div>
                     @* 轨道绿段 = 游戏 UI 能拖的范围（slider.Min/Max），超出段白色；滑条范围 = 该性别工具范围（slider.RangeMin/Max = 量程按 gain 折回 UI） *@
                     <UiSlider data-body-key="@slider.Key"
                               Min="@slider.RangeMin(Mannequin.Gender)" Max="@slider.RangeMax(Mannequin.Gender)" Step="@slider.Step"
                               BandMin="@slider.Min" BandMax="@slider.Max"
-                              Value="@BodyValue(slider)"
+                              Value="@BodyValue(slider)" Disabled="@(!available)"
                               Input="args => OnBodyInput(slider, args)"
                               Change="args => OnBodyChange(slider, args)" />
                 </div>
@@ -674,6 +679,7 @@
 
     private void OnBodyInput(BodySliderDef slider, ChangeEventArgs args)
     {
+        if (!slider.Available(Mannequin.Gender)) return;
         if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var value)) return;
         BeginBodyStep();
@@ -683,6 +689,7 @@
     /// <summary>滑条松手（change 事件）：拖动期间只记开始前的值，松手才收成一步（NPC编辑 模式记进预设的草稿历史）。</summary>
     private void OnBodyChange(BodySliderDef slider, ChangeEventArgs args)
     {
+        if (!slider.Available(Mannequin.Gender)) return;
         if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var value)) return;
         BeginBodyStep();
@@ -693,6 +700,7 @@
     /// <summary>数值框可填：回车 / 失焦触发 change；解析不了就重绘把原值写回框里。</summary>
     private async Task OnBodyNumber(BodySliderDef slider, ChangeEventArgs args)
     {
+        if (!slider.Available(Mannequin.Gender)) return;
         if (!double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var value))
         {
@@ -763,6 +771,12 @@
         var values = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var slider in BodySliderCatalog.Sliders)
         {
+            // 该性别没有的滑块（如男性胸部聚拢 / 胸部位置）：灰掉不可编辑，套预设也不改它的值
+            if (!slider.Available(Mannequin.Gender))
+            {
+                values[slider.Key] = Body.Get(PanelMode.IsNpcEdit, BodyGender, slider);
+                continue;
+            }
             var raw = preset.Values.TryGetValue(slider.Key, out var value) ? value : slider.Neutral;
             values[slider.Key] = BodySliderMath.Quantize(slider, Mannequin.Gender, raw);
         }

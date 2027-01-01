@@ -19,7 +19,8 @@ public sealed record BodySliderDef(
     double GainF = 1, double GainM = 1,
     double RangeFMin = double.NaN, double RangeFMax = double.NaN,
     double RangeMMin = double.NaN, double RangeMMax = double.NaN,
-    double SourceLo = double.NaN, double SourceHi = double.NaN)
+    double SourceLo = double.NaN, double SourceHi = double.NaN,
+    string[]? Genders = null)
 {
     /// <summary>该性别（"M" 只认 M，其余按 F）的工具滑块范围下界。</summary>
     public double RangeMin(string? gender) =>
@@ -29,6 +30,10 @@ public sealed record BodySliderDef(
         gender == "M" ? (double.IsNaN(RangeMMax) ? Max : RangeMMax) : (double.IsNaN(RangeFMax) ? Max : RangeFMax);
     /// <summary>该性别的 gain（UI ±100 实际走完量程的几成）。</summary>
     public double Gain(string? gender) => gender == "M" ? GainM : GainF;
+
+    /// <summary>该性别有没有这条滑块（`body-sliders.json` 的 `genders`；源表里该性别没有这条 edit 就是没有，如男性缺胸部聚拢 / 胸部位置）。</summary>
+    public bool Available(string? gender) =>
+        Genders is null || Genders.Length == 0 || Genders.Contains(gender == "M" ? "M" : "F", StringComparer.Ordinal);
 }
 
 public static class BodySliderCatalog
@@ -83,6 +88,9 @@ public static class BodySliderCatalog
                     ? v.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
                     : [];
                 bool Hidden() => item.TryGetProperty("hidden", out var v) && v.ValueKind == JsonValueKind.True;
+                string[]? Genders() => item.TryGetProperty("genders", out var v) && v.ValueKind == JsonValueKind.Array
+                    ? v.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
+                    : null;
                 uint Hash() => item.TryGetProperty("hash", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetUInt32(out var h) ? h : 0u;
                 var key = Get("key");
                 if (string.IsNullOrEmpty(key)) continue;
@@ -110,7 +118,7 @@ public static class BodySliderCatalog
                     min, max, Num("neutral", 0), (int)Num("order", 0), Drives(), Hidden(), Hash(),
                     Num("step", 1), a, b, GainOf("F"), GainOf("M"),
                     Pair("range", "F", false), Pair("range", "F", true),
-                    Pair("range", "M", false), Pair("range", "M", true), srcLo, srcHi));
+                    Pair("range", "M", false), Pair("range", "M", true), srcLo, srcHi, Genders()));
                 }
                 catch (Exception e)
                 {

@@ -46,9 +46,12 @@ public sealed class NpcPresetState : IDisposable
     public bool HasCloneSource => _app.HasCloneSource;
     public void SetCloneSource(uint npcId, int costumeIndex) => _app.SetCloneSource(npcId, costumeIndex);
     public uint CloneBodyNpcId => _app.CloneBodyNpcId;
+    public string CloneBodyPreset => _app.CloneBodyPreset;
     public bool HasBodyCloneSource => _app.HasBodyCloneSource;
     public void SetCloneBodySource(uint npcId) => _app.SetCloneBodySource(npcId);
+    public void SetCloneBodyPreset(string? name) => _app.SetCloneBodyPreset(name);
     public IReadOnlyDictionary<string, double>? CloneBodySourceUi => _app.CloneBodySourceUi;
+    public bool ApplyBodyClonePreset(string? name) => _app.ApplyBodyClonePreset(name);
     public bool ApplyBodyClone(uint sourceNpcId) => _app.ApplyBodyClone(sourceNpcId);
 
     public void Select(uint npcId, int appearanceIndex = 0) => _app.Select(npcId, appearanceIndex);
