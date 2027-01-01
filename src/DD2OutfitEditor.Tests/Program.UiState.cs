@@ -141,6 +141,30 @@ internal static partial class Program
         Eq("ui.bodyStep.empty.noEvent", bSnapshotEvents, events);
         app.BodyCancelStep();
 
+        // 动作按钮 = 进出开关：进动作页再点一次退出，回进动作页之前的模式（模拟 / NPC编辑）
+        {
+            var ah2 = new AppHost();
+            var aw2 = new WorkspaceState(ah2, new EditStore());
+            var a2 = new AppState(aw2);
+            var c2 = new EditorContext(a2);
+            Eq("panel.initial", CharacterPanelMode.Simulate, a2.PanelMode);
+            c2.ToggleActionPanel();
+            Eq("panel.action.on", CharacterPanelMode.Action, a2.PanelMode);
+            c2.ToggleActionPanel();
+            Eq("panel.action.off", CharacterPanelMode.Simulate, a2.PanelMode);
+            a2.SetPanelMode(CharacterPanelMode.NpcEdit);
+            c2.ToggleActionPanel();
+            Eq("panel.npc.action", CharacterPanelMode.Action, a2.PanelMode);
+            c2.ToggleActionPanel();
+            Eq("panel.npc.back", CharacterPanelMode.NpcEdit, a2.PanelMode);
+            a2.SetPanelMode(CharacterPanelMode.Simulate);
+            a2.SetPanelMode(CharacterPanelMode.Action);
+            c2.ToggleActionPanel();
+            Eq("panel.set.action.toggleBack", CharacterPanelMode.Simulate, a2.PanelMode);
+            c2.Dispose();
+            aw2.Dispose();
+        }
+
         ctx.Dispose();
         workspace.Dispose();
     }

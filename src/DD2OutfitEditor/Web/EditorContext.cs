@@ -111,6 +111,8 @@ public sealed class EditorContext : IDisposable
     public void SetBatchActive(bool active) => _app.SetBatchActive(active);
     public void EditFromMannequin(StyleRow row) => _app.EditFromMannequin(row);
     public void SetPanelMode(CharacterPanelMode mode) => _app.SetPanelMode(mode);
+    /// <summary>角色面板「动作」按钮：进 / 出动作页的开关（已在动作页再点一次回模拟 / NPC编辑）。</summary>
+    public void ToggleActionPanel() => _app.ToggleActionPanel();
 
     /// <summary>开/关假人（显示矩阵的另一半输入）：状态在 AppState 假人切片，一次提交广播。</summary>
     public void ToggleMannequin() => _app.ToggleMannequin();

@@ -116,6 +116,8 @@ public sealed partial class AppState : IDisposable
     private StyleRow? _npcEquip;
     private bool _batch;
     private CharacterPanelMode _panelMode = CharacterPanelMode.Simulate;
+    /// <summary>进动作页之前那个模式（模拟 / NPC编辑）；「动作」按钮再点一次退出时回到它。</summary>
+    private CharacterPanelMode _panelBeforeAction = CharacterPanelMode.Simulate;
 
     private long _navVersion;
     private long _focusVersion;

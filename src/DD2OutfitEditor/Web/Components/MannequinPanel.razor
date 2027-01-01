@@ -218,7 +218,7 @@
             <button type="button" class="ui-btn ui-tog on"
                     data-tip="@L.T("mq.visible")" @onclick="ToggleVisible">@L.T(Mannequin.Visible ? "mq.hideChar" : "mq.showChar")</button>
             <button type="button" class="ui-btn ui-tog @(PanelMode.IsAction ? "on" : "")"
-                    data-tip="@L.T("mq.actionTip")" @onclick='() => Context.SetPanelMode(CharacterPanelMode.Action)'>@L.T("mq.tabAction")</button>
+                    data-tip="@L.T("mq.actionTip")" @onclick="() => Context.ToggleActionPanel()">@L.T("mq.tabAction")</button>
         </div>
 
         @* 第 3 行：同装备修改页四按钮，作用在 NPC 修改上 —— 只在 NPC编辑 模式下可用、只作用当前 NPC（套 + 外观）：

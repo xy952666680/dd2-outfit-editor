@@ -202,18 +202,40 @@ public sealed partial class AppState
         Commit(change, nameof(EditFromMannequin), leftChanged, panelChanged);
     }
 
-    /// <summary>切角色面板模式（模拟 / NPC编辑 / 动作）。</summary>
+    /// <summary>切角色面板模式（模拟 / NPC编辑 / 动作）。进动作页时记住来时的模式（供「动作」按钮再点退出）。</summary>
     public void SetPanelMode(CharacterPanelMode mode)
     {
         bool panelChanged;
         lock (_gate)
         {
             panelChanged = _panelMode != mode;
+            if (panelChanged && mode == CharacterPanelMode.Action) _panelBeforeAction = _panelMode;
             _panelMode = mode;
         }
         if (panelChanged && _npcHost != null) ApplyNpcPanelModeChangeNoPublish();
         var change = AppChange.Panel | (panelChanged ? AppChange.Man : AppChange.None);
         if (panelChanged && _npcHost != null) change |= AppChange.NpcDoc;
         Commit(change, nameof(SetPanelMode), panelChanged: panelChanged);
+    }
+
+    /// <summary>角色面板「动作」按钮 = 开关：不在动作页 → 进动作页（记下来时模式）；已在动作页 → 退出，回模拟 / NPC编辑。</summary>
+    public void ToggleActionPanel()
+    {
+        lock (_gate)
+        {
+            if (_panelMode == CharacterPanelMode.Action)
+                _panelMode = _panelBeforeAction == CharacterPanelMode.Action
+                    ? CharacterPanelMode.Simulate
+                    : _panelBeforeAction;
+            else
+            {
+                _panelBeforeAction = _panelMode;
+                _panelMode = CharacterPanelMode.Action;
+            }
+        }
+        if (_npcHost != null) ApplyNpcPanelModeChangeNoPublish();
+        var change = AppChange.Panel | AppChange.Man;
+        if (_npcHost != null) change |= AppChange.NpcDoc;
+        Commit(change, nameof(ToggleActionPanel), panelChanged: true);
     }
 }

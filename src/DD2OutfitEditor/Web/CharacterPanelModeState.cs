@@ -35,6 +35,8 @@ public sealed class CharacterPanelModeState
     public void SetSimulate() => _app.SetPanelMode(CharacterPanelMode.Simulate);
     public void SetNpcEdit() => _app.SetPanelMode(CharacterPanelMode.NpcEdit);
     public void SetAction() => _app.SetPanelMode(CharacterPanelMode.Action);
+    /// <summary>「动作」按钮：进 / 出动作页的开关（退出回进动作页之前的模式）。</summary>
+    public void ToggleAction() => _app.ToggleActionPanel();
 
     internal void NotifyChanged() => Changed?.Invoke();
 }
