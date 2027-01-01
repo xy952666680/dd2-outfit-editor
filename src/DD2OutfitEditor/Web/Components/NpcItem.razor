@@ -38,12 +38,23 @@
                     @for (var i = 0; i < costume.Equip.Count; i++)
                     {
                         var eq = costume.Equip[i];
-                        var last = i == costume.Equip.Count - 1;
-                        <div class="np-eq @(eq.Sel ? "sel" : "")" @key="eq.Category"
+                        <div class="np-eq @(eq.Sel ? "sel" : "") @(eq.Fav ? "fav" : "")" @key="eq.Category"
                              @onclick="() => OnOpenStyle.InvokeAsync(eq)">
-                            <span class="fe-g @(last ? "e" : "ec")"></span>
                             <span class="np-eq-cat">@StyleTerms.Category(eq.Category)</span>
-                            <span class="np-eq-name @(eq.Fav ? "fav" : "")" data-tip="@eq.Row.DisplayTip">@eq.Row.DisplayName</span>
+                            <span class="np-eq-name" data-tip="@eq.Row.DisplayTip">@eq.Row.DisplayName</span>
+                            <div class="lp-badges">
+                                @if (eq.Draft)
+                                {
+                                    <span class="lp-draft">@L.T("list.draftBadge")</span>
+                                }
+                                @if (eq.Edited)
+                                {
+                                    <span class="lp-edited">@L.T("list.editedBadge")</span>
+                                }
+                            </div>
+                            <button type="button" class="lp-star @(eq.Fav ? "on" : "")"
+                                    data-tip="@(eq.Fav ? L.T("editor.favOnTip") : L.T("editor.favTip"))"
+                                    @onclick="() => OnToggleStyleFavorite.InvokeAsync(eq)" @onclick:stopPropagation="true"></button>
                         </div>
                     }
                 </div>
@@ -65,6 +76,7 @@
     [Parameter] public EventCallback<int> OnPickCostume { get; set; }
     [Parameter] public EventCallback<NpcEquipView> OnOpenStyle { get; set; }
     [Parameter] public EventCallback<NpcRow> OnToggleFavorite { get; set; }
+    [Parameter] public EventCallback<NpcEquipView> OnToggleStyleFavorite { get; set; }
 
     private readonly record struct Snap(
         NpcRow Row, bool Open, bool Fav, bool Draft, bool Edited, string Lang,

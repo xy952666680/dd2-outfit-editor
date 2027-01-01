@@ -142,6 +142,33 @@ public sealed partial class AppState
     }
 
     /// <summary>
+    /// 某 (NPC, 套) 每个分类槽位的「已修改 / 编辑中」状态（左栏 NPC 列表展开区装备行徽标）：
+    /// 已修改 = 该槽在已应用改动里（`_applied` 有这一格）；编辑中 = 该槽草稿偏离「原表 + 已应用」基线
+    /// （与 <see cref="HasDraftLocked"/> 同一口径）。
+    /// </summary>
+    public IReadOnlyDictionary<string, NpcSlotState> SlotStates(uint npcId, int costumeIndex)
+    {
+        var result = new Dictionary<string, NpcSlotState>(StringComparer.Ordinal);
+        if (npcId == 0) return result;
+        lock (_gate)
+        {
+            Dictionary<string, string?>? over = null;
+            if (_applied.TryGetValue(npcId, out var appliedBySet)) appliedBySet.TryGetValue(costumeIndex, out over);
+            Dictionary<string, string?>? draft = null;
+            if (_drafts.TryGetValue(npcId, out var draftBySet)) draftBySet.TryGetValue(costumeIndex, out draft);
+            var baseline = Baseline(npcId, costumeIndex, withApplied: true);
+            foreach (var c in MannequinState.NpcPresetCategories)
+            {
+                var edited = over != null && over.ContainsKey(c);
+                var inDraft = draft != null &&
+                              !string.Equals(draft.GetValueOrDefault(c), baseline.GetValueOrDefault(c), StringComparison.Ordinal);
+                result[c] = new NpcSlotState(edited, inDraft);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
     /// 丢弃克隆预览（套装来源 + 体型来源一起清；两个都没选时什么都不做）。
     /// 克隆页签「选中即预览」只在克隆页内有效：离开克隆页 / 切出 NPC编辑 / 换或取消 NPC 都调这个，
     /// 假人立刻还原成当前 NPC 的草稿外观。
@@ -1079,3 +1106,6 @@ public sealed partial class AppState
         return appEdits.Count > 0 ? appEdits : null;
     }
 }
+
+/// <summary>某 (NPC, 套, 分类) 槽位的状态：<see cref="Edited"/> = 已应用落盘改动，<see cref="Draft"/> = 有未保存草稿（偏离已应用基线）。</summary>
+public readonly record struct NpcSlotState(bool Edited, bool Draft);

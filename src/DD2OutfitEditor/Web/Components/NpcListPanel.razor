@@ -17,7 +17,7 @@
    筛选区换成 3×2 满铺格子（第一行 性别 / 种族 / 排序，第二行 搜索跨两格 + 编辑筛选；ui/filter-grid.css 的 .lp-fgrid），
    底部统计按「套」计（共 N 套 · 当前 M 套 · 已改 K 套；已改数为 0 时不显示，与样式列表同规则）。
    选中即展开（没有折叠态、没有箭头）：选中行 + 展开区同一个大金框（.lp-acc.open），
-   展开区按套列出该 NPC 每套的装备（套1 / 套2 …，行首树状连接线；点装备名进装备编辑页）。
+   展开区按套列出该 NPC 每套的装备（套1 / 套2 …，每件装备一行：分类 物品名 徽标 收藏星；点装备名进装备编辑页）。
    行渲染走 <NpcItem>（ShouldRender 只比自己的输入）；排序结果按源列表 + 语言缓存在 Core/NpcFilter；
    统一虚拟列表（Core/VirtualWindow + __dd2VList）：只渲染可视切片，排序/筛选只换切片不搬 DOM；
    三张列表常驻（Home 一起挂着，只切显隐），隐藏时本面板不重渲染。 *@
@@ -62,7 +62,8 @@
                      OnPick="Pick"
                      OnPickCostume="PickCostume"
                      OnOpenStyle="OpenStyle"
-                     OnToggleFavorite="ToggleFavorite" />
+                     OnToggleFavorite="ToggleFavorite"
+                     OnToggleStyleFavorite="ToggleStyleFavorite" />
         }
         @if (_rows.Count == 0 && _total > 0)
         {
@@ -258,7 +259,7 @@
         var draftChanged = rev != _draftRev;
         _draftRev = rev;
         if (!setsChanged && !selChanged && !costumeChanged && !draftChanged) return;   // 例如草稿内容变了但「编辑中」集合没变 → 列表不用动
-        if (draftChanged) RefreshOpen();   // 草稿槽值变了：展开区（读草稿）跟着换
+        if (draftChanged || setsChanged) RefreshOpen();   // 草稿槽值 / 已改·编辑中集合变了：展开区（读草稿与槽位徽标）跟着换
 
         if (setsChanged)
         {
@@ -366,13 +367,16 @@
         foreach (var costume in npc.Costumes)
         {
             var draft = Preset.DraftSlotsOf(npc.Id, costume.Index - 1);
+            var slotStates = Preset.SlotStates(npc.Id, costume.Index - 1);
             var equip = new List<NpcEquipView>(categories.Count);
             foreach (var category in categories)
             {
                 if (gender == null || !draft.TryGetValue(category, out var name) || string.IsNullOrWhiteSpace(name)) continue;
                 if (Workspace.RowOf(name!, gender) is not { } styleRow) continue;
                 if (!string.Equals(styleRow.Category, category, StringComparison.Ordinal)) continue;
-                equip.Add(new NpcEquipView(costume.Index, category, styleRow, Favorites.IsFavorite(styleRow), Context.IsNpcEquip(styleRow)));
+                var state = slotStates.GetValueOrDefault(category);
+                equip.Add(new NpcEquipView(costume.Index, category, styleRow, Favorites.IsFavorite(styleRow),
+                    Context.IsNpcEquip(styleRow), state.Edited, state.Draft));
             }
             result.Add(new NpcCostumeView(costume.Index, equip));
         }
@@ -393,6 +397,9 @@
     }
 
     private void ToggleFavorite(NpcRow row) => Favorites.ToggleNpcAppearance(row);
+
+    /// <summary>展开区装备行的收藏星：收藏这件装备（样式行），点星不打开装备编辑页（stopPropagation）。</summary>
+    private void ToggleStyleFavorite(NpcEquipView eq) => Favorites.Toggle(eq.Row);
 
     private void OnGender(string? value)
     {

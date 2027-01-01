@@ -38,6 +38,7 @@ public sealed class NpcPresetState : IDisposable
     public IReadOnlyDictionary<string, double> NpcBodyUi => _app.NpcBodyUi;
     public string? Hair => _app.Hair;
     public IReadOnlyDictionary<string, string?> DraftSlotsOf(uint npcId, int costumeIndex) => _app.DraftSlotsOf(npcId, costumeIndex);
+    public IReadOnlyDictionary<string, NpcSlotState> SlotStates(uint npcId, int costumeIndex) => _app.SlotStates(npcId, costumeIndex);
 
     public void ClearClonePreview() => _app.ClearClonePreview();
     public uint CloneNpcId => _app.CloneNpcId;

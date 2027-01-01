@@ -26,8 +26,8 @@
 .lp-row.np-rowitem .np-blank { min-width: 0; }
 .lp-row.np-rowitem .lp-badges { justify-self: start; }
 
-/* NPC 展开区（选中即展开，无折叠）：按套列装备
-   套1 / ├ Tops 物品名 / └ Pants 物品名 …；树线复用 file-edit.css 的 .fe-g 连接线格。 */
+/* NPC 展开区（选中即展开，无折叠）：按套列装备 —— 套1 / 分类 物品名 徽标 收藏星（与样式列表展开区 .lp-drow 同口径：
+   已修改 / 编辑中徽标在收藏星左边，收藏后名称金色；没有性别列、没有树状连接线）。 */
 .np-cost {
     display: flex;
     flex-direction: column;
@@ -47,7 +47,9 @@
 /* 当前在编辑 / 预览的那一套（与装备行 .np-eq.sel 互不影响，可同时高亮） */
 .np-cost-head.sel { background: var(--accent-bg); }
 .np-eq {
-    display: flex;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
     gap: var(--sp-3);
     height: var(--h-md);
@@ -73,7 +75,7 @@
     color: var(--fg);
 }
 /* 收藏的装备：名称金色（与样式列表 .lp-row.fav .lp-name 同口径） */
-.np-eq-name.fav { color: var(--warn); }
+.np-eq.fav .np-eq-name { color: var(--warn); }
 
 /* 单向行（克隆区）：选择框离边 12（左右 margin 12、无内边距）；标签另加 6 → 文字离边 18 */
 .np-row {
