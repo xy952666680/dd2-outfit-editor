@@ -20,28 +20,27 @@
             data-tip="@L.T("action.manageEditsTip")" @onclick="OpenManager">@L.T("action.manageEdits")</button>
 </div>
 
-@if (_exportOpen)
+@if (Dialog == DialogKind.Export)
 {
     <ExportDialog Entries="_exportEntries" NpcGroups="_exportNpcGroups"
                   OnExport="ExportPackAsync" OnCancel="CloseExportDialog" />
 }
 
-@if (_managerOpen)
+@if (Dialog == DialogKind.EditManager)
 {
     <EditManagerDialog OnClose="CloseManager" />
 }
 
-@if (_newAssetOpen)
+@if (Dialog == DialogKind.NewAsset)
 {
-    <NewAssetDialog OnClose="() => _newAssetOpen = false" />
+    <NewAssetDialog OnClose="CloseManager" />
 }
 
 @code {
     private bool _disposed;
     private bool _exporting;
-    private bool _exportOpen;
-    private bool _managerOpen;
-    private bool _newAssetOpen;
+    /// <summary>当前弹窗（真值在状态机 Ui 切片 Dialog；弹窗内部临时选区留各自组件）。</summary>
+    private DialogKind Dialog => Context.Ui.Dialog;
     private IReadOnlyList<ExportEntry> _exportEntries = [];
     private IReadOnlyList<NpcEditGroup> _exportNpcGroups = [];
 
@@ -71,25 +70,16 @@
             Hint.Set("action.noChanges");
             return;
         }
-        _exportOpen = true;
-        StateHasChanged();
+        Context.OpenDialog(DialogKind.Export);
     }
 
-    private void CloseExportDialog() => _exportOpen = false;
+    private void CloseExportDialog() => Context.CloseDialog();
 
-    private void OpenManager()
-    {
-        _managerOpen = true;
-        StateHasChanged();
-    }
+    private void OpenManager() => Context.OpenDialog(DialogKind.EditManager);
 
-    private void CloseManager() => _managerOpen = false;
+    private void CloseManager() => Context.CloseDialog();
 
-    private void OpenNewAsset()
-    {
-        _newAssetOpen = true;
-        StateHasChanged();
-    }
+    private void OpenNewAsset() => Context.OpenDialog(DialogKind.NewAsset);
 
     /// <summary>导出弹窗交过来的：选中的样式条目 + 选中的 NPC 叶子 + MOD 名 + 导出目录。NPC 的表补丁在后台线程里打。</summary>
     private async Task ExportPackAsync(ExportDialog.ExportRequest req)
@@ -142,7 +132,7 @@
 
             Host.UpdateSettings(s => { s.ModsDir = dir; s.ModName = name; });
             Hint.Set("action.exportedPack", req.Entries.Count + req.NpcPicks.Count, result.path);
-            _exportOpen = false;
+            Context.CloseDialog();
         }
         catch (Exception e)
         {

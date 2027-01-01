@@ -29,6 +29,15 @@ public sealed class BodyShapeState : IDisposable
     /// <summary>滑块拖动 / 数值框：只改值（顺带递增 Revision），不提交 / 不发 Changed。</summary>
     public void Set(bool npcMode, string gender, string key, double value) => _app.BodySet(npcMode, gender, key, value);
 
+    /// <summary>体型一步开始（拍操作前快照，归状态机 Body 切片）；不提交。</summary>
+    public void BeginStep(bool npcMode, string gender) => _app.BodyBeginStep(npcMode, gender);
+
+    /// <summary>体型一步收尾（NPC编辑 下记一步草稿历史）；清掉开始快照。</summary>
+    public void CommitStep(bool npcMode, string gender) => _app.BodyEndStep(npcMode, gender);
+
+    /// <summary>丢弃进行中的一步快照（换 NPC / 切模式 / 重置 / 载入身形时）。</summary>
+    public void CancelStep() => _app.BodyCancelStep();
+
     public Dictionary<string, double> Snapshot(bool npcMode, string gender, IReadOnlyDictionary<string, double>? overrideUi = null) =>
         _app.BodySnapshot(npcMode, gender, overrideUi);
 

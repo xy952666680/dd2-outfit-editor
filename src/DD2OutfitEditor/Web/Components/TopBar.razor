@@ -120,7 +120,7 @@
                 @onclick="OnLoadModsToggleAsync">@L.T(Host.Settings.LoadMods ? "action.unloadMods" : "action.loadModsShort")</button>
     </div>
     <button type="button" class="tb-btn" disabled="@_busy" data-tip="@L.T("settings.title")"
-            @onclick="() => _settingsOpen = true">@L.T("settings.short")</button>
+            @onclick="() => Context.OpenDialog(DialogKind.Settings)">@L.T("settings.short")</button>
     @if (Hint.Key.Length > 0)
     {
         <span class="tb-hint" data-tip="@HintText">@HintText</span>
@@ -131,9 +131,9 @@
     }
 </div>
 
-@if (_settingsOpen)
+@if (Context.Ui.Dialog == DialogKind.Settings)
 {
-    <SettingsDialog OnClose="() => _settingsOpen = false" OnRebuild="StartRebuildFromSettings" />
+    <SettingsDialog OnClose="() => Context.CloseDialog()" OnRebuild="StartRebuildFromSettings" />
 }
 
 @if (_dialogOpen)
@@ -171,7 +171,6 @@
     private bool _busy;
     private bool _disposed;
     private bool _dialogOpen;
-    private bool _settingsOpen;
     private bool _mmeDialog;
     private int _mmeCount;
 
@@ -304,7 +303,7 @@
 
     private void StartRebuildFromSettings()
     {
-        _settingsOpen = false;
+        Context.CloseDialog();
         Rebuild();
     }
 

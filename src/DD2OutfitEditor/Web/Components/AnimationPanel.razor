@@ -2,6 +2,7 @@
 @inject MannequinState Mannequin
 @inject AppHost Host
 @inject FavoritesStore Favorites
+@inject EditorContext Context
 @inject Localizer L
 @inject IJSRuntime JS
 @using System.Text.Json
@@ -72,7 +73,7 @@
 <div class="an-title">@L.T("mq.animList")</div>
 <div class="an-fixed">
 <div class="an-row">
-        <UiSelect Class="an-set" Value="@_name" Disabled="@_loading"
+        <UiSelect Class="an-set" Value="@AnimSet" Disabled="@AnimLoading"
                   Options="@SetOptions()" ValueChanged="OnSetPicked" />
         <button type="button" class="ui-btn" @onclick="StopAsync">@L.T("mq.animStop")</button>
     </div>
@@ -94,8 +95,8 @@
     <div class="an-list">
         @foreach (var m in Rows())
         {
-            var fav = Favorites.IsFavoriteAnim(_name, m.name);
-            <div class="an-item @(m.index == _motionIndex ? "on" : "")" @key="m.index"
+            var fav = Favorites.IsFavoriteAnim(AnimSet, m.name);
+            <div class="an-item @(m.index == AnimMotion ? "on" : "")" @key="m.index"
                  @onclick="() => PickAndPlayAsync(m.index)">
                 <span class="an-mname @(fav ? "fav" : "")">@MotionLabel(m.name)</span>
                 @if (IsStatic(m.index))
@@ -111,7 +112,7 @@
     </div>
     </div>@* /an-scroll *@
 }
-else if (!_loading && ErrorText == null)
+else if (!AnimLoading && ErrorText == null)
 {
     <div class="an-hint">@L.T("mq.animPick")</div>
 }
@@ -121,11 +122,12 @@ else if (!_loading && ErrorText == null)
     /// <summary>时间显示回传父级（角色面板底栏在动作模式下显示时间）：文本 = `1.23s / 2.0s`，没数据为空串。</summary>
     [Parameter] public EventCallback<string> TimeChanged { get; set; }
 
-    private string _name = "ch00_000_com";
+    /// <summary>当前动作集 / 曲目 / 加载中 / 播放中：真值在状态机 Ui 切片（面板只读）。</summary>
+    private string AnimSet => Context.Ui.AnimSet;
+    private int AnimMotion => Context.Ui.AnimMotion;
+    private bool AnimLoading => Context.Ui.AnimLoading;
     private string _timeText = "";
     private IReadOnlyList<MotMotionJson> _motions = [];
-    private int _motionIndex;
-    private bool _loading;
     /* 错误只存原始文本 + 要不要前缀（mq.animError），渲染时现拼：存 L.T 结果换语言会停旧语言 */
     private string? _errorDetail;
     private bool _errorWithPrefix;
@@ -140,17 +142,18 @@ else if (!_loading && ErrorText == null)
 
     protected override void OnInitialized()
     {
-        try
-        {
-            var prefs = ViewerPrefs.Load();
-            _name = prefs.AnimName ?? _name;
-        }
-        catch { /* 偏好损坏不影响面板 */ }
         LoadSets();
         // 首次启动可能在后台扫表，扫完刷新候选
         MotlistCompat.Changed += OnCompatChanged;
         Favorites.Changed += OnFavoritesChanged;   // 收藏变了：置顶重排 + 名称金色 / 星刷新
+        Context.Changed += OnUiChanged;
         L.Changed += OnLanguageChanged;            // 换语言重画（文案现译，参数不随语言变）
+    }
+
+    private void OnUiChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnLanguageChanged()
@@ -161,7 +164,7 @@ else if (!_loading && ErrorText == null)
 
     /// <summary>当前动作集各 motion 的展示顺序：收藏在前、其余在后（两组各自保持原顺序，规则只在 FavoritesStore.Pin）。</summary>
     private IReadOnlyList<MotMotionJson> Rows() =>
-        Favorites.Pin(_motions, m => FavoritesStore.KeyOfAnim(_name, m.name));
+        Favorites.Pin(_motions, m => FavoritesStore.KeyOfAnim(AnimSet, m.name));
 
     private void OnFavoritesChanged()
     {
@@ -169,7 +172,7 @@ else if (!_loading && ErrorText == null)
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private void ToggleFav(MotMotionJson m) => Favorites.ToggleAnim(_name, m.name);
+    private void ToggleFav(MotMotionJson m) => Favorites.ToggleAnim(AnimSet, m.name);
 
     /// <summary>动作行的时间列：固定 `00.0s` 规格（两位整数 + 一位小数，如 `05.0s` / `13.3s`）。</summary>
     private static string FormatTime(double seconds) =>
@@ -195,11 +198,11 @@ else if (!_loading && ErrorText == null)
                     .ToList();
             }
             // 列表里没有（比如上次用的怪物动作集）就落到兼容度最高的那条，不让下拉里出现「无 %」的历史值
-            if (list.Count > 0 && !list.Any(e => e.Name.Equals(_name, StringComparison.OrdinalIgnoreCase)))
+            if (list.Count > 0 && !list.Any(e => e.Name.Equals(AnimSet, StringComparison.OrdinalIgnoreCase)))
             {
                 // 默认回到玩家主动作集，而不是兼容度最高的那条（100% 的往往是 dmgsp 这种专用集）
                 var prefer = list.FirstOrDefault(e => e.Name.Equals("ch00_000_com", StringComparison.OrdinalIgnoreCase));
-                _name = prefer?.Name ?? list[0].Name;
+                Context.SetAnimSet(prefer?.Name ?? list[0].Name);
             }
             _sets = list;
         }
@@ -221,7 +224,7 @@ else if (!_loading && ErrorText == null)
     /// <summary>列表里只显示动作自己的名字：把前面的动作集名（ch00_000_com_）截掉。</summary>
     private string MotionLabel(string name)
     {
-        var prefix = _name + "_";
+        var prefix = AnimSet + "_";
         return name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
             ? name[prefix.Length..]
             : name;
@@ -237,8 +240,8 @@ else if (!_loading && ErrorText == null)
     private async Task OnSetPicked(string? value)
     {
         var next = (value ?? "").Trim();
-        if (next.Length == 0 || next == _name) return;
-        _name = next;
+        if (next.Length == 0 || next == AnimSet) return;
+        Context.SetAnimSet(next);
         _amps = null;
         await LoadAsync(play: true);
     }
@@ -246,7 +249,7 @@ else if (!_loading && ErrorText == null)
     /// <summary>点列表就播：不设播放/停止按钮。</summary>
     private async Task PickAndPlayAsync(int index)
     {
-        _motionIndex = index;
+        Context.SetAnimMotion(index);
         await PlayAsync();
     }
 
@@ -259,11 +262,11 @@ else if (!_loading && ErrorText == null)
             if (!el.TryGetProperty("running", out var running) || running.ValueKind != JsonValueKind.True) return false;
             if (!el.TryGetProperty("name", out var clipName)) return false;
             var text = clipName.GetString() ?? "";
-            var head = _name + "#";
+            var head = AnimSet + "#";
             if (!text.StartsWith(head, StringComparison.OrdinalIgnoreCase)) return false;
             if (!int.TryParse(text[head.Length..], out var index)) return false;
             if (_motions.All(m => m.index != index)) return false;
-            _motionIndex = index;
+            Context.SetAnimMotion(index);
             Apply(el);
             StartPolling();
             return true;
@@ -311,13 +314,14 @@ else if (!_loading && ErrorText == null)
 
     private async Task LoadAsync(bool play = false)
     {
-        _loading = true;
+        Context.SetAnimLoading(true);
         _errorDetail = null;
         StateHasChanged();
         try
         {
             // C# 只读 metadata（Motion 列表），不预取轨道；轨道在播放时由 JS 单独拉。
-            var list = await Task.Run(() => Mot.Load(_name));
+            var setName = AnimSet;
+            var list = await Task.Run(() => Mot.Load(setName));
             if (list.error != null)
             {
                 _motions = new List<MotMotionJson>();
@@ -327,7 +331,7 @@ else if (!_loading && ErrorText == null)
             else
             {
                 _motions = list.motions.ToList();
-                _motionIndex = _motions.Count > 0 ? _motions[0].index : 0;
+                Context.SetAnimMotion(_motions.Count > 0 ? _motions[0].index : 0);
 
                 // 切到动作页时不要打断正在播的动作：认领 JS 里正在跑的那条
                 var resumed = await TryResumeRunningAsync();
@@ -335,10 +339,10 @@ else if (!_loading && ErrorText == null)
                 {
                     _ = InvokeAsync(PlayAsync);      /* 只有主动换动作集才播第一条 */
                 }
-                if (ViewerPrefs.Load().AnimName != _name)
-                    ViewerPrefs.Update(p => p.AnimName = _name);
+                if (ViewerPrefs.Load().AnimName != setName)
+                    ViewerPrefs.Update(p => p.AnimName = setName);
                 // 幅度标记要展开每条 clip 的关键帧，单独一轮算，不挡列表显示
-                _ = LoadAmpsAsync(_name);
+                _ = LoadAmpsAsync(setName);
             }
         }
         catch (Exception e)
@@ -348,7 +352,7 @@ else if (!_loading && ErrorText == null)
         }
         finally
         {
-            _loading = false;
+            Context.SetAnimLoading(false);
             StateHasChanged();
         }
     }
@@ -360,9 +364,9 @@ else if (!_loading && ErrorText == null)
         try
         {
             // blend_pose_* 是一次性姿势：播完停住，别循环回 T-pose
-            var motion = _motions.FirstOrDefault(m => m.index == _motionIndex);
+            var motion = _motions.FirstOrDefault(m => m.index == AnimMotion);
             var hold = motion != null && MotionLabel(motion.name).StartsWith("blend_pose", StringComparison.OrdinalIgnoreCase);
-            var el = await JS.InvokeAsync<System.Text.Json.JsonElement>("__dd2Island.playMot", _name, _motionIndex, hold);
+            var el = await JS.InvokeAsync<System.Text.Json.JsonElement>("__dd2Island.playMot", AnimSet, AnimMotion, hold);
             Apply(el);
             if (_snap?.Running == true) StartPolling();
         }
@@ -428,6 +432,7 @@ else if (!_loading && ErrorText == null)
             Get("running", false),
             Get("time", 0d),
             Get("duration", 0d));
+        Context.SetAnimRunning(_snap.Running);
 
         var err = Get<string?>("error", null);
         if (!string.IsNullOrEmpty(err))
@@ -448,6 +453,7 @@ else if (!_loading && ErrorText == null)
     {
         try { MotlistCompat.Changed -= OnCompatChanged; } catch { /* ignore */ }
         try { Favorites.Changed -= OnFavoritesChanged; } catch { /* ignore */ }
+        try { Context.Changed -= OnUiChanged; } catch { /* ignore */ }
         try { L.Changed -= OnLanguageChanged; } catch { /* ignore */ }
         try { _poll?.Cancel(); } catch { /* ignore */ }
         _poll = null;

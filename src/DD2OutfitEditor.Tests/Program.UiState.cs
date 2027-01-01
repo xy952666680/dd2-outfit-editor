@@ -87,6 +87,48 @@ internal static partial class Program
                                 app.Ui.SubFieldFilter == new FieldFilterQuery(null, null));
         Eq("ui.field.reset.events", f2 + 1, events);
 
+        // 动作播放态：动作集 / 曲目 / 播放中 / 加载中都在 Ui 切片；空集、负曲目、同值不提交
+        var a0 = events;
+        app.SetAnimSet("ch00_010_com");
+        Eq("ui.anim.set", "ch00_010_com", app.Ui.AnimSet);
+        app.SetAnimSet("  ");
+        Eq("ui.anim.set.emptyIgnored", "ch00_010_com", app.Ui.AnimSet);
+        app.SetAnimMotion(3);
+        app.SetAnimRunning(true);
+        app.SetAnimLoading(true);
+        Check("ui.anim.state", app.Ui.AnimMotion == 3 && app.Ui.AnimRunning && app.Ui.AnimLoading);
+        var a1 = events;
+        app.SetAnimMotion(3);
+        app.SetAnimRunning(true);
+        app.SetAnimSet("ch00_010_com");
+        Eq("ui.anim.same.noEvent", a1, events);
+        app.SetAnimMotion(-1);
+        Eq("ui.anim.motion.negativeIgnored", 3, app.Ui.AnimMotion);
+        Eq("ui.anim.events", a0 + 4, events);
+
+        // 弹窗：同一时刻一个；同值不提交；关闭 = None
+        Eq("ui.dialog.initial", DialogKind.None, app.Ui.Dialog);
+        app.OpenDialog(DialogKind.Export);
+        Eq("ui.dialog.export", DialogKind.Export, app.Ui.Dialog);
+        var d1 = events;
+        app.OpenDialog(DialogKind.Export);
+        Eq("ui.dialog.same.noEvent", d1, events);
+        app.OpenDialog(DialogKind.EditManager);
+        Eq("ui.dialog.manager", DialogKind.EditManager, app.Ui.Dialog);
+        app.CloseDialog();
+        Eq("ui.dialog.closed", DialogKind.None, app.Ui.Dialog);
+        Eq("ui.dialog.events", d1 + 2, events);
+
+        // 体型一步快照归 Body 切片：拖动中重复拍只记第一次；收尾清掉；模拟模式不记步
+        app.BodyBeginStep(false, "F");
+        app.BodyBeginStep(false, "F");
+        app.BodySet(false, "F", BodySliderCatalog.Sliders[0].Key, BodySliderCatalog.Sliders[0].Neutral + 5);
+        app.BodyEndStep(false, "F");
+        var bSnapshotEvents = events;
+        app.BodyEndStep(false, "F");   // 快照已被收尾清掉：空收尾不做事
+        Eq("ui.bodyStep.empty.noEvent", bSnapshotEvents, events);
+        app.BodyCancelStep();
+
         ctx.Dispose();
         workspace.Dispose();
     }

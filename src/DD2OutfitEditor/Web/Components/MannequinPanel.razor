@@ -373,8 +373,7 @@
     private string BodyTab => Context.Ui.MannequinBodyTab;
     /* 体型值真值在 Web/BodyShapeState（模拟/NPC编辑 × 男/女），ViewerPanel 的预览网关推送时直接取快照
        → 体型与装备同一帧换场；这里只管编辑与载入 NPC 身形。 */
-    /* 一次体型滑块操作（按下→松手 / 数值框提交）开始前的整份值：drag 中的 input 只记第一次，松手（change）才收成一步 */
-    private Dictionary<string, double>? _bodyStepBefore;
+    /* 体型一步的操作前快照归状态机 Body 切片（Body.BeginStep / CommitStep / CancelStep） */
     /* 上次看到的「对照」状态：Preset.Changed 时比对，切对照要让网关把原表身形推给岛 */
     private bool _lastCompare;
     private string BodyGender => Mannequin.Gender is "M" or "F" ? Mannequin.Gender! : "F";
@@ -405,7 +404,7 @@
         if (_disposed) return;
         _ = InvokeAsync(() =>
         {
-            _bodyStepBefore = null;   // 草稿变了（换槽 / 撤销 / 克隆）：进行中的体型拖动基线作废
+            Body.CancelStep();   // 草稿变了（换槽 / 撤销 / 克隆）：进行中的体型拖动基线作废
             FollowNpcEquip();   // 换槽 / 切套 / 撤销之后：中栏编辑页那件要跟着假人槽（见方法说明）
             var loaded = ApplySelectedNpcBody();   // 载入新 NPC 身形（Body.SyncNpcSelection 会发 Changed）
             var compare = PanelMode.IsNpcEdit && Preset.CompareOriginal;
@@ -437,7 +436,7 @@
         var gender = MannequinState.GenderCode(app.Gender);
         var view = Preset.NpcBodyUi;   // 草稿 → 已应用 → 原表（Preset 拥有 NPC 体型数据）
         var loaded = Body.SyncNpcSelection(npc.Id, ai, gender, view);   // 同一 NPC 同一外观不重复载入
-        if (loaded) _bodyStepBefore = null;   // 载入身形不是编辑动作：进行中的滑块操作作废、不算步
+        if (loaded) Body.CancelStep();   // 载入身形不是编辑动作：进行中的滑块操作作废、不算步
         return loaded;
     }
 
@@ -455,7 +454,7 @@
         _ = InvokeAsync(() =>
         {
             Body.ClearNpcTracking();
-            _bodyStepBefore = null;
+            Body.CancelStep();
             _lastCompare = false;
             ApplySelectedNpcBody();   // 清空 _npcBody 并载入该 NPC 原身形（发 Changed → 网关推一次）
             if (PanelMode.IsNpcEdit) Body.RequestPreviewRefresh();
@@ -470,7 +469,7 @@
         _ = InvokeAsync(() =>
         {
             if (PanelMode.IsNpcEdit) ApplySelectedNpcBody();   // 同 NPC 同外观不重发；进了 NPC编辑 至少把 _npcBody 载到位
-            _bodyStepBefore = null;   // 模式切换把进行中的滑块操作作废
+            Body.CancelStep();   // 模式切换把进行中的滑块操作作废
             _lastCompare = PanelMode.IsNpcEdit && Preset.CompareOriginal;
             Body.RequestPreviewRefresh();   // 换激活那份体型 → 网关推一次（同帧带新体型 + 装备）
             if (!_disposed) StateHasChanged();
@@ -577,22 +576,15 @@
     }
 
     /// <summary>一次体型操作开始：还没拍过才拍当前整份值（拖动中多格 input 只拍第一次）。</summary>
-    private void BeginBodyStep() => _bodyStepBefore ??= Body.Snapshot(PanelMode.IsNpcEdit, BodyGender);
+    private void BeginBodyStep() => Body.BeginStep(PanelMode.IsNpcEdit, BodyGender);
 
     /// <summary>一次体型操作收尾：值真的变了、且正在 NPC编辑 模式下就记一步草稿历史（模拟不记步）。</summary>
-    private void CommitBodyStep()
-    {
-        var before = _bodyStepBefore;
-        _bodyStepBefore = null;
-        if (before == null) return;
-        if (!PanelMode.IsNpcEdit || Preset.SelectedId == 0) return;
-        Preset.RecordBodyStep(before, Body.Snapshot(PanelMode.IsNpcEdit, BodyGender));
-    }
+    private void CommitBodyStep() => Body.CommitStep(PanelMode.IsNpcEdit, BodyGender);
 
     /* 重置体型：只把**当前性别**那套归中性，另一性别那套不动 */
     private void OnBodyReset()
     {
-        _bodyStepBefore = null;   // 重置只出现在模拟底栏、不记步
+        Body.CancelStep();   // 重置只出现在模拟底栏、不记步
         Body.Reset(PanelMode.IsNpcEdit, BodyGender);   // 发 Changed → 网关推一次
         StateHasChanged();
     }

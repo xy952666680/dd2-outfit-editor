@@ -92,6 +92,12 @@ public sealed class EditorContext : IDisposable
     public void SetMannequinBodyTab(string tab) => _app.SetMannequinBodyTab(tab);
     public void SetFieldFilter(FieldFilterQuery query, bool sub) => _app.SetFieldFilter(query, sub);
     public void ResetFieldFilters() => _app.ResetFieldFilters();
+    public void SetAnimSet(string set) => _app.SetAnimSet(set);
+    public void SetAnimMotion(int index) => _app.SetAnimMotion(index);
+    public void SetAnimRunning(bool running) => _app.SetAnimRunning(running);
+    public void SetAnimLoading(bool loading) => _app.SetAnimLoading(loading);
+    public void OpenDialog(DialogKind kind) => _app.OpenDialog(kind);
+    public void CloseDialog() => _app.CloseDialog();
 
     // ── 意图（全部转发 AppState；只有假人显隐在这里配合 MannequinState）──
     public void SwitchLeftList(LeftListKind kind) => _app.SwitchLeftList(kind);

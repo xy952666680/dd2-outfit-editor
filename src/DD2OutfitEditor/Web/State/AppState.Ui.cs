@@ -14,7 +14,10 @@ public sealed record NpcListQuery(string Gender, string Species, string SortText
 /// <summary>字段面板一行筛选（null = 跟随当前件 / 当前部位）。</summary>
 public sealed record FieldFilterQuery(string? Category, string? Part);
 
-/// <summary>界面态切片快照：左栏三张列表查询 + 角色面板页签 + 字段面板主/子两行筛选。</summary>
+/// <summary>模态弹窗种类（同一时刻至多一个；弹窗内部的临时选区 / 搜索 / 页签是组件本地态，关掉即丢）。</summary>
+public enum DialogKind { None, Export, EditManager, NewAsset, Settings }
+
+/// <summary>界面态切片快照：左栏三张列表查询 + 角色面板页签 + 字段面板主/子两行筛选 + 动作播放态 + 弹窗。</summary>
 public sealed record UiSnapshot(
     StyleListQuery StyleList,
     MeshListQuery MeshList,
@@ -22,7 +25,12 @@ public sealed record UiSnapshot(
     string MannequinTab,
     string MannequinBodyTab,
     FieldFilterQuery FieldFilter,
-    FieldFilterQuery SubFieldFilter);
+    FieldFilterQuery SubFieldFilter,
+    string AnimSet,
+    int AnimMotion,
+    bool AnimRunning,
+    bool AnimLoading,
+    DialogKind Dialog);
 
 /// <summary>
 /// AppState 的界面态切片：三张左栏列表的筛选/搜索/排序/状态筛选、角色面板页签（装备/体型/克隆、体型二级页签）、
@@ -38,6 +46,28 @@ public sealed partial class AppState
     private string _mannequinBodyTab = "body";
     private FieldFilterQuery _fieldFilter = new(null, null);
     private FieldFilterQuery _subFieldFilter = new(null, null);
+    private string _animSet = AnimSetFromPrefs();
+    private int _animMotion;
+    private bool _animRunning;
+    private bool _animLoading;
+    private DialogKind _dialog = DialogKind.None;
+
+    private static string AnimSetFromPrefs()
+    {
+        var name = ViewerPrefs.Load().AnimName;
+        return string.IsNullOrWhiteSpace(name) ? "ch00_000_com" : name!.Trim();
+    }
+
+    /// <summary>动作页当前动作集（默认取 prefs 里上次用的那个）。</summary>
+    public string AnimSet { get { lock (_gate) return _animSet; } }
+    /// <summary>动作页当前曲目（motion.index）。</summary>
+    public int AnimMotion { get { lock (_gate) return _animMotion; } }
+    /// <summary>动作是否在播（JS 回报的 running；mixer 本身在 JS 跑）。</summary>
+    public bool AnimRunning { get { lock (_gate) return _animRunning; } }
+    /// <summary>动作元数据加载中（面板不再自存 loading）。</summary>
+    public bool AnimLoading { get { lock (_gate) return _animLoading; } }
+    /// <summary>当前打开的模态弹窗（弹窗内部临时态不进状态机）。</summary>
+    public DialogKind Dialog { get { lock (_gate) return _dialog; } }
 
     public StyleListQuery StyleListQuery { get { lock (_gate) return _styleListQuery; } }
     public MeshListQuery MeshListQuery { get { lock (_gate) return _meshListQuery; } }
@@ -49,7 +79,8 @@ public sealed partial class AppState
         {
             lock (_gate)
                 return new UiSnapshot(_styleListQuery, _meshListQuery, _npcListQuery,
-                    _mannequinTab, _mannequinBodyTab, _fieldFilter, _subFieldFilter);
+                    _mannequinTab, _mannequinBodyTab, _fieldFilter, _subFieldFilter,
+                    _animSet, _animMotion, _animRunning, _animLoading, _dialog);
         }
     }
 
@@ -138,4 +169,69 @@ public sealed partial class AppState
         }
         if (changed) Commit(AppChange.Ui, nameof(ResetFieldFilters));
     }
+
+    /// <summary>动作页选动作集（空 / 同值不提交）；prefs 的 AnimName 由面板另行落盘。</summary>
+    public void SetAnimSet(string set)
+    {
+        set = (set ?? "").Trim();
+        if (set.Length == 0) return;
+        bool changed;
+        lock (_gate)
+        {
+            changed = !string.Equals(_animSet, set, StringComparison.Ordinal);
+            if (changed) _animSet = set;
+        }
+        if (changed) Commit(AppChange.Ui, nameof(SetAnimSet));
+    }
+
+    /// <summary>动作页选曲目（motion.index，负数不认）。</summary>
+    public void SetAnimMotion(int index)
+    {
+        if (index < 0) return;
+        bool changed;
+        lock (_gate)
+        {
+            changed = _animMotion != index;
+            if (changed) _animMotion = index;
+        }
+        if (changed) Commit(AppChange.Ui, nameof(SetAnimMotion));
+    }
+
+    /// <summary>动作播放态（JS 回报 running；同值不提交）。</summary>
+    public void SetAnimRunning(bool running)
+    {
+        bool changed;
+        lock (_gate)
+        {
+            changed = _animRunning != running;
+            if (changed) _animRunning = running;
+        }
+        if (changed) Commit(AppChange.Ui, nameof(SetAnimRunning));
+    }
+
+    /// <summary>动作元数据加载中标志（同值不提交）。</summary>
+    public void SetAnimLoading(bool loading)
+    {
+        bool changed;
+        lock (_gate)
+        {
+            changed = _animLoading != loading;
+            if (changed) _animLoading = loading;
+        }
+        if (changed) Commit(AppChange.Ui, nameof(SetAnimLoading));
+    }
+
+    /// <summary>打开模态弹窗（同一时刻一个；弹窗内部临时选区 / 搜索 / 页签留组件本地，重新打开即默认）。</summary>
+    public void OpenDialog(DialogKind kind)
+    {
+        bool changed;
+        lock (_gate)
+        {
+            changed = _dialog != kind;
+            if (changed) _dialog = kind;
+        }
+        if (changed) Commit(AppChange.Ui, nameof(OpenDialog));
+    }
+
+    public void CloseDialog() => OpenDialog(DialogKind.None);
 }

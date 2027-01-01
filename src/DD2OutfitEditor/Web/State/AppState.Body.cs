@@ -204,4 +204,36 @@ public sealed partial class AppState
         BodyApplyNpcBodyDraftNoPublish(npcId, appearanceIndex, body);
 
     private void RequestPreviewRefreshFromNpcDoc() => BodyRequestPreviewRefreshNoPublish();
+
+    // ── 体型一步的「操作前快照」（原 MannequinPanel._bodyStepBefore，归 Body 切片）─────────
+    private Dictionary<string, double>? _bodyStepBefore;
+
+    /// <summary>体型一步开始（拖动 input / 数值框提交）：还没拍过才拍当前整份值（拖动中多格 input 复用同一份）；不提交。</summary>
+    public void BodyBeginStep(bool npcMode, string gender)
+    {
+        lock (_gate)
+        {
+            if (_bodyStepBefore != null) return;
+            _bodyStepBefore = BodySnapshot(npcMode, gender);
+        }
+    }
+
+    /// <summary>体型一步收尾：值真的变了且 NPC编辑 下选中了 NPC → 记一步草稿历史（模拟不记步）；清掉开始快照。</summary>
+    public void BodyEndStep(bool npcMode, string gender)
+    {
+        Dictionary<string, double>? before;
+        lock (_gate)
+        {
+            before = _bodyStepBefore;
+            _bodyStepBefore = null;
+        }
+        if (before == null || !npcMode || _selectedId == 0) return;
+        RecordBodyStep(before, BodySnapshot(npcMode, gender));
+    }
+
+    /// <summary>丢弃进行中的体型一步快照（换 NPC / 切模式 / 重置 / 撤销 / 载入身形时）。</summary>
+    public void BodyCancelStep()
+    {
+        lock (_gate) _bodyStepBefore = null;
+    }
 }
