@@ -506,6 +506,38 @@ internal static partial class Program
             aw.Dispose();
         }
 
+        // 重置装备：只清假人额外穿着的槽；当前装备（选中样式行）占的那一格保留，清掉选中后恢复全清
+        {
+            var rh = new AppHost();
+            var rw = new WorkspaceState(rh, new EditStore());
+            var rapp = new AppState(rw);
+            var rasm = new SceneAssembler(rh, rw);
+            var rm = new MannequinState(rapp, rh, rw, rasm);
+            var rctx = new EditorContext(rapp);
+            var rEvents = 0; rapp.Changed += _ => rEvents++;
+
+            var facewear = new StyleRow { Style = "Facewear_306", Category = "Facewear", Gender = "F" };
+            var tops = new StyleRow { Style = "Tops_023", Category = "Tops", Gender = "F" };
+            rctx.SelectStyleRow(facewear);   // 假人穿上额外一件（Facewear 槽）
+            rctx.SelectStyleRow(tops);       // 当前装备 = Tops_023（Tops 槽）
+            Eq("reset.keep.before.facewear", "Facewear_306", rm.Slots["Facewear"] ?? "");
+            Eq("reset.keep.before.tops", "Tops_023", rm.Slots["Tops"] ?? "");
+            var beforeReset = rEvents;
+            rm.ResetSlots();
+            Eq("reset.keep.tops", "Tops_023", rm.Slots["Tops"] ?? "");
+            Eq("reset.keep.otherCleared", "", rm.Slots["Facewear"] ?? "");
+            Eq("reset.keep.events", beforeReset + 1, rEvents);
+            rm.ResetSlots();                 // 只剩当前装备那一格：无变化不再提交
+            Eq("reset.keep.noop.events", beforeReset + 1, rEvents);
+            Eq("reset.keep.noop.tops", "Tops_023", rm.Slots["Tops"] ?? "");
+
+            rctx.ClearStyleSelection();      // 没选当前装备 → 全清
+            rm.ResetSlots();
+            Eq("reset.cleared.tops", "", rm.Slots["Tops"] ?? "");
+            rctx.Dispose();
+            rw.Dispose();
+        }
+
         ctx.Dispose();
     }
 

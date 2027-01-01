@@ -114,15 +114,22 @@ public sealed partial class AppState
         Commit(AppChange.Man, nameof(SetMannequinHair), manChanged: true);
     }
 
-    /// <summary>清空当前性别那套的所有装备（重置装备）——另一性别那套不动。</summary>
+    /// <summary>
+    /// 清空当前性别那套的所有装备（重置装备）——另一性别那套不动。
+    /// **保留当前装备（选中的样式行）占着的那一格**：选中行时 `SelectStyleRow/OpenStyleRow` 会把它写进假人同一份七槽记录，
+    /// 重置装备只清假人额外穿着的，不把当前装备一起清掉（行与激活那份同性别、同分类、槽位就是它才保留）。
+    /// </summary>
     public void ResetMannequinSlots()
     {
         lock (_gate)
         {
+            var set = ActiveOutfitLocked();
             var outfit = CurrentOutfitLocked();
+            var keep = KeptSlotCategoryLocked(set, outfit);
             var changed = false;
             foreach (var category in MannequinState.Categories)
             {
+                if (string.Equals(category, keep, StringComparison.Ordinal)) continue;
                 if (outfit.Slots[category] == null) continue;
                 outfit.Slots[category] = null;
                 changed = true;
@@ -130,6 +137,19 @@ public sealed partial class AppState
             if (!changed) return;
         }
         Commit(AppChange.Man, nameof(ResetMannequinSlots), manChanged: true);
+    }
+
+    /// <summary>重置装备时保留的那一格：当前装备与激活那份同性别、同分类、槽位就是它 → 返回该分类；否则 null（全清）。</summary>
+    private string? KeptSlotCategoryLocked(OutfitSet set, Outfit outfit)
+    {
+        var row = _workspace.Selected;
+        if (row == null) return null;
+        if (!string.Equals(row.Gender, set.Gender, StringComparison.Ordinal)) return null;
+        if (Array.IndexOf(MannequinState.Categories, row.Category) < 0) return null;
+        return outfit.Slots.TryGetValue(row.Category, out var slot) &&
+               string.Equals(slot, row.Style, StringComparison.Ordinal)
+            ? row.Category
+            : null;
     }
 
     /// <summary>
